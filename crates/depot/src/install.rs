@@ -543,13 +543,14 @@ pub async fn install(cdn: Arc<Cdn>, dir: &Path, jobs: Vec<DepotJob>, progress: A
         }
         #[cfg(unix)]
         for job in &jobs {
-            for f in job.manifest.files.iter().filter(|f| f.executable && !f.directory && f.link.is_none()) {
+            for f in job.manifest.files.iter().filter(|f| !f.directory && f.link.is_none()) {
                 match resolve_inside(dir, &f.name) {
-                    Ok(p) => {
+                    Ok(p) if f.executable || looks_executable(&p) => {
                         if let Err(e) = make_executable(&p) {
                             tracing::warn!("couldn't mark {} executable: {e}", f.name);
                         }
                     }
+                    Ok(_) => {}
                     Err(e) => tracing::warn!("couldn't mark {} executable: {e}", f.name),
                 }
             }
@@ -642,6 +643,53 @@ fn write_file_at(file: &File, mut offset: u64, mut data: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// Detect native executables and scripts by magic bytes so depots uploaded from
+/// Windows without `EDepotFileFlag::Executable` (e.g. Celeste) still launch.
+#[cfg(unix)]
+fn looks_executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return false;
+    };
+    if is_symlink_or_reparse(&meta) || !meta.is_file() || meta.len() < 2 {
+        return false;
+    }
+    if meta.permissions().mode() & 0o100 != 0 {
+        return false;
+    }
+    let Ok(mut f) = fs::File::open(path) else {
+        return false;
+    };
+    let mut buf = [0u8; 4];
+    let mut n = 0;
+    while n < buf.len() {
+        match f.read(&mut buf[n..]) {
+            Ok(0) => break,
+            Ok(k) => n += k,
+            Err(_) => return false,
+        }
+    }
+    if n >= 2 && &buf[..2] == b"#!" {
+        return true;
+    }
+    if n == 4 && &buf == b"\x7fELF" {
+        return true;
+    }
+    #[cfg(target_os = "macos")]
+    if n == 4
+        && matches!(
+            buf,
+            [0xfe, 0xed, 0xfa, 0xce | 0xcf]
+                | [0xce | 0xcf, 0xfa, 0xed, 0xfe]
+                | [0xca, 0xfe, 0xba, 0xbe]
+                | [0xbe, 0xba, 0xfe, 0xca]
+        )
+    {
+        return true;
+    }
+    false
+}
+
 /// Add the x bits wherever the r bits are (like `chmod +x` with a umask).
 #[cfg(unix)]
 fn make_executable(path: &Path) -> std::io::Result<()> {
@@ -671,6 +719,8 @@ fn finish_file(path: &Path) -> Result<()> {
 
 #[cfg(all(test, unix))]
 mod exec_tests {
+    use super::*;
+
     #[test]
     fn marks_programs_executable() {
         use std::os::unix::fs::PermissionsExt;
@@ -680,6 +730,91 @@ mod exec_tests {
         super::make_executable(&p).unwrap();
         assert_eq!(std::fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o755);
         let _ = std::fs::remove_file(p);
+    }
+
+    #[test]
+    fn detects_elf_and_shebang_without_flag() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let root = std::env::temp_dir().join(format!("sir-magic-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+
+        let elf = root.join("game.bin.x86_64");
+        fs::write(&elf, b"\x7fELF\x02\x01\x01\x00").unwrap();
+        fs::set_permissions(&elf, fs::Permissions::from_mode(0o644)).unwrap();
+
+        let script = root.join("launch");
+        fs::write(&script, b"#!/bin/bash\nexec ./game.bin.x86_64\n").unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o644)).unwrap();
+
+        let data = root.join("readme.txt");
+        fs::write(&data, b"not a binary").unwrap();
+        fs::set_permissions(&data, fs::Permissions::from_mode(0o644)).unwrap();
+
+        let empty = root.join("empty");
+        fs::write(&empty, b"").unwrap();
+        fs::set_permissions(&empty, fs::Permissions::from_mode(0o644)).unwrap();
+
+        let link = root.join("link_elf");
+        symlink(&elf, &link).unwrap();
+
+        assert!(looks_executable(&elf));
+        assert!(looks_executable(&script));
+        assert!(!looks_executable(&data));
+        assert!(!looks_executable(&empty));
+        assert!(!looks_executable(&link));
+
+        // Already-executable files are skipped without re-chmodding.
+        make_executable(&elf).unwrap();
+        assert!(!looks_executable(&elf));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn install_marks_unflagged_elf_and_shebang_executable() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = std::env::temp_dir().join(format!("sir-install-magic-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let dir = root.join("game");
+        fs::create_dir_all(&dir).unwrap();
+
+        let elf_bytes = b"\x7fELF\x02\x01\x01\x00";
+        let script_bytes = b"#!/bin/sh\necho hi\n";
+        let txt_bytes = b"plain text";
+        for (name, bytes) in [("Celeste.bin.x86_64", &elf_bytes[..]), ("Celeste", &script_bytes[..]), ("readme.txt", &txt_bytes[..])] {
+            let p = dir.join(name);
+            fs::write(&p, bytes).unwrap();
+            fs::set_permissions(&p, fs::Permissions::from_mode(0o644)).unwrap();
+        }
+
+        let entry = |name: &str, bytes: &[u8]| FileEntry {
+            name: name.into(),
+            size: bytes.len() as u64,
+            sha: Sha1::digest(bytes).to_vec(),
+            chunks: vec![],
+            directory: false,
+            executable: false,
+            link: None,
+        };
+        let m = Manifest {
+            depot: 1,
+            gid: 1,
+            files: vec![
+                entry("Celeste.bin.x86_64", elf_bytes),
+                entry("Celeste", script_bytes),
+                entry("readme.txt", txt_bytes),
+            ],
+            ..Default::default()
+        };
+        let job = DepotJob { depot: 1, manifest: m, key: vec![0; 32], old: None };
+        install(Arc::new(Cdn::new(vec![])), &dir, vec![job], Arc::new(Progress::default())).await.unwrap();
+
+        assert_eq!(fs::metadata(dir.join("Celeste.bin.x86_64")).unwrap().permissions().mode() & 0o777, 0o755);
+        assert_eq!(fs::metadata(dir.join("Celeste")).unwrap().permissions().mode() & 0o777, 0o755);
+        assert_eq!(fs::metadata(dir.join("readme.txt")).unwrap().permissions().mode() & 0o777, 0o644);
+
+        let _ = fs::remove_dir_all(&root);
     }
 }
 
