@@ -19,6 +19,8 @@ pub use profile::install_profile_forwarding;
 /// Class names [`class_name`] gives for the engine and its `IClientUser`.
 pub const ENGINE_CLASS: &str = ".?AVCSteamClient@@";
 pub const USER_CLASS: &str = ".?AVIClientUserMap@@";
+pub const FRIENDS_CLASS: &str = ".?AVIClientFriendsMap@@";
+pub const UTILS_CLASS: &str = ".?AVIClientUtilsMap@@";
 
 const LOAD_WITH_ALTERED_SEARCH_PATH: u32 = 0x8;
 const GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS: u32 = 0x4;

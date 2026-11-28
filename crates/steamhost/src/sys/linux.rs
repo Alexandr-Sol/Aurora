@@ -7,6 +7,8 @@ use std::path::Path;
 /// Class names [`class_name`] gives for the engine and its `IClientUser`.
 pub const ENGINE_CLASS: &str = "12CSteamClient";
 pub const USER_CLASS: &str = "14IClientUserMap";
+pub const FRIENDS_CLASS: &str = "17IClientFriendsMap";
+pub const UTILS_CLASS: &str = "15IClientUtilsMap";
 
 pub struct Lib(*mut c_void);
 

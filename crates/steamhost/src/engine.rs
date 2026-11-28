@@ -85,9 +85,94 @@ fn hold() {
 mod user {
     pub const GETTER: usize = 8; // IClientEngine::GetIClientUser(hUser, hPipe)
     pub const LOG_ON: usize = 1; // EResult LogOn(CSteamID)
+    pub const LOG_OFF: usize = 3; // void LogOff()
     pub const B_LOGGED_ON: usize = 4; // bool BLoggedOn()
     pub const GET_LOGON_STATE: usize = 5; // int GetLogonState()
     pub const SET_LOGIN_TOKEN: usize = 56; // void SetLoginToken(const char* token, const char* account)
+}
+
+/// `IClientFriends` slots in this build, named the same way as [`user`]'s.
+mod friends {
+    pub const GETTER: usize = 13; // IClientEngine::GetIClientFriends(hUser, hPipe)
+    pub const GET_PERSONA_STATE: usize = 4; // EPersonaState GetPersonaState()
+    pub const SET_PERSONA_STATE: usize = 5; // void SetPersonaState(EPersonaState)
+}
+
+/// `IClientUtils` slots in this build, named the same way as [`user`]'s.
+mod utils {
+    pub const GETTER: usize = 14; // IClientEngine::GetIClientUtils(hPipe)
+    pub const SET_CURRENT_UI_MODE: usize = 34; // void SetCurrentUIMode(EUIMode)
+    pub const GET_CURRENT_UI_MODE: usize = 35; // EUIMode GetCurrentUIMode()
+}
+
+/// The UI mode the official client sets at startup ("SSGL: UI mode (0->7)"
+/// in Steam's gameprocess_log.txt).
+const UI_MODE_CLIENT: c_int = 7;
+
+/// Without steamui nothing sets the UI mode; set the one the official client
+/// sets, so this session looks like it to Steam.
+fn set_ui_mode(e: *mut c_void, pipe: HSteamPipe) -> Result<(), String> {
+    sys::verify_slot(e, utils::GETTER)?;
+    // SAFETY: getter slot shaped (this, hPipe), verified in `steamclient`.
+    let cu = unsafe {
+        let get: unsafe extern "C" fn(*mut c_void, HSteamPipe) -> *mut c_void = slot(e, utils::GETTER);
+        get(e, pipe)
+    };
+    if class_name(cu).as_deref() != Some(sys::UTILS_CLASS) {
+        return Err("unsupported Steam build: GetIClientUtils didn't return IClientUtils".into());
+    }
+    sys::verify_vtable(cu, utils::GET_CURRENT_UI_MODE)?;
+    // SAFETY: IClientUtils vtable slots 0..=GET_CURRENT_UI_MODE verified above.
+    unsafe {
+        let get: unsafe extern "C" fn(*mut c_void) -> c_int = slot(cu, utils::GET_CURRENT_UI_MODE);
+        let set: unsafe extern "C" fn(*mut c_void, c_int) = slot(cu, utils::SET_CURRENT_UI_MODE);
+        let before = get(cu);
+        set(cu, UI_MODE_CLIENT);
+        eprintln!("ui mode {before} -> {}", get(cu));
+    }
+    Ok(())
+}
+
+/// Steam's `EPersonaState`: 0 Offline … 7 Invisible.
+const PERSONA_ONLINE: u32 = 1;
+const PERSONA_MAX: u32 = 7;
+
+/// This session's `IClientFriends`, with slots up to SET_PERSONA_STATE verified.
+fn client_friends(e: *mut c_void, pipe: HSteamPipe, h_user: HSteamUser) -> Result<*mut c_void, String> {
+    sys::verify_slot(e, friends::GETTER)?;
+    // SAFETY: getter slot shaped (this, hUser, hPipe), verified in `steamclient`.
+    let cf = unsafe {
+        let get: unsafe extern "C" fn(*mut c_void, HSteamUser, HSteamPipe) -> *mut c_void = slot(e, friends::GETTER);
+        get(e, h_user, pipe)
+    };
+    if class_name(cf).as_deref() != Some(sys::FRIENDS_CLASS) {
+        return Err("unsupported Steam build: GetIClientFriends didn't return IClientFriends".into());
+    }
+    sys::verify_vtable(cf, friends::SET_PERSONA_STATE)?;
+    Ok(cf)
+}
+
+/// Show this session with the status Aurora uses (so Invisible stays
+/// invisible). Needs `-nofriendsui` on our command line: without it the
+/// engine hands the change to the web Friends UI, which the host doesn't run.
+///
+/// SAFETY: `cf` comes from [`client_friends`].
+unsafe fn set_persona(cf: *mut c_void, state: u32) {
+    unsafe {
+        let get: unsafe extern "C" fn(*mut c_void) -> c_int = slot(cf, friends::GET_PERSONA_STATE);
+        let set: unsafe extern "C" fn(*mut c_void, c_int) = slot(cf, friends::SET_PERSONA_STATE);
+        let before = get(cf);
+        set(cf, state as c_int);
+        eprintln!("persona state {before} -> {}", get(cf));
+    }
+}
+
+/// The persona Aurora is using, an optional line after the credentials
+/// (Online when it's missing, as from an older Aurora).
+fn read_persona(input: &mut impl std::io::BufRead) -> u32 {
+    let mut line = String::new();
+    let _ = std::io::BufRead::read_line(&mut std::io::Read::take(&mut *input, 16), &mut line);
+    line.trim().parse().ok().filter(|s| *s <= PERSONA_MAX).unwrap_or(PERSONA_ONLINE)
 }
 
 /// The printed line that tells a parent process the host is signed in and
@@ -159,11 +244,35 @@ fn read_credentials(
 /// the global instance alive; the process exits to end the session.
 struct Session {
     _lib: Lib,
+    /// The signed-in `IClientUser` (slots 0..=SET_LOGIN_TOKEN verified).
+    user: *mut c_void,
+}
+
+impl Session {
+    /// Sign out before the process exits. Leaving without it keeps the session
+    /// open on Steam's side until it times out, and with it the game it was
+    /// playing: friends saw us in-game after the game had closed.
+    fn log_off(&self) {
+        // SAFETY: slots verified in `sign_in`; both take only `this`.
+        unsafe {
+            let log_off: unsafe extern "C" fn(*mut c_void) = slot(self.user, user::LOG_OFF);
+            let logged_on: unsafe extern "C" fn(*mut c_void) -> bool = slot(self.user, user::B_LOGGED_ON);
+            log_off(self.user);
+            for _ in 0..30 {
+                if !logged_on(self.user) {
+                    eprintln!("logged off");
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+        }
+        eprintln!("still logged on after 3s; exiting anyway");
+    }
 }
 
 /// Become the global instance and sign in with the given credentials, waiting
 /// until the engine reports logged-on (or timing out).
-fn sign_in(root: &Path, account: SecretCString, mut token: SecretCString, steam_id: u64, forward_profiles: bool) -> Result<Session, String> {
+fn sign_in(root: &Path, account: SecretCString, mut token: SecretCString, steam_id: u64, persona: u32, forward_profiles: bool) -> Result<Session, String> {
     let lib = Lib::open(root)?;
     if forward_profiles {
         #[cfg(all(windows, target_arch = "x86_64"))]
@@ -192,6 +301,9 @@ fn sign_in(root: &Path, account: SecretCString, mut token: SecretCString, steam_
     }
     token.zeroize();
     drop(token);
+    if let Err(e) = set_ui_mode(e, pipe) {
+        eprintln!("couldn't set ui mode: {e}");
+    }
     unsafe {
         let log_on: unsafe extern "C" fn(*mut c_void, u64) -> c_int = slot(cu, user::LOG_ON);
         eprintln!("LogOn -> EResult {}", log_on(cu, steam_id));
@@ -207,7 +319,16 @@ fn sign_in(root: &Path, account: SecretCString, mut token: SecretCString, steam_
             last = s;
         }
         if ok {
-            return Ok(Session { _lib: lib });
+            // Offline means Aurora itself isn't showing a status: leave it.
+            if persona != 0 {
+                match client_friends(e, pipe, h_user) {
+                    // SAFETY: from `client_friends`.
+                    Ok(cf) => unsafe { set_persona(cf, persona) },
+                    // The game still runs; friends just won't see it.
+                    Err(e) => eprintln!("couldn't set persona state: {e}"),
+                }
+            }
+            return Ok(Session { _lib: lib, user: cu });
         }
         std::thread::sleep(std::time::Duration::from_millis(500));
     }
@@ -218,9 +339,11 @@ fn sign_in(root: &Path, account: SecretCString, mut token: SecretCString, steam_
 pub fn login(root: &Path) -> Result<(), String> {
     let mut lines = std::io::stdin().lock();
     let (account, token, steam_id) = read_credentials(&mut lines)?;
-    let _session = sign_in(root, account, token, steam_id, false)?;
+    let persona = read_persona(&mut lines);
+    let session = sign_in(root, account, token, steam_id, persona, false)?;
     eprintln!("logged on");
     hold();
+    session.log_off();
     Ok(())
 }
 
@@ -230,16 +353,21 @@ pub fn login(root: &Path) -> Result<(), String> {
 pub fn serve(root: &Path) -> Result<(), String> {
     let mut lines = std::io::stdin().lock();
     let (account, token, steam_id) = read_credentials(&mut lines)?;
+    let persona = read_persona(&mut lines);
     let forward_profiles = std::env::var_os("AURORA_STEAMHOST_PROFILE_FORWARDING").is_some_and(|value| value == "1");
-    let _session = sign_in(root, account, token, steam_id, forward_profiles)?;
+    let session = sign_in(root, account, token, steam_id, persona, forward_profiles)?;
     println!("{READY}");
     use std::io::Write;
-    std::io::stdout().flush().map_err(|e| e.to_string())?;
+    if let Err(e) = std::io::stdout().flush() {
+        session.log_off();
+        return Err(e.to_string());
+    }
     eprintln!("ready; serving until stdin closes");
     // Block until the parent drops the pipe (EOF) or sends a line.
-    std::io::copy(&mut lines, &mut std::io::sink()).map_err(|e| e.to_string())?;
+    let copied = std::io::copy(&mut lines, &mut std::io::sink());
     eprintln!("stdin closed; shutting down");
-    Ok(())
+    session.log_off();
+    copied.map(|_| ()).map_err(|e| e.to_string())
 }
 
 pub fn probe(root: &Path) -> Result<(), String> {

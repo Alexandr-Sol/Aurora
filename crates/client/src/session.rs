@@ -3302,7 +3302,7 @@ impl Online {
                 // ("Logged in from another location") as soon as the game
                 // initializes Steamworks (#139). It needs the live refresh token.
                 let app = app.clone();
-                let (account, token, me) = (self.account.clone(), self.refresh_token.clone(), self.me);
+                let (account, token, me, persona) = (self.account.clone(), self.refresh_token.clone(), self.me, self.persona_state);
                 self.running.insert(app_id, 0);
                 self.stop_flags.insert(app_id, stop_flag.clone());
                 self.official.insert(app_id, dir.to_path_buf());
@@ -3350,7 +3350,7 @@ impl Online {
                     let ov = overlay.as_ref().map(|(p, t)| (*p, t.as_str()));
                     let overlay_sink = sink.clone();
                     let profile = move |target: SteamId| overlay_sink(Event::GameOverlay { app_id, dialog: "user:steamid".into(), target: target.to_string() });
-                    let cloud_dir = match launch::run_through_host_cancellable(&app, &dir2, &args, &account, &token, me, ov, vpad_started, Some(&stop_flag), started, profile) {
+                    let cloud_dir = match launch::run_through_host_cancellable(&app, &dir2, &args, &account, &token, me, persona, ov, vpad_started, Some(&stop_flag), started, profile) {
                         Ok(()) if !steam_drm => Some(dir2),
                         Ok(()) => None,
                         Err(e) => {
