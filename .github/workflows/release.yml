@@ -112,17 +112,17 @@ jobs:
       # app and the steamhost helper (the headless Steam host for DRM games);
       # tests for the crates that are platform-neutral.
       - name: Test
-        run: cargo test --release --locked -p i18n -p ui -p vdf -p model -p store -p vk_overlay -p html_shim
+        run: cargo test --release --locked -p i18n -p ui -p vdf -p model -p store -p vk_overlay -p html_shim -p html_helper
 
       - name: Build
-        run: cargo build --release --locked -p aurora -p steamhost -p vk_overlay -p html_shim
+        run: cargo build --release --locked -p aurora -p steamhost -p vk_overlay -p html_shim -p html_helper
 
       # Ubuntu 22.04 has glibc 2.35, so the binaries also start on older
       # distros (Ubuntu 22.04, Mint 21, Debian 12). Fail if one needs newer.
       - name: Check the glibc the binaries need
         run: |
           max=2.35
-          for f in target/release/aurora target/release/steamhost target/release/libVkLayer_aurora_overlay.so target/release/libaurora_htmlsurface.so "$RUNNER_TEMP/libSDL3.so.0"; do
+          for f in target/release/aurora target/release/steamhost target/release/libVkLayer_aurora_overlay.so target/release/libaurora_htmlsurface.so target/release/aurora-html-helper "$RUNNER_TEMP/libSDL3.so.0"; do
             need=$(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -n1)
             echo "$f needs glibc $need"
             if [ "$(printf '%s\n%s\n' "$need" "$max" | sort -V | tail -n1)" != "$max" ]; then
@@ -135,7 +135,7 @@ jobs:
           name=Aurora-Linux-x86_64
           mkdir -p dist/$name
           cp target/release/aurora target/release/steamhost target/release/libVkLayer_aurora_overlay.so \
-             target/release/libaurora_htmlsurface.so \
+             target/release/libaurora_htmlsurface.so target/release/aurora-html-helper \
              "$RUNNER_TEMP/libSDL3.so.0" "$RUNNER_TEMP/SDL3-LICENSE.txt" \
              README.md LICENSE assets/icon-256.png dist/$name/
           tar -C dist -czf dist/$name.tar.gz $name
@@ -275,7 +275,7 @@ jobs:
           rm -rf work-deb deb && mkdir -p work-deb && tar -C work-deb -xzf dist/$name.tar.gz
           install -d $root/DEBIAN $root/opt/aurora $root/usr/bin $root/usr/share/applications \
             $root/usr/share/icons/hicolor/256x256/apps $root/usr/share/doc/aurora
-          install -m755 $src/aurora $src/steamhost $src/libVkLayer_aurora_overlay.so $src/libaurora_htmlsurface.so $root/opt/aurora/
+          install -m755 $src/aurora $src/steamhost $src/libVkLayer_aurora_overlay.so $src/libaurora_htmlsurface.so $src/aurora-html-helper $root/opt/aurora/
           if [ -f $src/libSDL3.so.0 ]; then install -m755 $src/libSDL3.so.0 $root/opt/aurora/; fi
           if [ -f $src/SDL3-LICENSE.txt ]; then install -m644 $src/SDL3-LICENSE.txt $root/usr/share/doc/aurora/SDL3-LICENSE.txt; fi
           for dll in steamclient64.dll steamclient32.dll; do

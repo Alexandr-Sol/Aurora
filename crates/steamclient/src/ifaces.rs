@@ -160,10 +160,14 @@ pub fn imp(kind: &str, name: &str) -> Option<Fp> {
         ("ISteamRemoteStorage", "GetQuota") => f!(rs_quota),
         ("ISteamRemoteStorage", "GetQuota32") => f!(rs_quota32),
 
-        // ISteamHTMLSurface (headless: complete CreateBrowser so games that
-        // initialize an HTML surface at boot don't hang waiting for CEF)
-        ("ISteamHTMLSurface", "Init" | "Shutdown") => f!(yes),
+        // ISteamHTMLSurface (complete CreateBrowser and spawn on-demand
+        // aurora-html-helper on LoadURL for interactive sign-in flows)
+        ("ISteamHTMLSurface", "Init") => f!(yes),
+        ("ISteamHTMLSurface", "Shutdown") => f!(html_shutdown),
         ("ISteamHTMLSurface", "CreateBrowser") => f!(html_create_browser),
+        ("ISteamHTMLSurface", "RemoveBrowser") => f!(html_remove_browser),
+        ("ISteamHTMLSurface", "LoadURL") => f!(html_load_url),
+        ("ISteamHTMLSurface", "SetSize") => f!(html_set_size),
         ("ISteamRemoteStorage", "GetLocalFileChange") => f!(empty_str),
 
         // ISteamMatchmaking: Steam lobbies (lobby.rs); P2P packets (p2p.rs).
@@ -411,6 +415,200 @@ extern "C" fn html_create_browser(_t: This, _ua: *const c_char, _css: *const c_c
     let call = g.new_call();
     g.complete(call, cb::HTML_BROWSER_READY, handle.to_le_bytes().to_vec(), false);
     call
+}
+
+struct HtmlHelperProc {
+    stdin: std::process::ChildStdin,
+    last_size: (u32, u32),
+}
+
+static HTML_HELPERS: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<u32, HtmlHelperProc>>> =
+    std::sync::OnceLock::new();
+
+fn html_helpers() -> &'static std::sync::Mutex<std::collections::HashMap<u32, HtmlHelperProc>> {
+    HTML_HELPERS.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+fn find_html_helper() -> PathBuf {
+    if let Some(p) = std::env::var_os("AURORA_HTML_HELPER").filter(|s| !s.is_empty()).map(PathBuf::from) {
+        if p.is_file() {
+            return p;
+        }
+    }
+    let bin = if cfg!(windows) { "aurora-html-helper.exe" } else { "aurora-html-helper" };
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let candidate = dir.join(bin);
+            if candidate.is_file() {
+                return candidate;
+            }
+        }
+    }
+    PathBuf::from(bin)
+}
+
+fn struct_to_bytes<T: Copy>(v: &T) -> Vec<u8> {
+    let ptr = (v as *const T).cast::<u8>();
+    unsafe { std::slice::from_raw_parts(ptr, std::mem::size_of::<T>()).to_vec() }
+}
+
+#[cfg_attr(windows, repr(C))]
+#[cfg_attr(not(windows), repr(C, packed(4)))]
+#[derive(Clone, Copy)]
+struct HtmlStartRequestCb {
+    handle: u32,
+    url: *const c_char,
+    target: *const c_char,
+    post: *const c_char,
+    is_redirect: u8,
+}
+
+#[cfg_attr(windows, repr(C))]
+#[cfg_attr(not(windows), repr(C, packed(4)))]
+#[derive(Clone, Copy)]
+struct HtmlUrlChangedCb {
+    handle: u32,
+    url: *const c_char,
+    post: *const c_char,
+    is_redirect: u8,
+    title: *const c_char,
+    new_navigation: u8,
+}
+
+#[cfg_attr(windows, repr(C))]
+#[cfg_attr(not(windows), repr(C, packed(4)))]
+#[derive(Clone, Copy)]
+struct HtmlFinishedRequestCb {
+    handle: u32,
+    url: *const c_char,
+    title: *const c_char,
+}
+
+fn spawn_html_helper(handle: u32, initial_size: (u32, u32)) -> Option<HtmlHelperProc> {
+    use std::io::BufRead;
+    use std::process::{Command, Stdio};
+
+    let bin = find_html_helper();
+    let mut cmd = Command::new(&bin);
+    cmd.arg("--title")
+        .arg("Sign In")
+        .arg("--width")
+        .arg(initial_size.0.clamp(320, 3840).to_string())
+        .arg("--height")
+        .arg(initial_size.1.clamp(240, 2160).to_string())
+        .env_remove("LD_PRELOAD")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let mut child = cmd.spawn().ok()?;
+    let stdin = child.stdin.take()?;
+    let stdout = child.stdout.take()?;
+
+    std::thread::spawn(move || {
+        let reader = std::io::BufReader::new(stdout);
+        for line in reader.lines() {
+            let Ok(line) = line else { break };
+            let line = line.trim_end_matches(['\r', '\n']);
+            if let Some(rest) = line.strip_prefix("START ") {
+                if let Some((redir, url)) = rest.split_once(' ') {
+                    let mut g = lock();
+                    let url_p = g.intern(url);
+                    let empty = g.intern("");
+                    let cb_data = struct_to_bytes(&HtmlStartRequestCb {
+                        handle,
+                        url: url_p,
+                        target: empty,
+                        post: empty,
+                        is_redirect: u8::from(redir == "1"),
+                    });
+                    g.post(cb::HTML_START_REQUEST, cb_data);
+                }
+            } else if let Some(rest) = line.strip_prefix("URL ") {
+                if let Some((redir, url)) = rest.split_once(' ') {
+                    let mut g = lock();
+                    let url_p = g.intern(url);
+                    let empty = g.intern("");
+                    let cb_data = struct_to_bytes(&HtmlUrlChangedCb {
+                        handle,
+                        url: url_p,
+                        post: empty,
+                        is_redirect: u8::from(redir == "1"),
+                        title: empty,
+                        new_navigation: 1,
+                    });
+                    g.post(cb::HTML_URL_CHANGED, cb_data);
+                }
+            } else if let Some(url) = line.strip_prefix("FINISHED ") {
+                let mut g = lock();
+                let url_p = g.intern(url);
+                let empty = g.intern("");
+                let cb_data = struct_to_bytes(&HtmlFinishedRequestCb { handle, url: url_p, title: empty });
+                g.post(cb::HTML_FINISHED_REQUEST, cb_data);
+            } else if line == "CLOSED" {
+                lock().post(cb::HTML_CLOSE_BROWSER, handle.to_le_bytes().to_vec());
+                break;
+            }
+        }
+        let _ = child.wait();
+        if let Ok(mut map) = html_helpers().lock() {
+            map.remove(&handle);
+        }
+    });
+
+    Some(HtmlHelperProc { stdin, last_size: initial_size })
+}
+
+extern "C" fn html_load_url(_t: This, handle: u32, url: *const c_char, _post: *const c_char) {
+    use std::io::Write;
+    let url = unsafe { text(url) }.replace(['\r', '\n'], "");
+    if url.is_empty() {
+        return;
+    }
+    let Ok(mut map) = html_helpers().lock() else { return };
+    if !map.contains_key(&handle) {
+        if let Some(proc) = spawn_html_helper(handle, (700, 720)) {
+            map.insert(handle, proc);
+        }
+    }
+    if let Some(proc) = map.get_mut(&handle) {
+        let _ = writeln!(proc.stdin, "LOAD {url}");
+        let _ = proc.stdin.flush();
+    }
+}
+
+extern "C" fn html_set_size(_t: This, handle: u32, w: u32, h: u32) {
+    use std::io::Write;
+    if w == 0 || h == 0 {
+        return;
+    }
+    let Ok(mut map) = html_helpers().lock() else { return };
+    if let Some(proc) = map.get_mut(&handle) {
+        if proc.last_size != (w, h) {
+            proc.last_size = (w, h);
+            let _ = writeln!(proc.stdin, "SIZE {w} {h}");
+            let _ = proc.stdin.flush();
+        }
+    }
+}
+
+extern "C" fn html_remove_browser(_t: This, handle: u32) {
+    use std::io::Write;
+    let Ok(mut map) = html_helpers().lock() else { return };
+    if let Some(mut proc) = map.remove(&handle) {
+        let _ = writeln!(proc.stdin, "CLOSE");
+        let _ = proc.stdin.flush();
+    }
+}
+
+extern "C" fn html_shutdown(_t: This) -> bool {
+    use std::io::Write;
+    if let Ok(mut map) = html_helpers().lock() {
+        for (_, mut proc) in map.drain() {
+            let _ = writeln!(proc.stdin, "CLOSE");
+            let _ = proc.stdin.flush();
+        }
+    }
+    true
 }
 
 /// `<Steam>/userdata/<account id>/<app id>`.

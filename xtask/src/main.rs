@@ -99,13 +99,15 @@ fn package() -> Result {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
 
-    cargo(&root, &["build", "--release", "-p", "aurora", "-p", "steamclient", "-p", "steamhost"], &[], None)?;
+    cargo(&root, &["build", "--release", "-p", "aurora", "-p", "steamclient", "-p", "steamhost", "-p", "html_helper"], &[], None)?;
     let release = root.join("target").join("release");
     copy(&release.join("aurora.exe"), &stage.join("aurora.exe"))?;
     copy(&release.join("steamclient.dll"), &stage.join("steamclient.dll"))?;
     // The headless Steam host for Steam-DRM games (loads the user's own
     // steamclient64.dll; nothing of Valve's is bundled).
     copy(&release.join("steamhost.exe"), &stage.join("steamhost.exe"))?;
+    // On-demand WebView2 helper for games that call ISteamHTMLSurface::LoadURL.
+    copy(&release.join("aurora-html-helper.exe"), &stage.join("aurora-html-helper.exe"))?;
     // SDL3 reads PlayStation, Switch and other non-Xbox controllers for games
     // (crates/client/src/pads.rs). Prefer SIR_SDL3 if set, otherwise use the
     // vendored official build and include its zlib license notice.
