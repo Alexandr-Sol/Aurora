@@ -25,8 +25,9 @@ pub struct LoginForm {
     pub adding: bool,
     /// A password login is in flight.
     pub(crate) submitted: bool,
-    /// The last failure came from a password attempt (show its error).
-    pub(crate) password_error: bool,
+    /// The last failure came from a password attempt (show its error even after
+    /// the background QR refresh clears `state.last_error`).
+    pub(crate) password_error: Option<String>,
     pub(crate) qr_requested: bool,
     pub(crate) qr_failed: bool,
     pub(crate) qr_cache: Option<(String, Vec<bool>, usize)>,
@@ -45,15 +46,26 @@ pub struct LoginForm {
 }
 
 impl LoginForm {
-    pub fn on_failed(&mut self) {
-        self.password_error = self.submitted;
-        if !self.submitted {
+    pub fn on_failed(&mut self, msg: &str) {
+        if self.submitted {
+            self.password_error = Some(msg.to_string());
+        } else {
             self.qr_failed = true;
         }
         self.submitted = false;
         self.qr_requested = false;
         self.signing_in = None;
         self.show_password = false;
+    }
+
+    pub(crate) fn submit_password(&mut self) -> Command {
+        self.submitted = true;
+        self.password_error = None;
+        self.show_password = false;
+        Command::LoginPassword {
+            account: self.account.trim().to_string(),
+            password: std::mem::take(&mut self.password),
+        }
     }
 }
 
@@ -291,6 +303,7 @@ fn saved(app: &mut SteamApp, ui: &mut Ui, t: &Theme) {
     }
     if add {
         app.login.adding = true;
+        app.login.password_error = None;
         app.state.last_error = None;
     }
 }
@@ -370,11 +383,9 @@ fn form_and_qr(app: &mut SteamApp, ui: &mut Ui, t: &Theme, phase: &Phase) {
                         && !pass_focus
                         && app.login.osk_field != Some(LoginField::Password),
                 );
-                if app.login.password_error {
-                    if let Some(e) = &app.state.last_error {
-                        ui.add_space(6.0);
-                        ui.add(egui::Label::new(w::text(format!("{}  {}", icons::WARNING, i18n::tr_dyn(e)), 12.5, t.danger)).wrap());
-                    }
+                if let Some(e) = &app.login.password_error {
+                    ui.add_space(6.0);
+                    ui.add(egui::Label::new(w::text(format!("{}  {}", icons::WARNING, i18n::tr_dyn(e)), 12.5, t.danger)).wrap());
                 }
                 ui.add_space(if osk_open { 12.0 } else { 18.0 });
                 let ready = !app.login.account.trim().is_empty() && !app.login.password.is_empty();
@@ -386,9 +397,8 @@ fn form_and_qr(app: &mut SteamApp, ui: &mut Ui, t: &Theme, phase: &Phase) {
                     .inner
                     .clicked();
                 if ready && (clicked || pass_lost_enter) {
-                    app.login.submitted = true;
-                    app.login.show_password = false;
-                    app.client.send(Command::LoginPassword { account: app.login.account.trim().to_string(), password: std::mem::take(&mut app.login.password) });
+                    let cmd = app.login.submit_password();
+                    app.client.send(cmd);
                 }
             });
             ui.add_space(if osk_open { 8.0 } else { 12.0 });
@@ -400,6 +410,7 @@ fn form_and_qr(app: &mut SteamApp, ui: &mut Ui, t: &Theme, phase: &Phase) {
                     ui.label(w::text("·", 12.5, t.text_faint));
                     if ui.link(w::text(t!("Saved accounts"), 12.5, t.text_dim)).clicked() {
                         app.login.adding = false;
+                        app.login.password_error = None;
                     }
                 }
             });
@@ -468,12 +479,7 @@ pub(crate) fn apply_form_osk_key(
                 && !form.account.trim().is_empty()
                 && !form.password.is_empty()
             {
-                form.submitted = true;
-                form.show_password = false;
-                Some(Command::LoginPassword {
-                    account: form.account.trim().to_string(),
-                    password: std::mem::take(&mut form.password),
-                })
+                Some(form.submit_password())
             } else {
                 None
             }
@@ -670,5 +676,35 @@ mod tests {
             other => panic!("expected SubmitCode, got {other:?}"),
         }
         assert!(form.code.is_empty());
+    }
+
+    #[test]
+    fn password_error_survives_background_qr_refresh_and_clears_on_resubmit() {
+        let mut form = LoginForm {
+            account: "alice".into(),
+            password: "wrong".into(),
+            qr_requested: true,
+            ..Default::default()
+        };
+        let _ = form.submit_password();
+        assert!(form.submitted);
+        assert!(form.password_error.is_none());
+
+        // Password login fails: error is kept on LoginForm even though QR resets.
+        form.on_failed("Incorrect account name or password");
+        assert_eq!(form.password_error.as_deref(), Some("Incorrect account name or password"));
+        assert!(!form.submitted);
+        assert!(!form.qr_requested);
+        assert!(!form.qr_failed);
+
+        // A later QR expiry (submitted == false) must not wipe the password error.
+        form.on_failed("The login session expired, try again");
+        assert!(form.qr_failed);
+        assert_eq!(form.password_error.as_deref(), Some("Incorrect account name or password"));
+
+        // Submitting a new password clears the stale error.
+        form.password = "better".into();
+        let _ = form.submit_password();
+        assert!(form.password_error.is_none());
     }
 }

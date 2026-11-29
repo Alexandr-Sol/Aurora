@@ -615,10 +615,10 @@ impl SteamApp {
                 Event::Cart(lines) => {
                     self.cart_count = Some(lines.len());
                 }
-                Event::LoginFailed(_) => {
+                Event::LoginFailed(msg) => {
                     self.prefs.auto_login = None;
                     self.saved = client::store::load();
-                    self.login.on_failed();
+                    self.login.on_failed(msg);
                 }
                 Event::AccountInfo { .. } => self.saved = client::store::load(),
                 Event::GroupJoined(gid) => {

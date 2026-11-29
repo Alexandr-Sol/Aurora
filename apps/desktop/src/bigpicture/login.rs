@@ -321,6 +321,7 @@ fn show_inner(bp: &mut BigPicture, app: &mut SteamApp, ui: &mut Ui) {
                             }
                             LoginScreen::Form if !app.saved.is_empty() => {
                                 app.login.adding = false;
+                                app.login.password_error = None;
                                 app.state.last_error = None;
                             }
                             _ => {}
@@ -1285,6 +1286,7 @@ fn draw_saved(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> Option<Id> {
     } else if add {
         f.app.login.bp_forget_confirm = None;
         f.app.login.adding = true;
+        f.app.login.password_error = None;
         f.app.state.last_error = None;
         f.app.login.bp_osk_open = false;
         f.app.login.osk_field = Some(LoginField::Account);
@@ -1359,9 +1361,7 @@ fn draw_form(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, phase: &Phase) -> 
     }
     y += 54.0 * s + 14.0 * s;
 
-    if f.app.login.password_error
-        && let Some(e) = &f.app.state.last_error
-    {
+    if let Some(e) = &f.app.login.password_error {
         paint::line(&p, pos2(left, y), Align2::LEFT_TOP, &format!("{}  {}", icons::WARNING, i18n::tr_dyn(e)), w::font(16.0 * s), f.t.danger, form_w);
         y += 28.0 * s;
     } else {
@@ -1372,12 +1372,8 @@ fn draw_form(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, phase: &Phase) -> 
     let sign_r = Rect::from_min_size(pos2(left, y), vec2(form_w, 56.0 * s));
     let sign_kind = if ready && !busy { Kind::Primary } else { Kind::Muted };
     if pill_btn(bp, ui, f, form_signin_id(), sign_r, None, sign_label, sign_kind) && ready && !busy {
-        f.app.login.submitted = true;
-        f.app.login.show_password = false;
-        f.app.client.send(Command::LoginPassword {
-            account: f.app.login.account.trim().to_string(),
-            password: std::mem::take(&mut f.app.login.password),
-        });
+        let cmd = f.app.login.submit_password();
+        f.app.client.send(cmd);
     }
     y += 56.0 * s + 16.0 * s;
 
@@ -1395,6 +1391,7 @@ fn draw_form(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, phase: &Phase) -> 
         let saved_r = Rect::from_min_size(pos2(kbd_r.right() + 12.0 * s, y), vec2(saved_w, 44.0 * s));
         if compact_btn(bp, ui, f, form_saved_btn_id(), saved_r, Some(icons::USERS), t!("Saved accounts"), false) {
             f.app.login.adding = false;
+            f.app.login.password_error = None;
             f.app.state.last_error = None;
         }
     }
