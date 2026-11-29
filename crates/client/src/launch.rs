@@ -1511,7 +1511,7 @@ pub fn run_through_host(
     ignore_physical_pads: bool,
     started: impl FnOnce(),
 ) -> Result<(), String> {
-    run_through_host_cancellable(app, install_dir, args, account, token, steam_id, overlay, ignore_physical_pads, None, started, |_| {})
+    run_through_host_cancellable(app, install_dir, args, account, token, steam_id, model::PersonaState::Online, overlay, ignore_physical_pads, None, started, |_| {})
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1522,6 +1522,7 @@ pub(crate) fn run_through_host_cancellable(
     account: &str,
     token: &str,
     steam_id: u64,
+    persona: model::PersonaState,
     overlay: Option<(u16, &str)>,
     ignore_physical_pads: bool,
     stop: Option<&std::sync::atomic::AtomicBool>,
@@ -1536,8 +1537,12 @@ pub(crate) fn run_through_host_cancellable(
     let root = local::find_steam_root().ok_or("no Steam install found for the headless host")?;
 
     let mut cmd = Command::new(&bin);
-    // Valve's switches for no assert minidumps, crash dialog or monitor.
-    cmd.arg("serve").arg(&root).args(["-noassert", "-nocrashdialog", "-nocrashmonitor"]);
+    // Valve's switches for no assert minidumps, crash dialog or monitor, and
+    // -nofriendsui: otherwise the engine leaves sending our persona to the
+    // web Friends UI (steamwebhelper), which the host doesn't run, so Steam
+    // never sees this session's status or the game it plays and friends
+    // don't see us in-game (CUserFriends::SetPersonaState, friendsuihelpers).
+    cmd.arg("serve").arg(&root).args(["-noassert", "-nocrashdialog", "-nocrashmonitor", "-nofriendsui"]);
     cmd.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     let disable_profile_forwarding = std::env::var_os("AURORA_STEAMHOST_PROFILE_FORWARDING").is_some_and(|value| value == "0");
     let forward_profiles = cfg!(all(windows, target_arch = "x86_64")) && app_overlay_enabled(app.app_id) && !disable_profile_forwarding;
@@ -1563,6 +1568,8 @@ pub(crate) fn run_through_host_cancellable(
                     tracing::warn!("steamhost profile forwarding unavailable: {reason}");
                 } else if line == "profile forwarding enabled" {
                     tracing::info!("steamhost profile forwarding enabled");
+                } else if line.starts_with("couldn't set persona state") || line.starts_with("couldn't set ui mode") || line.starts_with("still logged on after") {
+                    tracing::warn!("steamhost: {line}");
                 } else {
                     tracing::debug!("steamhost: {line}");
                 }
@@ -1572,8 +1579,10 @@ pub(crate) fn run_through_host_cancellable(
     }
 
     // Credentials over the pipe, which we hold open to keep the host alive.
+    // Then our status: the host's session is the one friends see playing, so
+    // it shows the status picked in Aurora (Invisible stays invisible).
     let mut stdin = host.stdin.take().ok_or("host stdin unavailable")?;
-    stdin.write_all(format!("{account}\n{token}\n{steam_id}\n").as_bytes()).map_err(|e| format!("couldn't send credentials to the host: {e}"))?;
+    stdin.write_all(format!("{account}\n{token}\n{steam_id}\n{}\n", persona.as_u32()).as_bytes()).map_err(|e| format!("couldn't send credentials to the host: {e}"))?;
     stdin.flush().ok();
 
     // Keep reading after the ready marker so the running host can send profile requests.
