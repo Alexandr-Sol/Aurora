@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.0.0-rc7](https://github.com/mollie2999/Aurora/compare/v1.0.0-rc6...v1.0.0-rc7) (2026-11-29)
+
+### New
+
+* **Chat image attachments, animated GIFs & windowless game overlay:** added an attachment menu in chat (images, latest screenshot, and trade offer links) with animated GIF playback, inline screenshot previews, overlay chat attachment support, and overlay support for windowless Steam games, along with stale overlay viewport, tray-exit window flash, and translation fixes. ([#132](https://github.com/mollie2999/Aurora/pull/132))
+* **Linux Steam Proton prefix reuse & launch options import:** reused Steam's `compatdata/<app_id>` Proton prefixes for imported non-Steam shortcuts, added **Import from Steam** for per-app launch options from `localconfig.vdf` (with case-insensitive `%command%` matching), and added **Show Proton prefix folder** actions with translations. ([#145](https://github.com/mollie2999/Aurora/pull/145))
+* **Aurora Square theme:** added the **Aurora Square** theme and respected `radius = 0` for window and widget corners. ([#143](https://github.com/mollie2999/Aurora/pull/143))
+
+### Fixes
+
+* **Headless `ISteamHTMLSurface` & interactive webview helper:** fixed per-version `ISteamClient` vtable slots (`SteamClient020`) in `html_shim` and added the on-demand `aurora-html-helper` interactive webview helper for games requiring interactive in-game HTML flows. ([#153](https://github.com/mollie2999/Aurora/pull/153))
+* **Headless host `LoggedInElsewhere` & in-game presence:** stopped sending duplicate CM `GamesPlayed` updates during `HeadlessHost` launches to prevent `LoggedInElsewhere` kicks, and updated `steamhost` (`-nofriendsui`, persona syncing, and clean logoff on exit) so friends reliably see your in-game status while respecting Invisible mode. ([#146](https://github.com/mollie2999/Aurora/pull/146), [#149](https://github.com/mollie2999/Aurora/pull/149))
+* **Depot & Workshop downloads:** fixed CDN server probing and stall timeouts, passed download concurrency through to Workshop downloads, and marked unflagged ELF, shebang, and Mach-O binaries executable on Unix. ([#147](https://github.com/mollie2999/Aurora/pull/147), [#148](https://github.com/mollie2999/Aurora/pull/148))
+* **FFmpeg video playback:** broke an FFmpeg audio pipe deadlock and batched AAC decoding for smoother playback. ([#142](https://github.com/mollie2999/Aurora/pull/142))
+* **Window resize handles:** kept resize handle hit areas constrained to the window edge strips. ([#144](https://github.com/mollie2999/Aurora/pull/144))
+
+### Credits
+
+* Thanks to **[@liathy](https://github.com/liathy)** for contributing windowless Steam game overlay support, chat image/GIF attachments and inline screenshot previews, and the headless host in-game presence fix ([#132](https://github.com/mollie2999/Aurora/pull/132), [#149](https://github.com/mollie2999/Aurora/pull/149)).
+
 ## [1.0.0-rc6](https://github.com/mollie2999/Aurora/compare/v1.0.0-rc5...v1.0.0-rc6) (2026-11-28)
 
 ### New
