@@ -805,20 +805,30 @@ fn combo_matches(keymap: &[u8; 32], req_mods: u8, kc_key: u8, mods_kc: (u8, u8, 
     held == (req_mods & 0x07)
 }
 
-fn is_ancestor_of(x11: &X11, dpy: *mut Display, maybe_anc: Window, mut child: Window) -> bool {
-    let Some(query_tree) = x11.XQueryTree else { return false };
-    for _ in 0..8 {
-        let mut root: Window = 0;
-        let mut parent: Window = 0;
-        let mut children: *mut Window = std::ptr::null_mut();
-        let mut nchildren: c_uint = 0;
-        let ok = unsafe { query_tree(dpy, child, &mut root, &mut parent, &mut children, &mut nchildren) };
-        if !children.is_null() {
-            if let Some(free_fn) = x11.XFree {
-                unsafe { free_fn(children.cast()) };
-            }
+fn query_parent(x11: &X11, dpy: *mut Display, w: Window) -> Option<(Window, Window)> {
+    let query_tree = x11.XQueryTree?;
+    let mut root: Window = 0;
+    let mut parent: Window = 0;
+    let mut children: *mut Window = std::ptr::null_mut();
+    let mut nchildren: c_uint = 0;
+    let ok = unsafe { query_tree(dpy, w, &mut root, &mut parent, &mut children, &mut nchildren) };
+    if !children.is_null() {
+        if let Some(free_fn) = x11.XFree {
+            unsafe { free_fn(children.cast()) };
         }
-        if ok == 0 || parent == 0 || parent == root {
+    }
+    (ok != 0).then_some((root, parent))
+}
+
+fn is_ancestor_with<F>(maybe_anc: Window, mut child: Window, parent_of: &F) -> bool
+where
+    F: Fn(Window) -> Option<(Window, Window)>,
+{
+    for _ in 0..8 {
+        let Some((root, parent)) = parent_of(child) else {
+            return false;
+        };
+        if parent == 0 || parent == root {
             return false;
         }
         if parent == maybe_anc {
@@ -829,19 +839,40 @@ fn is_ancestor_of(x11: &X11, dpy: *mut Display, maybe_anc: Window, mut child: Wi
     false
 }
 
-fn window_has_focus(x11: &X11, dpy: *mut Display, win: Window, shield: Window) -> bool {
-    let Some(get_focus) = x11.XGetInputFocus else { return false };
-    let mut focus: Window = 0;
-    let mut revert: c_int = 0;
-    unsafe { get_focus(dpy, &mut focus, &mut revert) };
+fn window_has_focus_with<F>(win: Window, shield: Window, focus: Window, parent_of: F) -> bool
+where
+    F: Fn(Window) -> Option<(Window, Window)>,
+{
     // 0 = None, 1 = PointerRoot
-    if focus <= 1 {
+    if focus <= 1 || win == 0 {
         return false;
     }
     if focus == win || (shield != 0 && focus == shield) {
         return true;
     }
-    is_ancestor_of(x11, dpy, win, focus)
+    // Accept both directions:
+    // - `win` is an ancestor of `focus` (e.g. game's child input window)
+    // - `focus` is a non-root ancestor of `win` (e.g. Wine/Proton's top-level
+    //   game window wrapping a DXVK child Vulkan surface window, or a WM frame)
+    if is_ancestor_with(win, focus, &parent_of) || is_ancestor_with(focus, win, &parent_of) {
+        return true;
+    }
+    // Also accept sibling child windows inside the same non-root parent
+    // (e.g. a Wine child input/IME HWND alongside a child Vulkan HWND).
+    if let (Some((root_w, p_win)), Some((root_f, p_focus))) = (parent_of(win), parent_of(focus)) {
+        if p_win != 0 && p_win != root_w && p_win == p_focus && p_focus != root_f {
+            return true;
+        }
+    }
+    false
+}
+
+fn window_has_focus(x11: &X11, dpy: *mut Display, win: Window, shield: Window) -> bool {
+    let Some(get_focus) = x11.XGetInputFocus else { return false };
+    let mut focus: Window = 0;
+    let mut revert: c_int = 0;
+    unsafe { get_focus(dpy, &mut focus, &mut revert) };
+    window_has_focus_with(win, shield, focus, |w| query_parent(x11, dpy, w))
 }
 
 unsafe fn create_shield(x11: &X11, dpy: *mut Display, win: Window, win_w: u32, win_h: u32, arrow_cursor: Cursor) -> Window {
@@ -1588,5 +1619,53 @@ mod tests {
         assert_eq!(map_x11_button(4, true, 10.0, 20.0), Some(Input::Wheel { x: 0.0, y: 1.0 }));
         assert_eq!(map_x11_button(4, false, 10.0, 20.0), None);
         assert_eq!(map_x11_button(5, true, 10.0, 20.0), Some(Input::Wheel { x: 0.0, y: -1.0 }));
+    }
+
+    #[test]
+    fn window_has_focus_handles_wine_child_surfaces_ancestors_and_siblings() {
+        const ROOT: Window = 0x378;
+        const WM_FRAME: Window = 0xc002bd;
+        const TOP_GAME: Window = 0x2800001;
+        const VK_CHILD: Window = 0x260005d;
+        const INPUT_CHILD: Window = 0x2800009;
+        const SHIELD: Window = 0x2600099;
+        const OTHER_FRAME: Window = 0xc00300;
+        const OTHER_APP: Window = 0x360000e;
+
+        // Hierarchy:
+        // ROOT -> WM_FRAME -> TOP_GAME -> { VK_CHILD -> SHIELD, INPUT_CHILD }
+        // ROOT -> OTHER_FRAME -> OTHER_APP
+        let parent_of = |w: Window| -> Option<(Window, Window)> {
+            let p = match w {
+                ROOT => 0,
+                WM_FRAME | OTHER_FRAME => ROOT,
+                TOP_GAME => WM_FRAME,
+                VK_CHILD | INPUT_CHILD => TOP_GAME,
+                SHIELD => VK_CHILD,
+                OTHER_APP => OTHER_FRAME,
+                _ => return None,
+            };
+            Some((ROOT, p))
+        };
+
+        // Direct match & shield match
+        assert!(window_has_focus_with(VK_CHILD, SHIELD, VK_CHILD, parent_of));
+        assert!(window_has_focus_with(VK_CHILD, SHIELD, SHIELD, parent_of));
+        // Wine/Proton case: focus is on top-level game window, Vulkan surface is a child window
+        assert!(window_has_focus_with(VK_CHILD, 0, TOP_GAME, parent_of));
+        // Reparenting WM frame focused above top-level game window
+        assert!(window_has_focus_with(VK_CHILD, 0, WM_FRAME, parent_of));
+        // Reverse case: Vulkan surface is top-level, focus is on child input window
+        assert!(window_has_focus_with(TOP_GAME, 0, INPUT_CHILD, parent_of));
+        // Sibling child window inside the same non-root game parent
+        assert!(window_has_focus_with(VK_CHILD, 0, INPUT_CHILD, parent_of));
+
+        // Negative cases: None, PointerRoot, Root, unrelated app, unrelated frame, win=0
+        assert!(!window_has_focus_with(VK_CHILD, 0, 0, parent_of));
+        assert!(!window_has_focus_with(VK_CHILD, 0, 1, parent_of));
+        assert!(!window_has_focus_with(VK_CHILD, 0, ROOT, parent_of));
+        assert!(!window_has_focus_with(VK_CHILD, 0, OTHER_APP, parent_of));
+        assert!(!window_has_focus_with(VK_CHILD, 0, OTHER_FRAME, parent_of));
+        assert!(!window_has_focus_with(0, 0, TOP_GAME, parent_of));
     }
 }
