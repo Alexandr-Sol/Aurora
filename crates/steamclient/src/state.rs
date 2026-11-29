@@ -24,6 +24,10 @@ pub mod cb {
     pub const REMOTE_STORAGE_FILE_WRITE_ASYNC_COMPLETE: i32 = 1331;
     pub const REMOTE_STORAGE_FILE_READ_ASYNC_COMPLETE: i32 = 1332;
     pub const HTML_BROWSER_READY: i32 = 4501;
+    pub const HTML_CLOSE_BROWSER: i32 = 4504;
+    pub const HTML_URL_CHANGED: i32 = 4505;
+    pub const HTML_FINISHED_REQUEST: i32 = 4506;
+    pub const HTML_START_REQUEST: i32 = 4513;
 }
 
 pub const RESULT_OK: i32 = 1;

@@ -45,7 +45,7 @@ install -d \
     "$appdir/usr/share/licenses/aurora" \
     "$appdir/usr/share/doc/aurora"
 
-install -m755 "$src/aurora" "$src/steamhost" "$src/libVkLayer_aurora_overlay.so" "$src/libaurora_htmlsurface.so" "$appdir/opt/aurora/"
+install -m755 "$src/aurora" "$src/steamhost" "$src/libVkLayer_aurora_overlay.so" "$src/libaurora_htmlsurface.so" "$src/aurora-html-helper" "$appdir/opt/aurora/"
 if [[ -f "$src/libSDL3.so.0" ]]; then
     install -m755 "$src/libSDL3.so.0" "$appdir/opt/aurora/libSDL3.so.0"
 fi
