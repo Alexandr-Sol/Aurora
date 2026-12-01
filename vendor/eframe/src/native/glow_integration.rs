@@ -820,20 +820,28 @@ impl GlowWinitRunning<'_> {
                 .actions_requested
                 .iter()
                 .any(egui_winit::ActionRequested::wants_paint);
-            let wants_pixels = wants_paint
-                && (viewport_id != ViewportId::ROOT
-                    || viewport.actions_requested.iter().any(|action| {
-                        matches!(action, egui_winit::ActionRequested::Screenshot(_))
-                    }));
+            let has_screenshot = viewport
+                .actions_requested
+                .iter()
+                .any(|action| matches!(action, egui_winit::ActionRequested::Screenshot(_)));
             // A hidden window is not painted, since nothing would be shown — unless someone
             // wants the pixels anyway, e.g. to screenshot an app that is in the background.
+            // The root window is created hidden (`with_visible(false)`) and revealed in
+            // `EpiIntegration::post_rendering` after frame 1 paints, so allow the first
+            // ROOT frame to bypass `is_invisible_or_minimized(window)`.
             // A LogicOnly pass on ROOT with PaintWhileHidden runs UI/viewport declarations
             // for child viewports (such as the fallback overlay) without clearing or
             // swapping ROOT's occluded surface.
-            let is_visible = (mode == PassMode::Full
-                && !is_invisible_or_minimized(window)
-                && viewport.info.visible().unwrap_or(true))
-                || (wants_pixels && !logic_only_root_ui);
+            let is_visible = should_paint_viewport(ViewportPaintCheck {
+                mode,
+                viewport_id,
+                is_first_frame: self.integration.is_first_frame(),
+                window_invisible_or_minimized: is_invisible_or_minimized(window),
+                viewport_info_visible: viewport.info.visible(),
+                wants_paint,
+                has_screenshot,
+                logic_only_root_ui,
+            });
 
             let Some(egui_winit) = viewport.egui_winit.as_mut() else {
                 return Ok(EventResult::Wait);
@@ -2609,9 +2617,117 @@ fn save_screenshot_and_exit(
     std::process::exit(0);
 }
 
+struct ViewportPaintCheck {
+    mode: PassMode,
+    viewport_id: ViewportId,
+    is_first_frame: bool,
+    window_invisible_or_minimized: bool,
+    viewport_info_visible: Option<bool>,
+    wants_paint: bool,
+    has_screenshot: bool,
+    logic_only_root_ui: bool,
+}
+
+fn should_paint_viewport(check: ViewportPaintCheck) -> bool {
+    let is_root = check.viewport_id == ViewportId::ROOT;
+    let wants_pixels = check.wants_paint && (!is_root || check.has_screenshot);
+    let allow_first_root_frame = is_root && check.is_first_frame;
+    (check.mode == PassMode::Full
+        && (!check.window_invisible_or_minimized || allow_first_root_frame)
+        && check.viewport_info_visible.unwrap_or(true))
+        || (wants_pixels && !check.logic_only_root_ui)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn root_first_frame_paints_while_window_starts_hidden() {
+        assert!(should_paint_viewport(ViewportPaintCheck {
+            mode: PassMode::Full,
+            viewport_id: ViewportId::ROOT,
+            is_first_frame: true,
+            window_invisible_or_minimized: true,
+            viewport_info_visible: None,
+            wants_paint: false,
+            has_screenshot: false,
+            logic_only_root_ui: false,
+        }));
+    }
+
+    #[test]
+    fn hidden_root_after_first_frame_does_not_paint_even_with_paint_while_hidden() {
+        assert!(!should_paint_viewport(ViewportPaintCheck {
+            mode: PassMode::Full,
+            viewport_id: ViewportId::ROOT,
+            is_first_frame: false,
+            window_invisible_or_minimized: true,
+            viewport_info_visible: Some(true),
+            wants_paint: false,
+            has_screenshot: false,
+            logic_only_root_ui: false,
+        }));
+        assert!(!should_paint_viewport(ViewportPaintCheck {
+            mode: PassMode::Full,
+            viewport_id: ViewportId::ROOT,
+            is_first_frame: false,
+            window_invisible_or_minimized: true,
+            viewport_info_visible: Some(true),
+            wants_paint: true,
+            has_screenshot: false,
+            logic_only_root_ui: false,
+        }));
+    }
+
+    #[test]
+    fn hidden_root_with_screenshot_paints_unless_logic_only() {
+        assert!(should_paint_viewport(ViewportPaintCheck {
+            mode: PassMode::Full,
+            viewport_id: ViewportId::ROOT,
+            is_first_frame: false,
+            window_invisible_or_minimized: true,
+            viewport_info_visible: Some(false),
+            wants_paint: true,
+            has_screenshot: true,
+            logic_only_root_ui: false,
+        }));
+        assert!(!should_paint_viewport(ViewportPaintCheck {
+            mode: PassMode::LogicOnly,
+            viewport_id: ViewportId::ROOT,
+            is_first_frame: false,
+            window_invisible_or_minimized: true,
+            viewport_info_visible: Some(false),
+            wants_paint: true,
+            has_screenshot: true,
+            logic_only_root_ui: true,
+        }));
+    }
+
+    #[test]
+    fn hidden_child_on_first_frame_requires_paint_while_hidden() {
+        let child = ViewportId::from_hash_of("overlay");
+        assert!(!should_paint_viewport(ViewportPaintCheck {
+            mode: PassMode::Full,
+            viewport_id: child,
+            is_first_frame: true,
+            window_invisible_or_minimized: true,
+            viewport_info_visible: Some(true),
+            wants_paint: false,
+            has_screenshot: false,
+            logic_only_root_ui: false,
+        }));
+        assert!(should_paint_viewport(ViewportPaintCheck {
+            mode: PassMode::Full,
+            viewport_id: child,
+            is_first_frame: true,
+            window_invisible_or_minimized: true,
+            viewport_info_visible: Some(true),
+            wants_paint: true,
+            has_screenshot: false,
+            logic_only_root_ui: false,
+        }));
+    }
 
     #[test]
     fn repaint_of_undeclared_child_does_not_create_a_native_window() {
