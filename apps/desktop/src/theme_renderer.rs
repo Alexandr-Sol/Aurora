@@ -1069,9 +1069,7 @@ fn render_downloads_bar(
         let mut job = egui::text::LayoutJob::simple_singleline(label, w::font(12.0), fg);
         job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width());
         let galley = p.layout_job(job);
-        p.galley(pos2(rect.center().x - galley.size().x * 0.5, rect.center().y - galley.size().y * 0.5 - 2.0), galley, fg);
-        let track = Rect::from_center_size(pos2(rect.center().x, rect.bottom() - 3.5), vec2((w_px * 0.55).min(180.0), 2.5));
-        p.rect_filled(track, CornerRadius::same(1), t.border);
+        p.galley(pos2(rect.center().x - galley.size().x * 0.5, rect.center().y - galley.size().y * 0.5), galley, fg);
     }
     resp
 }
@@ -1135,19 +1133,34 @@ fn render_styled_button(ui: &mut Ui, t: &Theme, label: &str, icon: Option<&str>,
         || (resp.has_focus() && ui.input(|i| i.key_down(egui::Key::Space) || i.key_down(egui::Key::Enter)));
     let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.08);
     let radius = style.radius.map(CornerRadius::same).unwrap_or(CornerRadius::same(2));
+    let is_circle = (rect.width() - rect.height()).abs() < 0.5 && f32::from(radius.nw) >= rect.width() * 0.5 - 0.5;
     let base_bg = style.bg.map(|c| c.resolve(t)).unwrap_or(Color32::TRANSPARENT);
     let hover_bg = style.hover_bg.map(|c| c.resolve(t)).unwrap_or(t.surface_hover.gamma_multiply(0.7));
     let fill = if pressed { style.active_bg.map(|c| c.resolve(t)).unwrap_or(hover_bg) } else { w::mix(base_bg, hover_bg, hover) };
     if fill != Color32::TRANSPARENT {
-        ui.painter().rect_filled(rect, radius, fill);
+        if is_circle {
+            ui.painter().circle_filled(rect.center(), rect.width() * 0.5, fill);
+        } else {
+            ui.painter().rect_filled(rect, radius, fill);
+        }
     }
     if let Some(b) = style.border {
         if b.width > 0.0 {
-            ui.painter().rect_stroke(rect, radius, Stroke::new(b.width, b.color.resolve(t)), egui::StrokeKind::Inside);
+            let stroke = Stroke::new(b.width, b.color.resolve(t));
+            if is_circle {
+                ui.painter().circle_stroke(rect.center(), (rect.width() - b.width) * 0.5, stroke);
+            } else {
+                ui.painter().rect_stroke(rect, radius, stroke, egui::StrokeKind::Inside);
+            }
         }
     }
     if resp.has_focus() {
-        ui.painter().rect_stroke(rect.shrink(2.0), radius, Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
+        let stroke = Stroke::new(2.0, t.accent);
+        if is_circle {
+            ui.painter().circle_stroke(rect.center(), (rect.width() - 6.0).max(0.0) * 0.5, stroke);
+        } else {
+            ui.painter().rect_stroke(rect.shrink(2.0), radius, stroke, egui::StrokeKind::Inside);
+        }
     }
     let base_fg = style.color.map(|c| c.resolve(t)).unwrap_or(t.text_dim);
     let hover_fg = style.hover_color.map(|c| c.resolve(t)).unwrap_or(t.text);
@@ -1358,7 +1371,11 @@ fn render_centered_children(
 ) {
     let id = ui.next_auto_id().with("centered-group");
     let cached = ui.data(|d| d.get_temp::<(f32, f32)>(id));
-    let previous = cached.filter(|(_, room_width)| (*room_width - room.width()).abs() < 0.5).map(|(width, _)| width);
+    let previous = cached.and_then(|(width, room_width)| {
+        let was_clamped = width >= room_width - 0.5;
+        let room_grew = room.width() > room_width + 0.5;
+        (!(was_clamped && room_grew)).then_some(width)
+    });
     let width = previous.unwrap_or(room.width()).min(room.width()).max(0.0);
     let left = (preferred_center - width * 0.5).clamp(room.left(), room.right() - width);
     let rect = Rect::from_min_size(pos2(left, room.top()), vec2(width, room.height()));
@@ -1369,9 +1386,14 @@ fn render_centered_children(
         if !is_flex_spacer(child) { render_child(&mut child_ui, child); }
     }
     let measured = child_ui.min_rect().width();
-    if previous.is_none_or(|old| (old - measured).abs() > 0.5) {
+    let needs_update = cached.is_none_or(|(old_w, old_room)| {
+        (old_w - measured).abs() > 0.5 || (old_room - room.width()).abs() > 0.5
+    });
+    if needs_update {
         ui.data_mut(|d| d.insert_temp(id, (measured, room.width())));
-        ui.ctx().request_repaint();
+        if previous.is_none_or(|old| (old - measured).abs() > 0.5) {
+            ui.ctx().request_repaint();
+        }
     }
 }
 
@@ -2083,5 +2105,72 @@ mod tests {
         assert_eq!(top_r, CornerRadius::ZERO);
         assert_eq!(bot_r, CornerRadius::ZERO);
         assert_eq!(center_r, CornerRadius::ZERO);
+    }
+
+    #[test]
+    fn centered_group_stays_centered_during_horizontal_resize() {
+        let ctx = egui::Context::default();
+        let children = vec![Node::Text { value: String::new(), style: NodeStyle::default() }];
+        let draw_at = |room_width: f32| -> f32 {
+            let mut child_rect = Rect::NOTHING;
+            let mut output = ctx.run_ui(egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(room_width.max(600.0), 300.0))),
+                ..Default::default()
+            }, |ui| {
+                egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
+                    let room = Rect::from_min_size(pos2(0.0, 0.0), vec2(room_width, 32.0));
+                    render_centered_children(ui, room, room.center().x, Align::Center, 0.0, &children, &mut |ui, _| {
+                        child_rect = ui.allocate_exact_size(vec2(120.0, 24.0), Sense::hover()).0;
+                    });
+                });
+            });
+            output.textures_delta.clear();
+            child_rect.center().x
+        };
+
+        // Warm up at 600px (2 frames for initial measurement).
+        let _ = draw_at(600.0);
+        assert!((draw_at(600.0) - 300.0).abs() <= 0.5);
+
+        // Every resize frame must remain centered immediately without snapping left.
+        for width in [720.0, 540.0, 800.0] {
+            let center_x = draw_at(width);
+            assert!((center_x - width * 0.5).abs() <= 0.5, "width {width}: child center {center_x} != {}", width * 0.5);
+        }
+    }
+
+    #[test]
+    fn idle_downloads_bar_draws_no_progress_track() {
+        let ctx = egui::Context::default();
+        let output = frame(&ctx, vec![], |ui| {
+            render_downloads_bar(ui, &Theme::default(), Some(320.0), &NodeStyle::default(), None, "", &[]);
+        });
+        assert!(
+            !output.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.fill.a() > 0 || r.stroke.width > 0.0)),
+            "idle downloads bar should not paint a progress track"
+        );
+    }
+
+    #[test]
+    fn circular_styled_button_uses_circle_shape() {
+        let ctx = egui::Context::default();
+        let style = NodeStyle {
+            width: Some(SizeVal::Px(26.0)),
+            height: Some(SizeVal::Px(26.0)),
+            radius: Some(13),
+            bg: Some(ColorRef::Literal(Color32::from_white_alpha(26))),
+            ..Default::default()
+        };
+        let output = frame(&ctx, vec![], |ui| {
+            render_styled_button(ui, &Theme::default(), "", Some("close"), &style);
+        });
+        assert!(
+            output.shapes.iter().any(|s| matches!(s.shape, egui::Shape::Circle(_))),
+            "circular button should render via Shape::Circle"
+        );
+        assert!(
+            !output.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.fill.a() > 0 || r.stroke.width > 0.0)),
+            "circular button should not render via Shape::Rect"
+        );
     }
 }

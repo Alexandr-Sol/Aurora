@@ -45,6 +45,7 @@ pub fn show(app: &mut SteamApp, ctx: &egui::Context, actions: &mut Vec<Action>) 
         .with_inner_size([width, 720.0])
         .with_min_inner_size([300.0, 420.0])
         .with_decorations(false)
+        .with_transparent(true)
         .with_icon(std::sync::Arc::new(ui::brand::window_icon(64)));
     let viewport = egui::ViewportId::from_hash_of("friends-window");
     if !ctx.embed_viewports() {
@@ -87,16 +88,27 @@ fn viewport_ui(app: &mut SteamApp, ui: &mut Ui, actions: &mut Vec<Action>) {
         app.friends_window.open = false;
     }
     let t = app.prefs.theme.clone();
+    let wr = crate::chrome::window_rounding(ui.ctx());
     // No title bar row, like Steam's friends window: the window buttons
     // sit in the header (top right), and the header drags the window.
     if let Some(target) = app.friends_window.chat {
         egui::Panel::left("fw-list")
             .exact_size(340.0)
             .resizable(false)
-            .frame(egui::Frame::new().fill(t.chrome).inner_margin(Margin { left: 14, right: 10, top: 12, bottom: 8 }))
+            .frame(
+                egui::Frame::new()
+                    .fill(t.chrome)
+                    .corner_radius(egui::CornerRadius { nw: wr.nw, ne: 0, sw: wr.sw, se: 0 })
+                    .inner_margin(Margin { left: 14, right: 10, top: 12, bottom: 8 }),
+            )
             .show(ui, |ui| list(app, ui, actions));
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(t.bg).inner_margin(Margin { left: 16, right: 0, top: 0, bottom: 16 }))
+            .frame(
+                egui::Frame::new()
+                    .fill(t.bg)
+                    .corner_radius(egui::CornerRadius { nw: 0, ne: wr.ne, sw: 0, se: wr.se })
+                    .inner_margin(Margin { left: 16, right: 0, top: 0, bottom: 16 }),
+            )
             .show(ui, |ui| {
                 // Window buttons on the top edge of the chat side.
                 let top = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(ui.max_rect().width(), 30.0));
@@ -110,7 +122,7 @@ fn viewport_ui(app: &mut SteamApp, ui: &mut Ui, actions: &mut Vec<Action>) {
             });
     } else {
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(t.chrome).inner_margin(Margin { left: 14, right: 10, top: 12, bottom: 8 }))
+            .frame(egui::Frame::new().fill(t.chrome).corner_radius(wr).inner_margin(Margin { left: 14, right: 10, top: 12, bottom: 8 }))
             .show(ui, |ui| list(app, ui, actions));
     }
     crate::chrome::resize_edges(ui);

@@ -469,10 +469,6 @@ impl Downloads {
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 70.0), Sense::hover());
             let p = ui.painter_at(rect);
             p.rect_filled(rect, t.corner_small(), t.raised);
-            for i in 1..4 {
-                let y = rect.top() + rect.height() * i as f32 / 4.0;
-                p.hline(rect.x_range(), y, egui::Stroke::new(1.0, t.border));
-            }
             let message = if active.is_empty() {
                 Some(t!("No active downloads").to_string())
             } else if active.iter().all(|d| d.paused) {
@@ -481,6 +477,10 @@ impl Downloads {
                 None
             };
             if self.history.len() >= 2 && message.is_none() {
+                for i in 1..4 {
+                    let y = rect.top() + rect.height() * i as f32 / 4.0;
+                    p.hline(rect.x_range(), y, egui::Stroke::new(1.0, t.border));
+                }
                 let peak = self.history.iter().map(|(n, d)| (*n).max(*d)).max().unwrap_or(0).max(1_000_000) as f32;
                 let inner = rect.shrink2(vec2(0.0, 6.0));
                 let x_of = |i: usize| rect.right() - (self.history.len() - 1 - i) as f32 * rect.width() / (HISTORY - 1) as f32;

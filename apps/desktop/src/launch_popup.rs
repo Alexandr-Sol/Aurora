@@ -47,12 +47,20 @@ pub fn show(app: &mut SteamApp, ctx: &egui::Context) {
         .with_inner_size([440.0, 170.0])
         .with_resizable(false)
         .with_decorations(false)
+        .with_transparent(true)
         .with_always_on_top();
     let mut close = false;
     let mut stop = false;
     ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("launch-popup"), builder, |ui, _| {
+        let wr = crate::chrome::window_rounding(ui.ctx());
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(t.chrome).stroke(Stroke::new(1.0, t.border)).inner_margin(Margin::same(18)))
+            .frame(
+                egui::Frame::new()
+                    .fill(t.chrome)
+                    .corner_radius(wr)
+                    .stroke(Stroke::new(1.0, t.border))
+                    .inner_margin(Margin::same(18)),
+            )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(160.0, 75.0), Sense::hover());
