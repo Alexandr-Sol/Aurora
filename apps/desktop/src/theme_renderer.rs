@@ -350,6 +350,31 @@ fn interpolate_shell_text(app: &SteamApp, template: &str) -> String {
     text
 }
 
+/// Outer window corner radius for a declarative shell panel on `side`.
+fn panel_window_rounding(ui: &Ui, side: PanelSide) -> CornerRadius {
+    let wr = crate::chrome::window_rounding(ui.ctx());
+    if wr == CornerRadius::ZERO {
+        return CornerRadius::ZERO;
+    }
+    let avail = ui.available_rect_before_wrap();
+    let screen = ui.ctx().content_rect();
+    let at_top = (avail.top() - screen.top()).abs() < 0.5;
+    let at_bottom = (avail.bottom() - screen.bottom()).abs() < 0.5;
+    let at_left = (avail.left() - screen.left()).abs() < 0.5;
+    let at_right = (avail.right() - screen.right()).abs() < 0.5;
+    let nw = if at_top && at_left { wr.nw } else { 0 };
+    let ne = if at_top && at_right { wr.ne } else { 0 };
+    let sw = if at_bottom && at_left { wr.sw } else { 0 };
+    let se = if at_bottom && at_right { wr.se } else { 0 };
+    match side {
+        PanelSide::Top => CornerRadius { nw, ne, sw: 0, se: 0 },
+        PanelSide::Bottom => CornerRadius { nw: 0, ne: 0, sw, se },
+        PanelSide::Left => CornerRadius { nw, ne: 0, sw, se: 0 },
+        PanelSide::Right => CornerRadius { nw: 0, ne, sw: 0, se },
+        PanelSide::Center => CornerRadius { nw, ne, sw, se },
+    }
+}
+
 fn render_shell_node(rctx: &mut ShellRenderCtx<'_, '_, '_>, ui: &mut Ui, node: &Node) {
     let t = rctx.t.clone();
     match node {
@@ -362,7 +387,10 @@ fn render_shell_node(rctx: &mut ShellRenderCtx<'_, '_, '_>, ui: &mut Ui, node: &
             };
             let fill = style.bg.map(|c| c.resolve(&t)).unwrap_or(default_fill);
             let padding = style.padding.map(|e| e.to_egui_margin()).unwrap_or(Margin::ZERO);
-            let frame = egui::Frame::new().fill(fill).inner_margin(Margin::ZERO);
+            let frame = egui::Frame::new()
+                .fill(fill)
+                .corner_radius(panel_window_rounding(ui, *side))
+                .inner_margin(Margin::ZERO);
 
             let render_body = |rctx: &mut ShellRenderCtx<'_, '_, '_>, ui: &mut Ui, is_center: bool| {
                 let full_rect = ui.max_rect();
@@ -695,7 +723,12 @@ fn render_shell_node(rctx: &mut ShellRenderCtx<'_, '_, '_>, ui: &mut Ui, node: &
                 egui::Panel::right("friends")
                     .exact_size((*width).clamp(200.0, 420.0))
                     .resizable(false)
-                    .frame(egui::Frame::new().fill(fill).inner_margin(Margin { left: 14, right: 10, top: 16, bottom: 8 }))
+                    .frame(
+                        egui::Frame::new()
+                            .fill(fill)
+                            .corner_radius(panel_window_rounding(ui, PanelSide::Right))
+                            .inner_margin(Margin { left: 14, right: 10, top: 16, bottom: 8 }),
+                    )
                     .show(ui, |ui| crate::shell::friends_drawer(rctx.app, ui, &t, rctx.actions));
             }
         }
@@ -1995,5 +2028,60 @@ mod tests {
         let shown = StubLibraryHost { whats_new: true, whats_new_rendered: 0 };
         assert!(lib_node_visible(&shown, &shelf));
         assert!(lib_node_visible(&shown, &news_band));
+    }
+
+    #[test]
+    fn panel_window_rounding_tracks_outer_edges_and_theme_radius() {
+        let run = |dark_radius: u8, maximized: bool, include_bottom: bool| -> (CornerRadius, CornerRadius, CornerRadius) {
+            let ctx = egui::Context::default();
+            let mut theme = Theme::adwaita(true);
+            theme.radius = dark_radius;
+            theme.apply(&ctx);
+            let mut raw = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(800.0, 600.0))),
+                ..Default::default()
+            };
+            raw.viewports.insert(
+                egui::ViewportId::ROOT,
+                egui::ViewportInfo {
+                    maximized: Some(maximized),
+                    ..Default::default()
+                },
+            );
+            let mut top_r = CornerRadius::ZERO;
+            let mut bot_r = CornerRadius::ZERO;
+            let mut center_r = CornerRadius::ZERO;
+            let mut out = ctx.run_ui(raw, |ui| {
+                top_r = panel_window_rounding(ui, PanelSide::Top);
+                egui::Panel::top("test-top").exact_size(44.0).show(ui, |_| {});
+                if include_bottom {
+                    bot_r = panel_window_rounding(ui, PanelSide::Bottom);
+                    egui::Panel::bottom("test-bot").exact_size(28.0).show(ui, |_| {});
+                }
+                center_r = panel_window_rounding(ui, PanelSide::Center);
+                egui::CentralPanel::default().show(ui, |_| {});
+            });
+            out.textures_delta.clear();
+            (top_r, bot_r, center_r)
+        };
+
+        let (top_r, bot_r, center_r) = run(12, false, true);
+        assert_eq!(top_r, CornerRadius { nw: 12, ne: 12, sw: 0, se: 0 });
+        assert_eq!(bot_r, CornerRadius { nw: 0, ne: 0, sw: 12, se: 12 });
+        assert_eq!(center_r, CornerRadius::ZERO);
+
+        let (top_r, _, center_r) = run(12, false, false);
+        assert_eq!(top_r, CornerRadius { nw: 12, ne: 12, sw: 0, se: 0 });
+        assert_eq!(center_r, CornerRadius { nw: 0, ne: 0, sw: 12, se: 12 });
+
+        let (top_r, bot_r, center_r) = run(12, true, true);
+        assert_eq!(top_r, CornerRadius::ZERO);
+        assert_eq!(bot_r, CornerRadius::ZERO);
+        assert_eq!(center_r, CornerRadius::ZERO);
+
+        let (top_r, bot_r, center_r) = run(0, false, true);
+        assert_eq!(top_r, CornerRadius::ZERO);
+        assert_eq!(bot_r, CornerRadius::ZERO);
+        assert_eq!(center_r, CornerRadius::ZERO);
     }
 }
