@@ -191,7 +191,7 @@ impl Target {
                 let Ok(rel) = file.strip_prefix(&dir) else { continue };
                 let mut name = format!("%{}%", canonical_root(&rule.root));
                 if !sub.is_empty() {
-                    name.push_str(&rule_dir(&rule.path));
+                    name.push_str(&sub);
                     name.push('/');
                 }
                 name.push_str(&slashes(rel));
@@ -518,13 +518,14 @@ fn snapshot_path(t: &Target) -> PathBuf {
 
 fn load_snapshot(t: &Target) -> Snapshot {
     let snap: Snapshot = std::fs::read_to_string(snapshot_path(t)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-    // Older records may hold `dir//file` names (see `rule_dir`); the clean
-    // name wins when both are there.
+    // Older records may hold `dir//file` or unexpanded placeholder names;
+    // the normalized name wins when both are there.
+    let norm = |k: &str| t.expand(&clean_name(k));
     let mut files = BTreeMap::new();
-    for (k, v) in snap.files.iter().filter(|(k, _)| clean_name(k) != **k) {
-        files.insert(clean_name(k), v.clone());
+    for (k, v) in snap.files.iter().filter(|(k, _)| norm(k) != **k) {
+        files.insert(norm(k), v.clone());
     }
-    for (k, v) in snap.files.into_iter().filter(|(k, _)| clean_name(k) == *k) {
+    for (k, v) in snap.files.into_iter().filter(|(k, _)| norm(k) == *k) {
         files.insert(k, v);
     }
     Snapshot { files }
@@ -649,8 +650,8 @@ pub async fn sync(conn: &Connection, t: &Target, mode: Mode, keep_local: &[Strin
         let prefix = f.path_prefix_index.and_then(|i| list.path_prefixes.get(i as usize)).cloned().unwrap_or_default();
         let name = format!("{prefix}{}", f.file_name());
         report.cloud_bytes += f.raw_file_size() as u64;
-        let key = clean_name(&name);
-        // A file under its clean name beats one under an old `//` name.
+        let key = t.expand(&clean_name(&name));
+        // A file under its normalized name beats one under an old `//` or placeholder name.
         if remote.get(&key).is_some_and(|r| r.raw == key) {
             continue;
         }
@@ -1283,6 +1284,44 @@ mod tests {
         assert_eq!(t.local_path("%GameInstall%saves/a.sav").unwrap(), PathBuf::from("C:/Games/X").join("saves").join("a.sav"));
         assert_eq!(t.local_path("profile.dat").unwrap(), PathBuf::from("C:/Steam/userdata/1/10/remote/profile.dat"));
         assert_eq!(t.expand("{Steam3AccountID}/x"), "1/x");
+    }
+
+    #[test]
+    fn scan_local_expands_steam_id_placeholders() {
+        let root = tempfile::tempdir().unwrap();
+        let save64 = root.path().join("Motion Twin/Windblown/Steam_76561197960265729/slot1.sav");
+        let save3 = root.path().join("AccountSaves/1/profile.dat");
+        std::fs::create_dir_all(save64.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(save3.parent().unwrap()).unwrap();
+        std::fs::write(&save64, b"windblown").unwrap();
+        std::fs::write(&save3, b"profile").unwrap();
+
+        let cfg = CloudConfig {
+            quota: 1000,
+            max_files: 10,
+            save_files: vec![
+                model::SaveRule { root: "GameInstall".into(), path: "Motion Twin/Windblown/Steam_{64BitSteamID}".into(), pattern: "*.sav".into(), recursive: false },
+                model::SaveRule { root: "GameInstall".into(), path: "AccountSaves/{Steam3AccountID}".into(), pattern: "*.dat".into(), recursive: false },
+            ],
+        };
+        let t = Target {
+            app_id: 10,
+            steam_id: 76561197960265729, // account = 1
+            install_dir: root.path().to_path_buf(),
+            steam_root: Some(root.path().join("steam")),
+            config: Some(cfg),
+            cell_id: 0,
+            prefix_user: None,
+        };
+
+        let found = t.scan_local();
+        let key64 = "%GameInstall%Motion Twin/Windblown/Steam_76561197960265729/slot1.sav";
+        let key3 = "%GameInstall%AccountSaves/1/profile.dat";
+        assert_eq!(found.get(key64), Some(&save64));
+        assert_eq!(found.get(key3), Some(&save3));
+        assert_eq!(found.len(), 2);
+        assert_eq!(t.local_path(key64).as_ref(), Some(&save64));
+        assert_eq!(t.local_path(key3).as_ref(), Some(&save3));
     }
 
     #[test]
