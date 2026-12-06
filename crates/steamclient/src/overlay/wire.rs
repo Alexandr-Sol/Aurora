@@ -76,6 +76,8 @@ pub enum FromGame {
     ScreenshotChunk(Vec<u8>),
     /// Finish streaming a captured RGB screenshot.
     ScreenshotEnd,
+    /// Whether the game/layer needs Aurora to draw a software cursor (e.g. pointer locked/hidden).
+    SoftCursor(bool),
 }
 
 /// One texture change, in egui's terms (`TexturesDelta`).
@@ -138,6 +140,7 @@ const SCREENSHOT: u8 = 6;
 const SCREENSHOT_START: u8 = 7;
 const SCREENSHOT_CHUNK: u8 = 8;
 const SCREENSHOT_END: u8 = 9;
+const SOFT_CURSOR: u8 = 10;
 const FRAME: u8 = 10;
 const SET_OPEN: u8 = 11;
 const CONFIG: u8 = 12;
@@ -292,6 +295,10 @@ impl FromGame {
             FromGame::ScreenshotEnd => {
                 w.u8(SCREENSHOT_END);
             }
+            FromGame::SoftCursor(v) => {
+                w.u8(SOFT_CURSOR);
+                w.u8(u8::from(*v));
+            }
         }
         w.0
     }
@@ -332,6 +339,7 @@ impl FromGame {
             }
             SCREENSHOT_CHUNK => FromGame::ScreenshotChunk(r.bytes()?.to_vec()),
             SCREENSHOT_END => FromGame::ScreenshotEnd,
+            SOFT_CURSOR => FromGame::SoftCursor(r.u8()? != 0),
             _ => return Err(bad()),
         })
     }
@@ -508,6 +516,8 @@ mod tests {
             FromGame::ScreenshotStart { width: 2, height: 1 },
             FromGame::ScreenshotChunk(vec![1, 2, 3, 4, 5, 6]),
             FromGame::ScreenshotEnd,
+            FromGame::SoftCursor(true),
+            FromGame::SoftCursor(false),
             FromGame::Input {
                 modifiers: MOD_SHIFT | MOD_CTRL,
                 events: vec![

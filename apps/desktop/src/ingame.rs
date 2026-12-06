@@ -21,6 +21,7 @@ pub struct PollResult {
 }
 
 const MAX_SCREENSHOT_BYTES: usize = 64 * 1024 * 1024;
+const MIN_FRAME_INTERVAL: Duration = Duration::from_millis(6);
 
 pub struct Session {
     pub conn: Conn,
@@ -40,6 +41,7 @@ pub struct Session {
     theme: Option<ui::Theme>,
     fps: Option<u32>,
     shot_buf: Option<(u32, u32, Vec<u8>)>,
+    pub soft_cursor: bool,
 }
 
 impl Session {
@@ -77,6 +79,7 @@ impl Session {
             theme: Some(theme.clone()),
             fps: None,
             shot_buf: None,
+            soft_cursor: false,
         }
     }
 
@@ -137,6 +140,12 @@ impl Session {
                 Ok(FromGame::ScreenshotEnd) => {
                     if let Some((w, h, rgb)) = self.shot_buf.take() {
                         res.screenshot_rgb = Some((w, h, rgb));
+                        self.wake_now();
+                    }
+                }
+                Ok(FromGame::SoftCursor(v)) => {
+                    if self.soft_cursor != v {
+                        self.soft_cursor = v;
                         self.wake_now();
                     }
                 }
@@ -241,8 +250,8 @@ impl Session {
     fn due(&self, main: &egui::Context) -> bool {
         let Some(at) = *self.wake_at.lock().unwrap() else { return false };
         let now = Instant::now();
-        // At most ~60 frames a second.
-        let earliest = self.last_run.map(|t| t + Duration::from_millis(15)).unwrap_or(now);
+        // Cap in-game overlay UI updates to ~166 FPS.
+        let earliest = self.last_run.map(|t| t + MIN_FRAME_INTERVAL).unwrap_or(now);
         let at = at.max(earliest);
         if at <= now {
             return true;
@@ -277,7 +286,7 @@ impl Session {
         let mut raw = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(w, h) / native)),
             time: Some(self.started.elapsed().as_secs_f64()),
-            predicted_dt: 1.0 / 60.0,
+            predicted_dt: 1.0 / 120.0,
             events: std::mem::take(&mut self.events),
             focused: true,
             max_texture_side: Some(8192),
@@ -307,7 +316,7 @@ impl Session {
                 if slot.is_none_or(|s| at < s) {
                     *slot = Some(at);
                 }
-                wake(main, info.repaint_delay.max(Duration::from_millis(15)));
+                wake(main, info.repaint_delay.max(MIN_FRAME_INTERVAL));
             }
         }
         let cursor = cursor(out.platform_output.cursor_icon);

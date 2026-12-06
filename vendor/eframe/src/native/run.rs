@@ -39,6 +39,23 @@ const INVISIBLE_WINDOW_REPAINT_INTERVAL: Duration = Duration::from_millis(100);
 /// answers a click or a key (250 ms felt like it hung). A shown window at 60 Hz gets
 /// its frame callback well within 20 ms.
 const MISSED_REDRAW_TIMEOUT: Duration = Duration::from_millis(20);
+const FAST_LOGIC_REDRAW_TIMEOUT: Duration = Duration::from_millis(2);
+
+fn hidden_repaint_time(when: Instant, now: Instant, fast_logic: bool) -> Instant {
+    if fast_logic {
+        when
+    } else {
+        when.max(now + INVISIBLE_WINDOW_REPAINT_INTERVAL)
+    }
+}
+
+fn missed_redraw_timeout(fast_logic: bool) -> Duration {
+    if fast_logic {
+        FAST_LOGIC_REDRAW_TIMEOUT
+    } else {
+        MISSED_REDRAW_TIMEOUT
+    }
+}
 
 // ----------------------------------------------------------------------------
 fn create_event_loop(native_options: &mut epi::NativeOptions) -> Result<EventLoop<UserEvent>> {
@@ -294,9 +311,10 @@ impl<T: WinitApp> WinitAppWrapper<T> {
                         // busy-loops a whole CPU core.
                         // See https://github.com/emilk/egui/issues/8326.
                         window.request_redraw();
+                        let timeout = missed_redraw_timeout(self.winit_app.needs_fast_logic());
                         self.windows_redraw_deadlines
                             .entry(*window_id)
-                            .or_insert(now + MISSED_REDRAW_TIMEOUT);
+                            .or_insert(now + timeout);
                     }
                 } else {
                     log::trace!("No window found for {window_id:?}");
@@ -318,7 +336,7 @@ impl<T: WinitApp> WinitAppWrapper<T> {
         // to avoid busy-looping. If no repaint was requested by the app,
         // the window will simply sleep.
         // See: https://github.com/emilk/egui/issues/7776
-        if !invisible_window_ids.is_empty() {
+        if !invisible_window_ids.is_empty() && !self.winit_app.needs_fast_logic() {
             let next_paint = Instant::now() + INVISIBLE_WINDOW_REPAINT_INTERVAL;
             for window_id in &invisible_window_ids {
                 self.windows_next_repaint_times
@@ -438,7 +456,11 @@ impl<T: WinitApp> ApplicationHandler<UserEvent> for WinitAppWrapper<T> {
                             let when = if let Some(window) = self.winit_app.window(window_id)
                                 && is_invisible_or_minimized(&window)
                             {
-                                when.max(Instant::now() + INVISIBLE_WINDOW_REPAINT_INTERVAL)
+                                hidden_repaint_time(
+                                    when,
+                                    Instant::now(),
+                                    self.winit_app.needs_fast_logic(),
+                                )
                             } else {
                                 when
                             };
@@ -721,5 +743,18 @@ mod tests {
         assert!(repaint.take_due(soon));
         assert!(!repaint.take_due(later));
         assert_eq!(sleeping_control_flow(repaint.deadline), ControlFlow::Wait);
+    }
+
+    #[test]
+    fn fast_logic_bypasses_hidden_and_missed_redraw_throttling() {
+        let now = Instant::now();
+        let soon = now + Duration::from_millis(4);
+        assert_eq!(
+            hidden_repaint_time(soon, now, false),
+            now + INVISIBLE_WINDOW_REPAINT_INTERVAL
+        );
+        assert_eq!(hidden_repaint_time(soon, now, true), soon);
+        assert_eq!(missed_redraw_timeout(false), MISSED_REDRAW_TIMEOUT);
+        assert_eq!(missed_redraw_timeout(true), FAST_LOGIC_REDRAW_TIMEOUT);
     }
 }

@@ -106,6 +106,11 @@ pub trait WinitApp {
 
     fn window_id_from_viewport_id(&self, id: ViewportId) -> Option<WindowId>;
 
+    /// Return `true` to keep `App::logic` unthrottled while hidden or occluded.
+    fn needs_fast_logic(&self) -> bool {
+        false
+    }
+
     /// Whether this viewport can run a frame without a native window.
     fn is_detached(&self, _id: ViewportId) -> bool {
         false

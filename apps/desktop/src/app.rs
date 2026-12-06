@@ -1329,6 +1329,10 @@ fn instant_wheel(raw_input: &mut egui::RawInput, line_points: f32) {
 }
 
 impl eframe::App for SteamApp {
+    fn needs_fast_logic(&self) -> bool {
+        self.overlay.ingame.is_some()
+    }
+
     /// Runs before every frame, and also while the window gets no frames
     /// (minimized or behind a fullscreen game on Wayland). This drives the
     /// in-game overlay and handles the window overlay's shortcut.

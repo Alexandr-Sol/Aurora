@@ -920,7 +920,13 @@ fn ingame_frame(app: &mut SteamApp, ctx: &egui::Context, actions: &mut Vec<Actio
     let has_toasts = !app.toasts.is_empty();
     let draw = active || app.overlay.any_pinned() || fps_visible || has_toasts || app.overlay.achievement_notifications.visible();
     let mut close = false;
-    s.run(ctx, draw, |ui| close |= content(app, ui, &t, actions, active));
+    let draw_soft_cursor = active && s.soft_cursor;
+    s.run(ctx, draw, |ui| {
+        close |= content(app, ui, &t, actions, active);
+        if draw_soft_cursor {
+            software_cursor(ui.ctx());
+        }
+    });
     if !app.overlay.pending_steam_links.is_empty() {
         ctx.request_repaint_of(egui::ViewportId::ROOT);
     }
@@ -1317,9 +1323,6 @@ fn content(app: &mut SteamApp, ui: &mut Ui, t: &Theme, actions: &mut Vec<Action>
     steam_pages_window(app, &ctx, t, actions);
     crate::builtin::group_chat::modals(&ctx, t, &app.state, &app.client, &mut app.overlay.group_ui);
     crate::builtin::chat_render::show_lightbox(&ctx, t);
-    if active && ctx.embed_viewports() {
-        software_cursor(&ctx);
-    }
     if app.overlay.notes_dirty.is_some_and(|at| at.elapsed() >= std::time::Duration::from_secs(1)) {
         app.overlay.flush_notes();
     }

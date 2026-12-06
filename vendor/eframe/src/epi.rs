@@ -172,6 +172,11 @@ pub trait App {
         _ = (ctx, frame);
     }
 
+    /// Return `true` to keep [`Self::logic`] unthrottled while the window is hidden or occluded (e.g. driving an in-game overlay).
+    fn needs_fast_logic(&self) -> bool {
+        false
+    }
+
     /// Called each time the UI needs repainting, which may be many times per second.
     ///
     /// The given [`egui::Ui`] has no margin or background color.

@@ -15,7 +15,7 @@
 //! without reading global `/dev/input/event*` devices.
 
 use crate::net::shared;
-use crate::wire::{Input, MOD_ALT, MOD_CTRL, MOD_SHIFT};
+use crate::wire::{FromGame, Input, MOD_ALT, MOD_CTRL, MOD_SHIFT};
 use std::ffi::{CStr, c_char, c_int, c_long, c_uint, c_ulong, c_void};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
@@ -1142,6 +1142,8 @@ fn input_loop() {
         let ptr_mask = POINTER_MOTION_MASK | BUTTON_PRESS_MASK | BUTTON_RELEASE_MASK;
         let (mut ptr_grabbed, mut ptr_code) = unsafe { try_grab_ptr(&x11, dpy, shield, win, ptr_mask, arrow_cursor) };
         let (mut kbd_grabbed, mut kbd_code) = unsafe { try_grab_kbd(&x11, dpy, shield, win) };
+        let mut soft_cursor = !ptr_grabbed || arrow_cursor == 0;
+        shared().send(FromGame::SoftCursor(soft_cursor));
         let xi2_active = xi2.as_ref().is_some_and(|xi| unsafe { xi.select_raw(&x11, dpy, true) });
         let xi2_ver = xi2.as_ref().map(|x| (x.major, x.minor)).unwrap_or((0, 0));
         unsafe { x11.sync_or_flush(dpy) };
@@ -1212,6 +1214,11 @@ fn input_loop() {
                 shield = unsafe { create_shield(&x11, dpy, win, win_w, win_h, arrow_cursor) };
                 (ptr_grabbed, ptr_code) = unsafe { try_grab_ptr(&x11, dpy, shield, win, ptr_mask, arrow_cursor) };
                 (kbd_grabbed, kbd_code) = unsafe { try_grab_kbd(&x11, dpy, shield, win) };
+                let next_soft = !ptr_grabbed || arrow_cursor == 0;
+                if next_soft != soft_cursor {
+                    soft_cursor = next_soft;
+                    shared().send(FromGame::SoftCursor(soft_cursor));
+                }
                 virt_cursor.set_clamped(virt_cursor.x, virt_cursor.y, win_w, win_h);
                 eprintln!(
                     "[aurora-vk-overlay] window changed: win=0x{win:x} shield=0x{shield:x} geom={win_w}x{win_h} ptr_grab={ptr_grabbed}({ptr_code}:{}) kbd_grab={kbd_grabbed}({kbd_code}:{})",
@@ -1466,6 +1473,11 @@ fn input_loop() {
                     if ptr_grabbed {
                         changed_grab = true;
                     }
+                    let next_soft = !ptr_grabbed || arrow_cursor == 0;
+                    if next_soft != soft_cursor {
+                        soft_cursor = next_soft;
+                        shared().send(FromGame::SoftCursor(soft_cursor));
+                    }
                 }
                 if !kbd_grabbed && !held.any_keys_held() {
                     (kbd_grabbed, kbd_code) = unsafe { try_grab_kbd(&x11, dpy, shield, win) };
@@ -1488,7 +1500,7 @@ fn input_loop() {
                 }
             }
 
-            std::thread::sleep(Duration::from_millis(8));
+            std::thread::sleep(Duration::from_millis(4));
         }
 
         // Release any still-held UI buttons/keys and send Leave before teardown.
