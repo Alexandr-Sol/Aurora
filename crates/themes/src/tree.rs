@@ -553,6 +553,8 @@ pub enum Node {
         #[serde(default)]
         profile_as_username: bool,
         #[serde(default)]
+        profile_avatar: bool,
+        #[serde(default)]
         indicator: IndicatorStyle,
         #[serde(default = "default_indicator_height")]
         indicator_height: f32,

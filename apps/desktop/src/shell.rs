@@ -930,7 +930,11 @@ pub(crate) fn wallet_button(ui: &mut Ui, t: &Theme, balance: i64, currency: i32,
     if pending > 0 {
         label = format!("{label}  ·  +{}", model::format_money(pending, currency));
     }
-    let r = ui.add(egui::Button::new(w::text_medium(label, 13.0, t.text)).fill(t.raised).stroke(Stroke::NONE).corner_radius(t.corner_small()).min_size(vec2(0.0, CTRL)));
+    let adwaita = t.widget_style == ui::WidgetStyle::Adwaita;
+    let fill = if adwaita { egui::Color32::TRANSPARENT } else { t.raised };
+    let radius = if adwaita { egui::CornerRadius::same(6) } else { t.corner_small() };
+    let min_h = if adwaita { 28.0 } else { CTRL };
+    let r = ui.add(egui::Button::new(w::text_medium(label, 13.0, t.text)).fill(fill).stroke(Stroke::NONE).corner_radius(radius).min_size(vec2(0.0, min_h)));
     let r = r.on_hover_text(t!("Steam Wallet"));
     egui::Popup::menu(&r).show(|ui| {
         ui.set_width(300.0);

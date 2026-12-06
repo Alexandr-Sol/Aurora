@@ -3246,7 +3246,10 @@ impl Library {
                         ui.painter().rect_stroke(rect, t.corner(), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
                     }
                     let img = Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2(214.0, 120.0));
-                    let art_url = ev.capsule.as_deref().or(ev.header.as_deref());
+                    let art_url = [ev.capsule.as_deref(), ev.header.as_deref()]
+                        .into_iter()
+                        .flatten()
+                        .find(|u| !u.is_empty() && w::image_state(ui, u) != w::ImageState::Missing);
                     match art_url {
                         Some(u) => w::image_or_skeleton(ui, t, img, u, t.corner_small()),
                         None => {

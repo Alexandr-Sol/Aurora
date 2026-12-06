@@ -580,6 +580,7 @@ fn render_shell_node(rctx: &mut ShellRenderCtx<'_, '_, '_>, ui: &mut Ui, node: &
             show_icons,
             uppercase,
             profile_as_username,
+            profile_avatar,
             indicator,
             indicator_height,
             tab_gap,
@@ -592,6 +593,7 @@ fn render_shell_node(rctx: &mut ShellRenderCtx<'_, '_, '_>, ui: &mut Ui, node: &
                 *show_icons,
                 *uppercase,
                 *profile_as_username,
+                *profile_avatar,
                 *indicator,
                 *indicator_height,
                 *tab_gap,
@@ -677,19 +679,28 @@ fn render_shell_node(rctx: &mut ShellRenderCtx<'_, '_, '_>, ui: &mut Ui, node: &
             let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
             let radius = style.radius.map(CornerRadius::same).unwrap_or_else(|| t.corner_small());
             let base_bg = style.bg.map(|c| c.resolve(&t)).unwrap_or(t.raised);
-            let bg = if badge > 0 {
-                let hi = highlight_unread_bg.map(|c| c.resolve(&t)).unwrap_or(t.play);
+            let hover_bg = style.hover_bg.map(|c| c.resolve(&t)).unwrap_or(t.surface_hover);
+            let fill_unread = badge > 0 && highlight_unread_bg.is_some();
+            let bg = if let Some(hi) = highlight_unread_bg.filter(|_| badge > 0) {
+                let hi = hi.resolve(&t);
                 w::mix(hi, w::mix(hi, Color32::WHITE, 0.14), hover)
             } else {
-                w::mix(base_bg, t.surface_hover, hover)
+                w::mix(base_bg, hover_bg, hover)
             };
-            let fg = if badge > 0 {
+            let fg = if fill_unread {
                 Color32::WHITE
             } else {
-                w::mix(style.color.map(|c| c.resolve(&t)).unwrap_or(t.text_dim), t.text, hover)
+                let base_fg = style.color.map(|c| c.resolve(&t)).unwrap_or(t.text_dim);
+                let hover_fg = style.hover_color.map(|c| c.resolve(&t)).unwrap_or(t.text);
+                w::mix(base_fg, hover_fg, hover)
             };
+            let icon_size = style.font_size.unwrap_or_else(|| (sz * 0.56).clamp(11.0, 16.0));
             ui.painter().rect_filled(rect, radius, bg);
-            ui.painter().text(rect.center(), Align2::CENTER_CENTER, icons::BELL, w::font((sz * 0.56).clamp(11.0, 16.0)), fg);
+            ui.painter().text(rect.center(), Align2::CENTER_CENTER, icons::BELL, w::font(icon_size), fg);
+            if badge > 0 && !fill_unread {
+                let c = pos2(rect.right() - 5.0, rect.top() + 5.0);
+                ui.painter().circle_filled(c, 3.5, t.accent);
+            }
             let r = resp.on_hover_text(t!("Notifications")).on_hover_cursor(egui::CursorIcon::PointingHand);
             crate::shell::notifications_popup(rctx.app, &r, &t, data, rctx.actions);
         }
@@ -780,6 +791,7 @@ fn render_nav_tabs(
     show_icons: bool,
     uppercase: bool,
     profile_as_username: bool,
+    profile_avatar: bool,
     indicator: IndicatorStyle,
     indicator_height: f32,
     tab_gap: f32,
@@ -795,25 +807,32 @@ fn render_nav_tabs(
     let active_c = style.active_color.map(|c| c.resolve(&t)).unwrap_or(t.accent);
     let radius = style.radius.map(CornerRadius::same).unwrap_or_else(|| t.corner_small());
 
-    let draw_tab = |ui: &mut Ui, icon: Option<&str>, label: &str, selected: bool, full_w: bool| -> egui::Response {
+    let draw_tab = |ui: &mut Ui, icon: Option<&str>, avatar: Option<(&str, Color32)>, label: &str, selected: bool, full_w: bool| -> egui::Response {
         let display = if uppercase || style.uppercase.unwrap_or(false) {
             label.to_uppercase()
         } else {
             label.to_string()
         };
         let galley = ui.painter().layout_no_wrap(display, font.clone(), Color32::PLACEHOLDER);
-        let icon_w = if icon.is_some() { 20.0 } else { 0.0 };
+        let tab_h = match style.height {
+            Some(SizeVal::Px(h)) => h,
+            _ => (galley.size().y + 14.0).max(32.0),
+        };
+        let avatar_sz = (tab_h - 14.0).clamp(16.0, 20.0);
+        let leading_w = if avatar.is_some() {
+            avatar_sz + 6.0
+        } else if icon.is_some() {
+            20.0
+        } else {
+            0.0
+        };
         // The theme's own left/right padding when it sets one (Metro's 8 px).
         let default_pad = if indicator == IndicatorStyle::Pill { 12.0 } else { 4.0 };
         let (pad_x, pad_right) = style.padding.map_or((default_pad, default_pad), |p| (p.left, p.right));
         let tab_w = if full_w {
             ui.available_width()
         } else {
-            galley.size().x + icon_w + pad_x + pad_right
-        };
-        let tab_h = match style.height {
-            Some(SizeVal::Px(h)) => h,
-            _ => (galley.size().y + 14.0).max(32.0),
+            galley.size().x + leading_w + pad_x + pad_right
         };
         let (rect, resp) = ui.allocate_exact_size(vec2(tab_w, tab_h), Sense::click());
         let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
@@ -839,8 +858,8 @@ fn render_nav_tabs(
             }
             IndicatorStyle::Underline => {
                 if sel > 0.01 {
-                    let bar_w = (galley.size().x + icon_w).max(16.0) * sel;
-                    let cx = rect.left() + pad_x + (galley.size().x + icon_w) * 0.5;
+                    let bar_w = (galley.size().x + leading_w).max(16.0) * sel;
+                    let cx = rect.left() + pad_x + (galley.size().x + leading_w) * 0.5;
                     let bar_y = rect.center().y + galley.size().y * 0.5 + 3.0;
                     let bar = Rect::from_min_size(pos2(cx - bar_w * 0.5, bar_y), vec2(bar_w, indicator_height.max(2.0)));
                     p.rect_filled(bar, CornerRadius::same(1), active_c);
@@ -862,11 +881,19 @@ fn render_nav_tabs(
         }
 
         let mut x = rect.left() + pad_x;
-        if let Some(ic) = icon {
-            p.text(pos2(x + 7.0, rect.center().y), Align2::CENTER_CENTER, ic, w::font(fs), fg);
-            x += icon_w;
+        if let Some((url, status)) = avatar {
+            let av_rect = Rect::from_min_size(pos2(x, rect.center().y - avatar_sz * 0.5), vec2(avatar_sz, avatar_sz));
+            paint_account_avatar(ui, &t, av_rect, url, CornerRadius::same((avatar_sz * 0.5) as u8));
+            let dot_r = (avatar_sz * 0.16).clamp(2.5, 4.0);
+            let dot_c = av_rect.right_bottom() - vec2(dot_r * 0.55, dot_r * 0.55);
+            ui.painter().circle_filled(dot_c, dot_r + 1.5, t.chrome);
+            ui.painter().circle_filled(dot_c, dot_r, status);
+            x += leading_w;
+        } else if let Some(ic) = icon {
+            ui.painter().text(pos2(x + 7.0, rect.center().y), Align2::CENTER_CENTER, ic, w::font(fs), fg);
+            x += leading_w;
         }
-        p.galley(pos2(x, rect.center().y - galley.size().y * 0.5), galley, fg);
+        ui.painter().galley(pos2(x, rect.center().y - galley.size().y * 0.5), galley, fg);
         resp.on_hover_cursor(egui::CursorIcon::PointingHand)
     };
 
@@ -885,7 +912,14 @@ fn render_nav_tabs(
             } else {
                 i18n::tr_dyn(&p.title)
             };
-            let tab = draw_tab(ui, icon, &title, current == p.id, vertical);
+            let tab = if profile_avatar && p.id == "profile" {
+                let me = rctx.app.state.me().cloned().unwrap_or_default();
+                let av_url = art::avatar(me.avatar_hash.as_deref());
+                let status = crate::shell::status_color(&t, &me);
+                draw_tab(ui, None, Some((av_url.as_str(), status)), &title, current == p.id, vertical)
+            } else {
+                draw_tab(ui, icon, None, &title, current == p.id, vertical)
+            };
             if tab.clicked() {
                 rctx.actions.push(Action::Navigate { page: p.id.clone(), arg: None });
             }
@@ -903,7 +937,7 @@ fn render_nav_tabs(
             let active = plugin_pages.iter().any(|p| p.id == current);
             let icon = show_icons.then_some(icons::PLUGS);
             let label = format!("{} {}", t!("Plugins"), icons::CARET_DOWN);
-            let resp = draw_tab(ui, icon, &label, active, vertical);
+            let resp = draw_tab(ui, icon, None, &label, active, vertical);
             egui::Popup::menu(&resp).width(220.0).show(|ui| {
                 for p in &plugin_pages {
                     let label = format!("{}   {}", p.icon, p.title);

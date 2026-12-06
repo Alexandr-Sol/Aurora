@@ -674,7 +674,7 @@ mod tests {
         assert!(!resolved.theme.dark);
         assert!(resolved.custom_fonts.is_some());
         assert!(resolved.layout.shell.iter().any(|node| matches!(node, Node::Panel { side: PanelSide::Top, size: Some(44.0), .. })), "Adwaita should provide its compact header");
-        assert!(resolved.layout.shell.iter().any(|node| matches!(node, Node::Panel { side: PanelSide::Bottom, size: Some(28.0), .. })), "Adwaita should provide its compact footer");
+        assert!(resolved.layout.shell.iter().any(|node| matches!(node, Node::Panel { side: PanelSide::Bottom, size: Some(36.0), .. })), "Adwaita should provide its compact footer");
         assert!(resolved.layout.library.is_empty(), "Adwaita should retain Aurora's default library");
         assert!(manager.set_native_appearance(native::NativeAppearance { dark: Some(true), ..Default::default() }));
         assert!(manager.resolved.as_ref().unwrap().theme.dark);
@@ -696,6 +696,24 @@ mod tests {
         let saved = serde_json::to_value(&configured).unwrap();
         assert_eq!(saved["action"], "navigate:profile");
         assert_eq!(saved["avatar_radius"], 6);
+    }
+
+    #[test]
+    fn adwaita_header_uses_profile_avatar_and_flat_notifications() {
+        let layout: LayoutTree = toml::from_str(include_str!("../../../docs/examples/adwaita/layout.toml")).unwrap();
+        let top = layout.shell.iter().find_map(|n| match n {
+            Node::Panel { side: PanelSide::Top, children, .. } => Some(children),
+            _ => None,
+        }).expect("Adwaita top panel");
+        let row = top.iter().find_map(|n| match n {
+            Node::Row { children, .. } => Some(children),
+            _ => None,
+        }).expect("Adwaita header row");
+        assert!(row.iter().any(|n| matches!(n, Node::NavTabs { profile_as_username: true, profile_avatar: true, .. })));
+        assert!(!row.iter().any(|n| matches!(n, Node::Account { .. })));
+        assert!(!row.iter().any(|n| matches!(n, Node::Button { action, .. } if action == "open_friends")));
+        assert!(row.iter().any(|n| matches!(n, Node::Wallet { .. })));
+        assert!(row.iter().any(|n| matches!(n, Node::Notifications { highlight_unread_bg: None, .. })));
     }
 
     #[test]

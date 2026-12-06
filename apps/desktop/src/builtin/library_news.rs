@@ -99,18 +99,25 @@ impl Library {
         for (i, e) in events.iter().enumerate() {
             ui.label(w::caption_text(&t, &date(e.time)));
             ui.add_space(4.0);
-            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 160.0), Sense::click());
+            let art_url = [e.capsule.as_deref(), e.header.as_deref()]
+                .into_iter()
+                .flatten()
+                .find(|u| !u.is_empty() && w::image_state(ui, u) != w::ImageState::Missing);
+            let card_h = if art_url.is_some() { 160.0 } else { 120.0 };
+            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), card_h), Sense::click());
             let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
             ui.painter().rect_filled(rect, t.corner(), w::mix(t.surface, t.surface_hover, hover));
             if t.widget_style != ui::WidgetStyle::Adwaita {
                 ui.painter().rect_stroke(rect, t.corner(), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
             }
-            let img = Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2(244.0, 136.0));
-            match e.capsule.as_deref().or(e.header.as_deref()) {
-                Some(u) => w::image_or_skeleton(ui, t, img, u, t.corner_small()),
-                None => w::placeholder(ui, t, img, "", t.corner_small()),
-            }
-            paint_news_card_text(ui, t, rect, img, e);
+            let text_left = if let Some(u) = art_url {
+                let img = Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2(244.0, 136.0));
+                w::image_or_skeleton(ui, t, img, u, t.corner_small());
+                img.right() + 16.0
+            } else {
+                rect.left() + 14.0
+            };
+            paint_news_card_text(ui, t, rect, text_left, e);
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 self.reader = Some(Reader { app: id, index: i });
             }
@@ -159,7 +166,7 @@ impl Library {
                 c.add_space(10.0);
                 egui::ScrollArea::vertical().id_salt(("reader", app, index)).auto_shrink([false, false]).show(&mut c, |ui| {
                     let wdt = ui.available_width() - 20.0;
-                    if let Some(h) = &e.header {
+                    if let Some(h) = e.header.as_deref().filter(|u| !u.is_empty() && w::image_state(ui, u) != w::ImageState::Missing) {
                         let hgt = wdt * 0.3;
                         let (r, _) = ui.allocate_exact_size(vec2(wdt, hgt), Sense::hover());
                         if !w::paint_contain(ui, r, h, Align2::CENTER_CENTER) {
@@ -217,8 +224,8 @@ impl Library {
     }
 }
 
-fn paint_news_card_text(ui: &mut Ui, t: &Theme, rect: Rect, img: Rect, e: &GameEvent) {
-    let left = img.right() + 16.0;
+fn paint_news_card_text(ui: &mut Ui, t: &Theme, rect: Rect, text_left: f32, e: &GameEvent) {
+    let left = text_left;
     let right = rect.right() - 12.0;
     let foot = Rect::from_min_max(egui::pos2(left, rect.bottom() - 28.0), egui::pos2(right, rect.bottom() - 12.0));
     let text = Rect::from_min_max(egui::pos2(left, rect.top() + 12.0), egui::pos2(right, foot.top() - 4.0));
@@ -275,7 +282,7 @@ mod tests {
             screen_rect: Some(card),
             ..Default::default()
         }, |ui| {
-            paint_news_card_text(ui, &theme, card, img, &event);
+            paint_news_card_text(ui, &theme, card, img.right() + 16.0, &event);
         });
         out.textures_delta.clear();
         let summary_shape = out.shapes.iter().find_map(|s| match &s.shape {
@@ -284,5 +291,38 @@ mod tests {
         }).expect("summary text shape");
         assert!(summary_shape.0.bottom() <= foot_top - 4.0 + 0.5, "summary clip extends into footer: {:?}", summary_shape.0);
         assert!(summary_shape.1.galley.elided, "long summary in narrow card must be elided");
+    }
+
+    #[test]
+    fn text_only_news_card_uses_full_width_above_footer() {
+        let ctx = egui::Context::default();
+        let theme = Theme::adwaita(true);
+        let event = GameEvent {
+            gid: "2".into(),
+            title: "Repentance Online patch".into(),
+            kind: EventKind::SmallUpdate,
+            time: 1_700_000_000,
+            summary: "Happy Spring!".into(),
+            body: Vec::new(),
+            header: None,
+            capsule: None,
+            votes_up: 10,
+            comments: 0,
+        };
+        let card = Rect::from_min_size(egui::pos2(0.0, 0.0), vec2(500.0, 120.0));
+        let text_left = card.left() + 14.0;
+        let mut out = ctx.run_ui(egui::RawInput {
+            screen_rect: Some(card),
+            ..Default::default()
+        }, |ui| {
+            paint_news_card_text(ui, &theme, card, text_left, &event);
+        });
+        out.textures_delta.clear();
+        let title_shape = out.shapes.iter().find_map(|s| match &s.shape {
+            egui::Shape::Text(text) if text.galley.job.text == "Repentance Online patch" => Some(text),
+            _ => None,
+        }).expect("title text shape");
+        assert!((title_shape.pos.x - text_left).abs() < 1.0, "expected title at {text_left}, got {}", title_shape.pos.x);
+        assert!(title_shape.pos.y + title_shape.galley.size().y < card.bottom() - 28.0);
     }
 }
