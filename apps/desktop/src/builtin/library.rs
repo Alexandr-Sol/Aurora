@@ -1741,53 +1741,55 @@ impl Library {
         ];
         let bottom_nat = (!self.hide_collections).then(|| [w::chip_width(ui, &filters_label), w::chip_width(ui, &collections_label)]);
         let (top_widths, bottom_widths) = sidebar_filter_widths(top_nat, bottom_nat, width, gap);
-        ui.horizontal_wrapped(|ui| {
+        ui.scope(|ui| {
             ui.spacing_mut().item_spacing = vec2(gap, gap);
-            for (i, (f, label)) in chips.into_iter().enumerate() {
-                let r = if let Some(tw) = top_widths {
-                    w::wide_chip(ui, t, label, self.filter == f, tw[i])
-                } else {
-                    w::chip(ui, t, label, self.filter == f)
-                };
-                if r.clicked() {
-                    self.filter = f;
+            let chip_labels: Vec<(String, bool)> = chips.iter().map(|(f, label)| (label.to_string(), self.filter == *f)).collect();
+            if let Some(tw) = top_widths {
+                ui.horizontal(|ui| {
+                    for (i, (f, label)) in chips.into_iter().enumerate() {
+                        if w::wide_chip(ui, t, label, self.filter == f, tw[i]).clicked() {
+                            self.filter = f;
+                        }
+                    }
+                });
+            } else {
+                let row = chip_rows(ui, t, &chip_labels, width, gap);
+                for ((f, _), r) in chips.into_iter().zip(row) {
+                    if r.clicked() {
+                        self.filter = f;
+                    }
                 }
             }
-        });
-        // Steam-style filters in a popup, paired with clickable "Collections" button when collections are on.
-        let filters_resp = if self.hide_collections {
-            w::wide_chip(ui, t, &filters_label, n > 0, width)
-        } else if let Some([fw, cw]) = bottom_widths {
-            let mut f_resp = None;
-            let mut c_resp = None;
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing = vec2(gap, gap);
-                f_resp = Some(w::wide_chip(ui, t, &filters_label, n > 0, fw));
-                c_resp = Some(w::wide_chip(ui, t, &collections_label, self.collections_view.is_some(), cw));
-            });
-            if c_resp.unwrap().on_hover_text(t!("Manage your collections")).clicked() {
-                self.toggle_collections_overview();
-            }
-            f_resp.unwrap()
-        } else {
-            let mut row = Vec::new();
-            ui.scope(|ui| {
-                ui.spacing_mut().item_spacing = vec2(gap, gap);
+            // Steam-style filters in a popup, paired with clickable "Collections" button when collections are on.
+            let filters_resp = if self.hide_collections {
+                w::wide_chip(ui, t, &filters_label, n > 0, width)
+            } else if let Some([fw, cw]) = bottom_widths {
+                let mut f_resp = None;
+                let mut c_resp = None;
+                ui.horizontal(|ui| {
+                    f_resp = Some(w::wide_chip(ui, t, &filters_label, n > 0, fw));
+                    c_resp = Some(w::wide_chip(ui, t, &collections_label, self.collections_view.is_some(), cw));
+                });
+                if c_resp.unwrap().on_hover_text(t!("Manage your collections")).clicked() {
+                    self.toggle_collections_overview();
+                }
+                f_resp.unwrap()
+            } else {
                 let labels = [
                     (filters_label.clone(), n > 0),
                     (collections_label.clone(), self.collections_view.is_some()),
                 ];
-                row = chip_rows(ui, t, &labels, width, gap);
-            });
-            if row[1].clone().on_hover_text(t!("Manage your collections")).clicked() {
-                self.toggle_collections_overview();
-            }
-            row.swap_remove(0)
-        };
-        egui::Popup::from_toggle_button_response(&filters_resp)
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .width(720.0)
-            .show(|ui| self.adv_panel(ui, t, ctx));
+                let mut row = chip_rows(ui, t, &labels, width, gap);
+                if row[1].clone().on_hover_text(t!("Manage your collections")).clicked() {
+                    self.toggle_collections_overview();
+                }
+                row.swap_remove(0)
+            };
+            egui::Popup::from_toggle_button_response(&filters_resp)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                .width(720.0)
+                .show(|ui| self.adv_panel(ui, t, ctx));
+        });
         ui.add_space(8.0);
         let items = self.filtered(ctx);
         let searching = !self.search.trim().is_empty();
@@ -2461,8 +2463,9 @@ impl Library {
                     let (rect, resp) = ui.allocate_exact_size(vec2(width, 300.0), Sense::click());
                     let hover = ui.ctx().animate_bool_with_time(resp.id, resp.contains_pointer(), 0.18);
                     let r = t.corner();
-                    if !w::paint_cover_first_zoom(ui, rect, &[&art::hero(g.app_id), &art::header(g.app_id)], r, 1.0 + hover * 0.03) {
-                        w::skeleton(ui, t, rect, r);
+                    let art_rect = rect.shrink(0.75);
+                    if !w::paint_cover_first_zoom(ui, art_rect, &[&art::hero(g.app_id), &art::header(g.app_id)], r, 1.0 + hover * 0.03) {
+                        w::skeleton(ui, t, art_rect, r);
                     }
                     w::fade_right_rounded(ui, rect, Color32::from_black_alpha(200), 0.65, r);
                     w::fade_down_rounded(ui, rect, Color32::from_black_alpha(160), 0.4, r);
@@ -2606,6 +2609,38 @@ impl Library {
             w::centered(ui, 1300.0, 24.0, |ui| {
                 egui::Frame::new().fill(t.chrome).corner_radius(t.corner()).inner_margin(Margin::symmetric(20, 14)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
+                let wide = ui.available_width() >= 960.0;
+                let draw_stats = |ui: &mut Ui, inline_spacing: bool| {
+                    if let Some(g) = &installed {
+                        w::stat(ui, t, t!("Last played"), &g.last_played.map(ui::ago).unwrap_or_else(|| t!("Never").to_string()));
+                        if inline_spacing { ui.add_space(20.0); }
+                        crate::offline_ui::playtime_stat(ui, t, ctx.state, id, g.playtime_minutes);
+                        if inline_spacing { ui.add_space(20.0); }
+                        w::stat(ui, t, t!("Size"), &ui::bytes(g.size_on_disk));
+                        // Where the game's Steam features come from (see docs/steam-compatibility.md).
+                        // Worked out in the background: reading the install folder
+                        // would hold up the frame (the stat appears a moment later).
+                        let mode = owned.as_ref().and_then(|o| client::launch_mode_peek(o, &g.install_dir));
+                        if owned.is_some() && mode.is_none() {
+                            ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+                        }
+                        if let Some(mode) = mode {
+                            let (mode, why) = match mode {
+                                client::LaunchMode::Aurora => (t!("Aurora"), t!("Achievements, cloud saves and friends work through Aurora.").to_string()),
+                                client::LaunchMode::OfficialSteam { anti_cheat } => (if anti_cheat == client::STEAM_DRM { t!("Runs through Steam (Steam DRM)") } else if cfg!(windows) { t!("Runs through Steam (anti-cheat)") } else { t!("Runs through Steam") }, t!("Uses {name}: starts through the official Steam client, which opens in the background.", name = anti_cheat)),
+                                client::LaunchMode::HeadlessHost { .. } => (t!("Your Steam (no window)"), t!("Starts a limited, windowless instance of your own installed Steam in the background, with no store or friends. It signs in and closes when the game does.").to_string()),
+                                client::LaunchMode::NoSteam { reason } => (t!("Starts without Steam"), i18n::tr_dyn(&reason)),
+                            };
+                            if inline_spacing { ui.add_space(20.0); }
+                            ui.scope(|ui| w::stat(ui, t, t!("Steam features"), mode)).response.on_hover_text(why);
+                        }
+                    } else if let Some(o) = &owned {
+                        let size: u64 = o.depots.iter().filter(|d| d.dlc_app.is_none() && (d.os.is_empty() || d.os.contains("windows"))).filter_map(|d| d.manifest("public").map(|m| m.1)).sum();
+                        if size > 0 {
+                            w::stat(ui, t, t!("Download size"), &format!("≈ {}", ui::bytes(size)));
+                        }
+                    }
+                };
                 ui.horizontal(|ui| {
                     let playing = ctx.state.playing == Some(id);
                     if let Some(d) = &download {
@@ -2680,35 +2715,9 @@ impl Library {
                                 }
                             }
                         }
-                        ui.add_space(22.0);
-                        if let Some(g) = &installed {
-                            w::stat(ui, t, t!("Last played"), &g.last_played.map(ui::ago).unwrap_or_else(|| t!("Never").to_string()));
-                            ui.add_space(20.0);
-                            crate::offline_ui::playtime_stat(ui, t, ctx.state, id, g.playtime_minutes);
-                            ui.add_space(20.0);
-                            w::stat(ui, t, t!("Size"), &ui::bytes(g.size_on_disk));
-                            // Where the game's Steam features come from (see docs/steam-compatibility.md).
-                            // Worked out in the background: reading the install folder
-                            // would hold up the frame (the stat appears a moment later).
-                            let mode = owned.as_ref().and_then(|o| client::launch_mode_peek(o, &g.install_dir));
-                            if owned.is_some() && mode.is_none() {
-                                ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
-                            }
-                            if let Some(mode) = mode {
-                                let (mode, why) = match mode {
-                                    client::LaunchMode::Aurora => (t!("Aurora"), t!("Achievements, cloud saves and friends work through Aurora.").to_string()),
-                                    client::LaunchMode::OfficialSteam { anti_cheat } => (if anti_cheat == client::STEAM_DRM { t!("Runs through Steam (Steam DRM)") } else if cfg!(windows) { t!("Runs through Steam (anti-cheat)") } else { t!("Runs through Steam") }, t!("Uses {name}: starts through the official Steam client, which opens in the background.", name = anti_cheat)),
-                                    client::LaunchMode::HeadlessHost { .. } => (t!("Your Steam (no window)"), t!("Starts a limited, windowless instance of your own installed Steam in the background, with no store or friends. It signs in and closes when the game does.").to_string()),
-                                    client::LaunchMode::NoSteam { reason } => (t!("Starts without Steam"), i18n::tr_dyn(&reason)),
-                                };
-                                ui.add_space(20.0);
-                                ui.scope(|ui| w::stat(ui, t, t!("Steam features"), mode)).response.on_hover_text(why);
-                            }
-                        } else if let Some(o) = &owned {
-                            let size: u64 = o.depots.iter().filter(|d| d.dlc_app.is_none() && (d.os.is_empty() || d.os.contains("windows"))).filter_map(|d| d.manifest("public").map(|m| m.1)).sum();
-                            if size > 0 {
-                                w::stat(ui, t, t!("Download size"), &format!("≈ {}", ui::bytes(size)));
-                            }
+                        if wide {
+                            ui.add_space(22.0);
+                            draw_stats(ui, true);
                         }
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -2726,6 +2735,13 @@ impl Library {
                         crate::offline_ui::cloud_pending(ui, t, ctx.state, id);
                     });
                 });
+                if !wide && download.is_none() && !queued {
+                    ui.add_space(10.0);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = vec2(20.0, 8.0);
+                        draw_stats(ui, false);
+                    });
+                }
                 });
             });
             ui.add_space(10.0);
@@ -4248,7 +4264,15 @@ fn themed_game_tile(
     let r = CornerRadius::same(card_radius);
     let img = rect.expand(hover * 2.5);
     // Subtle resting drop shadow + deeper hover shadow, like Steam's capsules.
-    ui.painter().rect_filled(img.translate(vec2(0.0, 3.0 + 4.0 * hover)), r, Color32::from_black_alpha((55.0 + 60.0 * hover) as u8));
+    ui.painter().add(
+        egui::Shadow {
+            offset: [0, (3.0 + 4.0 * hover) as i8],
+            blur: (10.0 + 8.0 * hover) as u8,
+            spread: 0,
+            color: Color32::from_black_alpha((45.0 + 45.0 * hover) as u8),
+        }
+        .as_shape(img, r),
+    );
     if !w::paint_cover_first(ui, img, &[url, fallback_url], r) {
         w::placeholder(ui, t, img, title, r);
     }

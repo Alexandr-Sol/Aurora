@@ -1742,7 +1742,7 @@ fn card(ui: &mut Ui, t: &Theme, item: &Item, width: f32, owned: bool) -> (egui::
     let lift = rect.translate(vec2(0.0, -3.0 * hover));
     let p = ui.painter();
     if hover > 0.0 {
-        p.rect_filled(lift.translate(vec2(0.0, 10.0)), t.corner(), Color32::from_black_alpha((80.0 * hover) as u8));
+        p.add(egui::Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha((70.0 * hover) as u8) }.as_shape(lift, t.corner()));
     }
     p.rect_filled(lift, t.corner(), w::mix(t.surface, t.surface_hover, hover));
     let img = Rect::from_min_size(lift.min, vec2(width, h));

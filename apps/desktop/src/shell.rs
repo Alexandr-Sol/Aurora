@@ -274,9 +274,11 @@ struct HoverMenuState {
     open_since: Option<f64>,
     last_over: f64,
     is_open: bool,
+    open_t: f32,
     switched_at: f64,
     last_frame: f64,
     anim_x: Option<f32>,
+    anim_w: Option<f32>,
     anim_h: Option<f32>,
     menu_rect: Option<Rect>,
 }
@@ -310,7 +312,6 @@ impl HoverMenuBar {
     }
 
     pub(crate) fn show(self, ui: &mut Ui, t: &Theme) -> Option<(String, Option<String>)> {
-        const MENU_W: f32 = 210.0;
         const OPEN_DELAY: f64 = 0.20;
         const CLOSE_GRACE: f64 = 0.18;
         const PENDING_GRACE: f64 = 0.08;
@@ -332,16 +333,27 @@ impl HoverMenuBar {
         if let Some(tab) = hovered_tab {
             state.last_over = now;
             if !state.is_open {
-                if state.active.as_deref() != Some(tab.page_id.as_str()) {
-                    state.active = Some(tab.page_id.clone());
-                    state.open_since = Some(now);
-                }
-                if state.open_since.is_some_and(|s| now - s >= OPEN_DELAY) {
+                if state.open_t > 0.01 {
+                    // Pointer returned during fade-out: re-open immediately.
                     state.is_open = true;
-                    state.switched_at = now;
-                    state.last_frame = now;
-                    state.anim_x = None;
-                    state.anim_h = None;
+                    state.open_since = None;
+                    if state.active.as_deref() != Some(tab.page_id.as_str()) {
+                        state.active = Some(tab.page_id.clone());
+                        state.switched_at = now;
+                    }
+                } else {
+                    if state.active.as_deref() != Some(tab.page_id.as_str()) {
+                        state.active = Some(tab.page_id.clone());
+                        state.open_since = Some(now);
+                    }
+                    if state.open_since.is_some_and(|s| now - s >= OPEN_DELAY) {
+                        state.is_open = true;
+                        state.switched_at = now;
+                        state.last_frame = now;
+                        state.anim_x = None;
+                        state.anim_w = None;
+                        state.anim_h = None;
+                    }
                 }
             } else if state.active.as_deref() != Some(tab.page_id.as_str()) {
                 state.active = Some(tab.page_id.clone());
@@ -351,13 +363,14 @@ impl HoverMenuBar {
             state.last_over = now;
         } else if state.is_open {
             if now - state.last_over > CLOSE_GRACE {
-                state = HoverMenuState::default();
+                state.is_open = false;
+                state.open_since = None;
             }
-        } else if now - state.last_over > PENDING_GRACE {
+        } else if state.open_t <= 0.01 && now - state.last_over > PENDING_GRACE {
             state = HoverMenuState::default();
         }
 
-        if !state.is_open {
+        if !state.is_open && state.open_t <= 0.01 {
             if state.open_since.is_some() {
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(40));
             }
@@ -370,14 +383,32 @@ impl HoverMenuBar {
             return None;
         };
 
-        let screen = ui.ctx().content_rect();
-        let max_x = (screen.right() - (MENU_W + 12.0) - 8.0).max(screen.left() + 8.0);
-        let target_x = tab.pill.left().clamp(screen.left() + 8.0, max_x);
-        let y = tab.pill.bottom() + 6.0;
+        let dt = (now - state.last_frame).clamp(0.0, 0.05) as f32;
+        if state.is_open {
+            let step = if state.open_t == 0.0 { dt.max(1.0 / 60.0) } else { dt };
+            state.open_t = (state.open_t + step / FADE_TIME as f32).min(1.0);
+        } else {
+            state.open_t = (state.open_t - dt.max(1.0 / 60.0) / FADE_TIME as f32).max(0.0);
+        }
+
+        if state.open_t <= 0.01 && !state.is_open {
+            ui.data_mut(|d| d.remove::<HoverMenuState>(self.id));
+            return None;
+        }
+
+        let target_w = menu_content_width(ui, &tab.items);
         let target_h = menu_content_height(t, &tab.items, ROW_SPACING);
 
-        let dt = (now - state.last_frame).clamp(0.0, 0.05) as f32;
         let k = 1.0 - (-dt * 18.0).exp();
+        let cur_w = match state.anim_w {
+            Some(w) if (target_w - w).abs() >= 0.5 => w + (target_w - w) * k,
+            _ => target_w,
+        };
+        let screen = ui.ctx().content_rect();
+        let max_x = (screen.right() - (cur_w + 12.0) - 8.0).max(screen.left() + 8.0);
+        let target_x = tab.pill.left().clamp(screen.left() + 8.0, max_x);
+        let y = tab.pill.bottom() + 6.0;
+
         let cur_x = match state.anim_x {
             Some(x) if (target_x - x).abs() >= 0.5 => x + (target_x - x) * k,
             _ => target_x,
@@ -387,6 +418,7 @@ impl HoverMenuBar {
             _ => target_h,
         };
         state.anim_x = Some(cur_x);
+        state.anim_w = Some(cur_w);
         state.anim_h = Some(cur_h);
         state.last_frame = now;
 
@@ -396,6 +428,7 @@ impl HoverMenuBar {
             .order(egui::Order::Foreground)
             .fixed_pos(egui::pos2(cur_x, y))
             .show(ui.ctx(), |ui| {
+                ui.multiply_opacity(state.open_t);
                 egui::Frame::new()
                     .fill(t.chrome)
                     .stroke(if t.widget_style == ui::WidgetStyle::Adwaita { Stroke::NONE } else { Stroke::new(1.0, t.border) })
@@ -403,10 +436,10 @@ impl HoverMenuBar {
                     .shadow(egui::Shadow { offset: [0, 10], blur: 28, spread: 0, color: egui::Color32::from_black_alpha(130) })
                     .inner_margin(Margin::same(6))
                     .show(ui, |ui| {
-                        let (content_rect, _) = ui.allocate_exact_size(vec2(MENU_W, cur_h), Sense::hover());
+                        let (content_rect, _) = ui.allocate_exact_size(vec2(cur_w, cur_h), Sense::hover());
                         let mut child = ui.new_child(
                             egui::UiBuilder::new()
-                                .max_rect(Rect::from_min_size(content_rect.min, vec2(MENU_W, target_h.max(cur_h))))
+                                .max_rect(Rect::from_min_size(content_rect.min, vec2(cur_w.max(target_w), target_h.max(cur_h))))
                                 .layout(Layout::top_down(Align::LEFT)),
                         );
                         child.set_clip_rect(content_rect.intersect(ui.clip_rect()));
@@ -415,11 +448,11 @@ impl HoverMenuBar {
                         for item in &tab.items {
                             match item {
                                 None => {
-                                    let (r, _) = child.allocate_exact_size(vec2(MENU_W, 9.0), Sense::hover());
+                                    let (r, _) = child.allocate_exact_size(vec2(cur_w, 9.0), Sense::hover());
                                     child.painter().hline(r.x_range().shrink(6.0), r.center().y, Stroke::new(1.0, t.border));
                                 }
                                 Some((icon, label, page, arg)) => {
-                                    if w::menu_item(&mut child, t, icon, label).clicked() {
+                                    if w::menu_item(&mut child, t, icon, label).clicked() && state.is_open {
                                         picked = Some((page.to_string(), arg.clone()));
                                     }
                                 }
@@ -430,8 +463,11 @@ impl HoverMenuBar {
 
         state.menu_rect = Some(area.response.rect);
         if picked.is_some() {
-            state = HoverMenuState::default();
-        } else if (target_x - cur_x).abs() >= 0.5 || (target_h - cur_h).abs() >= 0.5 || content_alpha < 1.0 {
+            state.is_open = false;
+            state.open_since = None;
+            state.menu_rect = None;
+        }
+        if !state.is_open || state.open_t < 1.0 || (target_x - cur_x).abs() >= 0.5 || (target_w - cur_w).abs() >= 0.5 || (target_h - cur_h).abs() >= 0.5 || content_alpha < 1.0 {
             ui.ctx().request_repaint();
         } else if !pointer_on_controls {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(40));
@@ -440,6 +476,15 @@ impl HoverMenuBar {
         ui.data_mut(|d| d.insert_temp(self.id, state));
         picked
     }
+}
+
+fn menu_content_width(ui: &Ui, items: &[Option<MenuEntry>]) -> f32 {
+    let max_label = items
+        .iter()
+        .flatten()
+        .map(|(_, label, _, _)| ui.painter().layout_no_wrap(label.clone(), w::font_medium(13.5), egui::Color32::WHITE).size().x + 52.0)
+        .fold(0.0f32, f32::max);
+    max_label.clamp(210.0, 340.0)
 }
 
 fn menu_content_height(t: &Theme, items: &[Option<MenuEntry>], spacing: f32) -> f32 {
@@ -485,17 +530,18 @@ pub(crate) fn friends_hover(app: &mut SteamApp, ui: &mut Ui, t: &Theme, button: 
             None => d.remove::<f64>(id),
         }
     });
-    // Short delay so passing over the button doesn't open it.
-    let Some(start) = since else {
+    let visible = since.is_some_and(|start| now - start >= 0.35);
+    let open_t = ui.ctx().animate_bool_with_time(id.with("open_t"), visible, 0.12);
+    if !visible && open_t <= 0.01 {
         ui.data_mut(|d| d.remove::<Rect>(id.with("rect")));
-        return;
-    };
-    if now - start < 0.35 {
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+        if since.is_some() {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(80));
+        }
         return;
     }
     let pos = egui::pos2(button.rect.right() - 300.0, button.rect.bottom() + 6.0);
     let area = egui::Area::new(id.with("area")).order(egui::Order::Foreground).fixed_pos(pos).show(ui.ctx(), |ui| {
+        ui.multiply_opacity(open_t);
         egui::Frame::new()
             .fill(t.chrome)
             .stroke(if t.widget_style == ui::WidgetStyle::Adwaita { Stroke::NONE } else { Stroke::new(1.0, t.border) })
@@ -1940,7 +1986,7 @@ mod tests {
         ];
         let tab_b_items = vec![
             Some(("", "Beta 1".to_string(), "b", None)),
-            Some(("", "Beta 2".to_string(), "b", None)),
+            Some(("", "Restore game backup from long label archive".to_string(), "b", None)),
             None,
             Some(("", "Beta 3".to_string(), "b", None)),
             Some(("", "Beta 4".to_string(), "b", None)),
@@ -1996,6 +2042,7 @@ mod tests {
         assert!(s3.is_open);
         assert_eq!(s3.active.as_deref(), Some("a"));
         let x_a = s3.anim_x.expect("x initialized");
+        let w_a = s3.anim_w.expect("w initialized");
         let h_a = s3.anim_h.expect("h initialized");
         assert!((x_a - tab_a_rect.left().max(8.0)).abs() < 1.0);
 
@@ -2004,25 +2051,35 @@ mod tests {
         assert!(s4.is_open, "menu must stay open on immediate switch");
         assert_eq!(s4.active.as_deref(), Some("b"));
         let x_mid = s4.anim_x.unwrap();
+        let w_mid = s4.anim_w.unwrap();
         let h_mid = s4.anim_h.unwrap();
         assert!(x_mid > x_a && x_mid < tab_b_rect.left(), "expected mid-glide x ({x_mid}) between {x_a} and {}", tab_b_rect.left());
+        assert!(w_mid > w_a, "expected width expanding beyond {w_a} for long item, got {w_mid}");
         let h_b_target = menu_content_height(&theme, &tab_b_items, 2.0);
         assert!(h_mid > h_a && h_mid < h_b_target, "expected mid-morph h ({h_mid}) between {h_a} and {h_b_target}");
 
-        // Continue holding on Tab B: settles at Tab B position and height.
+        // Continue holding on Tab B: settles at Tab B position, width, and height.
         let mut s_settled = s4;
         for step_i in 1..=20 {
             s_settled = step(0.34 + step_i as f64 * 0.02, Some(tab_b_rect.center())).0;
         }
         assert!(s_settled.is_open);
         assert!((s_settled.anim_x.unwrap() - tab_b_rect.left()).abs() < 0.5);
+        assert!(s_settled.anim_w.unwrap() > 210.0);
         assert!((s_settled.anim_h.unwrap() - h_b_target).abs() < 0.5);
 
-        // Leave tabs and menu: stays briefly during grace, then closes cleanly.
+        // Leave tabs and menu: stays briefly during grace, then fades out smoothly before closing.
         let outside = egui::pos2(700.0, 500.0);
         let (s_grace, _, _) = step(0.80, Some(outside));
         assert!(s_grace.is_open);
-        let (s_closed, _, _) = step(0.95, Some(outside));
+        let (s_fading_1, _, _) = step(0.95, Some(outside));
+        assert!(!s_fading_1.is_open);
+        assert!(s_fading_1.open_t > 0.0 && s_fading_1.open_t < 1.0, "expected partial fade-out opacity, got {}", s_fading_1.open_t);
+        let mut s_closed = s_fading_1;
+        for step_i in 1..=10 {
+            s_closed = step(0.95 + step_i as f64 * 0.03, Some(outside)).0;
+        }
         assert!(!s_closed.is_open);
+        assert!(s_closed.open_t <= 0.01);
     }
 }

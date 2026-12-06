@@ -1234,7 +1234,7 @@ pub fn game_tile(ui: &mut Ui, t: &Theme, url: &str, fallback_url: &str, title: &
     let r = t.corner_small();
     let img = rect.expand(hover * 3.0);
     if hover > 0.0 {
-        ui.painter().rect_filled(img.translate(vec2(0.0, 8.0 * hover)), r, Color32::from_black_alpha((90.0 * hover) as u8));
+        ui.painter().add(egui::Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha((80.0 * hover) as u8) }.as_shape(img, r));
     }
     if !paint_cover_first(ui, img, &[url, fallback_url], r) {
         placeholder(ui, t, img, title, r);
