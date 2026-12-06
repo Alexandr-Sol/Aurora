@@ -7,6 +7,7 @@ mod bigpicture;
 mod builtin;
 mod chrome;
 mod demo;
+mod desktop_notify;
 mod friends_window;
 mod image_cache;
 mod sized_images;

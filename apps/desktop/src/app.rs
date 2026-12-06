@@ -532,6 +532,16 @@ impl SteamApp {
         self.toasts.push(Toast { title: title.into(), body: body.into(), until: now + 5.0 });
     }
 
+    fn notify(&mut self, ctx: &egui::Context, now: f64, title: impl Into<String>, body: impl Into<String>) {
+        let title = title.into();
+        let body = body.into();
+        let main_focused = !self.hidden && ctx.input(|i| i.viewport().focused.unwrap_or(false));
+        if !main_focused && self.overlay.ingame.is_none() {
+            crate::desktop_notify::send(&self._rt, title.clone(), body.clone());
+        }
+        self.toast(now, title, body);
+    }
+
     fn reload_local_async(&self, ctx: &egui::Context) {
         let root = self.local.steam_root.clone();
         let tx = self.local_tx.clone();
@@ -557,7 +567,7 @@ impl SteamApp {
                 if m.from != self.state.steam_id && !open && self.prefs.toast_messages {
                     let name = self.state.persona(m.from).name;
                     let body = crate::builtin::chat_render::toast_preview(&m.text, &m.media);
-                    self.toast(now, name, body);
+                    self.notify(ctx, now, name, body);
                 }
             }
             if let Event::GroupMessage(m) = &e {
@@ -577,7 +587,7 @@ impl SteamApp {
                             let group_name = self.state.group_display_name(g);
                             let sender = self.state.persona(m.from).display_name();
                             let preview = crate::builtin::chat_render::toast_preview(&m.text, &m.media);
-                            self.toast(now, group_name, format!("{sender}: {preview}"));
+                            self.notify(ctx, now, group_name, format!("{sender}: {preview}"));
                         }
                     }
                 }
@@ -585,7 +595,14 @@ impl SteamApp {
             if let (Event::NotificationsArrived(list), true) = (&e, self.prefs.toast_notifications) {
                 for n in list.iter().filter(|n| !n.read).take(3) {
                     let (_, text) = crate::shell::notification_text(&self.state, n);
-                    self.toast(now, i18n::tr_dyn("Notification"), text);
+                    self.notify(ctx, now, i18n::tr_dyn("Notification"), text);
+                }
+            }
+            if let (Event::Personas(list), true) = (&e, self.prefs.toast_notifications) {
+                for p in list {
+                    if let Some((title, body)) = crate::desktop_notify::friend_started_playing(&self.state, p) {
+                        self.notify(ctx, now, title, body);
+                    }
                 }
             }
             crate::offline_ui::on_event(self, &e, now);
