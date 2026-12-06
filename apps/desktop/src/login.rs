@@ -291,8 +291,12 @@ fn saved(app: &mut SteamApp, ui: &mut Ui, t: &Theme) {
                     let (rect, resp) = ui.allocate_exact_size(tile, Sense::click());
                     let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
                     // Every account sits in a grey box; its border lights up on hover.
-                    ui.painter().rect_filled(rect, t.corner(), t.raised);
-                    ui.painter().rect_stroke(rect, t.corner(), Stroke::new(1.5, w::mix(t.border, t.accent, hover)), egui::StrokeKind::Inside);
+                    if t.widget_style == ui::WidgetStyle::Adwaita {
+                        ui.painter().rect_filled(rect, t.corner(), w::mix(t.raised, t.surface_hover, hover));
+                    } else {
+                        ui.painter().rect_filled(rect, t.corner(), t.raised);
+                        ui.painter().rect_stroke(rect, t.corner(), Stroke::new(1.5, w::mix(t.border, t.accent, hover)), egui::StrokeKind::Inside);
+                    }
                     let pic = Rect::from_center_size(pos2(rect.center().x, rect.top() + 56.0), vec2(92.0, 92.0));
                     if let Some(acc) = accounts.get(i) {
                         if !w::paint_cover(ui, pic, &model::art::avatar_full(acc.avatar_hash.as_deref()), CornerRadius::same(8)) {

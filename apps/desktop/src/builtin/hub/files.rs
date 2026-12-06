@@ -203,7 +203,7 @@ fn card(ui: &mut Ui, t: &Theme, io: &mut Io, kind: FileKind, e: &FileEntry, widt
             let chip = Rect::from_min_size(img.min + vec2(8.0, 8.0), g.size() + vec2(12.0, 6.0));
             ui.painter().rect_filled(chip, CornerRadius::same(3), Color32::from_black_alpha(170));
             ui.painter().galley(chip.min + vec2(6.0, 3.0), g, Color32::WHITE);
-            if resp.hovered() {
+            if resp.hovered() && t.widget_style != ui::WidgetStyle::Adwaita {
                 ui.painter().rect_stroke(img, radius, Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
             }
         }
@@ -490,7 +490,7 @@ fn guide_tile(ui: &mut Ui, t: &Theme, io: &mut Io, g: &FileEntry, width: f32) ->
             ui.add(egui::Label::new(w::text(desc, 12.0, t.text_faint)).wrap());
         });
     });
-    if r.response.hovered() {
+    if r.response.hovered() && t.widget_style != ui::WidgetStyle::Adwaita {
         ui.painter().rect_stroke(r.response.rect, t.corner_small(), Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
     }
     open

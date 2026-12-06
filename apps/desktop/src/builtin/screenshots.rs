@@ -380,7 +380,7 @@ impl Extension for Screenshots {
                                 .unwrap_or_else(|| format!("App {}", shot.app_id));
                             let frame_resp = egui::Frame::new()
                                 .fill(t.surface)
-                                .stroke(Stroke::new(1.0, t.border))
+                                .stroke(if t.widget_style == ui::WidgetStyle::Adwaita { Stroke::NONE } else { Stroke::new(1.0, t.border) })
                                 .corner_radius(t.corner_small())
                                 .inner_margin(Margin::same(8))
                                 .show(ui, |ui| {
@@ -424,7 +424,7 @@ impl Extension for Screenshots {
                                     });
                                 })
                                 .response;
-                            if frame_resp.hovered() {
+                            if frame_resp.hovered() && t.widget_style != ui::WidgetStyle::Adwaita {
                                 ui.painter().rect_stroke(frame_resp.rect, t.corner_small(), Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
                             }
                         }

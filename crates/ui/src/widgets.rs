@@ -284,15 +284,22 @@ fn paint_cover_state(ui: &Ui, rect: Rect, url: &str, radius: CornerRadius) -> Im
 }
 
 fn paint_cover_texture(ui: &Ui, rect: Rect, texture: egui::load::SizedTexture, radius: CornerRadius) {
+    paint_cover_texture_zoom(ui, rect, texture, radius, 1.0);
+}
+
+fn paint_cover_texture_zoom(ui: &Ui, rect: Rect, texture: egui::load::SizedTexture, radius: CornerRadius, zoom: f32) {
     let tex = texture.size;
     let (ta, ra) = (tex.x / tex.y, rect.width() / rect.height());
-    let uv = if ta > ra {
+    let mut uv = if ta > ra {
         let w = ra / ta;
         Rect::from_min_max(pos2((1.0 - w) / 2.0, 0.0), pos2((1.0 + w) / 2.0, 1.0))
     } else {
         let h = ta / ra;
         Rect::from_min_max(pos2(0.0, (1.0 - h) / 2.0), pos2(1.0, (1.0 + h) / 2.0))
     };
+    if zoom > 1.0 {
+        uv = Rect::from_center_size(uv.center(), uv.size() / zoom);
+    }
     egui::Image::from_texture(texture).uv(uv).corner_radius(radius).paint_at(ui, rect);
 }
 
@@ -300,10 +307,15 @@ fn paint_cover_texture(ui: &Ui, rect: Rect, texture: egui::load::SizedTexture, r
 /// fetched once the earlier ones failed for good, not while they're still
 /// loading, so a fallback never competes with the image it stands in for.
 pub fn paint_cover_first(ui: &Ui, rect: Rect, urls: &[&str], radius: CornerRadius) -> bool {
+    paint_cover_first_zoom(ui, rect, urls, radius, 1.0)
+}
+
+/// Same as [`paint_cover_first`], zooming smoothly around the center when `zoom > 1.0`.
+pub fn paint_cover_first_zoom(ui: &Ui, rect: Rect, urls: &[&str], radius: CornerRadius, zoom: f32) -> bool {
     for url in urls {
         match load(ui, url, rect.size(), true) {
             (_, Some(texture)) => {
-                paint_cover_texture(ui, rect, texture, radius);
+                paint_cover_texture_zoom(ui, rect, texture, radius, zoom);
                 return true;
             }
             (ImageState::Missing, _) => continue,
@@ -1134,9 +1146,6 @@ pub fn search_sized(ui: &mut Ui, t: &Theme, value: &mut String, hint: &str, widt
     let r = t.corner_small();
     let fill = if t.widget_style == WidgetStyle::Adwaita { ui.visuals().extreme_bg_color } else { t.raised };
     ui.painter().rect_filled(rect, r, fill);
-    if t.widget_style == WidgetStyle::Adwaita {
-        ui.painter().rect_stroke(rect, r, Stroke::new(1.0, t.border), StrokeKind::Inside);
-    }
     ui.painter().text(rect.left_center() + vec2(15.0, 0.0), Align2::CENTER_CENTER, crate::icons::SEARCH, font(14.0), t.text_faint);
     let clear_w = if value.is_empty() { 0.0 } else { 26.0 };
     let field = Rect::from_min_max(pos2(rect.left() + 30.0, rect.top()), pos2(rect.right() - 12.0 - clear_w, rect.bottom()));
@@ -1235,7 +1244,11 @@ pub fn game_tile(ui: &mut Ui, t: &Theme, url: &str, fallback_url: &str, title: &
         p.rect_filled(img, r, Color32::from_black_alpha(90));
     }
     if hover > 0.0 {
-        p.rect_stroke(img, r, Stroke::new(1.5, t.accent.gamma_multiply(hover)), StrokeKind::Outside);
+        if t.widget_style == WidgetStyle::Adwaita {
+            p.rect_filled(img, r, Color32::from_white_alpha((hover * 14.0) as u8));
+        } else {
+            p.rect_stroke(img, r, Stroke::new(1.5, t.accent.gamma_multiply(hover)), StrokeKind::Outside);
+        }
     }
     if installed {
         let c = img.left_bottom() + vec2(14.0, -14.0);

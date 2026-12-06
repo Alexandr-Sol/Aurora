@@ -871,6 +871,7 @@ fn render_nav_tabs(
     };
 
     let render_all = |rctx: &mut ShellRenderCtx<'_, '_, '_>, ui: &mut Ui, vertical: bool| {
+        let mut hover_menu = (!vertical).then(|| crate::shell::HoverMenuBar::new(egui::Id::unique("nav-hover-menu")));
         for p in pages.iter().filter(|p| p.placement == Placement::Main) {
             let icon = (show_icons && !p.icon.is_empty()).then_some(p.icon.as_str());
             let title = if profile_as_username && p.id == "profile" {
@@ -888,11 +889,13 @@ fn render_nav_tabs(
             if tab.clicked() {
                 rctx.actions.push(Action::Navigate { page: p.id.clone(), arg: None });
             }
-            if !vertical {
-                let items = crate::shell::tab_menu_items(rctx.app, &p.id);
-                if let Some((page, arg)) = crate::shell::hover_menu(ui, &t, egui::Id::unique(("tab-menu", &p.id)), &tab, &items) {
-                    rctx.actions.push(Action::Navigate { page, arg });
-                }
+            if let Some(menu) = hover_menu.as_mut() {
+                menu.add(&p.id, &tab, crate::shell::tab_menu_items(rctx.app, &p.id));
+            }
+        }
+        if let Some(menu) = hover_menu {
+            if let Some((page, arg)) = menu.show(ui, &t) {
+                rctx.actions.push(Action::Navigate { page, arg });
             }
         }
         let plugin_pages: Vec<_> = pages.iter().filter(|p| p.placement == Placement::Apps).collect();

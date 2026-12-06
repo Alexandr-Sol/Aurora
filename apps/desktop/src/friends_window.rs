@@ -99,7 +99,7 @@ fn viewport_ui(app: &mut SteamApp, ui: &mut Ui, actions: &mut Vec<Action>) {
                 egui::Frame::new()
                     .fill(t.chrome)
                     .corner_radius(egui::CornerRadius { nw: wr.nw, ne: 0, sw: wr.sw, se: 0 })
-                    .inner_margin(Margin { left: 14, right: 10, top: 12, bottom: 8 }),
+                    .inner_margin(Margin { left: 14, right: 14, top: 12, bottom: 8 }),
             )
             .show(ui, |ui| list(app, ui, actions));
         egui::CentralPanel::default()
@@ -122,7 +122,7 @@ fn viewport_ui(app: &mut SteamApp, ui: &mut Ui, actions: &mut Vec<Action>) {
             });
     } else {
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(t.chrome).corner_radius(wr).inner_margin(Margin { left: 14, right: 10, top: 12, bottom: 8 }))
+            .frame(egui::Frame::new().fill(t.chrome).corner_radius(wr).inner_margin(Margin { left: 14, right: 14, top: 12, bottom: 8 }))
             .show(ui, |ui| list(app, ui, actions));
     }
     crate::chrome::resize_edges(ui);
@@ -137,7 +137,7 @@ fn list(app: &mut SteamApp, ui: &mut Ui, actions: &mut Vec<Action>) {
     let t = app.prefs.theme.clone();
     let me = app.state.me().cloned().unwrap_or_default();
     // The header drags the window (widgets on top of it still get their clicks).
-    let header = egui::Rect::from_min_size(ui.max_rect().min - egui::vec2(14.0, 12.0), egui::vec2(ui.max_rect().width() + 24.0, 64.0));
+    let header = egui::Rect::from_min_size(ui.max_rect().min - egui::vec2(14.0, 12.0), egui::vec2(ui.max_rect().width() + 28.0, 64.0));
     crate::chrome::drag_area(ui, header, true);
     // With no chat open, the window buttons live in this header's top right.
     if app.friends_window.chat.is_none() {

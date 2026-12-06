@@ -1029,7 +1029,7 @@ impl Library {
                         Some(u) => w::image_or_title(ui, t, img, u, &e.title, t.corner_small()),
                         None => w::image_or_title(ui, t, img, &art::header(*id), &e.title, t.corner_small()),
                     }
-                    if hover > 0.0 {
+                    if hover > 0.0 && t.widget_style != ui::WidgetStyle::Adwaita {
                         ui.painter().rect_stroke(img, t.corner_small(), Stroke::new(2.0, t.accent.gamma_multiply(hover)), egui::StrokeKind::Inside);
                     }
                     let text_rect = Rect::from_min_max(pos2(r.left(), img.bottom() + 6.0), r.max);
@@ -1697,7 +1697,7 @@ impl Library {
                 ui,
                 t,
                 self.selected.is_none() && self.custom_selected.is_none() && self.collections_view.is_none(),
-                ui.available_width() - 46.0,
+                ui.available_width() - 50.0,
             );
             if home.clicked() {
                 self.return_home();
@@ -1754,7 +1754,6 @@ impl Library {
                 }
             }
         });
-        ui.add_space(gap - ui.spacing().item_spacing.y);
         // Steam-style filters in a popup, paired with clickable "Collections" button when collections are on.
         let filters_resp = if self.hide_collections {
             w::wide_chip(ui, t, &filters_label, n > 0, width)
@@ -1806,7 +1805,10 @@ impl Library {
                 ui.label(w::text(t!("Loading owned games…"), 12.0, t.text_faint));
             });
         }
-        egui::ScrollArea::vertical().id_salt("lib-side").auto_shrink([false, false]).show(ui, |ui| {
+        ui.scope(|ui| {
+            ui.spacing_mut().scroll.bar_width = 6.0;
+            ui.spacing_mut().scroll.bar_outer_margin = 2.0;
+            egui::ScrollArea::vertical().id_salt("lib-side").auto_shrink([false, false]).show(ui, |ui| {
             if items.is_empty() && ctx.state.apps.is_none() {
                 for i in 0..10 {
                     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width() - 6.0, 30.0), Sense::hover());
@@ -1926,6 +1928,7 @@ impl Library {
             if !self.hidden.is_empty() {
                 w::check(ui, t, &mut self.show_hidden, w::text(t!("Show hidden games"), 12.5, t.text_faint));
             }
+            });
         });
         drop(items);
         if let Some((col_idx, app_id)) = drop_add {
@@ -2118,7 +2121,9 @@ impl Library {
                             match card {
                                 None => {
                                     ui.painter().rect_filled(rect, radius, w::mix(t.surface, t.surface_hover, hover));
-                                    ui.painter().rect_stroke(rect, radius, Stroke::new(1.0, w::mix(t.border, t.accent, hover * 0.65)), egui::StrokeKind::Inside);
+                                    if t.widget_style != ui::WidgetStyle::Adwaita {
+                                        ui.painter().rect_stroke(rect, radius, Stroke::new(1.0, w::mix(t.border, t.accent, hover * 0.65)), egui::StrokeKind::Inside);
+                                    }
                                     ui.painter().text(
                                         pos2(rect.center().x, rect.center().y - 24.0),
                                         Align2::CENTER_CENTER,
@@ -2155,12 +2160,11 @@ impl Library {
                                         Color32::from_black_alpha((165.0 - hover * 35.0) as u8)
                                     };
                                     ui.painter().rect_filled(rect, radius, scrim);
-                                    let stroke = if drop_hover {
-                                        Stroke::new(2.0, t.accent)
-                                    } else {
-                                        Stroke::new(1.0, w::mix(t.border, t.text_faint, hover))
-                                    };
-                                    ui.painter().rect_stroke(rect, radius, stroke, egui::StrokeKind::Inside);
+                                    if drop_hover {
+                                        ui.painter().rect_stroke(rect, radius, Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
+                                    } else if t.widget_style != ui::WidgetStyle::Adwaita {
+                                        ui.painter().rect_stroke(rect, radius, Stroke::new(1.0, w::mix(t.border, t.text_faint, hover)), egui::StrokeKind::Inside);
+                                    }
                                     let mut job = egui::text::LayoutJob::simple(
                                         name.to_uppercase(),
                                         w::font_bold(15.0),
@@ -2455,12 +2459,16 @@ impl Library {
                 if let Some(g) = recent.first() {
                     let width = ui.available_width();
                     let (rect, resp) = ui.allocate_exact_size(vec2(width, 300.0), Sense::click());
+                    let hover = ui.ctx().animate_bool_with_time(resp.id, resp.contains_pointer(), 0.18);
                     let r = t.corner();
-                    if !w::paint_cover_first(ui, rect, &[&art::hero(g.app_id), &art::header(g.app_id)], r) {
+                    if !w::paint_cover_first_zoom(ui, rect, &[&art::hero(g.app_id), &art::header(g.app_id)], r, 1.0 + hover * 0.03) {
                         w::skeleton(ui, t, rect, r);
                     }
                     w::fade_right_rounded(ui, rect, Color32::from_black_alpha(200), 0.65, r);
                     w::fade_down_rounded(ui, rect, Color32::from_black_alpha(160), 0.4, r);
+                    if hover > 0.0 {
+                        ui.painter().rect_filled(rect, r, Color32::from_white_alpha((hover * 14.0) as u8));
+                    }
                     let inner = rect.shrink(32.0);
                     ui.painter().text(inner.left_top(), Align2::LEFT_TOP, t!("CONTINUE PLAYING"), w::font_bold(12.0), t.accent);
                     let logo = Rect::from_min_max(inner.left_top() + vec2(0.0, 28.0), inner.left_bottom() + vec2(380.0, -66.0));
@@ -2477,6 +2485,7 @@ impl Library {
                         c.label(w::text_medium(t!("{time} played", time = ui::playtime(m)), 14.0, Color32::from_white_alpha(220)));
                     }
                     self.game_menu(t, ctx, &resp, g.app_id, true, playing);
+                    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
                     if resp.clicked() {
                         self.selected = Some(g.app_id);
                     }
@@ -2594,7 +2603,8 @@ impl Library {
             }
 
             // Play bar.
-            egui::Frame::new().fill(t.chrome).corner_radius(t.corner()).inner_margin(Margin::symmetric(20, 14)).outer_margin(Margin::symmetric(24, 0)).show(ui, |ui| {
+            w::centered(ui, 1300.0, 24.0, |ui| {
+                egui::Frame::new().fill(t.chrome).corner_radius(t.corner()).inner_margin(Margin::symmetric(20, 14)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     let playing = ctx.state.playing == Some(id);
@@ -2716,12 +2726,13 @@ impl Library {
                         crate::offline_ui::cloud_pending(ui, t, ctx.state, id);
                     });
                 });
+                });
             });
             ui.add_space(10.0);
             self.family_line(ui, t, ctx, id);
 
             // Link row (like Steam's under the play bar).
-            egui::Frame::new().outer_margin(Margin::symmetric(24, 0)).show(ui, |ui| {
+            w::centered(ui, 1300.0, 24.0, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                     let link = |ui: &mut Ui, icon: &str, label: &str| w::button(ui, t, Some(icon), label, w::Kind::Secondary, w::Size::Sm).clicked();
@@ -2887,7 +2898,8 @@ impl Library {
         if dlc.is_empty() {
             return;
         }
-        egui::Frame::new().fill(t.surface).stroke(Stroke::new(1.0, t.accent_2.gamma_multiply(0.5))).corner_radius(t.corner()).inner_margin(Margin::same(12)).show(ui, |ui| {
+        let dlc_stroke = if t.widget_style == ui::WidgetStyle::Adwaita { Stroke::NONE } else { Stroke::new(1.0, t.accent_2.gamma_multiply(0.5)) };
+        egui::Frame::new().fill(t.surface).stroke(dlc_stroke).corner_radius(t.corner()).inner_margin(Margin::same(12)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(w::text_bold(t!("YOUR DLC ({n})", n = dlc.len()), 12.0, t.text_dim));
             ui.add_space(6.0);
@@ -3217,7 +3229,9 @@ impl Library {
                     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 144.0), Sense::click());
                     let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
                     ui.painter().rect_filled(rect, t.corner(), w::mix(t.surface, t.surface_hover, hover));
-                    ui.painter().rect_stroke(rect, t.corner(), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+                    if t.widget_style != ui::WidgetStyle::Adwaita {
+                        ui.painter().rect_stroke(rect, t.corner(), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+                    }
                     let img = Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2(214.0, 120.0));
                     let art_url = ev.capsule.as_deref().or(ev.header.as_deref());
                     match art_url {
@@ -3281,7 +3295,7 @@ impl Library {
                     let playing = ctx.state.playing == Some(id);
                     egui::Frame::new()
                         .fill(t.surface)
-                        .stroke(Stroke::new(1.0, t.border))
+                        .stroke(if t.widget_style == ui::WidgetStyle::Adwaita { Stroke::NONE } else { Stroke::new(1.0, t.border) })
                         .corner_radius(t.corner_small())
                         .inner_margin(Margin::symmetric(12, 10))
                         .show(ui, |ui| {
@@ -3361,7 +3375,7 @@ impl Library {
                 for (id, name, icon_url, installed) in rows {
                     egui::Frame::new()
                         .fill(t.surface)
-                        .stroke(Stroke::new(1.0, t.border))
+                        .stroke(if t.widget_style == ui::WidgetStyle::Adwaita { Stroke::NONE } else { Stroke::new(1.0, t.border) })
                         .corner_radius(t.corner_small())
                         .inner_margin(Margin::symmetric(12, 10))
                         .show(ui, |ui| {
@@ -4242,7 +4256,11 @@ fn themed_game_tile(
         ui.painter().rect_filled(img, r, Color32::from_black_alpha(55));
     }
     if hover > 0.01 {
-        ui.painter().rect_stroke(img, r, Stroke::new(1.5, t.accent.gamma_multiply(hover)), egui::StrokeKind::Outside);
+        if t.widget_style == ui::WidgetStyle::Adwaita {
+            ui.painter().rect_filled(img, r, Color32::from_white_alpha((hover * 14.0) as u8));
+        } else {
+            ui.painter().rect_stroke(img, r, Stroke::new(1.5, t.accent.gamma_multiply(hover)), egui::StrokeKind::Outside);
+        }
     }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -5066,7 +5084,7 @@ impl crate::theme_renderer::LibraryHost for Library {
                         Some(u) => w::image_or_title(ui, t, img, u, &e.title, radius),
                         None => w::image_or_title(ui, t, img, &art::header(*id), &e.title, radius),
                     }
-                    if hover > 0.0 {
+                    if hover > 0.0 && t.widget_style != ui::WidgetStyle::Adwaita {
                         ui.painter().rect_stroke(img, radius, Stroke::new(1.5, t.accent.gamma_multiply(hover)), egui::StrokeKind::Inside);
                     }
                     let text_rect = Rect::from_min_max(pos2(r.left(), img.bottom() + 6.0), r.max);
@@ -5143,7 +5161,7 @@ impl crate::theme_renderer::LibraryHost for Library {
                 if !w::paint_cover_first(ui, artwork, &[&art::header(*fid), &art::hero(*fid)], radius) {
                     w::placeholder(ui, t, artwork, fname, radius);
                 }
-                if hover > 0.01 {
+                if hover > 0.01 && t.widget_style != ui::WidgetStyle::Adwaita {
                     ui.painter().rect_stroke(rect, radius, Stroke::new(1.5, t.accent.gamma_multiply(hover)), egui::StrokeKind::Inside);
                 }
                 let bar_h = 92.0;

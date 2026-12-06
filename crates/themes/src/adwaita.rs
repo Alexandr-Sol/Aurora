@@ -436,7 +436,7 @@ mod linux {
                     surface,
                     surface_hover: over(text.gamma_multiply(if dark { 0.07 } else { 0.10 }), surface),
                     raised: read_color("popover_bg_color")?,
-                    border: text.gamma_multiply(0.15),
+                    border: over(text.gamma_multiply(0.06), bg),
                     text,
                     text_dim: text.gamma_multiply(0.55),
                     text_faint: text.gamma_multiply(0.5),

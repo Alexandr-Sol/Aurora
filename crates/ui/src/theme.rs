@@ -261,7 +261,7 @@ impl Theme {
             surface: if dark { hex(0x343437) } else { Color32::WHITE },
             surface_hover: if dark { hex(0x414145) } else { hex(0xebebed) },
             raised: if dark { hex(0x36363a) } else { Color32::WHITE },
-            border: text.gamma_multiply(0.15),
+            border: if dark { hex(0x2f2f33) } else { hex(0xebebf0) },
             text,
             text_dim: text.gamma_multiply(0.55),
             text_faint: text.gamma_multiply(0.5),
@@ -385,9 +385,15 @@ impl Theme {
 
         let r = self.corner_small();
         let w = &mut v.widgets;
+        let [br, bg_c, bb, ba] = self.border.to_srgba_unmultiplied();
+        let opaque_border = if ba < 255 {
+            crate::widgets::mix(self.bg, Color32::from_rgb(br, bg_c, bb), f32::from(ba) / 255.0)
+        } else {
+            self.border
+        };
         w.noninteractive.bg_fill = self.surface;
         w.noninteractive.weak_bg_fill = self.surface;
-        w.noninteractive.bg_stroke = Stroke::new(1.0, self.border);
+        w.noninteractive.bg_stroke = Stroke::new(1.0, opaque_border);
         w.noninteractive.fg_stroke = Stroke::new(1.0, self.text_dim);
         w.inactive.bg_fill = self.raised;
         w.inactive.weak_bg_fill = self.raised;
@@ -406,6 +412,7 @@ impl Theme {
         w.open.weak_bg_fill = self.surface_hover;
         w.open.bg_stroke = Stroke::new(1.0, self.border);
         if self.widget_style == WidgetStyle::Adwaita {
+            v.window_stroke = Stroke::NONE;
             w.inactive.bg_fill = self.chrome;
             w.inactive.weak_bg_fill = self.chrome;
             w.inactive.bg_stroke = Stroke::NONE;
@@ -427,9 +434,10 @@ impl Theme {
             s.spacing.button_padding = egui::vec2(14.0, 7.0);
             s.spacing.interact_size.y = if self.widget_style == WidgetStyle::Adwaita { self.native_metrics.map(|m| m.min_height).unwrap_or(34.0) } else { 32.0 };
             s.spacing.menu_margin = egui::Margin::same(10);
-            s.spacing.scroll.bar_width = 6.0;
+            s.spacing.scroll.bar_width = 8.0;
             s.spacing.scroll.floating = true;
-            s.spacing.scroll.bar_inner_margin = 2.0;
+            s.spacing.scroll.bar_inner_margin = 4.0;
+            s.spacing.scroll.bar_outer_margin = 6.0;
             s.interaction.selectable_labels = false;
             use egui::TextStyle::*;
             s.text_styles = [
@@ -1239,11 +1247,14 @@ mod tests {
     fn adwaita_applies_native_surfaces_and_control_metrics() {
         let ctx = egui::Context::default();
         for (dark, bg, chrome) in [(false, 0xfafafb, 0xffffff), (true, 0x222226, 0x2e2e32)] {
-            Theme::adwaita(dark).apply(&ctx);
+            let theme = Theme::adwaita(dark);
+            assert_eq!(theme.border.a(), 255);
+            theme.apply(&ctx);
             let style = ctx.global_style();
             assert_eq!(style.visuals.dark_mode, dark);
             assert_eq!(style.visuals.panel_fill, hex(bg));
             assert_eq!(style.visuals.widgets.inactive.bg_fill, hex(chrome));
+            assert_eq!(style.visuals.widgets.noninteractive.bg_stroke.color.a(), 255);
             assert_eq!(style.spacing.interact_size.y, 34.0);
             assert_eq!(style.visuals.widgets.inactive.corner_radius, CornerRadius::same(6));
         }

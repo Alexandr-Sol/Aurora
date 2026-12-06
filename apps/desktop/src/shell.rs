@@ -163,16 +163,17 @@ fn top_bar(app: &mut SteamApp, ui: &mut Ui, t: &Theme, actions: &mut Vec<Action>
 
         let pages = app.registry.pages();
         let current = app.prefs.page.clone();
+        let mut hover_menu = HoverMenuBar::new(egui::Id::unique("nav-hover-menu"));
         for p in pages.iter().filter(|p| p.placement == Placement::Main) {
             let icon = (!p.icon.is_empty()).then_some(p.icon.as_str());
             let tab = w::nav_tab_icon(ui, t, icon, &i18n::tr_dyn(&p.title), current == p.id, TOP_BAR);
             if tab.clicked() {
                 actions.push(Action::Navigate { page: p.id.clone(), arg: None });
             }
-            let items = tab_menu_items(app, &p.id);
-            if let Some((page, arg)) = hover_menu(ui, t, egui::Id::unique(("tab-menu", &p.id)), &tab, &items) {
-                actions.push(Action::Navigate { page, arg });
-            }
+            hover_menu.add(&p.id, &tab, tab_menu_items(app, &p.id));
+        }
+        if let Some((page, arg)) = hover_menu.show(ui, t) {
+            actions.push(Action::Navigate { page, arg });
         }
         let plugin_pages: Vec<_> = pages.iter().filter(|p| p.placement == Placement::Apps).collect();
         if !plugin_pages.is_empty() {
@@ -259,88 +260,199 @@ pub(crate) fn tab_menu_items(app: &SteamApp, page: &str) -> Vec<Option<MenuEntry
     }
 }
 
-/// A menu that opens while `anchor` is hovered (after a short delay, so
-/// passing over the tab doesn't open it) and stays open while the pointer
-/// is on the tab or the menu. Returns the entry clicked.
-pub(crate) fn hover_menu(ui: &mut Ui, t: &Theme, id: egui::Id, anchor: &egui::Response, items: &[Option<MenuEntry>]) -> Option<(String, Option<String>)> {
-    if items.is_empty() {
-        return None;
+struct HoverTab {
+    page_id: String,
+    pill: Rect,
+    bridge: Rect,
+    hovered: bool,
+    items: Vec<Option<MenuEntry>>,
+}
+
+#[derive(Clone, Default)]
+struct HoverMenuState {
+    active: Option<String>,
+    open_since: Option<f64>,
+    last_over: f64,
+    is_open: bool,
+    switched_at: f64,
+    last_frame: f64,
+    anim_x: Option<f32>,
+    anim_h: Option<f32>,
+    menu_rect: Option<Rect>,
+}
+
+/// Shared hover menu for a row of header tabs: waits briefly before opening,
+/// then glides smoothly between tabs with height morphing and content fade.
+pub(crate) struct HoverMenuBar {
+    id: egui::Id,
+    tabs: Vec<HoverTab>,
+}
+
+impl HoverMenuBar {
+    pub(crate) fn new(id: egui::Id) -> Self {
+        Self { id, tabs: Vec::new() }
     }
-    let now = ui.input(|i| i.time);
-    let pointer = ui.input(|i| i.pointer.hover_pos());
-    let menu_rect: Option<Rect> = ui.data(|d| d.get_temp(id.with("rect")));
-    let over_menu = pointer.zip(menu_rect).is_some_and(|(p, r)| r.expand(8.0).contains(p));
-    // The tab's own pill plus the strip down to the menu, so moving onto
-    // the menu never crosses a gap.
-    let pill = Rect::from_center_size(anchor.rect.center(), vec2(anchor.rect.width(), w::CONTROL_LG));
-    let bridge = Rect::from_min_max(pill.left_top(), egui::pos2(pill.right(), anchor.rect.bottom() + 6.0));
-    let over_tab = anchor.hovered() || pointer.is_some_and(|p| bridge.contains(p)) || over_menu;
-    let mut since: Option<f64> = ui.data(|d| d.get_temp(id));
-    if over_tab {
-        since.get_or_insert(now);
-        ui.data_mut(|d| d.insert_temp(id.with("left"), now));
-    } else {
-        let left: f64 = ui.data(|d| d.get_temp(id.with("left"))).unwrap_or(0.0);
-        if now - left > 0.2 {
-            since = None;
+
+    pub(crate) fn add(&mut self, page_id: &str, anchor: &egui::Response, items: Vec<Option<MenuEntry>>) {
+        if items.is_empty() {
+            return;
         }
-    }
-    ui.data_mut(|d| match since {
-        Some(s) => {
-            d.insert_temp(id, s);
-        }
-        None => {
-            d.remove::<f64>(id);
-        }
-    });
-    let Some(start) = since else {
-        ui.data_mut(|d| d.remove::<Rect>(id.with("rect")));
-        return None;
-    };
-    if now - start < 0.25 {
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(60));
-        return None;
-    }
-    let mut picked = None;
-    let pos = egui::pos2(pill.left(), pill.bottom() + 6.0);
-    let area = egui::Area::new(id.with("area")).order(egui::Order::Foreground).fixed_pos(pos).show(ui.ctx(), |ui| {
-        egui::Frame::new()
-            .fill(t.chrome)
-            .stroke(Stroke::new(1.0, t.border))
-            .corner_radius(t.corner())
-            .shadow(egui::Shadow { offset: [0, 10], blur: 28, spread: 0, color: egui::Color32::from_black_alpha(130) })
-            .inner_margin(Margin::same(6))
-            .show(ui, |ui| {
-                ui.set_width(210.0);
-                ui.spacing_mut().item_spacing.y = 2.0;
-                for item in items {
-                    match item {
-                        None => {
-                            ui.add_space(3.0);
-                            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
-                            ui.painter().hline(r.x_range().shrink(6.0), r.center().y, Stroke::new(1.0, t.border));
-                            ui.add_space(3.0);
-                        }
-                        Some((icon, label, page, arg)) => {
-                            if w::menu_item(ui, t, icon, label).clicked() {
-                                picked = Some((page.to_string(), arg.clone()));
-                            }
-                        }
-                    }
-                }
-            });
-    });
-    ui.data_mut(|d| d.insert_temp(id.with("rect"), area.response.rect));
-    if picked.is_some() {
-        // Close right away; it reopens only on a fresh hover.
-        ui.data_mut(|d| {
-            d.remove::<f64>(id);
-            d.remove::<Rect>(id.with("rect"));
-            d.insert_temp(id.with("left"), 0.0f64);
+        let pill = Rect::from_center_size(anchor.rect.center(), vec2(anchor.rect.width(), w::CONTROL_LG));
+        // Bridge covers the gap down to the menu so sliding diagonally off a tab never drops it.
+        let bridge = Rect::from_min_max(pill.left_top(), egui::pos2(pill.right(), anchor.rect.bottom() + 8.0));
+        self.tabs.push(HoverTab {
+            page_id: page_id.to_string(),
+            pill,
+            bridge,
+            hovered: anchor.hovered(),
+            items,
         });
     }
-    ui.ctx().request_repaint_after(std::time::Duration::from_millis(150));
-    picked
+
+    pub(crate) fn show(self, ui: &mut Ui, t: &Theme) -> Option<(String, Option<String>)> {
+        const MENU_W: f32 = 210.0;
+        const OPEN_DELAY: f64 = 0.20;
+        const CLOSE_GRACE: f64 = 0.18;
+        const PENDING_GRACE: f64 = 0.08;
+        const FADE_TIME: f64 = 0.12;
+        const ROW_SPACING: f32 = 2.0;
+
+        let now = ui.input(|i| i.time);
+        let pointer = ui.input(|i| i.pointer.hover_pos());
+        let mut state: HoverMenuState = ui.data(|d| d.get_temp(self.id)).unwrap_or_default();
+
+        let over_menu = pointer.zip(state.menu_rect).is_some_and(|(p, r)| r.expand(8.0).contains(p));
+        let hovered_tab = self
+            .tabs
+            .iter()
+            .find(|tab| tab.hovered || pointer.is_some_and(|p| tab.bridge.contains(p)));
+
+        let pointer_on_controls = hovered_tab.is_some() || (over_menu && state.is_open);
+
+        if let Some(tab) = hovered_tab {
+            state.last_over = now;
+            if !state.is_open {
+                if state.active.as_deref() != Some(tab.page_id.as_str()) {
+                    state.active = Some(tab.page_id.clone());
+                    state.open_since = Some(now);
+                }
+                if state.open_since.is_some_and(|s| now - s >= OPEN_DELAY) {
+                    state.is_open = true;
+                    state.switched_at = now;
+                    state.last_frame = now;
+                    state.anim_x = None;
+                    state.anim_h = None;
+                }
+            } else if state.active.as_deref() != Some(tab.page_id.as_str()) {
+                state.active = Some(tab.page_id.clone());
+                state.switched_at = now;
+            }
+        } else if over_menu && state.is_open {
+            state.last_over = now;
+        } else if state.is_open {
+            if now - state.last_over > CLOSE_GRACE {
+                state = HoverMenuState::default();
+            }
+        } else if now - state.last_over > PENDING_GRACE {
+            state = HoverMenuState::default();
+        }
+
+        if !state.is_open {
+            if state.open_since.is_some() {
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(40));
+            }
+            ui.data_mut(|d| d.insert_temp(self.id, state));
+            return None;
+        }
+
+        let Some(tab) = state.active.as_deref().and_then(|id| self.tabs.iter().find(|tab| tab.page_id == id)) else {
+            ui.data_mut(|d| d.remove::<HoverMenuState>(self.id));
+            return None;
+        };
+
+        let screen = ui.ctx().content_rect();
+        let max_x = (screen.right() - (MENU_W + 12.0) - 8.0).max(screen.left() + 8.0);
+        let target_x = tab.pill.left().clamp(screen.left() + 8.0, max_x);
+        let y = tab.pill.bottom() + 6.0;
+        let target_h = menu_content_height(t, &tab.items, ROW_SPACING);
+
+        let dt = (now - state.last_frame).clamp(0.0, 0.05) as f32;
+        let k = 1.0 - (-dt * 18.0).exp();
+        let cur_x = match state.anim_x {
+            Some(x) if (target_x - x).abs() >= 0.5 => x + (target_x - x) * k,
+            _ => target_x,
+        };
+        let cur_h = match state.anim_h {
+            Some(h) if (target_h - h).abs() >= 0.5 => h + (target_h - h) * k,
+            _ => target_h,
+        };
+        state.anim_x = Some(cur_x);
+        state.anim_h = Some(cur_h);
+        state.last_frame = now;
+
+        let content_alpha = (((now - state.switched_at) / FADE_TIME) as f32).clamp(0.0, 1.0);
+        let mut picked = None;
+        let area = egui::Area::new(self.id.with("area"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(egui::pos2(cur_x, y))
+            .show(ui.ctx(), |ui| {
+                egui::Frame::new()
+                    .fill(t.chrome)
+                    .stroke(if t.widget_style == ui::WidgetStyle::Adwaita { Stroke::NONE } else { Stroke::new(1.0, t.border) })
+                    .corner_radius(t.corner())
+                    .shadow(egui::Shadow { offset: [0, 10], blur: 28, spread: 0, color: egui::Color32::from_black_alpha(130) })
+                    .inner_margin(Margin::same(6))
+                    .show(ui, |ui| {
+                        let (content_rect, _) = ui.allocate_exact_size(vec2(MENU_W, cur_h), Sense::hover());
+                        let mut child = ui.new_child(
+                            egui::UiBuilder::new()
+                                .max_rect(Rect::from_min_size(content_rect.min, vec2(MENU_W, target_h.max(cur_h))))
+                                .layout(Layout::top_down(Align::LEFT)),
+                        );
+                        child.set_clip_rect(content_rect.intersect(ui.clip_rect()));
+                        child.multiply_opacity(content_alpha);
+                        child.spacing_mut().item_spacing.y = ROW_SPACING;
+                        for item in &tab.items {
+                            match item {
+                                None => {
+                                    let (r, _) = child.allocate_exact_size(vec2(MENU_W, 9.0), Sense::hover());
+                                    child.painter().hline(r.x_range().shrink(6.0), r.center().y, Stroke::new(1.0, t.border));
+                                }
+                                Some((icon, label, page, arg)) => {
+                                    if w::menu_item(&mut child, t, icon, label).clicked() {
+                                        picked = Some((page.to_string(), arg.clone()));
+                                    }
+                                }
+                            }
+                        }
+                    });
+            });
+
+        state.menu_rect = Some(area.response.rect);
+        if picked.is_some() {
+            state = HoverMenuState::default();
+        } else if (target_x - cur_x).abs() >= 0.5 || (target_h - cur_h).abs() >= 0.5 || content_alpha < 1.0 {
+            ui.ctx().request_repaint();
+        } else if !pointer_on_controls {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(40));
+        }
+
+        ui.data_mut(|d| d.insert_temp(self.id, state));
+        picked
+    }
+}
+
+fn menu_content_height(t: &Theme, items: &[Option<MenuEntry>], spacing: f32) -> f32 {
+    if items.is_empty() {
+        return 0.0;
+    }
+    let row_h = if t.widget_style == ui::WidgetStyle::Adwaita {
+        t.native_metrics.map(|m| m.min_height).unwrap_or(34.0).max(30.0)
+    } else {
+        30.0
+    };
+    let rows: f32 = items.iter().map(|i| if i.is_some() { row_h } else { 9.0 }).sum();
+    rows + spacing * items.len().saturating_sub(1) as f32
 }
 
 /// Hovering the friends button shows a quick friends list, like Steam's,
@@ -386,7 +498,7 @@ pub(crate) fn friends_hover(app: &mut SteamApp, ui: &mut Ui, t: &Theme, button: 
     let area = egui::Area::new(id.with("area")).order(egui::Order::Foreground).fixed_pos(pos).show(ui.ctx(), |ui| {
         egui::Frame::new()
             .fill(t.chrome)
-            .stroke(Stroke::new(1.0, t.border))
+            .stroke(if t.widget_style == ui::WidgetStyle::Adwaita { Stroke::NONE } else { Stroke::new(1.0, t.border) })
             .corner_radius(t.corner())
             .shadow(egui::Shadow { offset: [0, 10], blur: 30, spread: 0, color: egui::Color32::from_black_alpha(140) })
             .inner_margin(Margin::same(10))
@@ -1476,7 +1588,7 @@ pub fn toasts(app: &mut SteamApp, ctx: &egui::Context, keyboard_inset: f32) {
             for toast in app.toasts.iter().rev().take(4) {
                 let card = egui::Frame::new()
                     .fill(t.raised)
-                    .stroke(Stroke::new(1.0, t.border))
+                    .stroke(if t.widget_style == ui::WidgetStyle::Adwaita { Stroke::NONE } else { Stroke::new(1.0, t.border) })
                     .corner_radius(t.corner())
                     .shadow(egui::Shadow { offset: [0, 8], blur: 24, spread: 0, color: egui::Color32::from_black_alpha(120) })
                     .inner_margin(Margin { left: 22, right: 16, top: 12, bottom: 12 })
@@ -1813,5 +1925,104 @@ mod tests {
                 NotificationTarget::None
             ));
         }
+    }
+
+    #[test]
+    fn hover_menu_bar_switches_tabs_smoothly_without_closing() {
+        let ctx = egui::Context::default();
+        let theme = Theme::adwaita(true);
+        let id = egui::Id::unique("test-hover-menu-bar");
+        let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(800.0, 600.0));
+
+        let tab_a_items = vec![
+            Some(("", "Alpha 1".to_string(), "a", None)),
+            Some(("", "Alpha 2".to_string(), "a", None)),
+        ];
+        let tab_b_items = vec![
+            Some(("", "Beta 1".to_string(), "b", None)),
+            Some(("", "Beta 2".to_string(), "b", None)),
+            None,
+            Some(("", "Beta 3".to_string(), "b", None)),
+            Some(("", "Beta 4".to_string(), "b", None)),
+            Some(("", "Beta 5".to_string(), "b", None)),
+        ];
+
+        let step = |time: f64, pointer: Option<egui::Pos2>| -> (HoverMenuState, Rect, Rect) {
+            let mut events = Vec::new();
+            if let Some(p) = pointer {
+                events.push(egui::Event::PointerMoved(p));
+            } else {
+                events.push(egui::Event::PointerGone);
+            }
+            let mut tab_a_rect = Rect::NOTHING;
+            let mut tab_b_rect = Rect::NOTHING;
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    time: Some(time),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::Panel::top("test-bar").exact_size(48.0).show(ui, |ui| {
+                        ui.horizontal_centered(|ui| {
+                            let mut bar = HoverMenuBar::new(id);
+                            let a = ui.button("Tab A");
+                            let b = ui.button("Tab B");
+                            tab_a_rect = a.rect;
+                            tab_b_rect = b.rect;
+                            bar.add("a", &a, tab_a_items.clone());
+                            bar.add("b", &b, tab_b_items.clone());
+                            bar.show(ui, &theme);
+                        });
+                    });
+                },
+            );
+            out.textures_delta.clear();
+            let state = ctx.data(|d| d.get_temp(id)).unwrap_or_default();
+            (state, tab_a_rect, tab_b_rect)
+        };
+
+        // Initial frame discovers tab coordinates.
+        let (s0, tab_a_rect, tab_b_rect) = step(0.0, None);
+        assert!(!s0.is_open);
+
+        // Hover Tab A: waits out open delay, then opens at Tab A without flying in.
+        let (s1, _, _) = step(0.10, Some(tab_a_rect.center()));
+        assert!(!s1.is_open);
+        let (s2, _, _) = step(0.25, Some(tab_a_rect.center()));
+        assert!(!s2.is_open);
+        let (s3, _, _) = step(0.32, Some(tab_a_rect.center()));
+        assert!(s3.is_open);
+        assert_eq!(s3.active.as_deref(), Some("a"));
+        let x_a = s3.anim_x.expect("x initialized");
+        let h_a = s3.anim_h.expect("h initialized");
+        assert!((x_a - tab_a_rect.left().max(8.0)).abs() < 1.0);
+
+        // Sweep directly onto Tab B: menu stays open immediately and morphs toward Tab B.
+        let (s4, _, _) = step(0.34, Some(tab_b_rect.center()));
+        assert!(s4.is_open, "menu must stay open on immediate switch");
+        assert_eq!(s4.active.as_deref(), Some("b"));
+        let x_mid = s4.anim_x.unwrap();
+        let h_mid = s4.anim_h.unwrap();
+        assert!(x_mid > x_a && x_mid < tab_b_rect.left(), "expected mid-glide x ({x_mid}) between {x_a} and {}", tab_b_rect.left());
+        let h_b_target = menu_content_height(&theme, &tab_b_items, 2.0);
+        assert!(h_mid > h_a && h_mid < h_b_target, "expected mid-morph h ({h_mid}) between {h_a} and {h_b_target}");
+
+        // Continue holding on Tab B: settles at Tab B position and height.
+        let mut s_settled = s4;
+        for step_i in 1..=20 {
+            s_settled = step(0.34 + step_i as f64 * 0.02, Some(tab_b_rect.center())).0;
+        }
+        assert!(s_settled.is_open);
+        assert!((s_settled.anim_x.unwrap() - tab_b_rect.left()).abs() < 0.5);
+        assert!((s_settled.anim_h.unwrap() - h_b_target).abs() < 0.5);
+
+        // Leave tabs and menu: stays briefly during grace, then closes cleanly.
+        let outside = egui::pos2(700.0, 500.0);
+        let (s_grace, _, _) = step(0.80, Some(outside));
+        assert!(s_grace.is_open);
+        let (s_closed, _, _) = step(0.95, Some(outside));
+        assert!(!s_closed.is_open);
     }
 }

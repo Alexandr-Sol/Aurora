@@ -6,7 +6,7 @@ type = "panel"
 side = "top"
 size = 44
 drag_window = true
-style = { bg = "$chrome", border_bottom = { width = 1, color = "$border" } }
+style = { bg = "$chrome" }
 
 [[shell.children]]
 type = "row"
@@ -42,10 +42,10 @@ show_avatar = true
 show_name = false
 show_wallet = false
 show_caret = false
-avatar_size = 28
+avatar_size = 24
 avatar_radius = 6
 action = "navigate:profile"
-style = { height = 32, radius = 8, padding = [2, 2], bg = "transparent", hover_bg = "$surface_hover" }
+style = { height = 28, radius = 6, padding = [2, 2], bg = "transparent", hover_bg = "$surface_hover" }
 
 [[shell.children.children]]
 type = "notifications"
@@ -118,12 +118,12 @@ style = { width = 26, height = 26, radius = 13, bg = "$text@0.10", hover_bg = "$
 type = "panel"
 side = "bottom"
 size = 28
-style = { bg = "$chrome", border_top = { width = 1, color = "$border" } }
+style = { bg = "$chrome" }
 
 [[shell.children]]
 type = "row"
 align = "center"
-style = { height = 24, padding = [2, 10], gap = 6 }
+style = { height = 24, padding = [2, 12], gap = 6 }
 
 [[shell.children.children]]
 type = "button"

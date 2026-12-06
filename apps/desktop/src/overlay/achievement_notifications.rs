@@ -81,7 +81,7 @@ impl Notifications {
             .show(ctx, |ui| {
                 egui::Frame::new()
                     .fill(theme.raised)
-                    .stroke(Stroke::new(1.0, theme.accent))
+                    .stroke(if theme.widget_style == ui::WidgetStyle::Adwaita { Stroke::NONE } else { Stroke::new(1.0, theme.accent) })
                     .corner_radius(theme.corner_small())
                     .inner_margin(Margin::symmetric(12, 9))
                     .show(ui, |ui| {

@@ -102,23 +102,15 @@ impl Library {
             let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 160.0), Sense::click());
             let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
             ui.painter().rect_filled(rect, t.corner(), w::mix(t.surface, t.surface_hover, hover));
-            ui.painter().rect_stroke(rect, t.corner(), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+            if t.widget_style != ui::WidgetStyle::Adwaita {
+                ui.painter().rect_stroke(rect, t.corner(), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+            }
             let img = Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2(244.0, 136.0));
             match e.capsule.as_deref().or(e.header.as_deref()) {
                 Some(u) => w::image_or_skeleton(ui, t, img, u, t.corner_small()),
                 None => w::placeholder(ui, t, img, "", t.corner_small()),
             }
-            let text = Rect::from_min_max(egui::pos2(img.right() + 16.0, rect.top() + 14.0), rect.max - vec2(14.0, 12.0));
-            let mut c = ui.new_child(egui::UiBuilder::new().max_rect(text).layout(Layout::top_down(Align::Min)));
-            c.label(w::text_bold(i18n::tr_dyn(e.kind.label()).to_uppercase(), 11.0, kind_color(t, e.kind)));
-            c.add(egui::Label::new(w::text_bold(&e.title, 17.0, t.text)).truncate());
-            c.add_space(2.0);
-            let summary: String = e.summary.chars().take(260).collect();
-            c.add(egui::Label::new(w::text(summary, 13.0, t.text_dim)).wrap());
-            let foot = Rect::from_min_max(egui::pos2(text.left(), rect.bottom() - 26.0), egui::pos2(text.right(), rect.bottom() - 8.0));
-            let mut f = ui.new_child(egui::UiBuilder::new().max_rect(foot).layout(Layout::right_to_left(Align::Center)));
-            f.label(w::text(format!("{}  {}", icons::THUMBS_UP, e.votes_up), 12.5, t.text_faint));
-            f.label(w::text(format!("{}  {}", icons::CHAT, e.comments), 12.5, t.text_faint));
+            paint_news_card_text(ui, t, rect, img, e);
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 self.reader = Some(Reader { app: id, index: i });
             }
@@ -151,7 +143,9 @@ impl Library {
                 let width = (screen.width() - 200.0).min(900.0);
                 let panel = Rect::from_center_size(screen.center(), vec2(width, screen.height() - 60.0));
                 ui.painter().rect_filled(panel, t.corner(), t.bg);
-                ui.painter().rect_stroke(panel, t.corner(), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+                if t.widget_style != ui::WidgetStyle::Adwaita {
+                    ui.painter().rect_stroke(panel, t.corner(), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+                }
                 let mut c = ui.new_child(egui::UiBuilder::new().max_rect(panel.shrink(14.0)).layout(Layout::top_down(Align::Min)));
                 egui::Frame::new().fill(t.surface).corner_radius(t.corner_small()).inner_margin(Margin::same(16)).show(&mut c, |ui| {
                     ui.set_width(ui.available_width());
@@ -190,7 +184,9 @@ impl Library {
                     };
                     let fill = if resp.hovered() && enabled { t.surface_hover } else { t.raised };
                     ui.painter().rect_filled(r, t.corner_small(), fill);
-                    ui.painter().rect_stroke(r, t.corner_small(), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+                    if t.widget_style != ui::WidgetStyle::Adwaita {
+                        ui.painter().rect_stroke(r, t.corner_small(), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+                    }
                     let glyph = if kind == 1 { icons::CARET_UP } else { icon };
                     ui.painter().text(r.center(), Align2::CENTER_CENTER, glyph, w::font(if kind == 0 { 24.0 } else { 16.0 }), if enabled { t.text } else { t.text_faint });
                     if resp.clicked() && enabled {
@@ -218,5 +214,75 @@ impl Library {
         } else if let Some(r) = &mut self.reader {
             r.index = (index as i32 + step).max(0) as usize;
         }
+    }
+}
+
+fn paint_news_card_text(ui: &mut Ui, t: &Theme, rect: Rect, img: Rect, e: &GameEvent) {
+    let left = img.right() + 16.0;
+    let right = rect.right() - 12.0;
+    let foot = Rect::from_min_max(egui::pos2(left, rect.bottom() - 28.0), egui::pos2(right, rect.bottom() - 12.0));
+    let text = Rect::from_min_max(egui::pos2(left, rect.top() + 12.0), egui::pos2(right, foot.top() - 4.0));
+    if text.is_positive() {
+        let mut c = ui.new_child(egui::UiBuilder::new().max_rect(text).layout(Layout::top_down(Align::Min)));
+        c.set_clip_rect(ui.clip_rect().intersect(text));
+        c.label(w::text_bold(i18n::tr_dyn(e.kind.label()).to_uppercase(), 11.0, kind_color(t, e.kind)));
+        c.add(egui::Label::new(w::text_bold(&e.title, 17.0, t.text)).truncate());
+        c.add_space(2.0);
+        let avail_h = (text.bottom() - c.cursor().top()).max(0.0);
+        let font = w::font(13.0);
+        let line_h = c.fonts_mut(|f| f.row_height(&font)).max(1.0);
+        let max_rows = (avail_h / line_h).floor() as usize;
+        let avail_w = c.available_width();
+        if max_rows > 0 && avail_w > 1.0 && !e.summary.is_empty() {
+            let summary: String = e.summary.chars().take(260).collect();
+            let mut job = egui::text::LayoutJob::simple(summary, font, t.text_dim, avail_w);
+            job.wrap.max_rows = max_rows;
+            job.wrap.overflow_character = Some('…');
+            c.label(job);
+        }
+    }
+    if foot.is_positive() {
+        let mut f = ui.new_child(egui::UiBuilder::new().max_rect(foot).layout(Layout::right_to_left(Align::Center)));
+        f.label(w::text(format!("{}  {}", icons::THUMBS_UP, e.votes_up), 12.5, t.text_faint));
+        f.label(w::text(format!("{}  {}", icons::CHAT, e.comments), 12.5, t.text_faint));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn news_card_summary_truncates_above_footer() {
+        let ctx = egui::Context::default();
+        let theme = Theme::adwaita(true);
+        let event = GameEvent {
+            gid: "1".into(),
+            title: "Long update title that truncates cleanly".into(),
+            kind: EventKind::MajorUpdate,
+            time: 1_700_000_000,
+            summary: "Привет, прокси! Ниже вы найдёте информацию о новом контенте версии 3.4 и компенсации. Начало обновления 02.12.2026 06:00 (UTC+8). По предварительным расчётам технические работы продлятся около пяти часов, после чего серверы откроются снова.".into(),
+            body: Vec::new(),
+            header: None,
+            capsule: None,
+            votes_up: 1261,
+            comments: 0,
+        };
+        let card = Rect::from_min_size(egui::pos2(0.0, 0.0), vec2(500.0, 160.0));
+        let img = Rect::from_min_size(card.min + vec2(12.0, 12.0), vec2(244.0, 136.0));
+        let foot_top = card.bottom() - 26.0;
+        let mut out = ctx.run_ui(egui::RawInput {
+            screen_rect: Some(card),
+            ..Default::default()
+        }, |ui| {
+            paint_news_card_text(ui, &theme, card, img, &event);
+        });
+        out.textures_delta.clear();
+        let summary_shape = out.shapes.iter().find_map(|s| match &s.shape {
+            egui::Shape::Text(text) if text.galley.job.text.starts_with("Привет") => Some((s.clip_rect, text)),
+            _ => None,
+        }).expect("summary text shape");
+        assert!(summary_shape.0.bottom() <= foot_top - 4.0 + 0.5, "summary clip extends into footer: {:?}", summary_shape.0);
+        assert!(summary_shape.1.galley.elided, "long summary in narrow card must be elided");
     }
 }

@@ -311,7 +311,7 @@ pub fn resize_handles(ctx: &egui::Context) {
         return;
     }
     let screen = ctx.content_rect();
-    let (e, c) = (8.0, 16.0);
+    let (e, c) = (5.0, 14.0);
     let (l, r, tp, b) = (screen.left(), screen.right(), screen.top(), screen.bottom());
     // Keep clear of the minimize / maximize / close buttons in the top-right.
     let buttons = ctx.data(|d| d.get_temp::<f32>(top_right_inset_id())).unwrap_or(3.0 * 46.0 + 8.0);
@@ -368,6 +368,9 @@ pub fn resize_grip(ctx: &egui::Context, t: &Theme) {
 
 /// A thin border, since a frameless window has none of its own.
 pub fn border(ctx: &egui::Context, t: &Theme) {
+    if t.widget_style == ui::WidgetStyle::Adwaita {
+        return;
+    }
     let rounding = window_rounding(ctx);
     if rounding == egui::CornerRadius::ZERO {
         return;

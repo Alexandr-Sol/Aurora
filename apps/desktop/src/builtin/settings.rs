@@ -179,37 +179,41 @@ impl Extension for Settings {
         egui::Panel::left("settings-nav")
             .exact_size(240.0)
             .resizable(false)
-            .frame(egui::Frame::new().fill(t.chrome).inner_margin(Margin { left: 14, right: 10, top: 22, bottom: 10 }))
+            .frame(egui::Frame::new().fill(t.chrome).inner_margin(Margin { left: 14, right: 12, top: 24, bottom: 10 }))
             .show(ui, |ui| {
                 ui.label(w::text_bold(t!("Settings"), 18.0, t.text));
                 ui.add_space(12.0);
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    for entry in SECTIONS {
-                        let Some((s, icon, label)) = entry else {
-                            ui.add_space(4.0);
-                            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
-                            ui.painter().hline(r.x_range(), r.center().y, egui::Stroke::new(1.0, t.border));
-                            ui.add_space(4.0);
-                            continue;
-                        };
-                        let on = self.section == s;
-                        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
-                        if on || resp.hovered() {
-                            ui.painter().rect_filled(r, t.corner_small(), if on { w::active_fill(&t) } else { t.raised });
+                ui.scope(|ui| {
+                    ui.spacing_mut().scroll.bar_width = 6.0;
+                    ui.spacing_mut().scroll.bar_outer_margin = 2.0;
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        for entry in SECTIONS {
+                            let Some((s, icon, label)) = entry else {
+                                ui.add_space(4.0);
+                                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+                                ui.painter().hline(r.x_range(), r.center().y, egui::Stroke::new(1.0, t.border));
+                                ui.add_space(4.0);
+                                continue;
+                            };
+                            let on = self.section == s;
+                            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
+                            if on || resp.hovered() {
+                                ui.painter().rect_filled(r, t.corner_small(), if on { w::active_fill(&t) } else { t.raised });
+                            }
+                            let c = if on { t.accent } else if resp.hovered() { t.text } else { t.text_dim };
+                            ui.painter().text(egui::pos2(r.left() + 18.0, r.center().y), egui::Align2::CENTER_CENTER, icon, w::font(16.0), c);
+                            ui.painter().text(egui::pos2(r.left() + 40.0, r.center().y), egui::Align2::LEFT_CENTER, i18n::tr_dyn(label), w::font_medium(13.5), c);
+                            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                                self.section = s;
+                                self.acct.open(Default::default());
+                            }
                         }
-                        let c = if on { t.accent } else if resp.hovered() { t.text } else { t.text_dim };
-                        ui.painter().text(egui::pos2(r.left() + 18.0, r.center().y), egui::Align2::CENTER_CENTER, icon, w::font(16.0), c);
-                        ui.painter().text(egui::pos2(r.left() + 40.0, r.center().y), egui::Align2::LEFT_CENTER, i18n::tr_dyn(label), w::font_medium(13.5), c);
-                        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                            self.section = s;
-                            self.acct.open(Default::default());
-                        }
-                    }
+                    });
                 });
             });
         egui::CentralPanel::default().frame(egui::Frame::new().fill(t.bg)).show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                ui.add_space(28.0);
+                ui.add_space(24.0);
                 w::centered(ui, 820.0, 32.0, |ui| match self.section {
                     Section::Account if self.acct.view != Default::default() => self.acct.show(ui, &t, ctx),
                     Section::Account => account(ui, &t, ctx, &mut self.acct),
@@ -721,7 +725,9 @@ fn appearance(
         .fill(t.surface)
         .corner_radius(t.corner())
         .inner_margin(Margin::same(16))
-        .stroke(if default_active {
+        .stroke(if t.widget_style == ui::WidgetStyle::Adwaita {
+            egui::Stroke::NONE
+        } else if default_active {
             egui::Stroke::new(2.0, t.accent)
         } else {
             egui::Stroke::new(1.0, t.border)
@@ -774,7 +780,9 @@ fn appearance(
                 .fill(t.surface)
                 .corner_radius(t.corner())
                 .inner_margin(Margin::same(16))
-                .stroke(if is_active {
+                .stroke(if t.widget_style == ui::WidgetStyle::Adwaita {
+                    egui::Stroke::NONE
+                } else if is_active {
                     egui::Stroke::new(2.0, t.accent)
                 } else {
                     egui::Stroke::new(1.0, t.border)

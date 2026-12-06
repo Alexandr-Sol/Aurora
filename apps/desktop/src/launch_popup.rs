@@ -58,7 +58,7 @@ pub fn show(app: &mut SteamApp, ctx: &egui::Context) {
                 egui::Frame::new()
                     .fill(t.chrome)
                     .corner_radius(wr)
-                    .stroke(Stroke::new(1.0, t.border))
+                    .stroke(if t.widget_style == ui::WidgetStyle::Adwaita { Stroke::NONE } else { Stroke::new(1.0, t.border) })
                     .inner_margin(Margin::same(18)),
             )
             .show(ui, |ui| {

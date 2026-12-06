@@ -280,7 +280,7 @@ impl Workshop {
                     None => w::placeholder(ui, t, img, &it.title, t.corner_small()),
                 }
             }
-            if resp.hovered() {
+            if resp.hovered() && t.widget_style != ui::WidgetStyle::Adwaita {
                 ui.painter().rect_stroke(img, t.corner_small(), egui::Stroke::new(2.0, t.accent), egui::StrokeKind::Inside);
             }
             ui.add(egui::Label::new(w::text_semibold(&it.title, 14.0, t.text)).truncate());

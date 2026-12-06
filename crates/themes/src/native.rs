@@ -127,7 +127,11 @@ impl NativeThemeConfig {
         };
         let accent = appearance
             .library
-            .and_then(|library| native_index.map(|index| library.accents[index][0]))
+            .map(|library| {
+                native_index
+                    .map(|index| library.accents[index][0])
+                    .unwrap_or_else(|| if dark { library.dark.accent } else { library.light.accent })
+            })
             .or_else(|| self.accent.color())
             .or_else(|| {
                 (self.accent == NativeAccent::System)
@@ -264,7 +268,32 @@ impl NativeAppearanceWatcher {
 }
 
 #[cfg(target_os = "linux")]
-fn poll_gsettings_once(desktop: &mut NativeAppearance) -> bool {
+type CssStamp = [Option<(Option<std::time::SystemTime>, u64)>; 2];
+
+#[cfg(target_os = "linux")]
+fn gtk4_config_dir() -> Option<std::path::PathBuf> {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|v| !v.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|v| !v.is_empty())
+                .map(|h| std::path::PathBuf::from(h).join(".config"))
+        })?;
+    Some(base.join("gtk-4.0"))
+}
+
+#[cfg(target_os = "linux")]
+fn gtk4_css_stamp(dir: Option<&std::path::Path>) -> CssStamp {
+    let stat = |name: &str| {
+        let m = std::fs::metadata(dir?.join(name)).ok()?;
+        Some((m.modified().ok(), m.len()))
+    };
+    [stat("gtk.css"), stat("colors.css")]
+}
+
+#[cfg(target_os = "linux")]
+fn poll_gsettings_once(desktop: &mut NativeAppearance, gtk_theme: &mut Option<String>) -> bool {
     let mut any = false;
     if let Some(raw) = read_setting("org.gnome.desktop.interface", "color-scheme") {
         any = true;
@@ -277,6 +306,10 @@ fn poll_gsettings_once(desktop: &mut NativeAppearance) -> bool {
         if let Some(accent) = parse_accent(&raw) {
             desktop.accent = Some(accent);
         }
+    }
+    if let Some(raw) = read_setting("org.gnome.desktop.interface", "gtk-theme") {
+        any = true;
+        *gtk_theme = Some(raw);
     }
     if let Some(raw) = read_setting("org.gnome.desktop.a11y.interface", "high-contrast") {
         any = true;
@@ -292,13 +325,15 @@ fn poll_gsettings_once(desktop: &mut NativeAppearance) -> bool {
 #[cfg(target_os = "linux")]
 fn refresh_native_state(
     desktop: &NativeAppearance,
+    gtk_theme: &Option<String>,
+    css_stamp: CssStamp,
     current: &mut NativeAppearance,
-    previous_preferences: &mut Option<(Option<bool>, Option<Color32>, bool)>,
+    previous_preferences: &mut Option<(Option<bool>, Option<Color32>, bool, Option<String>, CssStamp)>,
     latest: &Arc<Mutex<Option<NativeAppearance>>>,
     artwork: &Arc<Mutex<Option<Arc<ui::native_style::NativeControlArtwork>>>>,
 ) {
-    let preferences = (desktop.dark, desktop.accent, desktop.high_contrast);
-    if *previous_preferences != Some(preferences) {
+    let preferences = (desktop.dark, desktop.accent, desktop.high_contrast, gtk_theme.clone(), css_stamp);
+    if *previous_preferences != Some(preferences.clone()) {
         *previous_preferences = Some(preferences);
         current.dark = desktop.dark;
         current.accent = desktop.accent;
@@ -336,13 +371,24 @@ fn watch_linux_appearance(
 
     let mut current = NativeAppearance::default();
     let mut desktop = NativeAppearance::default();
+    let mut gtk_theme = None;
+    let css_dir = gtk4_config_dir();
     let mut previous_preferences = None;
 
-    let has_gsettings = poll_gsettings_once(&mut desktop);
-    refresh_native_state(&desktop, &mut current, &mut previous_preferences, &latest, &artwork);
-    if !has_gsettings || stop.load(Ordering::Relaxed) {
-        // Non-GNOME desktop or `gsettings` unavailable: keep the initial snapshot
-        // and exit cleanly instead of spawning subprocesses forever.
+    let has_gsettings = poll_gsettings_once(&mut desktop, &mut gtk_theme);
+    let has_css_dir = css_dir.as_deref().is_some_and(|d| d.is_dir());
+    refresh_native_state(
+        &desktop,
+        &gtk_theme,
+        gtk4_css_stamp(css_dir.as_deref()),
+        &mut current,
+        &mut previous_preferences,
+        &latest,
+        &artwork,
+    );
+    if (!has_gsettings && !has_css_dir) || stop.load(Ordering::Relaxed) {
+        // Non-GNOME desktop without `gsettings` or GTK4 CSS dir: keep the initial
+        // snapshot and exit cleanly instead of polling forever.
         return;
     }
 
@@ -384,6 +430,7 @@ fn watch_linux_appearance(
                         Ok(_) => {
                             if line.starts_with("color-scheme:")
                                 || line.starts_with("accent-color:")
+                                || line.starts_with("gtk-theme:")
                                 || line.starts_with("high-contrast:")
                             {
                                 let _ = tx.send(MonitorMsg::Changed);
@@ -398,40 +445,63 @@ fn watch_linux_appearance(
 
     let mut alive_monitors = 0usize;
     let total_schemas = 2usize;
-    if spawn_monitor("org.gnome.desktop.interface", tx.clone()).is_some() {
-        alive_monitors += 1;
-    }
-    if spawn_monitor("org.gnome.desktop.a11y.interface", tx.clone()).is_some() {
-        alive_monitors += 1;
+    if has_gsettings {
+        if spawn_monitor("org.gnome.desktop.interface", tx.clone()).is_some() {
+            alive_monitors += 1;
+        }
+        if spawn_monitor("org.gnome.desktop.a11y.interface", tx.clone()).is_some() {
+            alive_monitors += 1;
+        }
     }
     drop(tx);
 
     // Reconcile once after monitors are subscribed so any change that happened
     // during startup (between the initial poll and monitor subscription) is caught.
     if !stop.load(Ordering::Relaxed) {
-        poll_gsettings_once(&mut desktop);
-        refresh_native_state(&desktop, &mut current, &mut previous_preferences, &latest, &artwork);
+        if has_gsettings {
+            poll_gsettings_once(&mut desktop, &mut gtk_theme);
+        }
+        refresh_native_state(
+            &desktop,
+            &gtk_theme,
+            gtk4_css_stamp(css_dir.as_deref()),
+            &mut current,
+            &mut previous_preferences,
+            &latest,
+            &artwork,
+        );
     }
 
-    // If all schemas are actively monitored, block with zero polling; if any
-    // schema monitor failed or exited early, fall back to a low-frequency 10s
-    // timeout while still reaping exited children promptly.
+    // Watch `gsettings` events and check GTK4 CSS file stamps every 2s so
+    // wallpaper-driven theme rewrites apply live without restarting.
     while !stop.load(Ordering::Relaxed) {
-        let msg = if alive_monitors >= total_schemas {
+        let timeout = if has_css_dir {
+            std::time::Duration::from_secs(2)
+        } else if alive_monitors >= total_schemas {
+            std::time::Duration::from_secs(3600)
+        } else {
+            std::time::Duration::from_secs(10)
+        };
+        let msg = if !has_css_dir && alive_monitors >= total_schemas {
             match rx.recv() {
                 Ok(m) => Some(m),
                 Err(_) => break,
             }
         } else {
-            match rx.recv_timeout(std::time::Duration::from_secs(10)) {
+            match rx.recv_timeout(timeout) {
                 Ok(m) => Some(m),
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
-                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) if !has_css_dir => break,
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    std::thread::sleep(timeout);
+                    None
+                }
             }
         };
         if stop.load(Ordering::Relaxed) {
             break;
         }
+        let mut should_poll_gsettings = false;
         match msg {
             Some(MonitorMsg::Stop) => break,
             Some(MonitorMsg::Exited(idx)) => {
@@ -445,6 +515,7 @@ fn watch_linux_appearance(
                 }
             }
             Some(MonitorMsg::Changed) | None => {
+                should_poll_gsettings = msg.is_some();
                 let mut should_stop = false;
                 while let Ok(extra) = rx.try_recv() {
                     match extra {
@@ -459,16 +530,26 @@ fn watch_linux_appearance(
                                 }
                             }
                         }
-                        MonitorMsg::Changed => {}
+                        MonitorMsg::Changed => should_poll_gsettings = true,
                     }
                 }
                 if should_stop || stop.load(Ordering::Relaxed) {
                     break;
                 }
-                poll_gsettings_once(&mut desktop);
-                refresh_native_state(&desktop, &mut current, &mut previous_preferences, &latest, &artwork);
             }
         }
+        if has_gsettings && (should_poll_gsettings || alive_monitors < total_schemas) {
+            poll_gsettings_once(&mut desktop, &mut gtk_theme);
+        }
+        refresh_native_state(
+            &desktop,
+            &gtk_theme,
+            gtk4_css_stamp(css_dir.as_deref()),
+            &mut current,
+            &mut previous_preferences,
+            &latest,
+            &artwork,
+        );
     }
 
     if let Ok(mut list) = children.lock() {
@@ -613,5 +694,66 @@ mod tests {
             Some(Color32::from_rgb(0x91, 0x41, 0xac))
         );
         assert_eq!(parse_accent("'unknown'"), None);
+    }
+
+    #[test]
+    fn system_accent_prefers_library_css_accent_while_explicit_uses_enum() {
+        let css_accent = Color32::from_rgb(0x45, 0x99, 0x77);
+        let red_enum = Color32::from_rgb(0xe6, 0x2d, 0x42);
+        let slate_portal = Color32::from_rgb(0x6f, 0x83, 0x96);
+        let colors = NativeLibraryColors {
+            bg: Color32::BLACK,
+            chrome: Color32::BLACK,
+            surface: Color32::BLACK,
+            surface_hover: Color32::BLACK,
+            raised: Color32::BLACK,
+            border: Color32::BLACK,
+            text: Color32::WHITE,
+            text_dim: Color32::GRAY,
+            text_faint: Color32::DARK_GRAY,
+            accent: css_accent,
+            accent_text: css_accent,
+            on_accent: Color32::WHITE,
+            play: Color32::GREEN,
+            online: Color32::BLUE,
+            in_game: Color32::GREEN,
+            away: Color32::YELLOW,
+            danger: Color32::RED,
+            danger_fill: Color32::RED,
+            discount: Color32::GREEN,
+            view: Color32::BLACK,
+        };
+        let mut accents = [[Color32::BLUE; 3]; 9];
+        accents[5] = [red_enum, red_enum, red_enum];
+        let palette = NativeLibraryPalette {
+            light: colors,
+            dark: colors,
+            button_padding: [7.0, 14.0, 7.0, 14.0],
+            button_min_height: 34.0,
+            gtk_version: [4, 16, 0],
+            adwaita_version: [1, 6, 0],
+            accents,
+        };
+        let appearance = NativeAppearance {
+            dark: Some(true),
+            accent: Some(slate_portal),
+            high_contrast: false,
+            library: Some(palette),
+        };
+        let sys = NativeThemeConfig {
+            provider: NativeProvider::Adwaita,
+            color_scheme: NativeColorScheme::System,
+            accent: NativeAccent::System,
+        }
+        .resolve(appearance);
+        assert_eq!(sys.accent, css_accent);
+
+        let explicit = NativeThemeConfig {
+            provider: NativeProvider::Adwaita,
+            color_scheme: NativeColorScheme::System,
+            accent: NativeAccent::Red,
+        }
+        .resolve(appearance);
+        assert_eq!(explicit.accent, red_enum);
     }
 }
