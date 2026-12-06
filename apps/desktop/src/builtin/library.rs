@@ -2609,13 +2609,12 @@ impl Library {
             w::centered(ui, 1300.0, 24.0, |ui| {
                 egui::Frame::new().fill(t.chrome).corner_radius(t.corner()).inner_margin(Margin::symmetric(20, 14)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                let wide = ui.available_width() >= 960.0;
-                let draw_stats = |ui: &mut Ui, inline_spacing: bool| {
+                let draw_stats = |ui: &mut Ui| {
                     if let Some(g) = &installed {
                         w::stat(ui, t, t!("Last played"), &g.last_played.map(ui::ago).unwrap_or_else(|| t!("Never").to_string()));
-                        if inline_spacing { ui.add_space(20.0); }
+                        ui.add_space(20.0);
                         crate::offline_ui::playtime_stat(ui, t, ctx.state, id, g.playtime_minutes);
-                        if inline_spacing { ui.add_space(20.0); }
+                        ui.add_space(20.0);
                         w::stat(ui, t, t!("Size"), &ui::bytes(g.size_on_disk));
                         // Where the game's Steam features come from (see docs/steam-compatibility.md).
                         // Worked out in the background: reading the install folder
@@ -2631,7 +2630,7 @@ impl Library {
                                 client::LaunchMode::HeadlessHost { .. } => (t!("Your Steam (no window)"), t!("Starts a limited, windowless instance of your own installed Steam in the background, with no store or friends. It signs in and closes when the game does.").to_string()),
                                 client::LaunchMode::NoSteam { reason } => (t!("Starts without Steam"), i18n::tr_dyn(&reason)),
                             };
-                            if inline_spacing { ui.add_space(20.0); }
+                            ui.add_space(20.0);
                             ui.scope(|ui| w::stat(ui, t, t!("Steam features"), mode)).response.on_hover_text(why);
                         }
                     } else if let Some(o) = &owned {
@@ -2641,7 +2640,9 @@ impl Library {
                         }
                     }
                 };
-                ui.horizontal(|ui| {
+                let mut stats_left = 0.0;
+                let mut right_left = 0.0;
+                let row = ui.horizontal(|ui| {
                     let playing = ctx.state.playing == Some(id);
                     if let Some(d) = &download {
                         self.download_bar(ui, t, ctx, id, d);
@@ -2715,12 +2716,9 @@ impl Library {
                                 }
                             }
                         }
-                        if wide {
-                            ui.add_space(22.0);
-                            draw_stats(ui, true);
-                        }
                     }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    stats_left = ui.min_rect().right() + 22.0;
+                    let right = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let fav = self.favorites.contains(&id);
                         let heart = w::icon_button(ui, t, icons::HEART, if fav { t!("Remove from favorites") } else { t!("Add to favorites") }, fav, 0);
                         if heart.clicked() && !self.favorites.remove(&id) {
@@ -2734,13 +2732,12 @@ impl Library {
                         ctx.game_actions(id, ui);
                         crate::offline_ui::cloud_pending(ui, t, ctx.state, id);
                     });
+                    right_left = right.response.rect.left();
                 });
-                if !wide && download.is_none() && !queued {
-                    ui.add_space(10.0);
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing = vec2(20.0, 8.0);
-                        draw_stats(ui, false);
-                    });
+                if download.is_none() && !queued {
+                    let row_rect = row.response.rect;
+                    let stats_rect = Rect::from_min_max(pos2(stats_left, row_rect.top()), pos2(right_left - 8.0, row_rect.bottom()));
+                    show_faded_stats(ui, t, stats_rect, draw_stats);
                 }
                 });
             });
@@ -4245,6 +4242,32 @@ fn paint_featured_playtime(ui: &mut Ui, t: &Theme, bar_rect: Rect, btn_rect: Rec
     info_ui.label(w::text(format!("Total: {played_str}"), 12.0, t.text));
 }
 
+fn show_faded_stats(ui: &mut Ui, t: &Theme, rect: Rect, add_stats: impl FnOnce(&mut Ui)) {
+    if rect.width() <= 0.0 {
+        return;
+    }
+    let clip = Rect::from_min_max(
+        pos2(rect.left(), ui.clip_rect().top()),
+        pos2(rect.right(), ui.clip_rect().bottom()),
+    )
+    .intersect(ui.clip_rect());
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(Rect::from_min_size(rect.min, vec2(4096.0, rect.height())))
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    child.set_clip_rect(clip);
+    child.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+    add_stats(&mut child);
+    if child.min_rect().right() > rect.right() {
+        let fade_w = 48.0_f32.min(rect.width());
+        let top = rect.top().min(child.min_rect().top());
+        let bottom = rect.bottom().max(child.min_rect().bottom());
+        let fade_rect = Rect::from_min_max(pos2(rect.right() - fade_w, top), pos2(rect.right(), bottom));
+        w::gradient(child.painter(), fade_rect, Color32::TRANSPARENT, t.chrome, true);
+    }
+}
+
 /// Draw a game capsule or banner card with an explicit `card_radius` (e.g. `0` for sharp Steam corners).
 fn themed_game_tile(
     ui: &mut Ui,
@@ -5693,6 +5716,81 @@ mod themed_library_tests {
         restored.delete_collection(0);
         assert!(!restored.collapsed_groups.contains(&key));
         assert!(restored.filter == Filter::Collection(0));
+    }
+
+    #[test]
+    fn play_bar_stats_clip_and_fade_only_on_overflow() {
+        let ctx = egui::Context::default();
+        ui::install_fonts(&ctx);
+        let mut theme = Theme::default();
+        theme.chrome = Color32::from_rgb(30, 32, 36);
+
+        let draw_sample_stats = |ui: &mut Ui, t: &Theme| {
+            w::stat(ui, t, "Last played", "2 days ago");
+            ui.add_space(20.0);
+            w::stat(ui, t, "Playtime", "62.9 hrs");
+            ui.add_space(20.0);
+            w::stat(ui, t, "Size", "6.2 GB");
+            ui.add_space(20.0);
+            w::stat(ui, t, "Steam features", "Your Steam (no window)");
+        };
+
+        // 1. Wide gap: stats fit without clipping or fade gradient.
+        let wide_gap = Rect::from_min_size(pos2(120.0, 20.0), vec2(700.0, 44.0));
+        let mut wide_out = ctx.run_ui(
+            egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1000.0, 200.0))), ..Default::default() },
+            |ui| {
+                show_faded_stats(ui, &theme, wide_gap, |ui| draw_sample_stats(ui, &theme));
+            },
+        );
+        wide_out.textures_delta.clear();
+        assert!(!wide_out.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Mesh(_))), "unexpected fade mesh when stats fit");
+
+        // 2. Narrow gap + right_to_left button bounds check: stats clip to gap and fade into theme.chrome.
+        let mut stats_left = 0.0;
+        let mut right_left = 0.0;
+        let mut btn_left = 0.0;
+        let mut stats_rect = Rect::NOTHING;
+        let mut narrow_out = ctx.run_ui(
+            egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(520.0, 200.0))), ..Default::default() },
+            |ui| {
+                ui.set_width(480.0);
+                let row = ui.horizontal(|ui| {
+                    w::button(ui, &theme, Some(icons::PLAY), "Play", w::Kind::Play, w::Size::Lg);
+                    stats_left = ui.min_rect().right() + 22.0;
+                    let right = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        w::icon_button(ui, &theme, icons::HEART, "Fav", false, 0);
+                        w::icon_button(ui, &theme, icons::GEAR, "Props", false, 0);
+                        btn_left = w::icon_button(ui, &theme, icons::DOTS, "More", false, 0).rect.left();
+                    });
+                    right_left = right.response.rect.left();
+                });
+                let row_rect = row.response.rect;
+                stats_rect = Rect::from_min_max(pos2(stats_left, row_rect.top()), pos2(right_left - 8.0, row_rect.bottom()));
+                show_faded_stats(ui, &theme, stats_rect, |ui| draw_sample_stats(ui, &theme));
+            },
+        );
+        narrow_out.textures_delta.clear();
+        assert!((right_left - btn_left).abs() < 0.5, "right_to_left rect ({right_left}) should match leftmost button ({btn_left})");
+        let stat_texts = ["Last played", "2 days ago", "Playtime", "62.9 hrs", "Size", "6.2 GB", "Steam features", "Your Steam (no window)"];
+        let mut seen_stat_texts = 0;
+        for shape in &narrow_out.shapes {
+            if let egui::Shape::Text(text) = &shape.shape {
+                if stat_texts.contains(&text.galley.job.text.as_str()) {
+                    seen_stat_texts += 1;
+                    assert_eq!(text.galley.rows.len(), 1, "stat text '{}' wrapped instead of staying single-line", text.galley.job.text);
+                    assert!(shape.clip_rect.right() <= stats_rect.right() + 0.01, "stat text '{}' escaped clip: {:?} vs {}", text.galley.job.text, shape.clip_rect, stats_rect.right());
+                }
+            }
+        }
+        assert!(seen_stat_texts >= 4, "expected visible stat texts in narrow gap, got {seen_stat_texts}");
+        let has_fade = narrow_out.shapes.iter().any(|s| {
+            matches!(
+                &s.shape,
+                egui::Shape::Mesh(m) if m.vertices.len() == 4 && m.vertices[1].color == theme.chrome && m.vertices[0].color == Color32::TRANSPARENT
+            )
+        });
+        assert!(has_fade, "expected horizontal fade mesh ending at theme.chrome on overflow");
     }
 }
 

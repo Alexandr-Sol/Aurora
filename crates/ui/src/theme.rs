@@ -434,10 +434,31 @@ impl Theme {
             s.spacing.button_padding = egui::vec2(14.0, 7.0);
             s.spacing.interact_size.y = if self.widget_style == WidgetStyle::Adwaita { self.native_metrics.map(|m| m.min_height).unwrap_or(34.0) } else { 32.0 };
             s.spacing.menu_margin = egui::Margin::same(10);
-            s.spacing.scroll.bar_width = 8.0;
-            s.spacing.scroll.floating = true;
-            s.spacing.scroll.bar_inner_margin = 4.0;
-            s.spacing.scroll.bar_outer_margin = 6.0;
+            s.spacing.scroll = egui::style::ScrollStyle::default();
+            if self.widget_style == WidgetStyle::Adwaita {
+                s.spacing.scroll = egui::style::ScrollStyle {
+                    floating: true,
+                    floating_allocated_width: 0.0,
+                    floating_width: 3.0,
+                    bar_width: 7.0,
+                    bar_inner_margin: 2.0,
+                    bar_outer_margin: 3.0,
+                    handle_min_length: 32.0,
+                    foreground_color: true,
+                    dormant_background_opacity: 0.0,
+                    active_background_opacity: 0.0,
+                    interact_background_opacity: 0.0,
+                    dormant_handle_opacity: 0.0,
+                    active_handle_opacity: 0.45,
+                    interact_handle_opacity: 0.75,
+                    ..s.spacing.scroll
+                };
+            } else {
+                s.spacing.scroll.bar_width = 8.0;
+                s.spacing.scroll.floating = true;
+                s.spacing.scroll.bar_inner_margin = 4.0;
+                s.spacing.scroll.bar_outer_margin = 6.0;
+            }
             s.interaction.selectable_labels = false;
             use egui::TextStyle::*;
             s.text_styles = [
@@ -1257,6 +1278,10 @@ mod tests {
             assert_eq!(style.visuals.widgets.noninteractive.bg_stroke.color.a(), 255);
             assert_eq!(style.spacing.interact_size.y, 34.0);
             assert_eq!(style.visuals.widgets.inactive.corner_radius, CornerRadius::same(6));
+            assert!(style.spacing.scroll.floating);
+            assert_eq!(style.spacing.scroll.dormant_handle_opacity, 0.0);
+            assert_eq!(style.spacing.scroll.dormant_background_opacity, 0.0);
+            assert_eq!(style.spacing.scroll.bar_width, 7.0);
         }
     }
 
@@ -1269,6 +1294,8 @@ mod tests {
         assert_eq!(style.spacing.interact_size.y, 32.0);
         assert_eq!(style.visuals.panel_fill, hex(0x0a0d12));
         assert_eq!(style.visuals.widgets.inactive.corner_radius, CornerRadius::same(8));
+        assert_eq!(style.spacing.scroll.bar_width, 8.0);
+        assert_eq!(style.spacing.scroll.dormant_handle_opacity, egui::style::ScrollStyle::default().dormant_handle_opacity);
     }
 
     #[test]
