@@ -428,6 +428,12 @@ impl WinitApp for WgpuWinitApp<'_> {
         )
     }
 
+    fn needs_fast_logic(&self) -> bool {
+        self.running
+            .as_ref()
+            .is_some_and(|r| r.app.needs_fast_logic())
+    }
+
     fn save(&mut self) {
         log::debug!("WinitApp::save called");
         if let Some(running) = self.running.as_mut() {
@@ -751,13 +757,15 @@ impl WgpuWinitRunning<'_> {
                 }
             }
 
-            sleep_if_invisible_or_minimized(
-                shared
-                    .borrow()
-                    .viewports
-                    .get(&viewport_id)
-                    .and_then(|viewport| viewport.window.as_deref()),
-            );
+            if !app.needs_fast_logic() {
+                sleep_if_invisible_or_minimized(
+                    shared
+                        .borrow()
+                        .viewports
+                        .get(&viewport_id)
+                        .and_then(|viewport| viewport.window.as_deref()),
+                );
+            }
 
             return Ok(if integration.should_close() {
                 EventResult::CloseRequested
@@ -907,7 +915,9 @@ impl WgpuWinitRunning<'_> {
         };
         integration.maybe_autosave(app.as_mut(), window_for_autosave);
 
-        sleep_if_invisible_or_minimized(window.map(|window| window.as_ref()));
+        if !app.needs_fast_logic() {
+            sleep_if_invisible_or_minimized(window.map(|window| window.as_ref()));
+        }
         drop(shared_mut);
         if pending_deltas.is_empty() {
             app.post_frame(&integration.egui_ctx, &mut integration.frame);

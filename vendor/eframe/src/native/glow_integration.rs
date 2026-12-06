@@ -580,6 +580,12 @@ impl WinitApp for GlowWinitApp<'_> {
             .copied()
     }
 
+    fn needs_fast_logic(&self) -> bool {
+        self.running
+            .as_ref()
+            .is_some_and(|r| r.app.needs_fast_logic())
+    }
+
     fn is_detached(&self, id: ViewportId) -> bool {
         id == ViewportId::ROOT
             && self
@@ -925,13 +931,15 @@ impl GlowWinitRunning<'_> {
                 }
             }
 
-            sleep_if_invisible_or_minimized(
-                self.glutin
-                    .borrow()
-                    .viewports
-                    .get(&viewport_id)
-                    .and_then(|viewport| viewport.window.as_deref()),
-            );
+            if !self.app.needs_fast_logic() {
+                sleep_if_invisible_or_minimized(
+                    self.glutin
+                        .borrow()
+                        .viewports
+                        .get(&viewport_id)
+                        .and_then(|viewport| viewport.window.as_deref()),
+                );
+            }
 
             return Ok(self.finish_root_transition(event_loop));
         }
@@ -1190,7 +1198,9 @@ impl GlowWinitRunning<'_> {
                 .filter(|_| viewport_id == ViewportId::ROOT),
         );
 
-        if let Some(window) = &window {
+        if !self.app.needs_fast_logic()
+            && let Some(window) = &window
+        {
             sleep_if_invisible_or_minimized(Some(window));
         }
         drop(window);
