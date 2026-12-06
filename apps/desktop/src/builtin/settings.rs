@@ -922,6 +922,26 @@ fn appearance(
                     ui.add_space(10.0);
                 }
                 let current = values.get(key).unwrap_or(&opt.default);
+                if opt.kind == OptionKind::Select && opt.choices.len() > 4 {
+                    ui.label(w::text_medium(&opt.label, 14.0, t.text));
+                    if !opt.description.is_empty() {
+                        ui.add(egui::Label::new(w::text(&opt.description, 12.0, t.text_dim)).wrap());
+                    }
+                    ui.add_space(6.0);
+                    let selected = current.as_str().unwrap_or("");
+                    ui.horizontal_wrapped(|ui| {
+                        for choice in &opt.choices {
+                            if w::chip(ui, t, &choice.label, choice.value == selected).clicked() {
+                                ctx.act(Action::SetThemeOption {
+                                    theme_id: theme_id.clone(),
+                                    key: key.clone(),
+                                    value: choice.value.clone(),
+                                });
+                            }
+                        }
+                    });
+                    continue;
+                }
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.label(w::text_medium(&opt.label, 14.0, t.text));

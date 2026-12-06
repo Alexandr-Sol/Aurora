@@ -51,7 +51,65 @@ pub fn window_rounding(ctx: &egui::Context) -> egui::CornerRadius {
 /// Minimize, maximize/restore and close, right to left (call inside a
 /// right-to-left layout). `height` is the bar height.
 pub fn window_buttons(ui: &mut Ui, t: &Theme, height: f32, can_maximize: bool) {
+    if t.widget_style == ui::WidgetStyle::Adwaita {
+        adwaita_window_buttons(ui, t, height, can_maximize);
+        return;
+    }
     window_buttons_variant(ui, t, height, can_maximize, themes::WinCtrlVariant::Windows);
+}
+
+fn adwaita_window_buttons(ui: &mut Ui, t: &Theme, height: f32, can_maximize: bool) {
+    let ctx = ui.ctx().clone();
+    let max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+    let rtl = ui.layout().main_dir() == egui::Direction::RightToLeft;
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let close_btn = |ui: &mut Ui| {
+            if adwaita_circle_button(ui, t, icons::X, height, true).on_hover_text(i18n::tr_dyn("Close")).clicked() {
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            }
+        };
+        let max_btn = |ui: &mut Ui| {
+            if can_maximize {
+                let (icon, tip) = if max { (icons::RESTORE, "Restore") } else { (icons::SQUARE, "Maximize") };
+                if adwaita_circle_button(ui, t, icon, height, false).on_hover_text(i18n::tr_dyn(tip)).clicked() {
+                    toggle_maximized(&ctx);
+                }
+            }
+        };
+        let min_btn = |ui: &mut Ui| {
+            if adwaita_circle_button(ui, t, icons::MINUS, height, false).on_hover_text(i18n::tr_dyn("Minimize")).clicked() {
+                minimize(&ctx);
+            }
+        };
+        if rtl {
+            ui.add_space(6.0);
+            close_btn(ui);
+            max_btn(ui);
+            min_btn(ui);
+        } else {
+            min_btn(ui);
+            max_btn(ui);
+            close_btn(ui);
+            ui.add_space(6.0);
+        }
+    });
+}
+
+fn adwaita_circle_button(ui: &mut Ui, t: &Theme, icon: &str, height: f32, close: bool) -> egui::Response {
+    let (outer, resp) = ui.allocate_exact_size(vec2(26.0, height), Sense::click());
+    let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.08);
+    let bg = if close {
+        w::mix(t.text.gamma_multiply(0.10), t.text.gamma_multiply(0.18), hover)
+    } else {
+        t.surface_hover.gamma_multiply(hover)
+    };
+    if bg != Color32::TRANSPARENT {
+        ui.painter().circle_filled(outer.center(), 12.0, bg);
+    }
+    let fg = if close { t.text } else { w::mix(t.text_dim, t.text, hover) };
+    ui.painter().text(outer.center(), Align2::CENTER_CENTER, icon, w::font(12.0), fg);
+    resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 
 /// Minimize, maximize/restore and close styled by [`themes::WinCtrlVariant`].
@@ -238,6 +296,15 @@ fn button(ui: &mut Ui, t: &Theme, icon: &str, height: f32, close: bool) -> egui:
     resp
 }
 
+fn top_right_inset_id() -> Id {
+    Id::unique("chrome-top-right-inset")
+}
+
+/// Width reserved in the top-right corner for window buttons before the north resize strip starts.
+pub fn set_top_right_inset(ctx: &egui::Context, inset: f32) {
+    ctx.data_mut(|d| d.insert_temp(top_right_inset_id(), inset));
+}
+
 /// Invisible handles on the window edges for resizing (not when maximized).
 pub fn resize_handles(ctx: &egui::Context) {
     if ctx.input(|i| i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false)) {
@@ -247,7 +314,7 @@ pub fn resize_handles(ctx: &egui::Context) {
     let (e, c) = (8.0, 16.0);
     let (l, r, tp, b) = (screen.left(), screen.right(), screen.top(), screen.bottom());
     // Keep clear of the minimize / maximize / close buttons in the top-right.
-    let buttons = 3.0 * 46.0 + 8.0;
+    let buttons = ctx.data(|d| d.get_temp::<f32>(top_right_inset_id())).unwrap_or(3.0 * 46.0 + 8.0);
     let handles = [
         (Rect::from_min_max(egui::pos2(l + c, tp), egui::pos2(r - buttons, tp + e)), ResizeDirection::North, CursorIcon::ResizeVertical),
         (Rect::from_min_max(egui::pos2(l + c, b - e), egui::pos2(r - c, b)), ResizeDirection::South, CursorIcon::ResizeVertical),
@@ -280,14 +347,21 @@ pub fn resize_handles(ctx: &egui::Context) {
 
 /// Subtle bottom-right resize corner grip for floating resizable windows.
 pub fn resize_grip(ctx: &egui::Context, t: &Theme) {
-    if ctx.input(|i| i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false)) {
+    if t.widget_style == ui::WidgetStyle::Adwaita
+        || ctx.input(|i| i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false))
+    {
         return;
     }
     let rect = ctx.content_rect();
     let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique(("window-resize-grip", ctx.viewport_id()))));
     let stroke = egui::Stroke::new(1.5, t.text_faint.gamma_multiply(0.65));
     let br = rect.right_bottom();
-    for offset in [4.5f32, 8.5, 12.5] {
+    let offsets: &[f32] = if window_rounding(ctx) != egui::CornerRadius::ZERO {
+        &[6.5, 10.5]
+    } else {
+        &[4.5, 8.5, 12.5]
+    };
+    for &offset in offsets {
         p.line_segment([egui::pos2(br.x - offset, br.y - 2.0), egui::pos2(br.x - 2.0, br.y - offset)], stroke);
     }
 }

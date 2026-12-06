@@ -83,6 +83,7 @@ pub fn show_small_mode(app: &mut SteamApp, ui: &mut Ui, actions: &mut Vec<Action
     let t = app.prefs.theme.clone();
     let wr = crate::chrome::window_rounding(ui.ctx());
     let top_round = egui::CornerRadius { nw: wr.nw, ne: wr.ne, sw: 0, se: 0 };
+    let bot_round = egui::CornerRadius { nw: 0, ne: 0, sw: wr.sw, se: wr.se };
 
     egui::Panel::top("small-topbar")
         .exact_size(TOP_BAR)
@@ -112,7 +113,7 @@ pub fn show_small_mode(app: &mut SteamApp, ui: &mut Ui, actions: &mut Vec<Action
         });
 
     egui::CentralPanel::default()
-        .frame(egui::Frame::new().fill(t.bg).inner_margin(Margin::symmetric(10, 8)))
+        .frame(egui::Frame::new().fill(t.bg).corner_radius(bot_round).inner_margin(Margin::symmetric(10, 8)))
         .show(ui, |ui| {
             let env = Env {
                 state: &app.state,

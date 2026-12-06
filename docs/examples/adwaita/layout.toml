@@ -45,7 +45,7 @@ show_caret = false
 avatar_size = 28
 avatar_radius = 6
 action = "navigate:profile"
-style = { height = 32, radius = 8, padding = [2, 4], bg = "$text@0.05", hover_bg = "$text@0.12" }
+style = { height = 32, radius = 8, padding = [2, 2], bg = "transparent", hover_bg = "$surface_hover" }
 
 [[shell.children.children]]
 type = "notifications"

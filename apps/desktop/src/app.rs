@@ -1810,6 +1810,10 @@ impl eframe::App for SteamApp {
         crate::builtin::chat_render::show_lightbox(&ctx, &self.prefs.theme);
         if !big_picture || self.bigpicture.is_windowed() {
             if signed_in || self.bigpicture.is_windowed() {
+                crate::chrome::set_top_right_inset(
+                    &ctx,
+                    if self.prefs.theme.widget_style == ui::WidgetStyle::Adwaita { 38.0 } else { 3.0 * 46.0 + 8.0 },
+                );
                 crate::chrome::resize_handles(&ctx);
                 crate::chrome::resize_grip(&ctx, &self.prefs.theme);
             }

@@ -1204,7 +1204,7 @@ impl BigPicture {
 
     pub(crate) fn paint_backdrop(&self, ui: &mut Ui, t: &Theme, screen: Rect) {
         let p = ui.painter();
-        p.rect_filled(screen, 0.0, t.bg);
+        p.rect_filled(screen, crate::chrome::window_rounding(ui.ctx()), t.bg);
         // Two calm theme glows in fixed balanced positions (zero idle animation cost).
         let a = screen.center() + vec2(-screen.width() * 0.24, -screen.height() * 0.22);
         let b = screen.center() + vec2(screen.width() * 0.28, screen.height() * 0.24);

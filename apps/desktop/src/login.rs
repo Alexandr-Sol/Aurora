@@ -116,9 +116,10 @@ pub fn show(app: &mut SteamApp, ui: &mut Ui) {
         app.login.qr_requested = true;
         app.client.send(Command::LoginQr);
     }
-    egui::CentralPanel::default().frame(egui::Frame::new().fill(t.bg)).show(ui, |ui| {
+    let wr = crate::chrome::window_rounding(ui.ctx());
+    egui::CentralPanel::default().frame(egui::Frame::new().fill(t.bg).corner_radius(wr)).show(ui, |ui| {
         let full = ui.max_rect();
-        background(ui, &t, full);
+        background(ui, &t, full, wr);
 
         // Title strip: drag to move, minimize and close.
         let bar = Rect::from_min_size(full.min, vec2(full.width(), BAR));
@@ -186,8 +187,41 @@ fn language(app: &mut SteamApp, ui: &mut Ui, t: &Theme) {
 
 /// A simple top-to-bottom gradient: a hint of the accent color fading into
 /// the background.
-fn background(ui: &Ui, t: &Theme, rect: Rect) {
-    w::gradient(ui.painter(), rect, w::mix(t.bg, t.accent, 0.16), t.bg, false);
+fn background(ui: &Ui, t: &Theme, rect: Rect, rounding: CornerRadius) {
+    let top = w::mix(t.bg, t.accent, 0.16);
+    if rounding == CornerRadius::ZERO || !rect.is_positive() {
+        w::gradient(ui.painter(), rect, top, t.bg, false);
+        return;
+    }
+    let max_r = rect.width().min(rect.height()) * 0.5;
+    let corners = [
+        (pos2(rect.left() + f32::from(rounding.nw).min(max_r), rect.top() + f32::from(rounding.nw).min(max_r)), f32::from(rounding.nw).min(max_r), std::f32::consts::PI, std::f32::consts::PI * 1.5),
+        (pos2(rect.right() - f32::from(rounding.ne).min(max_r), rect.top() + f32::from(rounding.ne).min(max_r)), f32::from(rounding.ne).min(max_r), std::f32::consts::PI * 1.5, std::f32::consts::TAU),
+        (pos2(rect.right() - f32::from(rounding.se).min(max_r), rect.bottom() - f32::from(rounding.se).min(max_r)), f32::from(rounding.se).min(max_r), 0.0, std::f32::consts::FRAC_PI_2),
+        (pos2(rect.left() + f32::from(rounding.sw).min(max_r), rect.bottom() - f32::from(rounding.sw).min(max_r)), f32::from(rounding.sw).min(max_r), std::f32::consts::FRAC_PI_2, std::f32::consts::PI),
+    ];
+    let mut mesh = egui::Mesh::default();
+    let color_at = |y: f32| w::mix(top, t.bg, ((y - rect.top()) / rect.height()).clamp(0.0, 1.0));
+    let center = rect.center();
+    mesh.colored_vertex(center, color_at(center.y));
+    const STEPS: usize = 8;
+    for (c, r, a0, a1) in corners {
+        if r <= 0.0 {
+            mesh.colored_vertex(c, color_at(c.y));
+            continue;
+        }
+        for step in 0..=STEPS {
+            let a = a0 + (a1 - a0) * (step as f32 / STEPS as f32);
+            let pt = pos2(c.x + a.cos() * r, c.y + a.sin() * r);
+            mesh.colored_vertex(pt, color_at(pt.y));
+        }
+    }
+    let count = mesh.vertices.len() as u32;
+    for i in 1..count {
+        let next = if i + 1 < count { i + 1 } else { 1 };
+        mesh.add_triangle(0, i, next);
+    }
+    ui.painter().add(mesh);
 }
 
 /// Small splash while a saved account signs in.
@@ -706,5 +740,38 @@ mod tests {
         form.password = "better".into();
         let _ = form.submit_password();
         assert!(form.password_error.is_none());
+    }
+
+    #[test]
+    fn background_with_rounding_stays_inside_corner_cutouts() {
+        let ctx = egui::Context::default();
+        let theme = Theme::adwaita(true);
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(380.0, 250.0));
+        let mut out = ctx.run_ui(egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        }, |ui| {
+            background(ui, &theme, rect, CornerRadius::same(12));
+        });
+        out.textures_delta.clear();
+        let mesh = out.shapes.iter().find_map(|s| match &s.shape {
+            egui::Shape::Mesh(m) => Some(m),
+            _ => None,
+        }).expect("rounded gradient mesh");
+        for v in &mesh.vertices {
+            // Distance from any rounded corner center must not exceed radius (12px).
+            if v.pos.x < 12.0 && v.pos.y < 12.0 {
+                assert!(v.pos.distance(pos2(12.0, 12.0)) <= 12.01, "nw vertex outside rounded corner: {:?}", v.pos);
+            }
+            if v.pos.x > rect.right() - 12.0 && v.pos.y < 12.0 {
+                assert!(v.pos.distance(pos2(rect.right() - 12.0, 12.0)) <= 12.01, "ne vertex outside rounded corner: {:?}", v.pos);
+            }
+            if v.pos.x > rect.right() - 12.0 && v.pos.y > rect.bottom() - 12.0 {
+                assert!(v.pos.distance(pos2(rect.right() - 12.0, rect.bottom() - 12.0)) <= 12.01, "se vertex outside rounded corner: {:?}", v.pos);
+            }
+            if v.pos.x < 12.0 && v.pos.y > rect.bottom() - 12.0 {
+                assert!(v.pos.distance(pos2(12.0, rect.bottom() - 12.0)) <= 12.01, "sw vertex outside rounded corner: {:?}", v.pos);
+            }
+        }
     }
 }

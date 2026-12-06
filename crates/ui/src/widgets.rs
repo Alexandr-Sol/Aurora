@@ -990,7 +990,7 @@ pub fn nav_tab(ui: &mut Ui, t: &Theme, label: &str, selected: bool, height: f32)
 /// Fill of an active control: the accent at low strength over the chrome.
 pub fn active_fill(t: &Theme) -> Color32 {
     if t.widget_style == WidgetStyle::Adwaita {
-        if t.dark { mix(t.chrome, Color32::WHITE, 0.2) } else { Color32::WHITE }
+        if t.dark { mix(t.chrome, Color32::WHITE, 0.2) } else { mix(t.chrome, Color32::BLACK, 0.10) }
     } else {
         mix(t.chrome, t.accent, 0.15)
     }
@@ -1760,6 +1760,15 @@ mod markup_tests {
         assert!(job.sections.iter().any(|s| s.format.color == egui::Color32::from_rgb(0xff, 0xdb, 0xa5)));
         // Brackets that aren't tags stay.
         assert_eq!(super::markup("[x] and [y]", 12.0, egui::Color32::WHITE, 100.0).text, "[x] and [y]");
+    }
+
+    #[test]
+    fn adwaita_light_active_fill_contrasts_with_surfaces() {
+        let t = crate::Theme::adwaita(false);
+        let fill = super::active_fill(&t);
+        assert_ne!(fill, t.chrome);
+        assert_ne!(fill, t.surface);
+        assert_ne!(fill, t.raised);
     }
 }
 

@@ -541,14 +541,35 @@ fn render_shell_node(rctx: &mut ShellRenderCtx<'_, '_, '_>, ui: &mut Ui, node: &
         }
 
         Node::Button { label, icon, action, style } => {
-            let resp = render_styled_button(ui, &t, label, icon.as_deref(), style);
+            let mut resp = render_styled_button(ui, &t, label, icon.as_deref(), style);
+            if action == "open_friends" && rctx.app.state.total_unread() > 0 {
+                let c = pos2(resp.rect.right() - 4.0, resp.rect.top() + 4.0);
+                ui.painter().circle_filled(c, 4.5, t.accent);
+            }
+            if label.is_empty() {
+                let tip = match action.as_str() {
+                    "open_friends" | "toggle_friends_drawer" => Some(t!("Friends & Chat")),
+                    "navigate:downloads" => Some(t!("Downloads")),
+                    "navigate:settings" => Some(t!("Settings")),
+                    "window:close" => Some(t!("Close")),
+                    "window:minimize" => Some(t!("Minimize")),
+                    "window:maximize" => Some(t!("Maximize")),
+                    _ => None,
+                };
+                if let Some(tip) = tip {
+                    resp = resp.on_hover_text(tip);
+                }
+            }
             if resp.clicked() {
                 dispatch_shell_action(rctx.app, ui, rctx.actions, action);
             }
         }
 
         Node::Menu { label, icon, items, style } => {
-            let resp = render_styled_button(ui, &t, label, icon.as_deref(), style);
+            let mut resp = render_styled_button(ui, &t, label, icon.as_deref(), style);
+            if label.is_empty() {
+                resp = resp.on_hover_text(t!("Menu"));
+            }
             egui::Popup::menu(&resp).width(240.0).show(|ui| {
                 render_menu_items(rctx.app, ui, &t, rctx.actions, items);
             });
@@ -593,6 +614,9 @@ fn render_shell_node(rctx: &mut ShellRenderCtx<'_, '_, '_>, ui: &mut Ui, node: &
                     let unit = font_sz / 18.0;
                     let c = rect.center();
                     if t.widget_style == ui::WidgetStyle::Adwaita {
+                        if enabled && h > 0.01 {
+                            ui.painter().rect_filled(rect, CornerRadius::same(6), t.surface_hover.gamma_multiply(h));
+                        }
                         let tip = c + vec2(sign * 3.0, 0.0) * unit;
                         ui.painter().line_segment([c + vec2(-sign * 2.0, -5.0) * unit, tip], Stroke::new(1.8, fg));
                         ui.painter().line_segment([tip, c + vec2(-sign * 2.0, 5.0) * unit], Stroke::new(1.8, fg));
