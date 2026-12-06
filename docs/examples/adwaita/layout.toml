@@ -28,6 +28,7 @@ direction = "horizontal"
 show_icons = true
 uppercase = false
 profile_as_username = true
+profile_avatar = true
 indicator = "pill"
 tab_gap = 2
 style = { height = 32, radius = 6, font_size = 13, font_weight = "bold", color = "$text_dim", hover_color = "$text", active_color = "$text", active_bg = "$text@0.08", hover_bg = "$text@0.05" }
@@ -37,35 +38,19 @@ type = "spacer"
 flex = true
 
 [[shell.children.children]]
-type = "account"
-show_avatar = true
-show_name = false
-show_wallet = false
-show_caret = false
-avatar_size = 24
-avatar_radius = 6
-action = "navigate:profile"
-style = { height = 28, radius = 6, padding = [2, 2], bg = "transparent", hover_bg = "$surface_hover" }
+type = "wallet"
 
 [[shell.children.children]]
 type = "notifications"
 size = 28
-highlight_unread_bg = "$accent"
-style = { width = 28, radius = 6, bg = "transparent", color = "$text_dim" }
-
-[[shell.children.children]]
-type = "button"
-label = ""
-icon = "chats"
-action = "open_friends"
-style = { width = 28, height = 28, radius = 6, bg = "transparent", hover_bg = "$surface_hover", color = "$text_dim", hover_color = "$text", font_size = 15 }
+style = { width = 28, radius = 6, bg = "transparent", hover_bg = "$surface_hover", color = "$text", hover_color = "$text", font_size = 16 }
 
 [[shell.children.children]]
 type = "button"
 label = ""
 icon = "download"
 action = "navigate:downloads"
-style = { width = 28, height = 28, radius = 6, bg = "transparent", hover_bg = "$surface_hover", color = "$text_dim", hover_color = "$text", font_size = 15 }
+style = { width = 28, height = 28, radius = 6, bg = "transparent", hover_bg = "$surface_hover", color = "$text", hover_color = "$text", font_size = 16 }
 
 [[shell.children.children]]
 type = "menu"
@@ -117,13 +102,13 @@ style = { width = 26, height = 26, radius = 13, bg = "$text@0.10", hover_bg = "$
 [[shell]]
 type = "panel"
 side = "bottom"
-size = 28
+size = 36
 style = { bg = "$chrome" }
 
 [[shell.children]]
 type = "row"
 align = "center"
-style = { height = 24, padding = [2, 12], gap = 6 }
+style = { height = 24, padding = [6, 12], gap = 6 }
 
 [[shell.children.children]]
 type = "button"
