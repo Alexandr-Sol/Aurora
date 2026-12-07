@@ -543,17 +543,38 @@ fn render_shell_node(rctx: &mut ShellRenderCtx<'_, '_, '_>, ui: &mut Ui, node: &
         Node::Button { label, icon, action, style } => {
             let mut resp = render_styled_button(ui, &t, label, icon.as_deref(), style);
             if action == "open_friends" && rctx.app.state.total_unread() > 0 {
-                let c = pos2(resp.rect.right() - 4.0, resp.rect.top() + 4.0);
-                ui.painter().circle_filled(c, 4.5, t.accent);
+                let c = pos2(resp.rect.right() - 5.0, resp.rect.top() + 5.0);
+                ui.painter().circle_filled(c, 3.5, t.accent);
+            }
+            let active_dl = (action == "navigate:downloads")
+                .then(|| rctx.app.state.downloads.values().find(|d| !matches!(d.phase, model::DownloadPhase::Done | model::DownloadPhase::Failed)))
+                .flatten();
+            if let Some(d) = active_dl {
+                let frac = d.fraction().clamp(0.0, 1.0);
+                let pad_x = (resp.rect.width() * 0.14).clamp(3.0, 5.0);
+                let track = Rect::from_min_max(
+                    pos2(resp.rect.left() + pad_x, resp.rect.bottom() - 4.0),
+                    pos2(resp.rect.right() - pad_x, resp.rect.bottom() - 2.0),
+                );
+                ui.painter().rect_filled(track, CornerRadius::same(1), t.text.gamma_multiply(0.18));
+                let fill = Rect::from_min_size(track.min, vec2(track.width() * frac, track.height()));
+                ui.painter().rect_filled(fill, CornerRadius::same(1), if d.paused { t.text_faint } else { t.accent });
             }
             if label.is_empty() {
                 let tip = match action.as_str() {
-                    "open_friends" | "toggle_friends_drawer" => Some(t!("Friends & Chat")),
-                    "navigate:downloads" => Some(t!("Downloads")),
-                    "navigate:settings" => Some(t!("Settings")),
-                    "window:close" => Some(t!("Close")),
-                    "window:minimize" => Some(t!("Minimize")),
-                    "window:maximize" => Some(t!("Maximize")),
+                    "open_friends" | "toggle_friends_drawer" => Some(t!("Friends & Chat").to_string()),
+                    "navigate:downloads" => Some(if let Some(d) = active_dl {
+                        let name = rctx.app.state.app_name(d.app_id).unwrap_or("Downloading");
+                        let pct = (d.fraction().clamp(0.0, 1.0) * 100.0).round() as u32;
+                        let state = if d.paused { t!("Paused at {pct}%", pct = pct) } else { t!("{pct}% downloaded", pct = pct) };
+                        format!("{name} — {state}")
+                    } else {
+                        t!("Downloads").to_string()
+                    }),
+                    "navigate:settings" => Some(t!("Settings").to_string()),
+                    "window:close" => Some(t!("Close").to_string()),
+                    "window:minimize" => Some(t!("Minimize").to_string()),
+                    "window:maximize" => Some(t!("Maximize").to_string()),
                     _ => None,
                 };
                 if let Some(tip) = tip {
@@ -883,7 +904,8 @@ fn render_nav_tabs(
         let mut x = rect.left() + pad_x;
         if let Some((url, status)) = avatar {
             let av_rect = Rect::from_min_size(pos2(x, rect.center().y - avatar_sz * 0.5), vec2(avatar_sz, avatar_sz));
-            paint_account_avatar(ui, &t, av_rect, url, CornerRadius::same((avatar_sz * 0.5) as u8));
+            let av_radius = CornerRadius::same((avatar_sz * 0.25).round() as u8);
+            paint_account_avatar(ui, &t, av_rect, url, av_radius);
             let dot_r = (avatar_sz * 0.16).clamp(2.5, 4.0);
             let dot_c = av_rect.right_bottom() - vec2(dot_r * 0.55, dot_r * 0.55);
             ui.painter().circle_filled(dot_c, dot_r + 1.5, t.chrome);

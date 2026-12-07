@@ -674,7 +674,7 @@ mod tests {
         assert!(!resolved.theme.dark);
         assert!(resolved.custom_fonts.is_some());
         assert!(resolved.layout.shell.iter().any(|node| matches!(node, Node::Panel { side: PanelSide::Top, size: Some(44.0), .. })), "Adwaita should provide its compact header");
-        assert!(resolved.layout.shell.iter().any(|node| matches!(node, Node::Panel { side: PanelSide::Bottom, size: Some(36.0), .. })), "Adwaita should provide its compact footer");
+        assert!(!resolved.layout.shell.iter().any(|node| matches!(node, Node::Panel { side: PanelSide::Bottom, .. })), "Adwaita should omit the Steam bottom footer");
         assert!(resolved.layout.library.is_empty(), "Adwaita should retain Aurora's default library");
         assert!(manager.set_native_appearance(native::NativeAppearance { dark: Some(true), ..Default::default() }));
         assert!(manager.resolved.as_ref().unwrap().theme.dark);
@@ -711,7 +711,7 @@ mod tests {
         }).expect("Adwaita header row");
         assert!(row.iter().any(|n| matches!(n, Node::NavTabs { profile_as_username: true, profile_avatar: true, .. })));
         assert!(!row.iter().any(|n| matches!(n, Node::Account { .. })));
-        assert!(!row.iter().any(|n| matches!(n, Node::Button { action, .. } if action == "open_friends")));
+        assert!(row.iter().any(|n| matches!(n, Node::Button { action, .. } if action == "open_friends")));
         assert!(row.iter().any(|n| matches!(n, Node::Wallet { .. })));
         assert!(row.iter().any(|n| matches!(n, Node::Notifications { highlight_unread_bg: None, .. })));
     }

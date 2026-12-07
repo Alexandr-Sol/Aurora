@@ -930,11 +930,17 @@ pub(crate) fn wallet_button(ui: &mut Ui, t: &Theme, balance: i64, currency: i32,
     if pending > 0 {
         label = format!("{label}  ·  +{}", model::format_money(pending, currency));
     }
-    let adwaita = t.widget_style == ui::WidgetStyle::Adwaita;
-    let fill = if adwaita { egui::Color32::TRANSPARENT } else { t.raised };
-    let radius = if adwaita { egui::CornerRadius::same(6) } else { t.corner_small() };
-    let min_h = if adwaita { 28.0 } else { CTRL };
-    let r = ui.add(egui::Button::new(w::text_medium(label, 13.0, t.text)).fill(fill).stroke(Stroke::NONE).corner_radius(radius).min_size(vec2(0.0, min_h)));
+    let r = if t.widget_style == ui::WidgetStyle::Adwaita {
+        let galley = ui.painter().layout_no_wrap(label, w::font_medium(13.0), t.text);
+        let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 20.0, 28.0), Sense::click());
+        let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+        let fill = w::mix(t.text.gamma_multiply(0.08), t.text.gamma_multiply(0.14), hover);
+        ui.painter().rect_filled(rect, egui::CornerRadius::same(6), fill);
+        ui.painter().galley(egui::pos2(rect.left() + 10.0, rect.center().y - galley.size().y * 0.5), galley, t.text);
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        ui.add(egui::Button::new(w::text_medium(label, 13.0, t.text)).fill(t.raised).stroke(Stroke::NONE).corner_radius(t.corner_small()).min_size(vec2(0.0, CTRL)))
+    };
     let r = r.on_hover_text(t!("Steam Wallet"));
     egui::Popup::menu(&r).show(|ui| {
         ui.set_width(300.0);
