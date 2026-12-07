@@ -108,7 +108,12 @@ impl Extension for Community {
         egui::Panel::left("community-friends")
             .exact_size(300.0)
             .resizable(false)
-            .frame(egui::Frame::new().fill(t.chrome).inner_margin(Margin { left: 16, right: 10, top: 18, bottom: 10 }))
+            .frame(
+                egui::Frame::new()
+                    .fill(t.chrome)
+                    .corner_radius(crate::theme_renderer::panel_window_rounding(ui, themes::PanelSide::Left))
+                    .inner_margin(Margin { left: 16, right: 10, top: 18, bottom: 10 }),
+            )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
@@ -139,7 +144,9 @@ impl Extension for Community {
                 }
             });
 
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(t.bg)).show(ui, |ui| match self.selected {
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(t.bg).corner_radius(crate::theme_renderer::panel_window_rounding(ui, themes::PanelSide::Center)))
+            .show(ui, |ui| match self.selected {
             Some(ChatTarget::Friend(id)) => self.conversation(ui, &t, ctx, id),
             Some(ChatTarget::Group(gid)) => self.group_conversation(ui, &t, ctx, gid, &mut actions),
             None => self.overview(ui, &t, ctx),
