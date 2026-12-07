@@ -1692,17 +1692,21 @@ impl Library {
     }
 
     fn sidebar(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx) {
+        let width = ui.available_width() - 6.0;
+        let gap = 6.0;
+        let plus_w = 36.0;
         ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
             let home = home_button(
                 ui,
                 t,
                 self.selected.is_none() && self.custom_selected.is_none() && self.collections_view.is_none(),
-                ui.available_width() - 50.0,
+                (width - plus_w - gap).max(80.0),
             );
             if home.clicked() {
                 self.return_home();
             }
-            if w::icon_button(ui, t, icons::PLUS, t!("Add a non-Steam game"), false, 0).clicked() {
+            if add_game_button(ui, t, plus_w).clicked() {
                 self.adding = Some(CustomGame::default());
             }
         });
@@ -1719,13 +1723,11 @@ impl Library {
             });
             ui.add_space(4.0);
         }
-        let width = ui.available_width() - 6.0;
         w::search(ui, t, &mut self.search, t!("Search games"), width);
         ui.add_space(6.0);
         // The chips fill the search box's width (the Filters + Collections row
         // below aligns its split with the Installed / ★ split above).
         let chips = [(Filter::All, t!("All")), (Filter::Installed, t!("Installed")), (Filter::Favorites, icons::STAR), (Filter::Playing, t!("Played"))];
-        let gap = 6.0;
         // Collections (only when turned on in Settings → Library).
         if self.hide_collections && matches!(self.filter, Filter::Collection(_)) {
             self.filter = Filter::All;
@@ -3950,6 +3952,15 @@ fn home_button(ui: &mut Ui, t: &Theme, selected: bool, width: f32) -> egui::Resp
     let galley = p.layout_no_wrap(format!("{}   {}", icons::HOUSE, t!("Library home")), w::font_semibold(14.0), color);
     p.galley(rect.center() - galley.size() / 2.0, galley, color);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+fn add_game_button(ui: &mut Ui, t: &Theme, size: f32) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click());
+    let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
+    let p = ui.painter();
+    p.rect_filled(rect, t.corner_small(), w::mix(t.raised, t.surface_hover, hover));
+    p.text(rect.center(), Align2::CENTER_CENTER, icons::PLUS, w::font(16.0), w::mix(t.text_dim, t.text, hover));
+    resp.on_hover_text(t!("Add a non-Steam game")).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// App types the library shows by default. Unknown types count as games.

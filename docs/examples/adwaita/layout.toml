@@ -48,6 +48,13 @@ style = { width = 28, radius = 6, bg = "transparent", hover_bg = "$surface_hover
 [[shell.children.children]]
 type = "button"
 label = ""
+icon = "chats"
+action = "open_friends"
+style = { width = 28, height = 28, radius = 6, bg = "transparent", hover_bg = "$surface_hover", color = "$text", hover_color = "$text", font_size = 16 }
+
+[[shell.children.children]]
+type = "button"
+label = ""
 icon = "download"
 action = "navigate:downloads"
 style = { width = 28, height = 28, radius = 6, bg = "transparent", hover_bg = "$surface_hover", color = "$text", hover_color = "$text", font_size = 16 }
@@ -98,44 +105,6 @@ label = ""
 icon = "close"
 action = "window:close"
 style = { width = 26, height = 26, radius = 13, bg = "$text@0.10", hover_bg = "$text@0.18", color = "$text", font_size = 13 }
-
-[[shell]]
-type = "panel"
-side = "bottom"
-size = 36
-style = { bg = "$chrome" }
-
-[[shell.children]]
-type = "row"
-align = "center"
-style = { height = 24, padding = [6, 12], gap = 6 }
-
-[[shell.children.children]]
-type = "button"
-label = "Add a Game"
-icon = "plus"
-action = "add_game"
-style = { height = 24, padding = [2, 6], font_size = 12, radius = 6, bg = "transparent", hover_bg = "$surface_hover", color = "$text_dim", hover_color = "$text" }
-
-[[shell.children.children]]
-type = "spacer"
-flex = true
-
-[[shell.children.children]]
-type = "downloads_bar"
-width = 320
-style = { height = 24, color = "$text_dim" }
-
-[[shell.children.children]]
-type = "spacer"
-flex = true
-
-[[shell.children.children]]
-type = "button"
-label = "Friends & Chat"
-icon = "chats"
-action = "open_friends"
-style = { height = 24, padding = [2, 6], font_size = 12, radius = 6, bg = "transparent", hover_bg = "$surface_hover", color = "$text_dim", hover_color = "$text" }
 
 [[shell]]
 type = "friends_drawer"
