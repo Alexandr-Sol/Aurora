@@ -691,6 +691,13 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                 flags.toast_notifications,
                 flag(|x| &mut x.toast_notifications),
             ),
+            toggle(
+                "notif-friend-activity",
+                t!("Friend activity"),
+                t!("Show a pop-up when a friend starts playing a game."),
+                flags.toast_friend_activity,
+                flag(|x| &mut x.toast_friend_activity),
+            ),
             Row::Button {
                 key: "notif-open-inbox".into(),
                 icon: icons::BELL,

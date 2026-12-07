@@ -1063,6 +1063,8 @@
 "Show a pop-up when a friend messages you." = "Afficher une notification quand un ami vous écrit."
 "Steam notifications" = "Notifications Steam"
 "Show a pop-up for gifts, items, friend requests, sales and more." = "Afficher une notification pour les cadeaux, objets, demandes d'ami, promotions et plus."
+"Friend activity" = "Activité des amis"
+"Show a pop-up when a friend starts playing a game." = "Afficher une notification lorsqu'un ami lance un jeu."
 "Steam's Favorites and Hidden are imported automatically" = "Les Favoris et Masqués de Steam sont importés automatiquement"
 "Open library" = "Ouvrir la bibliothèque"
 "Download region, speed limit, schedule" = "Région de téléchargement, limite de vitesse, planification"

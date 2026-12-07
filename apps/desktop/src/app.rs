@@ -61,6 +61,8 @@ pub struct Prefs {
     pub toast_messages: bool,
     #[serde(default = "yes")]
     pub toast_notifications: bool,
+    #[serde(default = "yes")]
+    pub toast_friend_activity: bool,
     /// Offline mode was on at exit: start offline again, like Steam.
     pub wants_offline: bool,
     /// Start in offline mode by itself when Steam can't be reached.
@@ -166,6 +168,7 @@ impl Default for Prefs {
             cloud: true,
             toast_messages: true,
             toast_notifications: true,
+            toast_friend_activity: true,
             wants_offline: false,
             auto_offline: false,
             favorite_friends: Vec::new(),
@@ -397,6 +400,7 @@ impl SteamApp {
             cloud: prefs.cloud,
             toast_messages: prefs.toast_messages,
             toast_notifications: prefs.toast_notifications,
+            toast_friend_activity: prefs.toast_friend_activity,
             scroll_speed: prefs.scroll_speed,
             smooth_scroll: prefs.smooth_scroll,
             cap_fps: prefs.cap_fps,
@@ -598,7 +602,7 @@ impl SteamApp {
                     self.notify(ctx, now, i18n::tr_dyn("Notification"), text);
                 }
             }
-            if let (Event::Personas(list), true) = (&e, self.prefs.toast_notifications) {
+            if let (Event::Personas(list), true) = (&e, self.prefs.toast_friend_activity) {
                 for p in list {
                     if let Some((title, body)) = crate::desktop_notify::friend_started_playing(&self.state, p) {
                         self.notify(ctx, now, title, body);
@@ -1473,6 +1477,7 @@ impl eframe::App for SteamApp {
             self.prefs.auto_updates = f.auto_updates;
             self.prefs.toast_messages = f.toast_messages;
             self.prefs.toast_notifications = f.toast_notifications;
+            self.prefs.toast_friend_activity = f.toast_friend_activity;
             self.prefs.scroll_speed = f.scroll_speed;
             self.prefs.smooth_scroll = f.smooth_scroll;
             self.prefs.cap_fps = f.cap_fps;
@@ -1649,7 +1654,7 @@ impl eframe::App for SteamApp {
                 let current = self
                     .pending_size
                     .map(|(s, _, _)| s)
-                    .or_else(|| ctx.input(|i| i.viewport().inner_rect.map(|r| [r.width(), r.height()])))
+                    .or_else(|| ctx.input(|i| viewport_inner_size(i).map(|s| [s.x, s.y])))
                     .unwrap_or([1440.0, 900.0]);
                 let (base_min, resizable) = match mode {
                     WindowMode::Main | WindowMode::DeckPreview => ([900.0, 580.0], true),
@@ -1673,7 +1678,7 @@ impl eframe::App for SteamApp {
         // maximized (it starts that way when the last session ended
         // maximized): ask again until the window has it, then lock it.
         if let Some((size, resizable, tries)) = self.pending_size {
-            let (now, maximized) = ctx.input(|i| (i.viewport().inner_rect.map(|r| r.size()), i.viewport().maximized.unwrap_or(false)));
+            let (now, maximized) = ctx.input(|i| (viewport_inner_size(i), i.viewport().maximized.unwrap_or(false)));
             let done = now.is_some_and(|s| (s - egui::Vec2::from(size)).abs().max_elem() < 2.0);
             if done || tries >= 120 {
                 if !resizable {
@@ -1700,9 +1705,10 @@ impl eframe::App for SteamApp {
         if mode == WindowMode::Main && !big_picture && self.pending_size.is_none() {
             ctx.input(|i| {
                 let vp = i.viewport();
+                let size = viewport_inner_size(i);
                 // Right after sign-in the window is still sign-in sized for a
                 // few frames: don't take that for the main window's size.
-                if vp.fullscreen == Some(true) || vp.inner_rect.is_none_or(|r| r.width() < 800.0 || r.height() < 500.0) {
+                if vp.fullscreen == Some(true) || size.is_none_or(|s| s.x < 800.0 || s.y < 500.0) {
                     return;
                 }
                 self.prefs.win_maximized = vp.maximized.unwrap_or(false);
@@ -1710,8 +1716,8 @@ impl eframe::App for SteamApp {
                     if let Some(r) = vp.outer_rect {
                         self.prefs.win_pos = Some([r.min.x, r.min.y]);
                     }
-                    if let Some(r) = vp.inner_rect {
-                        self.prefs.win_size = Some([r.width(), r.height()]);
+                    if let Some(s) = size {
+                        self.prefs.win_size = Some([s.x, s.y]);
                     }
                 }
             });
@@ -1879,6 +1885,12 @@ enum WindowMode {
     Small,
 }
 
+/// Window inner size in egui points. On Wayland `ViewportInfo::inner_rect` is always `None`,
+/// so fall back to `raw.screen_rect` (derived directly from `window.inner_size()`).
+fn viewport_inner_size(input: &egui::InputState) -> Option<egui::Vec2> {
+    input.viewport().inner_rect.or(input.raw.screen_rect).map(|r| r.size())
+}
+
 /// Safe usable work-area bounds for a floating window on `monitor`, leaving
 /// breathing room around all edges and room for desktop panels/taskbars (e.g.
 /// KDE Plasma's ~48px panel on Steam Deck's 1280×800 screen).
@@ -1990,7 +2002,7 @@ fn sync_texture(
 
 #[cfg(test)]
 mod tests {
-    use super::{Prefs, clamp_position_to_monitor, clamp_window_to_monitor, safe_work_area};
+    use super::{Prefs, clamp_position_to_monitor, clamp_window_to_monitor, safe_work_area, viewport_inner_size};
 
     #[test]
     fn steam_deck_1280x800_window_clamping_clears_kde_taskbar() {
@@ -2070,6 +2082,58 @@ mod tests {
         let json = serde_json::to_string(&prefs).unwrap();
         let restored: Prefs = serde_json::from_str(&json).unwrap();
         assert!(restored.small_mode);
+    }
+
+    #[test]
+    fn prefs_toast_friend_activity_defaults_true_and_roundtrips() {
+        let legacy: Prefs = serde_json::from_str("{}").unwrap();
+        assert!(legacy.toast_friend_activity);
+        assert!(Prefs::default().toast_friend_activity);
+
+        let mut prefs = Prefs::default();
+        prefs.toast_friend_activity = false;
+        let json = serde_json::to_string(&prefs).unwrap();
+        let restored: Prefs = serde_json::from_str(&json).unwrap();
+        assert!(!restored.toast_friend_activity);
+    }
+
+    #[test]
+    fn viewport_inner_size_falls_back_to_screen_rect_on_wayland() {
+        let ctx = egui::Context::default();
+
+        // Wayland: `viewport.inner_rect` is `None`, `screen_rect` carries the size.
+        let mut raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0))),
+            ..Default::default()
+        };
+        raw.viewports.entry(egui::ViewportId::ROOT).or_default().inner_rect = None;
+        let out = ctx.run_ui(raw, |ui| {
+            let size = ui.ctx().input(viewport_inner_size);
+            assert_eq!(size, Some(egui::vec2(1280.0, 720.0)));
+        });
+        out.drop_without_applying_deltas();
+
+        // X11/Windows/macOS: `viewport.inner_rect` is preferred when present.
+        let mut raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0))),
+            ..Default::default()
+        };
+        raw.viewports.entry(egui::ViewportId::ROOT).or_default().inner_rect =
+            Some(egui::Rect::from_min_max(egui::pos2(100.0, 50.0), egui::pos2(1300.0, 800.0)));
+        let out = ctx.run_ui(raw, |ui| {
+            let size = ui.ctx().input(viewport_inner_size);
+            assert_eq!(size, Some(egui::vec2(1200.0, 750.0)));
+        });
+        out.drop_without_applying_deltas();
+
+        // Neither available.
+        let mut raw = egui::RawInput { screen_rect: None, ..Default::default() };
+        raw.viewports.entry(egui::ViewportId::ROOT).or_default().inner_rect = None;
+        let out = ctx.run_ui(raw, |ui| {
+            let size = ui.ctx().input(viewport_inner_size);
+            assert_eq!(size, None);
+        });
+        out.drop_without_applying_deltas();
     }
 }
 
