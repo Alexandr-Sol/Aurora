@@ -257,7 +257,8 @@ impl Extension for Profile {
         // Steam's page is black around and below a profile background,
         // whatever Aurora theme is in use.
         if bg_url.is_some() && self.section == Section::Profile {
-            ui.painter().rect_filled(full, CornerRadius::ZERO, Color32::BLACK);
+            let full_r = crate::theme_renderer::panel_window_rounding(ui, ::themes::PanelSide::Center);
+            ui.painter().rect_filled(full, full_r, Color32::BLACK);
         }
         if bg_url.is_none() {
             w::gradient(ui.painter(), Rect::from_min_size(full.min, vec2(full.width(), 340.0)), t.accent.gamma_multiply(0.30), t.accent_2.gamma_multiply(0.18), true);

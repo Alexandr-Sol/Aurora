@@ -594,9 +594,16 @@ impl Extension for Library {
             egui::Panel::left("library-list")
                 .exact_size(280.0)
                 .resizable(false)
-                .frame(egui::Frame::new().fill(t.chrome).inner_margin(Margin { left: 12, right: 6, top: 14, bottom: 8 }))
+                .frame(
+                    egui::Frame::new()
+                        .fill(t.chrome)
+                        .corner_radius(crate::theme_renderer::panel_window_rounding(ui, themes::PanelSide::Left))
+                        .inner_margin(Margin { left: 12, right: 6, top: 14, bottom: 8 }),
+                )
                 .show(ui, |ui| self.sidebar(ui, &t, ctx));
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(t.bg)).show(ui, |ui| match (self.collections_view, self.custom_selected, self.selected) {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::new().fill(t.bg).corner_radius(crate::theme_renderer::panel_window_rounding(ui, themes::PanelSide::Center)))
+                .show(ui, |ui| match (self.collections_view, self.custom_selected, self.selected) {
                 (Some(CollectionsView::Overview), _, _) => self.collections_overview(ui, &t, ctx),
                 (Some(CollectionsView::Detail(i)), _, _) => self.collection_detail(i, ui, &t, ctx),
                 (None, Some(i), _) => self.custom_page(i, ui, &t, ctx),

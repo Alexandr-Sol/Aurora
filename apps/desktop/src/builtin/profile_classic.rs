@@ -18,10 +18,11 @@ impl Profile {
 
         // Full-page background, like a Steam profile.
         let full = ui.max_rect();
+        let full_r = crate::theme_renderer::panel_window_rounding(ui, themes::PanelSide::Center);
         let bg_url = info.as_ref().and_then(|i| i.background.clone());
-        let painted = bg_url.as_deref().is_some_and(|u| w::paint_cover(ui, full, u, CornerRadius::ZERO));
+        let painted = bg_url.as_deref().is_some_and(|u| w::paint_cover(ui, full, u, full_r));
         if painted {
-            ui.painter().rect_filled(full, CornerRadius::ZERO, Color32::from_black_alpha(120));
+            ui.painter().rect_filled(full, full_r, Color32::from_black_alpha(120));
         } else {
             w::gradient(ui.painter(), Rect::from_min_size(full.min, vec2(full.width(), 340.0)), t.accent.gamma_multiply(0.30), t.accent_2.gamma_multiply(0.18), true);
             w::fade_down(ui, Rect::from_min_size(full.min, vec2(full.width(), 340.0)), t.bg, 0.0);

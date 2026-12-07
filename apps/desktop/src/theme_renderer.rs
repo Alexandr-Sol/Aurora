@@ -351,7 +351,7 @@ fn interpolate_shell_text(app: &SteamApp, template: &str) -> String {
 }
 
 /// Outer window corner radius for a declarative shell panel on `side`.
-fn panel_window_rounding(ui: &Ui, side: PanelSide) -> CornerRadius {
+pub(crate) fn panel_window_rounding(ui: &Ui, side: PanelSide) -> CornerRadius {
     let wr = crate::chrome::window_rounding(ui.ctx());
     if wr == CornerRadius::ZERO {
         return CornerRadius::ZERO;
@@ -1639,7 +1639,10 @@ fn render_lib_node(lctx: &mut LibRenderCtx<'_, '_>, ui: &mut Ui, node: &Node) {
             };
             let fill = style.bg.map(|c| c.resolve(&t)).unwrap_or(default_fill);
             let padding = style.padding.map(|e| e.to_egui_margin()).unwrap_or(Margin::ZERO);
-            let frame = egui::Frame::new().fill(fill).inner_margin(Margin::ZERO);
+            let frame = egui::Frame::new()
+                .fill(fill)
+                .corner_radius(panel_window_rounding(ui, *side))
+                .inner_margin(Margin::ZERO);
 
             let render_body = |lctx: &mut LibRenderCtx<'_, '_>, ui: &mut Ui| {
                 let full_rect = ui.max_rect();
@@ -2178,6 +2181,28 @@ mod tests {
         let (top_r, _, center_r) = run(12, false, false);
         assert_eq!(top_r, CornerRadius { nw: 12, ne: 12, sw: 0, se: 0 });
         assert_eq!(center_r, CornerRadius { nw: 0, ne: 0, sw: 12, se: 12 });
+
+        let ctx = egui::Context::default();
+        let mut theme = Theme::adwaita(true);
+        theme.radius = 12;
+        theme.apply(&ctx);
+        let mut left_r = CornerRadius::ZERO;
+        let mut inner_center_r = CornerRadius::ZERO;
+        let mut out = ctx.run_ui(egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(800.0, 600.0))),
+            ..Default::default()
+        }, |ui| {
+            egui::Panel::top("test-top").exact_size(44.0).show(ui, |_| {});
+            egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
+                left_r = panel_window_rounding(ui, PanelSide::Left);
+                egui::Panel::left("test-left").exact_size(280.0).show(ui, |_| {});
+                inner_center_r = panel_window_rounding(ui, PanelSide::Center);
+                egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |_| {});
+            });
+        });
+        out.textures_delta.clear();
+        assert_eq!(left_r, CornerRadius { nw: 0, ne: 0, sw: 12, se: 0 });
+        assert_eq!(inner_center_r, CornerRadius { nw: 0, ne: 0, sw: 0, se: 12 });
 
         let (top_r, bot_r, center_r) = run(12, true, true);
         assert_eq!(top_r, CornerRadius::ZERO);
