@@ -859,20 +859,69 @@ impl Store {
         }
     }
 
-    /// Single-line Store bar: Home, Browse dropdown (filters + lists), Discovery queue,
-    /// search-as-you-type search box, and Wishlist & Cart on the right.
+    /// Single-line Store bar: search box pinned on the left, store navigation tabs
+    /// clipped with a fade gradient in the middle, and Wishlist & Cart on the right.
     fn subnav(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx) {
         let width = ui.available_width();
-        let (bar, _) = ui.allocate_exact_size(vec2(width, 36.0), Sense::hover());
-        let mut row = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(Layout::left_to_right(Align::Center)));
-        let ui = &mut row;
-        ui.spacing_mut().item_spacing.x = 6.0;
+        let row_h = 36.0_f32.max(t.native_metrics.map(|m| m.min_height).unwrap_or(0.0));
+        let (bar, _) = ui.allocate_exact_size(vec2(width, row_h), Sense::hover());
 
-        if w::nav_tab_icon(ui, t, Some(icons::SPARKLE), t!("Featured"), self.view == View::Home, 34.0).clicked() {
+        let signed_in = ctx.state.steam_id != 0;
+        let cart = ctx.state.cart.as_ref().map(|c| c.len()).unwrap_or(0);
+        let wish = self.wishlist_entries(ctx).map(|w| w.len()).unwrap_or(0);
+        let cart_label = format!("{} ({cart})", t!("Cart"));
+        let wish_label = format!("{} ({wish})", t!("Wishlist"));
+        let tab_w = |lbl: &str| ui.painter().layout_no_wrap(lbl.to_string(), w::font_medium(13.0), t.text).size().x + 46.0;
+        let right_w = tab_w(&cart_label) + if signed_in { tab_w(&wish_label) + 6.0 } else { 0.0 };
+        let search_w = (width - right_w - 16.0).clamp(150.0, 240.0).min(width);
+
+        let mut search_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(Rect::from_min_size(bar.min, vec2(search_w, bar.height())))
+                .layout(Layout::left_to_right(Align::Center)),
+        );
+        self.search_box(&mut search_ui, t, ctx, search_w);
+        let search_right = search_ui.min_rect().right();
+
+        let mut right_ui = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(Layout::right_to_left(Align::Center)));
+        right_ui.spacing_mut().item_spacing.x = 6.0;
+        let mut right_left = bar.right();
+        let cart_r = w::nav_tab_icon(&mut right_ui, t, Some(icons::CART), &cart_label, self.view == View::Cart, 34.0);
+        right_left = right_left.min(cart_r.rect.left());
+        if cart_r.clicked() {
+            self.open(View::Cart);
+        }
+        if signed_in {
+            let wish_r = w::nav_tab_icon(&mut right_ui, t, Some(icons::HEART), &wish_label, self.view == View::Wishlist, 34.0);
+            right_left = right_left.min(wish_r.rect.left());
+            if wish_r.clicked() {
+                self.open(View::Wishlist);
+            }
+        }
+
+        let tabs_rect = Rect::from_min_max(pos2(search_right + 8.0, bar.top()), pos2(right_left - 8.0, bar.bottom()));
+        if tabs_rect.width() <= 24.0 {
+            return;
+        }
+        let clip = Rect::from_min_max(
+            pos2(tabs_rect.left(), ui.clip_rect().top()),
+            pos2(tabs_rect.right(), ui.clip_rect().bottom()),
+        )
+        .intersect(ui.clip_rect());
+        let mut tabs_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(Rect::from_min_size(tabs_rect.min, vec2(4096.0, tabs_rect.height())))
+                .layout(Layout::left_to_right(Align::Center)),
+        );
+        tabs_ui.set_clip_rect(clip);
+        tabs_ui.spacing_mut().item_spacing.x = 6.0;
+
+        if w::nav_tab_icon(&mut tabs_ui, t, Some(icons::SPARKLE), t!("Featured"), self.view == View::Home, 34.0).clicked() {
             self.open(View::Home);
         }
         let in_browse = matches!(self.view, View::Browse | View::Section(_));
-        let browse_btn = w::nav_tab_icon(ui, t, Some(icons::SLIDERS), &format!("{}  {}", t!("Browse|store"), icons::CARET_DOWN), in_browse, 34.0);
+        let browse_label = format!("{}  {}", t!("Browse|store"), icons::CARET_DOWN);
+        let browse_btn = w::nav_tab_icon(&mut tabs_ui, t, Some(icons::SLIDERS), &browse_label, in_browse, 34.0);
         egui::Popup::from_toggle_button_response(&browse_btn).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).width(230.0).show(|ui| {
             w::menu_spacing(ui);
             if w::menu_item(ui, t, icons::SLIDERS, t!("All games, with filters")).clicked() {
@@ -893,12 +942,12 @@ impl Store {
                 }
             }
         });
-        if ctx.state.steam_id != 0
-            && w::nav_tab_icon(ui, t, Some(icons::STACK), t!("Discovery queue"), matches!(self.view, View::Discovery(_)), 34.0).clicked()
+        if signed_in
+            && w::nav_tab_icon(&mut tabs_ui, t, Some(icons::STACK), t!("Discovery queue"), matches!(self.view, View::Discovery(_)), 34.0).clicked()
         {
             self.open(View::Discovery(0));
         }
-        if w::nav_tab_icon(ui, t, Some(icons::GIFT), t!("Points Shop"), self.view == View::Points, 34.0).clicked() {
+        if w::nav_tab_icon(&mut tabs_ui, t, Some(icons::GIFT), t!("Points Shop"), self.view == View::Points, 34.0).clicked() {
             self.open(View::Points);
         }
         if let Some((q, _)) = &self.search {
@@ -907,34 +956,17 @@ impl Store {
                 Some((kind, name)) if kind == "developer" || kind == "publisher" => (name.to_string(), View::Creator(kind.to_string(), name.to_string())),
                 _ => (format!("“{q}”"), View::Search(q.clone())),
             };
-            if ui.available_width() > 540.0 && w::nav_tab_icon(ui, t, Some(icons::SEARCH), &label, self.view == view, 34.0).clicked() {
+            if w::nav_tab_icon(&mut tabs_ui, t, Some(icons::SEARCH), &label, self.view == view, 34.0).clicked() {
                 self.open(view);
             }
         }
-
-        let cart = ctx.state.cart.as_ref().map(|c| c.len()).unwrap_or(0);
-        let wish = self.wishlist_entries(ctx).map(|w| w.len()).unwrap_or(0);
-        let cart_label = format!("{} ({cart})", t!("Cart"));
-        let wish_label = format!("{} ({wish})", t!("Wishlist"));
-        let tab_w = |lbl: &str| ui.painter().layout_no_wrap(lbl.to_string(), w::font_medium(13.0), t.text).size().x + 48.0;
-        let right_reserve = tab_w(&cart_label) + if ctx.state.steam_id != 0 { tab_w(&wish_label) + 6.0 } else { 0.0 } + 16.0;
-        let search_w = (ui.available_width() - right_reserve).clamp(150.0, 320.0);
-        if ui.available_width() > right_reserve + 90.0 {
-            ui.add_space(4.0);
-            self.search_box(ui, t, ctx, search_w);
+        if tabs_ui.min_rect().right() > tabs_rect.right() {
+            let fade_w = 48.0_f32.min(tabs_rect.width());
+            let top = tabs_rect.top().min(tabs_ui.min_rect().top());
+            let bottom = tabs_rect.bottom().max(tabs_ui.min_rect().bottom());
+            let fade_rect = Rect::from_min_max(pos2(tabs_rect.right() - fade_w, top), pos2(tabs_rect.right(), bottom));
+            w::gradient(tabs_ui.painter(), fade_rect, Color32::TRANSPARENT, t.bg, true);
         }
-
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            if w::nav_tab_icon(ui, t, Some(icons::CART), &cart_label, self.view == View::Cart, 34.0).clicked() {
-                self.open(View::Cart);
-            }
-            if ctx.state.steam_id != 0
-                && w::nav_tab_icon(ui, t, Some(icons::HEART), &wish_label, self.view == View::Wishlist, 34.0).clicked()
-            {
-                self.open(View::Wishlist);
-            }
-        });
     }
 
     fn home(&mut self, ui: &mut Ui, t: &Theme) {
@@ -2052,6 +2084,56 @@ mod tests {
         assert_eq!(view_arg(&View::Discovery(0)).as_deref(), Some("discovery"));
         assert_eq!(view_arg(&View::Discovery(4)).as_deref(), Some("discovery/4"));
         assert_eq!(view_arg(&View::Browse).as_deref(), Some("browse"));
+    }
+
+    #[test]
+    fn adwaita_store_subnav_keeps_search_box_visible_at_narrow_widths() {
+        let mut state = client::State::default();
+        state.steam_id = 76561198000000000;
+        let local = local::LocalState::default();
+        let theme = ui::Theme::adwaita(true);
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let client = client::Client::from_sender(tx);
+        let mut registry = extensions::Registry::default();
+        let mut actions = Vec::new();
+        let ctx = egui::Context::default();
+        ui::install_fonts(&ctx);
+        theme.apply(&ctx);
+        let mut store = super::Store::new(rt.handle().clone(), ctx.clone());
+
+        for width in [1200.0_f32, 960.0, 680.0] {
+            let mut search_rect = egui::Rect::NOTHING;
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 400.0))),
+                    ..Default::default()
+                },
+                |ui| {
+                    let mut c = extensions::Ctx::new(&state, &local, &theme, 1.0, &client, &mut registry, &mut actions);
+                    store.subnav(ui, &theme, &mut c);
+                    search_rect = ui.min_rect();
+                },
+            );
+            out.textures_delta.clear();
+            let hint = i18n::t!("Search the store");
+            let hint_pos = out.shapes.iter().find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.job.text == hint => Some(t.pos),
+                _ => None,
+            });
+            let hint_x = hint_pos.expect("expected store search box to remain visible").x;
+            assert!(hint_x < 80.0, "expected search box pinned at left edge at width {width}, got hint_x={hint_x}");
+            assert!(search_rect.height() <= 40.0, "expected single-row subnav at width {width}, got height={}", search_rect.height());
+            if width <= 680.0 {
+                let has_fade = out.shapes.iter().any(|s| {
+                    matches!(
+                        &s.shape,
+                        egui::Shape::Mesh(m) if m.vertices.len() == 4 && m.vertices[0].color == egui::Color32::TRANSPARENT && m.vertices[1].color == theme.bg
+                    )
+                });
+                assert!(has_fade, "expected horizontal fade mesh on overflowing middle tabs at width {width}");
+            }
+        }
     }
 }
 

@@ -358,6 +358,18 @@ impl Theme {
         }
     }
 
+    /// Top header background, visually distinct from side panels (`chrome`) and content (`bg`).
+    pub fn header_bg(&self) -> Color32 {
+        let luma = |c: Color32| 0.2126 * f32::from(c.r()) + 0.7152 * f32::from(c.g()) + 0.0722 * f32::from(c.b());
+        let base = if luma(self.bg) < luma(self.chrome) { self.bg } else { self.chrome };
+        let c = crate::widgets::mix(base, Color32::BLACK, if self.dark { 0.24 } else { 0.06 });
+        if c == self.chrome || c == self.bg {
+            crate::widgets::mix(self.chrome, Color32::WHITE, 0.06)
+        } else {
+            c
+        }
+    }
+
     /// Push these tokens into egui's global style.
     pub fn apply(&self, ctx: &egui::Context) {
         let mut v = if self.dark { Visuals::dark() } else { Visuals::light() };
@@ -376,6 +388,8 @@ impl Theme {
         v.selection.bg_fill = self.accent.linear_multiply(0.35);
         v.selection.stroke = Stroke::new(1.0, self.accent_text());
         v.text_cursor.stroke = Stroke::new(2.0, self.accent);
+        v.slider_trailing_fill = true;
+        v.handle_shape = egui::style::HandleShape::Circle;
         if self.dark && cfg!(target_os = "linux") {
             // Linux: egui's dark default (2c - c²) thickens every edge pixel,
             // which reads as jagged at 1x; a gentle gamma keeps text smooth.
@@ -435,6 +449,8 @@ impl Theme {
             s.spacing.interact_size.y = if self.widget_style == WidgetStyle::Adwaita { self.native_metrics.map(|m| m.min_height).unwrap_or(34.0) } else { 32.0 };
             s.spacing.menu_margin = egui::Margin::same(10);
             s.spacing.scroll = egui::style::ScrollStyle::default();
+            // ScrollArea edge fade paints an unrounded mesh that bleeds into rounded bottom window corners.
+            s.spacing.scroll.fade.strength = 0.0;
             if self.widget_style == WidgetStyle::Adwaita {
                 s.spacing.scroll = egui::style::ScrollStyle {
                     floating: true,
@@ -1282,6 +1298,19 @@ mod tests {
             assert_eq!(style.spacing.scroll.dormant_handle_opacity, 0.0);
             assert_eq!(style.spacing.scroll.dormant_background_opacity, 0.0);
             assert_eq!(style.spacing.scroll.bar_width, 7.0);
+            assert_eq!(style.spacing.scroll.fade.strength, 0.0);
+        }
+    }
+
+    #[test]
+    fn header_bg_is_distinct_from_chrome_and_bg() {
+        let mut all = Theme::presets();
+        all.push(Theme::adwaita(false));
+        all.push(Theme::adwaita(true));
+        for t in all {
+            let h = t.header_bg();
+            assert_ne!(h, t.chrome, "{} header_bg must differ from chrome", t.name);
+            assert_ne!(h, t.bg, "{} header_bg must differ from bg", t.name);
         }
     }
 

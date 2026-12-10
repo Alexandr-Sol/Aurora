@@ -213,7 +213,21 @@ fn load_sized(ui: &Ui, url: &str, size: Vec2, cover: bool) -> (ImageState, Optio
         return (ImageState::Missing, None);
     }
     let uri = sized_url(url, size * ui.ctx().pixels_per_point(), cover);
-    load_uri(ui, url, &uri, size)
+    let key = egui::Id::unique(("last-ready-uri", url, cover));
+    let res = load_uri(ui, url, &uri, size);
+    if res.1.is_some() {
+        ui.ctx().data_mut(|d| d.insert_temp(key, uri));
+        return res;
+    }
+    // Keep showing the previously loaded size step while a new resize step decodes.
+    if res.0 == ImageState::Loading
+        && let Some(prev_uri) = ui.ctx().data(|d| d.get_temp::<String>(key))
+        && prev_uri != uri
+        && let (ImageState::Ready, Some(tex)) = load_uri(ui, url, &prev_uri, size)
+    {
+        return (ImageState::Ready, Some(tex));
+    }
+    res
 }
 
 fn load_uri(ui: &Ui, url: &str, uri: &str, size: Vec2) -> (ImageState, Option<egui::load::SizedTexture>) {
@@ -288,6 +302,10 @@ fn paint_cover_texture(ui: &Ui, rect: Rect, texture: egui::load::SizedTexture, r
 }
 
 fn paint_cover_texture_zoom(ui: &Ui, rect: Rect, texture: egui::load::SizedTexture, radius: CornerRadius, zoom: f32) {
+    paint_cover_texture_zoom_alpha(ui, rect, texture, radius, zoom, 1.0);
+}
+
+fn paint_cover_texture_zoom_alpha(ui: &Ui, rect: Rect, texture: egui::load::SizedTexture, radius: CornerRadius, zoom: f32, alpha: f32) {
     let tex = texture.size;
     let (ta, ra) = (tex.x / tex.y, rect.width() / rect.height());
     let mut uv = if ta > ra {
@@ -300,7 +318,8 @@ fn paint_cover_texture_zoom(ui: &Ui, rect: Rect, texture: egui::load::SizedTextu
     if zoom > 1.0 {
         uv = Rect::from_center_size(uv.center(), uv.size() / zoom);
     }
-    egui::Image::from_texture(texture).uv(uv).corner_radius(radius).paint_at(ui, rect);
+    let a = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
+    egui::Image::from_texture(texture).uv(uv).tint(Color32::from_white_alpha(a)).corner_radius(radius).paint_at(ui, rect);
 }
 
 /// Draw the first of `urls` that exists, covering `rect`. A later URL is only
@@ -323,6 +342,27 @@ pub fn paint_cover_first_zoom(ui: &Ui, rect: Rect, urls: &[&str], radius: Corner
         }
     }
     false
+}
+
+/// Like [`paint_cover_first`], fading the texture in over 140 ms when it finishes
+/// loading after the first frame, and returning its [`ImageState`].
+pub fn paint_cover_first_fade(ui: &Ui, rect: Rect, urls: &[&str], radius: CornerRadius, id: egui::Id) -> ImageState {
+    for url in urls {
+        match load(ui, url, rect.size(), true) {
+            (_, Some(texture)) => {
+                let alpha = ui.ctx().animate_bool_with_time(id, true, 0.14);
+                paint_cover_texture_zoom_alpha(ui, rect, texture, radius, 1.0, alpha);
+                return ImageState::Ready;
+            }
+            (ImageState::Missing, _) => continue,
+            (state, None) => {
+                ui.ctx().animate_bool_with_time(id, false, 0.14);
+                return state;
+            }
+        }
+    }
+    ui.ctx().animate_bool_with_time(id, false, 0.14);
+    ImageState::Missing
 }
 
 /// Draw one cover with blur increasing toward the bottom. Return the sized
@@ -396,6 +436,11 @@ pub fn prefetch_first(ui: &Ui, urls: &[&str], size: Vec2) {
     }
 }
 
+/// Start loading the image [`paint_contain`] would show, without drawing.
+pub fn prefetch_contain(ui: &Ui, url: &str, size: Vec2) {
+    let _ = load(ui, url, size, false);
+}
+
 /// Draw a remote image as large as fits in `rect`, anchored by `align`.
 pub fn paint_contain(ui: &Ui, rect: Rect, url: &str, align: Align2) -> bool {
     let (_, Some(texture)) = load(ui, url, rect.size(), false) else {
@@ -405,10 +450,26 @@ pub fn paint_contain(ui: &Ui, rect: Rect, url: &str, align: Align2) -> bool {
     true
 }
 
+/// Like [`paint_contain`], fading in over 140 ms when loaded after the first
+/// frame and returning its [`ImageState`] so callers only draw text on `Missing`.
+pub fn paint_contain_fade(ui: &Ui, rect: Rect, url: &str, align: Align2, id: egui::Id) -> ImageState {
+    let (state, texture) = load(ui, url, rect.size(), false);
+    let alpha = ui.ctx().animate_bool_with_time(id, texture.is_some(), 0.14);
+    if let Some(texture) = texture {
+        paint_contain_texture_alpha(ui, rect, texture, align, alpha);
+    }
+    state
+}
+
 fn paint_contain_texture(ui: &Ui, rect: Rect, texture: egui::load::SizedTexture, align: Align2) {
+    paint_contain_texture_alpha(ui, rect, texture, align, 1.0);
+}
+
+fn paint_contain_texture_alpha(ui: &Ui, rect: Rect, texture: egui::load::SizedTexture, align: Align2, alpha: f32) {
     let scale = (rect.width() / texture.size.x).min(rect.height() / texture.size.y);
     let target = align.align_size_within_rect(texture.size * scale, rect);
-    egui::Image::from_texture(texture).paint_at(ui, target);
+    let a = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
+    egui::Image::from_texture(texture).tint(Color32::from_white_alpha(a)).paint_at(ui, target);
 }
 
 #[cfg(test)]
@@ -826,7 +887,7 @@ fn control_height(t: &Theme, height: f32) -> f32 {
 
 fn focus_ring(ui: &Ui, t: &Theme, response: &Response, rect: Rect) {
     if t.widget_style == WidgetStyle::Adwaita && response.has_focus() && ui.is_enabled() {
-        ui.painter().rect_stroke(rect.expand(2.0), t.corner_small(), Stroke::new(2.0, t.accent), StrokeKind::Outside);
+        ui.painter().rect_stroke(rect, t.corner_small(), Stroke::new(1.0, t.accent.gamma_multiply(0.55)), StrokeKind::Inside);
     }
 }
 
@@ -1131,6 +1192,52 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, t: &Theme, value: &mut T, opt
     changed
 }
 
+/// Compact horizontal slider without a harsh outline around the thumb.
+pub fn slider(ui: &mut Ui, t: &Theme, value: &mut f32, range: std::ops::RangeInclusive<f32>) -> Response {
+    let min = *range.start();
+    let max = *range.end();
+    let span = (max - min).max(f32::EPSILON);
+    let h = control_height(t, 28.0);
+    let (rect, mut resp) = ui.allocate_exact_size(vec2(116.0, h), Sense::click_and_drag());
+    let pad = 9.0;
+    let rail = Rect::from_min_max(pos2(rect.left() + pad, rect.center().y - 2.0), pos2(rect.right() - pad, rect.center().y + 2.0));
+    if (resp.clicked() || resp.dragged()) && let Some(pos) = resp.interact_pointer_pos() {
+        let frac = ((pos.x - rail.left()) / rail.width()).clamp(0.0, 1.0);
+        *value = min + span * frac;
+        resp.mark_changed();
+    }
+    if resp.has_focus() {
+        let step = span * 0.05;
+        if ui.input(|i| i.key_pressed(egui::Key::ArrowLeft) || i.key_pressed(egui::Key::ArrowDown)) {
+            *value = (*value - step).clamp(min, max);
+            resp.mark_changed();
+        }
+        if ui.input(|i| i.key_pressed(egui::Key::ArrowRight) || i.key_pressed(egui::Key::ArrowUp)) {
+            *value = (*value + step).clamp(min, max);
+            resp.mark_changed();
+        }
+    }
+    let frac = ((*value - min) / span).clamp(0.0, 1.0);
+    let cx = rail.left() + rail.width() * frac;
+    let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered() || resp.dragged(), 0.12);
+    let p = ui.painter();
+    let track_bg = mix(t.bg, t.text, if t.dark { 0.16 } else { 0.14 });
+    p.rect_filled(rail, CornerRadius::same(2), track_bg);
+    if frac > 0.0 {
+        let filled = Rect::from_min_max(rail.min, pos2(cx, rail.bottom()));
+        p.rect_filled(filled, CornerRadius::same(2), t.accent);
+    }
+    let center = pos2(cx, rail.center().y);
+    let radius = 7.0 + hover * 1.2;
+    p.circle_filled(center + vec2(0.0, 1.0), radius + 0.5, Color32::from_black_alpha(48));
+    p.circle_filled(center, radius, Color32::WHITE);
+    if !t.dark {
+        p.circle_stroke(center, radius, Stroke::new(1.0, Color32::from_black_alpha(40)));
+    }
+    focus_ring(ui, t, &resp, Rect::from_center_size(center, Vec2::splat(radius * 2.0 + 4.0)));
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 /// Height of the header's controls (tabs, search, icon buttons).
 pub const CONTROL_LG: f32 = 36.0;
 
@@ -1159,10 +1266,8 @@ pub fn search_sized(ui: &mut Ui, t: &Theme, value: &mut String, hint: &str, widt
             .align(Align2::LEFT_CENTER)
             .desired_width(field.width()),
     ).with_edit_menu();
-    if t.widget_style == WidgetStyle::Adwaita {
-        focus_ring(ui, t, &resp, rect);
-    } else if resp.has_focus() {
-        ui.painter().rect_stroke(rect, r, Stroke::new(1.0, t.accent.gamma_multiply(0.6)), StrokeKind::Inside);
+    if resp.has_focus() {
+        ui.painter().rect_stroke(rect, r, Stroke::new(1.0, t.accent.gamma_multiply(0.55)), StrokeKind::Inside);
     }
     if !value.is_empty() {
         let c = pos2(rect.right() - 20.0, rect.center().y);
@@ -1186,7 +1291,6 @@ pub fn field(ui: &mut Ui, t: &Theme, label: &str, value: &mut String, password: 
             .desired_width(f32::INFINITY)
             .margin(if t.widget_style == WidgetStyle::Adwaita { vec2(9.0, 7.0) } else { vec2(12.0, 10.0) }),
     ).with_edit_menu();
-    focus_ring(ui, t, &resp, resp.rect);
     resp
 }
 
@@ -1782,6 +1886,114 @@ mod markup_tests {
         assert_ne!(fill, t.chrome);
         assert_ne!(fill, t.surface);
         assert_ne!(fill, t.raised);
+    }
+
+    #[test]
+    fn slider_draws_without_harsh_white_stroke() {
+        let ctx = egui::Context::default();
+        let theme = crate::Theme::adwaita(true);
+        let mut val = 160.0;
+        let mut out = ctx.run_ui(
+            egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(200.0, 60.0))), ..Default::default() },
+            |ui| { super::slider(ui, &theme, &mut val, 110.0..=220.0); },
+        );
+        out.textures_delta.clear();
+        let has_harsh_outline = out.shapes.iter().any(|s| match &s.shape {
+            egui::Shape::Rect(r) => r.stroke.width > 0.0 && r.stroke.color == theme.text,
+            egui::Shape::Circle(c) => c.stroke.width > 0.0 && c.stroke.color == theme.text,
+            _ => false,
+        });
+        assert!(!has_harsh_outline, "slider thumb should not draw a harsh text-colored outline");
+    }
+
+    #[test]
+    fn adwaita_search_focus_ring_stays_inside_field_bounds() {
+        let ctx = egui::Context::default();
+        let theme = crate::Theme::adwaita(true);
+        theme.apply(&ctx);
+        let mut query = String::new();
+        let mut field_rect = egui::Rect::NOTHING;
+        let mut shapes = Vec::new();
+        for frame in 0..2 {
+            let mut out = ctx.run_ui(
+                egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 80.0))), ..Default::default() },
+                |ui| {
+                    let r = super::search(ui, &theme, &mut query, "Search", 240.0);
+                    field_rect = r.rect;
+                    if frame == 0 {
+                        r.request_focus();
+                    }
+                },
+            );
+            out.textures_delta.clear();
+            shapes = out.shapes;
+        }
+        let outer_strokes = shapes.iter().any(|s| match &s.shape {
+            egui::Shape::Rect(r) => r.stroke.width >= 1.5 && r.rect.width() > field_rect.width() + 2.0,
+            _ => false,
+        });
+        assert!(!outer_strokes, "Adwaita focus ring should stay flush inside the input instead of protruding outside");
+    }
+
+    #[test]
+    fn paint_contain_fade_distinguishes_missing_from_loading() {
+        let ctx = egui::Context::default();
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(200.0, 100.0));
+        let mut missing_state = super::ImageState::Loading;
+        let mut out = ctx.run_ui(
+            egui::RawInput { screen_rect: Some(rect), ..Default::default() },
+            |ui| {
+                missing_state = super::paint_contain_fade(ui, rect, "", egui::Align2::LEFT_BOTTOM, egui::Id::unique("missing-logo"));
+            },
+        );
+        out.textures_delta.clear();
+        assert_eq!(missing_state, super::ImageState::Missing);
+    }
+
+    #[test]
+    fn sized_image_keeps_previous_texture_while_new_step_loads() {
+        struct StepLoader {
+            ready_tex: egui::TextureHandle,
+            ready_uri: String,
+        }
+        impl egui::load::TextureLoader for StepLoader {
+            fn id(&self) -> &str { "test-step-loader" }
+            fn load(&self, _ctx: &egui::Context, uri: &str, _opts: egui::TextureOptions, _hint: egui::load::SizeHint) -> egui::load::TextureLoadResult {
+                if uri == self.ready_uri {
+                    Ok(egui::load::TexturePoll::Ready {
+                        texture: egui::load::SizedTexture::from_handle(&self.ready_tex),
+                    })
+                } else {
+                    Ok(egui::load::TexturePoll::Pending { size: None })
+                }
+            }
+            fn forget(&self, _uri: &str) {}
+            fn forget_all(&self) {}
+            fn byte_size(&self) -> usize { 0 }
+        }
+
+        let ctx = egui::Context::default();
+        let tex = ctx.load_texture("small-step", egui::ColorImage::filled([4, 4], egui::Color32::YELLOW), egui::TextureOptions::LINEAR);
+        let tex_id = tex.id();
+        let url = "http://example.invalid/hero.jpg";
+        let small_uri = super::sized_url(url, egui::vec2(500.0, 250.0), true);
+        ctx.add_texture_loader(std::sync::Arc::new(StepLoader { ready_tex: tex, ready_uri: small_uri }));
+
+        let mut got_small = None;
+        let mut got_resized = None;
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            got_small = Some(super::load_sized(ui, url, egui::vec2(500.0, 250.0), true));
+            got_resized = Some(super::load_sized(ui, url, egui::vec2(700.0, 250.0), true));
+        });
+        out.textures_delta.clear();
+
+        let (s1, t1) = got_small.unwrap();
+        assert_eq!(s1, super::ImageState::Ready);
+        assert_eq!(t1.map(|t| t.id), Some(tex_id));
+
+        let (s2, t2) = got_resized.unwrap();
+        assert_eq!(s2, super::ImageState::Ready);
+        assert_eq!(t2.map(|t| t.id), Some(tex_id));
     }
 }
 

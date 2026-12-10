@@ -136,6 +136,7 @@ impl<'de> Deserialize<'de> for ThemeColor {
 pub enum ColorToken {
     Bg,
     Chrome,
+    Header,
     Surface,
     SurfaceHover,
     Raised,
@@ -159,6 +160,7 @@ impl ColorToken {
         match name {
             "bg" => Some(Self::Bg),
             "chrome" => Some(Self::Chrome),
+            "header" => Some(Self::Header),
             "surface" => Some(Self::Surface),
             "surface_hover" => Some(Self::SurfaceHover),
             "raised" => Some(Self::Raised),
@@ -183,6 +185,7 @@ impl ColorToken {
         match self {
             Self::Bg => "bg",
             Self::Chrome => "chrome",
+            Self::Header => "header",
             Self::Surface => "surface",
             Self::SurfaceHover => "surface_hover",
             Self::Raised => "raised",
@@ -206,6 +209,7 @@ impl ColorToken {
         match self {
             Self::Bg => t.bg,
             Self::Chrome => t.chrome,
+            Self::Header => t.header_bg(),
             Self::Surface => t.surface,
             Self::SurfaceHover => t.surface_hover,
             Self::Raised => t.raised,

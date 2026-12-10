@@ -44,7 +44,7 @@ pub fn show_with_theme(
     egui::Panel::top("topbar")
         .exact_size(TOP_BAR)
         .resizable(false)
-        .frame(egui::Frame::new().fill(t.chrome).corner_radius(top_round).inner_margin(Margin { left: 10, right: 0, top: 0, bottom: 0 }))
+        .frame(egui::Frame::new().fill(t.header_bg()).corner_radius(top_round).inner_margin(Margin { left: 10, right: 0, top: 0, bottom: 0 }))
         .show(ui, |ui| {
             if let Some(f) = paint_chrome.as_deref_mut() {
                 f(ui.painter(), ui.max_rect());
@@ -88,7 +88,7 @@ pub fn show_small_mode(app: &mut SteamApp, ui: &mut Ui, actions: &mut Vec<Action
     egui::Panel::top("small-topbar")
         .exact_size(TOP_BAR)
         .resizable(false)
-        .frame(egui::Frame::new().fill(t.chrome).corner_radius(top_round).inner_margin(Margin { left: 8, right: 6, top: 0, bottom: 0 }))
+        .frame(egui::Frame::new().fill(t.header_bg()).corner_radius(top_round).inner_margin(Margin { left: 8, right: 6, top: 0, bottom: 0 }))
         .show(ui, |ui| {
             let rect = ui.max_rect();
             crate::chrome::drag_area(ui, rect.expand2(vec2(8.0, 0.0)), true);
@@ -322,15 +322,21 @@ impl HoverMenuBar {
         let pointer = ui.input(|i| i.pointer.hover_pos());
         let mut state: HoverMenuState = ui.data(|d| d.get_temp(self.id)).unwrap_or_default();
 
-        let over_menu = pointer.zip(state.menu_rect).is_some_and(|(p, r)| r.expand(8.0).contains(p));
-        let hovered_tab = self
-            .tabs
-            .iter()
-            .find(|tab| tab.hovered || pointer.is_some_and(|p| tab.bridge.contains(p)));
-
+        let popup_open = egui::Popup::is_any_open(ui.ctx());
+        let over_menu = !popup_open && pointer.zip(state.menu_rect).is_some_and(|(p, r)| r.expand(8.0).contains(p));
+        let hovered_tab = if popup_open {
+            None
+        } else {
+            self.tabs
+                .iter()
+                .find(|tab| tab.hovered || (state.is_open && pointer.is_some_and(|p| tab.bridge.contains(p))))
+        };
         let pointer_on_controls = hovered_tab.is_some() || (over_menu && state.is_open);
 
-        if let Some(tab) = hovered_tab {
+        if popup_open {
+            state.is_open = false;
+            state.open_since = None;
+        } else if let Some(tab) = hovered_tab {
             state.last_over = now;
             if !state.is_open {
                 if state.open_t > 0.01 {
@@ -2091,5 +2097,45 @@ mod tests {
         }
         assert!(!s_closed.is_open);
         assert!(s_closed.open_t <= 0.01);
+    }
+
+    #[test]
+    fn hover_menu_bar_ignores_tabs_while_popup_is_open() {
+        let ctx = egui::Context::default();
+        ui::install_fonts(&ctx);
+        let theme = Theme::default();
+        let id = egui::Id::unique("hover-popup-block");
+        let items = vec![Some((icons::HOUSE, "Home".into(), "community".into(), None))];
+        let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(800.0, 600.0));
+        let mut tab_rect = Rect::NOTHING;
+
+        for (time, hover_tab, open_popup) in [(0.0, false, true), (0.05, true, false), (0.35, true, false)] {
+            let events = if hover_tab { vec![egui::Event::PointerMoved(tab_rect.center())] } else { vec![] };
+            let mut out = ctx.run_ui(
+                egui::RawInput { screen_rect: Some(screen), time: Some(time), events, ..Default::default() },
+                |ui| {
+                    egui::Panel::top("test-bar").exact_size(48.0).show(ui, |ui| {
+                        let mut bar = HoverMenuBar::new(id);
+                        let tab = ui.button("Community");
+                        tab_rect = tab.rect;
+                        bar.add("community", &tab, items.clone());
+                        bar.show(ui, &theme);
+                    });
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        let btn = ui.button("Context");
+                        let popup = egui::Popup::menu(&btn);
+                        if open_popup {
+                            egui::Popup::open_id(ui.ctx(), popup.get_id());
+                        }
+                        popup.show(|ui| {
+                            ui.label("Create desktop shortcut");
+                        });
+                    });
+                },
+            );
+            out.textures_delta.clear();
+        }
+        let state: HoverMenuState = ctx.data(|d| d.get_temp(id)).unwrap_or_default();
+        assert!(!state.is_open, "hover menu must stay closed while a context popup is open");
     }
 }

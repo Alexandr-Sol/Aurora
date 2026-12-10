@@ -6,7 +6,7 @@ type = "panel"
 side = "top"
 size = 44
 drag_window = true
-style = { bg = "$chrome" }
+style = { bg = "$header" }
 
 [[shell.children]]
 type = "row"

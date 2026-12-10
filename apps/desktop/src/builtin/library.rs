@@ -1011,7 +1011,7 @@ impl Library {
         }
         // Steam's event images are 16:9 (800x450): a 16:9 slot shows them whole.
         let card = vec2(300.0, 300.0 * 9.0 / 16.0 + 80.0);
-        egui::ScrollArea::horizontal().id_salt("whats-new").show(ui, |ui| {
+        let out = egui::ScrollArea::horizontal().id_salt("whats-new").show(ui, |ui| {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 16.0;
                 if posts.is_empty() {
@@ -1056,6 +1056,7 @@ impl Library {
                 }
             });
         });
+        paint_horizontal_edge_fade(ui, out.inner_rect, t.bg, out.state.clamped_offset().x, out.content_size.x);
         ui.add_space(26.0);
     }
 
@@ -1902,6 +1903,9 @@ impl Library {
                         if resp.drag_started_by(egui::PointerButton::Primary) {
                             self.dragging_game = Some((id, e.name.to_owned()));
                         }
+                        if resp.hovered() {
+                            prefetch_game_page(ui, id);
+                        }
                         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             self.selected = Some(id);
                             self.custom_selected = None;
@@ -2275,19 +2279,21 @@ impl Library {
                 let (line_rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
                 ui.painter().hline(line_rect.x_range(), line_rect.center().y, Stroke::new(1.0, t.border));
                 ui.add_space(12.0);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.y = 6.0;
                     ui.label(w::text(t!("Sort"), 13.0, t.text_faint));
                     w::segmented(ui, t, &mut self.sort, &[(Sort::Name, t!("Name")), (Sort::Recent, t!("Recent")), (Sort::Playtime, t!("Hours")), (Sort::Size, t!("Size"))]);
                     ui.add_space(10.0);
                     ui.label(w::text(icons::GRID, 15.0, t.text_faint));
-                    ui.add(egui::Slider::new(&mut self.tile, 110.0..=220.0).show_value(false)).on_hover_text(t!("Tile size"));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if self.dragging_game.is_some() {
-                            ui.label(w::text_medium(t!("Drop here to add to {name}", name = name.clone()), 13.0, t.accent));
-                        } else if !items.is_empty() {
+                    w::slider(ui, t, &mut self.tile, 110.0..=220.0).on_hover_text(t!("Tile size"));
+                    if self.dragging_game.is_some() {
+                        ui.add_space(12.0);
+                        ui.label(w::text_medium(t!("Drop here to add to {name}", name = name.clone()), 13.0, t.accent));
+                    } else if !items.is_empty() && ui.available_width() > 260.0 {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             ui.label(w::text(t!("Drag games from the sidebar to add"), 12.5, t.text_faint));
-                        }
-                    });
+                        });
+                    }
                 });
                 ui.add_space(14.0);
 
@@ -2452,6 +2458,44 @@ impl Library {
         }
     }
 
+    fn all_games_header(&mut self, ui: &mut Ui, t: &Theme, count: usize) {
+        let title = t!("All games ({n})", n = count);
+        let sort_label = t!("Sort");
+        let sort_opts = [(Sort::Name, t!("Name")), (Sort::Recent, t!("Recent")), (Sort::Playtime, t!("Hours")), (Sort::Size, t!("Size"))];
+        let title_w = ui.painter().layout_no_wrap(title.clone(), w::font_bold(18.0), t.text).size().x;
+        let sort_w = ui.painter().layout_no_wrap(sort_label.to_string(), w::font(13.0), t.text_faint).size().x;
+        let seg_w: f32 = sort_opts
+            .iter()
+            .map(|(_, lbl)| ui.painter().layout_no_wrap(lbl.to_string(), w::font_medium(13.0), t.text).size().x + 24.0)
+            .sum::<f32>()
+            + (sort_opts.len().saturating_sub(1) as f32) * 4.0;
+        let controls_w = sort_w + seg_w + 116.0 + 16.0 + 42.0;
+
+        if title_w + controls_w + 20.0 <= ui.available_width() {
+            ui.horizontal(|ui| {
+                ui.label(w::text_bold(title, 18.0, t.text));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    w::slider(ui, t, &mut self.tile, 110.0..=220.0).on_hover_text(t!("Tile size"));
+                    ui.label(w::text(icons::GRID, 15.0, t.text_faint));
+                    ui.add_space(10.0);
+                    w::segmented(ui, t, &mut self.sort, &sort_opts);
+                    ui.label(w::text(sort_label, 13.0, t.text_faint));
+                });
+            });
+        } else {
+            ui.label(w::text_bold(title, 18.0, t.text));
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
+                ui.label(w::text(sort_label, 13.0, t.text_faint));
+                w::segmented(ui, t, &mut self.sort, &sort_opts);
+                ui.add_space(10.0);
+                ui.label(w::text(icons::GRID, 15.0, t.text_faint));
+                w::slider(ui, t, &mut self.tile, 110.0..=220.0).on_hover_text(t!("Tile size"));
+            });
+        }
+    }
+
     fn home(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx) {
         let mut recent: Vec<_> = ctx.local.games.iter().filter(|g| g.last_played.is_some()).collect();
         recent.sort_by_key(|g| std::cmp::Reverse(g.last_played));
@@ -2472,9 +2516,8 @@ impl Library {
                     let (rect, resp) = ui.allocate_exact_size(vec2(width, 300.0), Sense::click());
                     let hover = ui.ctx().animate_bool_with_time(resp.id, resp.contains_pointer(), 0.18);
                     let r = t.corner();
-                    let art_rect = rect.shrink(0.75);
-                    if !w::paint_cover_first_zoom(ui, art_rect, &[&art::hero(g.app_id), &art::header(g.app_id)], r, 1.0 + hover * 0.03) {
-                        w::skeleton(ui, t, art_rect, r);
+                    if !w::paint_cover_first_zoom(ui, rect, &[&art::hero(g.app_id), &art::header(g.app_id)], r, 1.0 + hover * 0.03) {
+                        w::skeleton(ui, t, rect, r);
                     }
                     w::fade_right_rounded(ui, rect, Color32::from_black_alpha(200), 0.65, r);
                     w::fade_down_rounded(ui, rect, Color32::from_black_alpha(160), 0.4, r);
@@ -2484,7 +2527,7 @@ impl Library {
                     let inner = rect.shrink(32.0);
                     ui.painter().text(inner.left_top(), Align2::LEFT_TOP, t!("CONTINUE PLAYING"), w::font_bold(12.0), t.accent);
                     let logo = Rect::from_min_max(inner.left_top() + vec2(0.0, 28.0), inner.left_bottom() + vec2(380.0, -66.0));
-                    if !w::paint_contain(ui, logo, &art::logo(g.app_id), Align2::LEFT_BOTTOM) {
+                    if w::paint_contain_fade(ui, logo, &art::logo(g.app_id), Align2::LEFT_BOTTOM, ui.scope_id().with(("home-logo-fade", g.app_id))) == w::ImageState::Missing {
                         ui.painter().text(logo.left_bottom(), Align2::LEFT_BOTTOM, &g.name, w::font_bold(34.0), Color32::WHITE);
                     }
                     let btn = Rect::from_min_size(inner.left_bottom() - vec2(0.0, 48.0), vec2(150.0, 48.0));
@@ -2524,6 +2567,9 @@ impl Library {
                                 ui.set_width(size.x);
                                 let r = w::game_tile(ui, t, &art::capsule(*id), &art::header(*id), name, installed, size);
                                 self.game_menu(t, ctx, &r, *id, installed, ctx.state.playing == Some(*id));
+                                if r.hovered() {
+                                    prefetch_game_page(ui, *id);
+                                }
                                 if r.clicked() {
                                     self.selected = Some(*id);
                                 }
@@ -2536,16 +2582,7 @@ impl Library {
 
                 // All games grid.
                 let items = self.filtered(ctx);
-                ui.horizontal(|ui| {
-                    ui.label(w::text_bold(t!("All games ({n})", n = items.len()), 18.0, t.text));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.add(egui::Slider::new(&mut self.tile, 110.0..=220.0).show_value(false)).on_hover_text(t!("Tile size"));
-                        ui.label(w::text(icons::GRID, 15.0, t.text_faint));
-                        ui.add_space(10.0);
-                        w::segmented(ui, t, &mut self.sort, &[(Sort::Name, t!("Name")), (Sort::Recent, t!("Recent")), (Sort::Playtime, t!("Hours")), (Sort::Size, t!("Size"))]);
-                        ui.label(w::text(t!("Sort"), 13.0, t.text_faint));
-                    });
-                });
+                self.all_games_header(ui, t, items.len());
                 ui.add_space(12.0);
                 if items.is_empty() {
                     if ctx.state.apps.is_none() {
@@ -2573,6 +2610,9 @@ impl Library {
                                 ui.spacing_mut().item_spacing.y = 6.0;
                                 let r = w::game_tile(ui, t, &art::capsule(e.app_id), &art::header(e.app_id), e.name, e.installed.is_some(), size);
                                 self.game_menu(t, ctx, &r, e.app_id, e.installed.is_some(), ctx.state.playing == Some(e.app_id));
+                                if r.hovered() {
+                                    prefetch_game_page(ui, e.app_id);
+                                }
                                 if r.clicked() {
                                     self.selected = Some(e.app_id);
                                 }
@@ -2605,12 +2645,15 @@ impl Library {
             // Hero with logo.
             let full = ui.available_width();
             let (hero, _) = ui.allocate_exact_size(vec2(full, 340.0), Sense::hover());
-            if !w::paint_cover_first(ui, hero, &[&props::hero(id), &art::header(id)], CornerRadius::ZERO) {
+            let hero_urls = [props::hero(id), art::header(id)];
+            let hero_urls_str = [hero_urls[0].as_str(), hero_urls[1].as_str()];
+            ui.painter().rect_filled(hero, CornerRadius::ZERO, t.surface);
+            if w::paint_cover_first_fade(ui, hero, &hero_urls_str, CornerRadius::ZERO, ui.scope_id().with(("game-hero-fade", id))) == w::ImageState::Missing {
                 w::placeholder(ui, t, hero, "", CornerRadius::ZERO);
             }
             w::fade_down(ui, hero, t.bg, 0.5);
             let logo = Rect::from_min_max(hero.left_top() + vec2(40.0, 60.0), hero.left_bottom() + vec2(460.0, -30.0));
-            if !w::paint_contain(ui, logo, &props::logo(id), Align2::LEFT_BOTTOM) {
+            if w::paint_contain_fade(ui, logo, &props::logo(id), Align2::LEFT_BOTTOM, ui.scope_id().with(("game-logo-fade", id))) == w::ImageState::Missing {
                 ui.painter().text(logo.left_bottom(), Align2::LEFT_BOTTOM, &name, w::font_bold(40.0), Color32::WHITE);
             }
 
@@ -3947,6 +3990,14 @@ impl InstallDialog {
 
 /// "Library home": a solid grey button, a lighter grey while hovered. It is
 /// never transparent, so it reads as a button whether or not it is open.
+fn prefetch_game_page(ui: &Ui, id: AppId) {
+    let hero_w = (ui.ctx().content_rect().width() - 280.0).max(320.0);
+    let hero = props::hero(id);
+    let header = art::header(id);
+    w::prefetch_first(ui, &[&hero, &header], vec2(hero_w, 340.0));
+    w::prefetch_contain(ui, &props::logo(id), vec2(420.0, 250.0));
+}
+
 fn home_button(ui: &mut Ui, t: &Theme, selected: bool, width: f32) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(width, 36.0), Sense::click());
     let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
@@ -4261,6 +4312,25 @@ fn paint_featured_playtime(ui: &mut Ui, t: &Theme, bar_rect: Rect, btn_rect: Rec
     info_ui.label(w::text_semibold(t!("TIME PLAYED").to_uppercase(), 10.5, t.text_dim));
     if let Some(recent) = recent { info_ui.label(w::text(recent, 12.0, t.text_dim)); }
     info_ui.label(w::text(format!("Total: {played_str}"), 12.0, t.text));
+}
+
+fn paint_horizontal_edge_fade(ui: &Ui, rect: Rect, bg: Color32, offset_x: f32, content_w: f32) {
+    let fade_w = 40.0_f32.min(rect.width() * 0.2);
+    if fade_w <= 0.0 || rect.height() <= 0.0 {
+        return;
+    }
+    let painter = ui.painter_at(rect);
+    let left_alpha = (offset_x / 24.0).clamp(0.0, 1.0);
+    if left_alpha > 0.0 {
+        let r = Rect::from_min_max(rect.left_top(), pos2(rect.left() + fade_w, rect.bottom()));
+        w::gradient(&painter, r, bg.gamma_multiply(left_alpha), Color32::TRANSPARENT, true);
+    }
+    let right_rem = (content_w - rect.width() - offset_x).max(0.0);
+    let right_alpha = (right_rem / 24.0).clamp(0.0, 1.0);
+    if right_alpha > 0.0 {
+        let r = Rect::from_min_max(pos2(rect.right() - fade_w, rect.top()), rect.right_bottom());
+        w::gradient(&painter, r, Color32::TRANSPARENT, bg.gamma_multiply(right_alpha), true);
+    }
 }
 
 fn show_faded_stats(ui: &mut Ui, t: &Theme, rect: Rect, add_stats: impl FnOnce(&mut Ui)) {
@@ -5022,6 +5092,9 @@ impl crate::theme_renderer::LibraryHost for Library {
                         self.game_menu(t, ctx, &resp, id, e.installed.is_some(), ctx.state.playing == Some(id));
                         if resp.drag_started_by(egui::PointerButton::Primary) {
                             self.dragging_game = Some((id, e.name.to_owned()));
+                        }
+                        if resp.hovered() {
+                            prefetch_game_page(ui, id);
                         }
                         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             self.selected = Some(id);
@@ -5812,6 +5885,57 @@ mod themed_library_tests {
             )
         });
         assert!(has_fade, "expected horizontal fade mesh ending at theme.chrome on overflow");
+    }
+
+    #[test]
+    fn horizontal_edge_fade_draws_only_on_overflow_sides() {
+        let ctx = egui::Context::default();
+        let bg = Color32::from_rgb(34, 34, 38);
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(500.0, 200.0));
+        let run = |offset_x: f32, content_w: f32| {
+            let mut out = ctx.run_ui(
+                egui::RawInput { screen_rect: Some(rect), ..Default::default() },
+                |ui| paint_horizontal_edge_fade(ui, rect, bg, offset_x, content_w),
+            );
+            out.textures_delta.clear();
+            out.shapes.into_iter().filter_map(|s| match s.shape {
+                egui::Shape::Mesh(m) if m.vertices.len() == 4 => Some((m.vertices[0].color, m.vertices[1].color)),
+                _ => None,
+            }).collect::<Vec<_>>()
+        };
+        assert!(run(0.0, 500.0).is_empty());
+        assert_eq!(run(0.0, 900.0), vec![(Color32::TRANSPARENT, bg)]);
+        assert_eq!(run(400.0, 900.0), vec![(bg, Color32::TRANSPARENT)]);
+        assert_eq!(run(100.0, 900.0), vec![(bg, Color32::TRANSPARENT), (Color32::TRANSPARENT, bg)]);
+    }
+
+    #[test]
+    fn all_games_header_wraps_instead_of_overlapping_on_narrow_width() {
+        let ctx = egui::Context::default();
+        ui::install_fonts(&ctx);
+        let theme = Theme::adwaita(true);
+        theme.apply(&ctx);
+        let mut lib = Library::default();
+        lib.tile = 160.0;
+
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(680.0, 200.0))),
+                ..Default::default()
+            },
+            |ui| lib.all_games_header(ui, &theme, 147),
+        );
+        out.textures_delta.clear();
+
+        let title_rect = out.shapes.iter().find_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.job.text.contains("147") => Some(egui::Rect::from_min_size(t.pos, t.galley.size())),
+            _ => None,
+        }).expect("title rect");
+        let sort_rect = out.shapes.iter().find_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.job.text == i18n::t!("Sort") => Some(egui::Rect::from_min_size(t.pos, t.galley.size())),
+            _ => None,
+        }).expect("sort label rect");
+        assert!(!title_rect.intersects(sort_rect), "title {:?} overlapped sort label {:?}", title_rect, sort_rect);
     }
 }
 

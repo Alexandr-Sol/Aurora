@@ -2281,4 +2281,78 @@ mod tests {
             "circular button should not render via Shape::Rect"
         );
     }
+
+    #[test]
+    fn adwaita_scroll_area_does_not_bleed_into_bottom_right_corner() {
+        let point_in_tri = |p: egui::Pos2, a: egui::Pos2, b: egui::Pos2, c: egui::Pos2| {
+            let sign = |p1: egui::Pos2, p2: egui::Pos2, p3: egui::Pos2| {
+                (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y)
+            };
+            let (d1, d2, d3) = (sign(p, a, b), sign(p, b, c), sign(p, c, a));
+            !((d1 < -1e-4 || d2 < -1e-4 || d3 < -1e-4) && (d1 > 1e-4 || d2 > 1e-4 || d3 > 1e-4))
+        };
+
+        let ctx = egui::Context::default();
+        let mut theme = Theme::adwaita(true);
+        theme.radius = 12;
+        theme.apply(&ctx);
+
+        let mut last_shapes = Vec::new();
+        for _ in 0..2 {
+            let mut out = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1280.0, 720.0))),
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::Panel::top("theme-panel-1")
+                        .exact_size(44.0)
+                        .resizable(false)
+                        .frame(
+                            egui::Frame::new()
+                                .fill(theme.chrome)
+                                .corner_radius(panel_window_rounding(ui, PanelSide::Top))
+                                .inner_margin(Margin::ZERO),
+                        )
+                        .show(ui, |_| {});
+                    egui::CentralPanel::default()
+                        .frame(
+                            egui::Frame::new()
+                                .fill(theme.bg)
+                                .corner_radius(panel_window_rounding(ui, PanelSide::Center))
+                                .inner_margin(Margin::ZERO),
+                        )
+                        .show(ui, |ui| {
+                            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                                ui.allocate_exact_size(vec2(800.0, 2000.0), Sense::hover());
+                            });
+                        });
+                },
+            );
+            out.textures_delta.clear();
+            last_shapes = out.shapes;
+        }
+
+        let test_pt = pos2(1278.0, 718.0);
+        let primitives = ctx.tessellate(last_shapes, 1.0);
+        let hits = primitives
+            .iter()
+            .filter(|cp| cp.clip_rect.contains(test_pt))
+            .filter_map(|cp| match &cp.primitive {
+                egui::epaint::Primitive::Mesh(mesh) => Some(mesh),
+                _ => None,
+            })
+            .flat_map(|mesh| {
+                mesh.indices.chunks_exact(3).filter(move |tri| {
+                    point_in_tri(
+                        test_pt,
+                        mesh.vertices[tri[0] as usize].pos,
+                        mesh.vertices[tri[1] as usize].pos,
+                        mesh.vertices[tri[2] as usize].pos,
+                    )
+                })
+            })
+            .count();
+        assert_eq!(hits, 0, "rounded bottom-right corner should remain transparent");
+    }
 }
