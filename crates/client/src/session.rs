@@ -1905,6 +1905,10 @@ async fn online(
                 // Like Steam: send changed saves up after the game closes,
                 // or remember to once back online.
                 if let Some(dir) = st.launched_dirs.remove(&app_id).or(host_cloud_dir) {
+                    #[cfg(not(windows))]
+                    if !launch::gameplay_downloads() {
+                        crate::shaders::refresh_done(&dir, app_id);
+                    }
                     if let Some(target) = st.cloud_target(app_id, &dir) {
                         if st.link == Link::Online {
                             st.upload_saves(app_id, target, sink, false);
