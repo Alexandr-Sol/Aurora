@@ -124,6 +124,10 @@ pub struct Store {
     owned: HashSet<AppId>,
     /// The trailer playing in the media area: (source URL, player).
     trailer: Option<(String, video::Player)>,
+    /// Trailers may play: the user pointed at the media or picked something.
+    trailer_ok: bool,
+    /// The card under the pointer, and since when (to prefetch its page).
+    hover_prefetch: Option<(AppId, f64)>,
     /// Frame counters for freeing trailer/microtrailer players when leaving Store.
     frames: u64,
     drawn_frame: u64,
@@ -216,6 +220,8 @@ impl Store {
             shot_centered: None,
             owned: Default::default(),
             trailer: None,
+            trailer_ok: false,
+            hover_prefetch: None,
             frames: 0,
             drawn_frame: 0,
         }
@@ -414,6 +420,7 @@ impl Store {
 
     fn open(&mut self, view: View) {
         self.trailer = None;
+        self.trailer_ok = false;
         self.micro = Default::default();
         self.suggest.open = false;
         if let View::App(_) | View::Discovery(_) = view {
@@ -1599,7 +1606,7 @@ impl Store {
         if self.shot < n_tr {
             let tr = &trailers[self.shot];
             let source = tr.hls.clone().map(video::Source::Hls).or_else(|| tr.micro_mp4.clone().map(video::Source::Mp4));
-            if let Some(src) = source {
+            if let Some(src) = source.filter(|_| self.trailer_ok || ui.rect_contains_pointer(main)) {
                 self.drawn_frame = self.frames;
                 if self.trailer.as_ref().is_none_or(|(url, _)| url != src.url()) {
                     // A picked trailer plays right away (muted until the user
@@ -1626,6 +1633,9 @@ impl Store {
             }
         }
         // Previous / next on the sides while the pointer is over it, like Steam.
+        if resp.clicked() {
+            self.trailer_ok = true;
+        }
         if total > 1 && ui.rect_contains_pointer(main) {
             for (dir, icon, x) in [(-1i32, icons::CARET_LEFT, main.left() + 30.0), (1, icons::CARET_RIGHT, main.right() - 30.0)] {
                 let r = Rect::from_center_size(pos2(x, main.center().y), vec2(44.0, 64.0));
@@ -1633,6 +1643,7 @@ impl Store {
                 ui.painter().rect_filled(r, CornerRadius::same(6), Color32::from_black_alpha(if b.hovered() { 200 } else { 130 }));
                 ui.painter().text(r.center(), Align2::CENTER_CENTER, icon, w::font(24.0), Color32::WHITE);
                 if b.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    self.trailer_ok = true;
                     self.step_shot(dir, total);
                 }
             }
@@ -1708,6 +1719,7 @@ impl Store {
         }
         if let Some(i) = pick {
             self.shot = i;
+            self.trailer_ok = true;
         }
     }
 }
@@ -1751,11 +1763,34 @@ pub(crate) fn thousands(n: u64) -> String {
 }
 
 impl Store {
+    /// Start loading a card's page data once the pointer rests on it, so opening it is instant.
+    fn prefetch_on_hover(&mut self, ui: &Ui, id: AppId, hovered: bool) {
+        const DELAY: f64 = 0.35;
+        if !hovered {
+            return;
+        }
+        let now = ui.input(|i| i.time);
+        if self.hover_prefetch.is_none_or(|(a, _)| a != id) {
+            self.hover_prefetch = Some((id, now));
+        }
+        let since = self.hover_prefetch.map(|(_, t)| t).unwrap_or(now);
+        if now - since < DELAY {
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(DELAY - (now - since) + 0.01));
+            return;
+        }
+        if self.details.contains_key(&id) && self.browse.contains_key(&id) {
+            return;
+        }
+        self.details(id);
+        self.browse_info(id);
+    }
+
     /// Store game card with hover microtrailer playback, keeping `"In library"`
     /// painted above any playing preview clip.
     pub(super) fn store_card(&mut self, ui: &mut Ui, t: &Theme, item: &Item, width: f32, owned: bool) -> egui::Response {
         let (r, img) = card(ui, t, item, width, owned);
         self.micro(ui, item.app_id, img, CornerRadius { nw: t.radius, ne: t.radius, sw: 0, se: 0 }, r.hovered());
+        self.prefetch_on_hover(ui, item.app_id, r.hovered());
         if owned && ui.is_rect_visible(img) {
             in_library_badge(ui, t, img);
         }

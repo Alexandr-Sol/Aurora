@@ -182,7 +182,8 @@ impl StoreClient {
     /// Store front page: spotlight items plus the standard rows.
     pub async fn front(&self) -> Result<(Vec<Item>, Vec<Section>)> {
         let q = format!("cc={}&l={}", self.country, self.language);
-        let featured: RawFeatured = self.get(&format!("{BASE}/featured?{q}")).await?;
+        let (u1, u2) = (format!("{BASE}/featured?{q}"), format!("{BASE}/featuredcategories?{q}"));
+        let (featured, cats): (RawFeatured, HashMap<String, serde_json::Value>) = tokio::try_join!(self.get(&u1), self.get(&u2))?;
         let mut spotlight: Vec<Item> = featured
             .large_capsules
             .into_iter()
@@ -192,7 +193,6 @@ impl StoreClient {
             .collect();
         dedup(&mut spotlight);
 
-        let cats: HashMap<String, serde_json::Value> = self.get(&format!("{BASE}/featuredcategories?{q}")).await?;
         let mut sections = Vec::new();
         for key in ["specials", "top_sellers", "new_releases", "coming_soon"] {
             let Some(v) = cats.get(key) else { continue };

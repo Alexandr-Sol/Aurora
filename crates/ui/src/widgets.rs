@@ -284,8 +284,19 @@ pub fn image_state(ui: &Ui, url: &str) -> ImageState {
     load(ui, url, Vec2::splat(64.0), false).0
 }
 
+/// Pictures this far outside the view are not loaded yet.
+const LOAD_MARGIN: f32 = 300.0;
+
+/// Whether `rect` is on screen, or close enough to be worth loading.
+fn near_screen(clip: Rect, rect: Rect) -> bool {
+    clip.expand(LOAD_MARGIN).intersects(rect)
+}
+
 /// Draw a remote image covering `rect` (center-cropped). False while loading.
 pub fn paint_cover(ui: &Ui, rect: Rect, url: &str, radius: CornerRadius) -> bool {
+    if !near_screen(ui.clip_rect(), rect) {
+        return false;
+    }
     paint_cover_state(ui, rect, url, radius) == ImageState::Ready
 }
 
@@ -331,6 +342,9 @@ pub fn paint_cover_first(ui: &Ui, rect: Rect, urls: &[&str], radius: CornerRadiu
 
 /// Same as [`paint_cover_first`], zooming smoothly around the center when `zoom > 1.0`.
 pub fn paint_cover_first_zoom(ui: &Ui, rect: Rect, urls: &[&str], radius: CornerRadius, zoom: f32) -> bool {
+    if !near_screen(ui.clip_rect(), rect) {
+        return false;
+    }
     for url in urls {
         match load(ui, url, rect.size(), true) {
             (_, Some(texture)) => {
@@ -347,6 +361,9 @@ pub fn paint_cover_first_zoom(ui: &Ui, rect: Rect, urls: &[&str], radius: Corner
 /// Like [`paint_cover_first`], fading the texture in over 140 ms when it finishes
 /// loading after the first frame, and returning its [`ImageState`].
 pub fn paint_cover_first_fade(ui: &Ui, rect: Rect, urls: &[&str], radius: CornerRadius, id: egui::Id) -> ImageState {
+    if !near_screen(ui.clip_rect(), rect) {
+        return ImageState::Loading;
+    }
     for url in urls {
         match load(ui, url, rect.size(), true) {
             (_, Some(texture)) => {
@@ -804,6 +821,9 @@ pub fn picture_fit_width(ui: &mut Ui, t: &Theme, url: &str, width: f32, max_heig
 
 /// Animated loading placeholder.
 pub fn skeleton(ui: &Ui, t: &Theme, rect: Rect, radius: CornerRadius) {
+    if !near_screen(ui.clip_rect(), rect) {
+        return;
+    }
     let time = ui.input(|i| i.time) as f32;
     let k = (time * 2.2 + rect.left() * 0.004).sin() * 0.5 + 0.5;
     ui.painter().rect_filled(rect, radius, mix(t.surface, t.surface_hover, k));
@@ -828,6 +848,9 @@ pub fn image_or_skeleton(ui: &Ui, t: &Theme, rect: Rect, url: &str, radius: Corn
 
 /// Image if loaded; otherwise a titled placeholder once it's known missing.
 pub fn image_or_title(ui: &Ui, t: &Theme, rect: Rect, url: &str, title: &str, radius: CornerRadius) {
+    if !near_screen(ui.clip_rect(), rect) {
+        return;
+    }
     match paint_cover_state(ui, rect, url, radius) {
         ImageState::Ready => {}
         ImageState::Loading => skeleton(ui, t, rect, radius),
@@ -2042,5 +2065,25 @@ pub fn skip_offscreen_row(ui: &mut Ui, height: f32) -> bool {
         true
     } else {
         false
+    }
+}
+
+#[cfg(test)]
+mod near_screen_tests {
+    use egui::{pos2, vec2, Rect};
+
+    fn tile(x: f32, y: f32) -> Rect {
+        Rect::from_min_size(pos2(x, y), vec2(100.0, 100.0))
+    }
+
+    #[test]
+    fn loads_near_the_view_only() {
+        let clip = Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 800.0));
+        assert!(super::near_screen(clip, tile(100.0, 100.0)));
+        assert!(super::near_screen(clip, tile(0.0, 1000.0)));
+        assert!(super::near_screen(clip, tile(0.0, -350.0)));
+        assert!(!super::near_screen(clip, tile(0.0, 1200.0)));
+        assert!(!super::near_screen(clip, tile(0.0, -500.0)));
+        assert!(!super::near_screen(clip, tile(1500.0, 0.0)));
     }
 }
