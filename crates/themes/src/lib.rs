@@ -712,7 +712,8 @@ mod tests {
         assert!(row.iter().any(|n| matches!(n, Node::NavTabs { profile_as_username: true, profile_avatar: true, .. })));
         assert!(!row.iter().any(|n| matches!(n, Node::Account { .. })));
         assert!(row.iter().any(|n| matches!(n, Node::Button { action, .. } if action == "open_friends")));
-        assert!(row.iter().any(|n| matches!(n, Node::Wallet { .. })));
+        assert!(row.iter().any(|n| matches!(n, Node::WindowControls { .. })));
+        assert!(!row.iter().any(|n| matches!(n, Node::BackForward { .. })));
         assert!(row.iter().any(|n| matches!(n, Node::Notifications { highlight_unread_bg: None, .. })));
     }
 

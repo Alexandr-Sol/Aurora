@@ -674,7 +674,11 @@ fn render_shell_node(rctx: &mut ShellRenderCtx<'_, '_, '_>, ui: &mut Ui, node: &
         }
 
         Node::WindowControls { variant, height, .. } => {
-            crate::chrome::window_buttons_variant(ui, &t, *height, true, *variant);
+            if t.widget_style == ui::WidgetStyle::Adwaita && *variant == themes::WinCtrlVariant::Windows {
+                crate::chrome::window_buttons(ui, &t, *height, true);
+            } else {
+                crate::chrome::window_buttons_variant(ui, &t, *height, true, *variant);
+            }
         }
 
         Node::Account { show_avatar, show_name, show_wallet, show_caret, avatar_size, avatar_radius, action, style } => {

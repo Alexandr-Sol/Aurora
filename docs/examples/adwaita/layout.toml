@@ -14,33 +14,6 @@ align = "center"
 style = { height = 36, padding = [4, 8], gap = 6 }
 
 [[shell.children.children]]
-type = "back_forward"
-size = 28
-style = { color = "$text_dim", hover_color = "$text", font_size = 16 }
-
-[[shell.children.children]]
-type = "spacer"
-flex = true
-
-[[shell.children.children]]
-type = "nav_tabs"
-direction = "horizontal"
-show_icons = true
-uppercase = false
-profile_as_username = true
-profile_avatar = true
-indicator = "pill"
-tab_gap = 2
-style = { height = 32, radius = 6, font_size = 13, font_weight = "bold", color = "$text_dim", hover_color = "$text", active_color = "$text", active_bg = "$text@0.08", hover_bg = "$text@0.05" }
-
-[[shell.children.children]]
-type = "spacer"
-flex = true
-
-[[shell.children.children]]
-type = "wallet"
-
-[[shell.children.children]]
 type = "notifications"
 size = 28
 style = { width = 28, radius = 6, bg = "transparent", hover_bg = "$surface_hover", color = "$text", hover_color = "$text", font_size = 16 }
@@ -100,11 +73,27 @@ items = [
 ]
 
 [[shell.children.children]]
-type = "button"
-label = ""
-icon = "close"
-action = "window:close"
-style = { width = 26, height = 26, radius = 13, bg = "$text@0.10", hover_bg = "$text@0.18", color = "$text", font_size = 13 }
+type = "spacer"
+flex = true
+
+[[shell.children.children]]
+type = "nav_tabs"
+direction = "horizontal"
+show_icons = true
+uppercase = false
+profile_as_username = true
+profile_avatar = true
+indicator = "pill"
+tab_gap = 2
+style = { height = 32, radius = 6, font_size = 13, font_weight = "bold", color = "$text_dim", hover_color = "$text", active_color = "$text", active_bg = "$text@0.08", hover_bg = "$text@0.05" }
+
+[[shell.children.children]]
+type = "spacer"
+flex = true
+
+[[shell.children.children]]
+type = "window_controls"
+height = 28
 
 [[shell]]
 type = "friends_drawer"

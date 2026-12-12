@@ -251,11 +251,23 @@ pub(crate) fn tab_menu_items(app: &SteamApp, page: &str) -> Vec<Option<MenuEntry
             e(icons::CUBE, t!("Workshop"), "workshop", None),
             e(icons::BACKPACK, t!("Inventory"), "inventory", None),
         ],
-        "profile" => vec![
-            e(icons::USER_CIRCLE, t!("My profile"), "profile", None),
-            e(icons::CONTROLLER, t!("Games"), "profile", Some(format!("{me}/games"))),
-            e(icons::BACKPACK, t!("Inventory"), "inventory", None),
-        ],
+        "profile" => {
+            let mut items = vec![
+                e(icons::USER_CIRCLE, t!("My profile"), "profile", None),
+                e(icons::CONTROLLER, t!("Games"), "profile", Some(format!("{me}/games"))),
+                e(icons::BACKPACK, t!("Inventory"), "inventory", None),
+            ];
+            if let Some((b, c)) = app.state.wallet {
+                let amount = if app.state.wallet_pending > 0 {
+                    format!("{} (+{})", model::format_money(b, c), model::format_money(app.state.wallet_pending, c))
+                } else {
+                    model::format_money(b, c)
+                };
+                items.push(None);
+                items.push(e(icons::COINS, &format!("{}: {amount}", t!("Steam Wallet")), "settings", Some("history".into())));
+            }
+            items
+        }
         _ => Vec::new(),
     }
 }
@@ -930,25 +942,36 @@ pub(crate) fn notifications_popup(app: &SteamApp, r: &egui::Response, t: &Theme,
     });
 }
 
-/// Wallet balance in the top bar; click for pending funds and wallet actions.
+/// Wallet balance in the top bar; obscured until hovered, click for pending funds and wallet actions.
 pub(crate) fn wallet_button(ui: &mut Ui, t: &Theme, balance: i64, currency: i32, pending: i64, actions: &mut Vec<Action>) {
     let mut label = model::format_money(balance, currency);
     if pending > 0 {
         label = format!("{label}  ·  +{}", model::format_money(pending, currency));
     }
-    let r = if t.widget_style == ui::WidgetStyle::Adwaita {
-        let galley = ui.painter().layout_no_wrap(label, w::font_medium(13.0), t.text);
-        let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 20.0, 28.0), Sense::click());
-        let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
-        let fill = w::mix(t.text.gamma_multiply(0.08), t.text.gamma_multiply(0.14), hover);
-        ui.painter().rect_filled(rect, egui::CornerRadius::same(6), fill);
-        ui.painter().galley(egui::pos2(rect.left() + 10.0, rect.center().y - galley.size().y * 0.5), galley, t.text);
-        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    let galley = ui.painter().layout_no_wrap(label, w::font_medium(13.0), t.text);
+    let height = if t.widget_style == ui::WidgetStyle::Adwaita { 28.0 } else { CTRL };
+    let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 20.0, height), Sense::click());
+    let menu_open = ui.ctx().data(|d| d.get_temp::<bool>(resp.id)).unwrap_or(false);
+    let revealed = ui.ctx().animate_bool_with_time(resp.id, resp.hovered() || menu_open, 0.14);
+    let (fill, radius) = if t.widget_style == ui::WidgetStyle::Adwaita {
+        (w::mix(t.text.gamma_multiply(0.08), t.text.gamma_multiply(0.14), revealed), egui::CornerRadius::same(6))
     } else {
-        ui.add(egui::Button::new(w::text_medium(label, 13.0, t.text)).fill(t.raised).stroke(Stroke::NONE).corner_radius(t.corner_small()).min_size(vec2(0.0, CTRL)))
+        (w::mix(t.raised, t.surface_hover, revealed), t.corner_small())
     };
-    let r = r.on_hover_text(t!("Steam Wallet"));
-    egui::Popup::menu(&r).show(|ui| {
+    ui.painter().rect_filled(rect, radius, fill);
+    if revealed > 0.01 {
+        let pos = egui::pos2(rect.left() + 10.0, rect.center().y - galley.size().y * 0.5);
+        ui.painter().galley(pos, galley, t.text.gamma_multiply(revealed));
+    }
+    if revealed < 0.99 {
+        let alpha = 1.0 - revealed;
+        let mask = rect.shrink2(vec2(6.0, 5.0));
+        ui.painter().rect_filled(mask, egui::CornerRadius::same(4), t.text.gamma_multiply(0.10 * alpha));
+        ui.painter().rect_filled(mask.shrink(2.0), egui::CornerRadius::same(3), t.text.gamma_multiply(0.12 * alpha));
+        ui.painter().text(rect.center(), Align2::CENTER_CENTER, icons::EYE_SLASH, w::font(12.0), t.text_faint.gamma_multiply(alpha));
+    }
+    let r = resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!("Steam Wallet"));
+    let shown = egui::Popup::menu(&r).show(|ui| {
         ui.set_width(300.0);
         // Menus justify their text; the notes read better left-aligned.
         ui.with_layout(Layout::top_down(Align::Min), |ui| {
@@ -981,6 +1004,7 @@ pub(crate) fn wallet_button(ui: &mut Ui, t: &Theme, balance: i64, currency: i32,
             actions.push(Action::Navigate { page: "settings".into(), arg: Some("history".into()) });
         }
     });
+    ui.ctx().data_mut(|d| d.insert_temp(r.id, shown.is_some()));
 }
 
 /// The logo is a menu, like Steam's "Steam" menu.
@@ -1194,6 +1218,17 @@ pub(crate) fn account_menu_popup(app: &mut SteamApp, resp: &egui::Response, t: &
             }
         }
         ui.separator();
+        if let Some((b, c)) = app.state.wallet {
+            let amount = if app.state.wallet_pending > 0 {
+                format!("{} (+{})", model::format_money(b, c), model::format_money(app.state.wallet_pending, c))
+            } else {
+                model::format_money(b, c)
+            };
+            if w::menu_item(ui, t, icons::COINS, &format!("{}: {amount}", t!("Steam Wallet"))).clicked() {
+                actions.push(Action::Navigate { page: "settings".into(), arg: Some("history".into()) });
+            }
+            ui.separator();
+        }
         if w::menu_item(ui, t, icons::USER_CIRCLE, t!("View profile")).clicked() {
             actions.push(Action::Navigate { page: "profile".into(), arg: None });
         }

@@ -153,7 +153,6 @@ struct CustomGame {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Saved {
-    tile: f32,
     games: HashMap<AppId, GameSettings>,
     favorites: BTreeSet<AppId>,
     hidden: BTreeSet<AppId>,
@@ -297,7 +296,6 @@ pub struct Library {
     search: String,
     filter: Filter,
     sort: Sort,
-    tile: f32,
     games: HashMap<AppId, GameSettings>,
     dialog: Option<Dialog>,
     /// Games being uninstalled in the background: (name, progress, result).
@@ -363,6 +361,11 @@ pub struct Library {
     recent_order: bool,
     /// Backfilled `steam_app_id` from `shortcuts.vdf` for legacy non-Steam games.
     shortcuts_backfilled: bool,
+    /// Last library view synced to the app's Back/Forward history.
+    last_nav_arg: Option<String>,
+    /// Arg of an internal `ctx.navigate("library", ...)` emitted by `sync_nav`,
+    /// so `on_navigate` leaves transient dialogs and sidebar modes intact.
+    suppress_nav: Option<Option<String>>,
 }
 
 impl Extension for Library {
@@ -375,56 +378,67 @@ impl Extension for Library {
     }
 
     fn on_navigate(&mut self, _page: &str, arg: Option<&str>) {
+        if self.suppress_nav.take().is_some_and(|expected| expected.as_deref() == arg) {
+            return;
+        }
         self.preferred_copy = None;
         self.custom_selected = None;
         self.collections_view = None;
         self.dialog = None;
         self.reader = None;
+        self.hidden_only = false;
+        self.soundtracks_only = false;
+        self.news_view = false;
         match arg {
             Some("hidden") => {
                 self.selected = None;
                 self.hidden_only = true;
-                self.soundtracks_only = false;
-                self.news_view = false;
-                return;
             }
             Some("soundtracks") => {
                 self.selected = None;
                 self.soundtracks_only = true;
-                self.hidden_only = false;
-                self.news_view = false;
-                return;
             }
             Some("news") => {
                 self.selected = None;
                 self.news_view = true;
-                self.hidden_only = false;
-                self.soundtracks_only = false;
-                return;
             }
-            _ => {
-                self.hidden_only = false;
-                self.soundtracks_only = false;
-                self.news_view = false;
+            Some("collections") => {
+                self.selected = None;
+                if !self.hide_collections {
+                    self.collections_view = Some(CollectionsView::Overview);
+                }
             }
-        }
-        if arg == Some("restore") {
-            self.selected = None;
-            self.pending = Some("restore".into());
-            return;
-        }
-        // Links can ask for an action: "add", "install:ID", "uninstall:ID", "verify:ID".
-        if arg == Some("add") {
-            self.adding = Some(CustomGame::default());
-            return;
-        }
-        match arg.and_then(|a| a.split_once(':')) {
-            Some((action, id)) => {
-                self.selected = id.parse().ok();
-                self.pending = Some(action.to_string());
+            Some("restore") => {
+                self.selected = None;
+                self.pending = Some("restore".into());
             }
-            None => self.selected = arg.and_then(|a| a.parse().ok()),
+            // Links can ask for an action: "add", "install:ID", "uninstall:ID", "verify:ID".
+            Some("add") => {
+                self.adding = Some(CustomGame::default());
+            }
+            Some(a) => match a.split_once(':') {
+                Some(("collection", idx)) => {
+                    self.selected = None;
+                    if !self.hide_collections {
+                        self.collections_view = Some(match idx.parse::<usize>() {
+                            Ok(i) if i < self.collections.len() => CollectionsView::Detail(i),
+                            _ => CollectionsView::Overview,
+                        });
+                    }
+                }
+                Some(("custom", idx)) => {
+                    self.selected = None;
+                    self.custom_selected = idx.parse::<usize>().ok().filter(|&i| i < self.custom.len());
+                }
+                Some((action, id)) => {
+                    self.selected = id.parse().ok();
+                    self.pending = Some(action.to_string());
+                }
+                None => self.selected = a.parse().ok(),
+            },
+            None => self.selected = None,
         }
+        self.last_nav_arg = self.view_arg();
     }
 
     fn on_event(&mut self, event: &client::Event, ctx: &mut Ctx) {
@@ -565,6 +579,7 @@ impl Extension for Library {
     }
 
     fn page(&mut self, _page: &str, ui: &mut Ui, ctx: &mut Ctx) {
+        self.suppress_nav = None;
         let t = ctx.theme.clone();
         self.finish_uninstalls(ctx);
         if !self.uninstalling.is_empty()
@@ -576,9 +591,6 @@ impl Extension for Library {
         }
         self.downloading = ctx.state.downloads.values().filter(|d| !matches!(d.phase, model::DownloadPhase::Done | model::DownloadPhase::Failed)).map(|d| (d.app_id, d.paused)).collect();
         self.queued = ctx.state.download_queue.iter().copied().collect();
-        if self.tile == 0.0 {
-            self.tile = 160.0;
-        }
         let custom_layout = self
             .layout
             .as_ref()
@@ -636,6 +648,7 @@ impl Extension for Library {
             self.apply_menu(ctx, id, act);
         }
         self.sync_collections(ctx);
+        self.sync_nav(ctx);
     }
 
     /// `update:<id>` from the Downloads page: queue the update right away,
@@ -688,7 +701,6 @@ impl Extension for Library {
 
     fn save(&self) -> Option<String> {
         serde_json::to_string(&Saved {
-            tile: self.tile,
             games: self.games.clone(),
             favorites: self.favorites.clone(),
             hidden: self.hidden.clone(),
@@ -714,7 +726,6 @@ impl Extension for Library {
 
     fn load(&mut self, data: &str) {
         let saved: Saved = serde_json::from_str(data).unwrap_or_default();
-        self.tile = if saved.tile > 0.0 { saved.tile } else { 160.0 };
         self.games = saved.games;
         self.favorites = saved.favorites;
         self.hidden = saved.hidden;
@@ -1242,7 +1253,7 @@ impl Library {
     }
 
     pub fn new(rt: tokio::runtime::Handle, egui: egui::Context, flags: super::settings::SharedFlags, layout: SharedLibraryLayout) -> Self {
-        Self { rt: Some(rt), egui: Some(egui), tile: 160.0, flags: Some(flags), layout: Some(layout), ..Default::default() }
+        Self { rt: Some(rt), egui: Some(egui), flags: Some(flags), layout: Some(layout), ..Default::default() }
     }
 
     /// Settings > Library > "Show What's new" (on unless turned off).
@@ -1601,6 +1612,28 @@ impl Library {
             Some(CollectionsView::Detail(j)) if j == index => self.collections_view = Some(CollectionsView::Overview),
             Some(CollectionsView::Detail(j)) if j > index => self.collections_view = Some(CollectionsView::Detail(j - 1)),
             _ => {}
+        }
+    }
+
+    fn view_arg(&self) -> Option<String> {
+        match (self.collections_view, self.custom_selected, self.selected) {
+            (Some(CollectionsView::Overview), _, _) => Some("collections".into()),
+            (Some(CollectionsView::Detail(i)), _, _) => Some(format!("collection:{i}")),
+            (None, Some(i), _) => Some(format!("custom:{i}")),
+            (None, None, Some(id)) => Some(id.to_string()),
+            (None, None, None) if self.news_view => Some("news".into()),
+            (None, None, None) if self.hidden_only => Some("hidden".into()),
+            (None, None, None) if self.soundtracks_only => Some("soundtracks".into()),
+            (None, None, None) => None,
+        }
+    }
+
+    fn sync_nav(&mut self, ctx: &mut Ctx) {
+        let arg = self.view_arg();
+        if arg != self.last_nav_arg {
+            self.last_nav_arg = arg.clone();
+            self.suppress_nav = Some(arg.clone());
+            ctx.navigate("library", arg);
         }
     }
 
@@ -2283,9 +2316,6 @@ impl Library {
                     ui.spacing_mut().item_spacing.y = 6.0;
                     ui.label(w::text(t!("Sort"), 13.0, t.text_faint));
                     w::segmented(ui, t, &mut self.sort, &[(Sort::Name, t!("Name")), (Sort::Recent, t!("Recent")), (Sort::Playtime, t!("Hours")), (Sort::Size, t!("Size"))]);
-                    ui.add_space(10.0);
-                    ui.label(w::text(icons::GRID, 15.0, t.text_faint));
-                    w::slider(ui, t, &mut self.tile, 110.0..=220.0).on_hover_text(t!("Tile size"));
                     if self.dragging_game.is_some() {
                         ui.add_space(12.0);
                         ui.label(w::text_medium(t!("Drop here to add to {name}", name = name.clone()), 13.0, t.accent));
@@ -2324,9 +2354,7 @@ impl Library {
                     );
                 } else {
                     let gap = 14.0;
-                    let cols = (((avail_w + gap) / (self.tile + gap)).floor() as usize).max(1);
-                    let w_tile = ((avail_w - gap * (cols - 1) as f32) / cols as f32).floor();
-                    let size = vec2(w_tile, (w_tile * 1.5).round());
+                    let (cols, size) = adaptive_grid(avail_w, items.len(), 170.0, gap);
                     for row in items.chunks(cols) {
                         if w::skip_offscreen_row(ui, size.y) {
                             ui.add_space(gap);
@@ -2469,15 +2497,12 @@ impl Library {
             .map(|(_, lbl)| ui.painter().layout_no_wrap(lbl.to_string(), w::font_medium(13.0), t.text).size().x + 24.0)
             .sum::<f32>()
             + (sort_opts.len().saturating_sub(1) as f32) * 4.0;
-        let controls_w = sort_w + seg_w + 116.0 + 16.0 + 42.0;
+        let controls_w = sort_w + seg_w + 24.0;
 
         if title_w + controls_w + 20.0 <= ui.available_width() {
             ui.horizontal(|ui| {
                 ui.label(w::text_bold(title, 18.0, t.text));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    w::slider(ui, t, &mut self.tile, 110.0..=220.0).on_hover_text(t!("Tile size"));
-                    ui.label(w::text(icons::GRID, 15.0, t.text_faint));
-                    ui.add_space(10.0);
                     w::segmented(ui, t, &mut self.sort, &sort_opts);
                     ui.label(w::text(sort_label, 13.0, t.text_faint));
                 });
@@ -2489,9 +2514,6 @@ impl Library {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 ui.label(w::text(sort_label, 13.0, t.text_faint));
                 w::segmented(ui, t, &mut self.sort, &sort_opts);
-                ui.add_space(10.0);
-                ui.label(w::text(icons::GRID, 15.0, t.text_faint));
-                w::slider(ui, t, &mut self.tile, 110.0..=220.0).on_hover_text(t!("Tile size"));
             });
         }
     }
@@ -2554,11 +2576,7 @@ impl Library {
                     w::section(ui, t, t!("Recent games"), None);
                     // As many 2:3 covers as fit; a full row is widened a little so it
                     // ends at the right edge, like the cards above it.
-                    let (gap, base) = (16.0, 170.0);
-                    let avail = ui.available_width();
-                    let per = (((avail + gap) / (base + gap)).floor() as usize).max(1);
-                    let width = if shelf.len() >= per { ((avail - gap * (per - 1) as f32) / per as f32).floor() } else { base };
-                    let size = vec2(width, width * 1.5);
+                    let (per, size) = adaptive_grid(ui.available_width(), shelf.len(), 170.0, 16.0);
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 16.0;
                         for (id, name, when) in shelf.into_iter().take(per) {
@@ -2592,9 +2610,8 @@ impl Library {
                     }
                     return;
                 }
-                let size = vec2(self.tile, self.tile * 1.5);
                 let gap = 16.0;
-                let cols = (((ui.available_width() + gap) / (size.x + gap)).floor() as usize).max(1);
+                let (cols, size) = adaptive_grid(ui.available_width(), items.len(), 170.0, gap);
                 let label_height = ui.fonts_mut(|fonts| fonts.row_height(&w::font_medium(13.0)));
                 let row_height = size.y + 6.0 + label_height;
                 for row in items.chunks(cols) {
@@ -3947,6 +3964,17 @@ fn check_grid(ui: &mut Ui, t: &Theme, id: &str, cols: usize, items: impl Iterato
 
 fn fs4_free(path: &std::path::Path) -> Option<u64> {
     fs4::available_space(path).ok()
+}
+
+/// Computes column count and 2:3 tile size that fill `avail` when a full row is present.
+fn adaptive_grid(avail: f32, count: usize, base: f32, gap: f32) -> (usize, egui::Vec2) {
+    let cols = (((avail + gap) / (base + gap)).floor() as usize).max(1);
+    let w = if count >= cols {
+        ((avail - gap * (cols - 1) as f32) / cols as f32).floor().max(1.0)
+    } else {
+        base.min(avail).max(1.0)
+    };
+    (cols, vec2(w, (w * 1.5).round()))
 }
 
 pub(crate) struct InstallDialog {
@@ -5916,7 +5944,6 @@ mod themed_library_tests {
         let theme = Theme::adwaita(true);
         theme.apply(&ctx);
         let mut lib = Library::default();
-        lib.tile = 160.0;
 
         let mut out = ctx.run_ui(
             egui::RawInput {
@@ -5936,6 +5963,96 @@ mod themed_library_tests {
             _ => None,
         }).expect("sort label rect");
         assert!(!title_rect.intersects(sort_rect), "title {:?} overlapped sort label {:?}", title_rect, sort_rect);
+    }
+
+    #[test]
+    fn adaptive_grid_fills_full_row_and_clamps_partial_row() {
+        let (cols, size) = adaptive_grid(850.0, 20, 170.0, 16.0);
+        assert_eq!(cols, 4);
+        assert_eq!(size, vec2(200.0, 300.0));
+
+        let (cols_partial, size_partial) = adaptive_grid(1000.0, 2, 170.0, 16.0);
+        assert_eq!(cols_partial, 5);
+        assert_eq!(size_partial, vec2(170.0, 255.0));
+    }
+
+    #[test]
+    fn opening_game_records_library_home_for_back_navigation() {
+        let mut library = Library::default();
+        let state = client::State::default();
+        let local = local::LocalState::default();
+        let theme = Theme::default();
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let client = client::Client::from_sender(tx);
+        let mut registry = extensions::Registry::default();
+        let mut actions = Vec::new();
+
+        // User navigated to Library home from another section (e.g. Store).
+        library.on_navigate("library", None);
+        {
+            let mut ctx = Ctx::new(&state, &local, &theme, 1.0, &client, &mut registry, &mut actions);
+            library.sync_nav(&mut ctx);
+        }
+        assert!(actions.is_empty());
+
+        // User opens a game in the library.
+        library.selected = Some(620);
+        {
+            let mut ctx = Ctx::new(&state, &local, &theme, 1.0, &client, &mut registry, &mut actions);
+            library.sync_nav(&mut ctx);
+        }
+        assert!(matches!(
+            actions.as_slice(),
+            [extensions::Action::Navigate { page, arg }] if page == "library" && arg.as_deref() == Some("620")
+        ));
+
+        // Applying that internal navigation keeps transient dialogs intact and does not re-sync.
+        library.dialog = Some(Dialog::Uninstall);
+        library.on_navigate("library", Some("620"));
+        assert!(matches!(library.dialog, Some(Dialog::Uninstall)));
+        actions.clear();
+        {
+            let mut ctx = Ctx::new(&state, &local, &theme, 1.0, &client, &mut registry, &mut actions);
+            library.sync_nav(&mut ctx);
+        }
+        assert!(actions.is_empty());
+
+        // Back pops ("library", None), returning to the library home instead of Store.
+        library.on_navigate("library", None);
+        assert_eq!(library.selected, None);
+        assert_eq!(library.view_arg(), None);
+        {
+            let mut ctx = Ctx::new(&state, &local, &theme, 1.0, &client, &mut registry, &mut actions);
+            library.sync_nav(&mut ctx);
+        }
+        assert!(actions.is_empty());
+    }
+
+    #[test]
+    fn collections_and_custom_game_roundtrip_via_on_navigate() {
+        let mut library = Library::default();
+        library.collections.push(Collection { name: "Co-op".into(), games: BTreeSet::new(), steam_id: None });
+        library.custom.push(CustomGame { name: "Test".into(), exe: "/bin/true".into(), args: String::new(), steam_app_id: None });
+
+        library.on_navigate("library", Some("collections"));
+        assert_eq!(library.collections_view, Some(CollectionsView::Overview));
+        assert_eq!(library.view_arg().as_deref(), Some("collections"));
+
+        library.on_navigate("library", Some("collection:0"));
+        assert_eq!(library.collections_view, Some(CollectionsView::Detail(0)));
+        assert_eq!(library.view_arg().as_deref(), Some("collection:0"));
+
+        library.on_navigate("library", Some("collection:99"));
+        assert_eq!(library.collections_view, Some(CollectionsView::Overview));
+
+        library.on_navigate("library", Some("custom:0"));
+        assert_eq!(library.custom_selected, Some(0));
+        assert_eq!(library.view_arg().as_deref(), Some("custom:0"));
+
+        library.on_navigate("library", None);
+        assert_eq!(library.custom_selected, None);
+        assert_eq!(library.collections_view, None);
+        assert_eq!(library.view_arg(), None);
     }
 }
 
