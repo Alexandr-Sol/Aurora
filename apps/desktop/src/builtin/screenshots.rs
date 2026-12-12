@@ -365,10 +365,16 @@ impl Extension for Screenshots {
             let cols = ((ui.available_width() + 12.0) / 252.0).floor().max(1.0) as usize;
             let card_w = ((ui.available_width() - 12.0 * (cols as f32 - 1.0)) / cols as f32).clamp(180.0, 280.0);
             let img_h = (card_w * 9.0 / 16.0).round();
+            let row_h_id = egui::Id::unique(("shots-row-h", cols, img_h.to_bits()));
+            let row_h = ui.ctx().data(|d| d.get_temp::<f32>(row_h_id)).unwrap_or(img_h + 76.0);
 
             egui::ScrollArea::vertical().id_salt("shots-grid").auto_shrink([false, false]).show(ui, |ui| {
                 for row in visible.chunks(cols) {
-                    ui.horizontal(|ui| {
+                    if w::skip_offscreen_row(ui, row_h) {
+                        ui.add_space(12.0);
+                        continue;
+                    }
+                    let row_resp = ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 12.0;
                         for shot in row {
                             let src = shot.thumb.as_deref().unwrap_or(&shot.path);
@@ -429,6 +435,7 @@ impl Extension for Screenshots {
                             }
                         }
                     });
+                    ui.ctx().data_mut(|d| d.insert_temp(row_h_id, row_resp.response.rect.height()));
                     ui.add_space(12.0);
                 }
             });

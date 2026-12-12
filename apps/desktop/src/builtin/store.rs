@@ -1100,6 +1100,15 @@ impl Store {
         }
     }
 
+    fn prefetch_slide(&mut self, ui: &Ui, item: &Item, img_size: egui::Vec2, thumb_size: egui::Vec2, thumbs: usize) {
+        w::prefetch_first(ui, &[item.large.as_deref().unwrap_or(&item.header)], img_size);
+        if let Some(d) = self.details(item.app_id) {
+            for s in d.screenshots.iter().take(thumbs) {
+                w::prefetch_first(ui, &[&s.thumb], thumb_size);
+            }
+        }
+    }
+
     fn carousel(&mut self, ui: &mut Ui, t: &Theme, items: &[&Item]) {
         let now = ui.input(|i| i.time);
         let n = items.len();
@@ -1136,20 +1145,25 @@ impl Store {
         c.set_clip_rect(upper.expand(1.0).intersect(ui.clip_rect()));
         c.add(egui::Label::new(w::text_bold(&item.name, 22.0, t.text)).truncate());
         c.add_space(8.0);
+        let default_tw = (side.width() - 8.0) / 2.0;
+        let mut thumb_size = vec2(default_tw, default_tw * 0.5625);
+        let mut thumb_count = 4usize;
         if let Some(d) = self.details(item.app_id) {
             // Screenshots: two rows if they fit above the tags, else one.
             let tags_h = 30.0;
             let room = (upper.bottom() - c.cursor().top() - tags_h - 10.0).max(0.0);
-            let mut tw = (side.width() - 8.0) / 2.0;
+            let mut tw = default_tw;
             let rows = if 2.0 * tw * 0.5625 + 8.0 <= room { 2 } else { 1 };
             if rows == 1 && tw * 0.5625 > room {
                 tw = room / 0.5625;
             }
+            thumb_size = vec2(tw, tw * 0.5625);
+            thumb_count = rows * 2;
             for row in d.screenshots.chunks(2).take(rows) {
                 c.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     for s in row {
-                        let (r, _) = ui.allocate_exact_size(vec2(tw, tw * 0.5625), Sense::hover());
+                        let (r, _) = ui.allocate_exact_size(thumb_size, Sense::hover());
                         w::image_or_skeleton(ui, t, r, &s.thumb, t.corner_small());
                     }
                 });
@@ -1184,12 +1198,21 @@ impl Store {
             ui.add(egui::Label::new(w::text_medium(label, 13.0, t.text_dim)).truncate());
         });
 
+        let visible = ui.is_rect_visible(rect);
+        if n > 1 && visible {
+            self.prefetch_slide(ui, items[(self.hero + 1) % n], img.size(), thumb_size, thumb_count);
+        }
+
         // Arrows and dots.
         for (dir, x) in [(-1i32, rect.left() - 18.0), (1, rect.right() + 18.0)] {
             let r = Rect::from_center_size(pos2(x, rect.center().y), vec2(32.0, 60.0));
             let a = ui.interact(r, egui::Id::unique(("hero-arrow", dir)), Sense::click());
             let col = if a.hovered() { t.text } else { t.text_faint };
             ui.painter().text(r.center(), Align2::CENTER_CENTER, if dir < 0 { icons::BACK } else { icons::CARET_RIGHT }, w::font(26.0), col);
+            if a.hovered() && dir < 0 && n > 1 && visible {
+                let prev = (self.hero as i32 - 1).rem_euclid(n as i32) as usize;
+                self.prefetch_slide(ui, items[prev], img.size(), thumb_size, thumb_count);
+            }
             if a.clicked() {
                 self.hero = (self.hero as i32 + dir).rem_euclid(n as i32) as usize;
                 self.hero_changed = now;
@@ -1202,12 +1225,16 @@ impl Store {
             let d = ui.interact(r, egui::Id::unique(("hero-dot", i)), Sense::click());
             let on = i == self.hero;
             ui.painter().rect_filled(Rect::from_center_size(c, vec2(if on { 18.0 } else { 8.0 }, 4.0)), CornerRadius::same(2), if on { t.accent } else { t.border });
+            if d.hovered() && !on && visible {
+                self.prefetch_slide(ui, items[i], img.size(), thumb_size, thumb_count);
+            }
             if d.clicked() {
                 self.hero = i;
                 self.hero_changed = now;
             }
         }
         ui.add_space(14.0);
+        self.prefetch_on_hover(ui, item.app_id, resp.hovered());
         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             self.open(View::App(item.app_id));
         }
@@ -1876,7 +1903,7 @@ pub fn blocks(ui: &mut Ui, t: &Theme, blocks: &[Block], width: f32) {
                 ui.add_space(6.0);
                 let max_w = width.min(860.0);
                 let sized = crate::sized_images::inline_url(url, max_w, 1200.0, ui.ctx().pixels_per_point());
-                ui.add(egui::Image::new(sized).max_width(max_w).corner_radius(t.corner_small()));
+                w::picture_fit_width(ui, t, &sized, max_w, 1200.0, 24.0);
                 ui.add_space(6.0);
             }
             Block::Video(id) => {

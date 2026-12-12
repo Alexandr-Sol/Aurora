@@ -295,6 +295,7 @@ impl Store {
             return false;
         }
         let dragging = self.wish.drag == Some(it.app_id);
+        self.prefetch_on_hover(ui, it.app_id, !dragging && resp.hovered());
         let hover = if dragging { 0.0 } else { ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1) };
         ui.painter().rect_filled(rect, t.corner_small(), w::mix(t.surface, t.surface_hover, hover));
         if dragging {

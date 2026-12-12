@@ -715,12 +715,7 @@ fn show_blocks(ui: &mut Ui, t: &Theme, blocks: &[Block], links: &[String], size:
             Block::Image(url) => {
                 let max = ui.available_width().min(900.0);
                 let sized = crate::sized_images::inline_url(url, max, 700.0, ui.ctx().pixels_per_point());
-                let img = egui::Image::new(sized).max_width(max).max_height(700.0).fit_to_original_size(1.0).corner_radius(CornerRadius::same(4)).sense(Sense::click());
-                let r = ui.add(img);
-                if r.rect.height() < 4.0 {
-                    let (rect, _) = ui.allocate_exact_size(vec2(max.min(480.0), 220.0), Sense::hover());
-                    w::image_or_skeleton(ui, t, rect, url, CornerRadius::same(4));
-                }
+                let r = w::picture_fit_width(ui, t, &sized, max, 700.0, 24.0);
                 if r.on_hover_cursor(egui::CursorIcon::ZoomIn).clicked() {
                     *clicked = Some(Click::Image(url.clone()));
                 }

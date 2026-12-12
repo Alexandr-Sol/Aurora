@@ -506,50 +506,54 @@ fn friend_list(ui: &mut Ui, t: &Theme, state: &State, filter: &str, selected: Op
     let mut list = state.friend_list();
     list.retain(|p| f.is_empty() || p.name.to_lowercase().contains(&f));
     // Unread first, then in game, online, offline.
-    list.sort_by_key(|p| {
+    list.sort_by_cached_key(|p| {
         let unread = state.unread.get(&p.steam_id).copied().unwrap_or(0);
         (unread == 0, !p.in_game(), p.state == PersonaState::Offline, p.name.to_lowercase())
     });
     let mut clicked = None;
-    egui::ScrollArea::vertical().id_salt("community-list").auto_shrink([false, false]).show(ui, |ui| {
-        if list.is_empty() {
+    let scroll = egui::ScrollArea::vertical().id_salt("community-list").auto_shrink([false, false]);
+    if list.is_empty() {
+        scroll.show(ui, |ui| {
             ui.label(w::text(t!("No friends to show"), 13.0, t.text_faint));
-        }
-        for p in &list {
-            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 50.0), Sense::click());
-            let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
-            if selected == Some(p.steam_id) {
-                ui.painter().rect_filled(rect, t.corner_small(), t.surface_hover);
-            } else if hover > 0.0 {
-                ui.painter().rect_filled(rect, t.corner_small(), w::mix(egui::Color32::TRANSPARENT, t.surface, hover));
+        });
+    } else {
+        scroll.show_rows(ui, 50.0, list.len(), |ui, range| {
+            for p in &list[range] {
+                let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 50.0), Sense::click());
+                let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+                if selected == Some(p.steam_id) {
+                    ui.painter().rect_filled(rect, t.corner_small(), t.surface_hover);
+                } else if hover > 0.0 {
+                    ui.painter().rect_filled(rect, t.corner_small(), w::mix(egui::Color32::TRANSPARENT, t.surface, hover));
+                }
+                let mut c = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(6.0, 6.0))).layout(Layout::left_to_right(Align::Center)));
+                w::avatar(&mut c, t, &art::avatar(p.avatar_hash.as_deref()), 36.0, Some(crate::shell::status_color(t, p)));
+                c.add_space(8.0);
+                c.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    ui.add_space(2.0);
+                    let off = p.state == PersonaState::Offline;
+                    ui.add(egui::Label::new(w::text_medium(&p.name, 14.0, if off { t.text_faint } else { t.text })).truncate());
+                    let status = if state.is_typing(p.steam_id) {
+                        "typing…".to_string()
+                    } else if let Some(m) = state.chats.get(&p.steam_id).and_then(|c| c.last()) {
+                        super::chat_render::toast_preview(&m.text, &m.media)
+                    } else {
+                        crate::shell::status_text(state, p)
+                    };
+                    ui.add(egui::Label::new(w::text(status, 12.0, t.text_dim)).truncate());
+                });
+                if let Some(n) = state.unread.get(&p.steam_id).filter(|n| **n > 0) {
+                    let cc = rect.right_center() - vec2(16.0, 0.0);
+                    ui.painter().circle_filled(cc, 9.0, t.accent);
+                    ui.painter().text(cc, egui::Align2::CENTER_CENTER, n.min(&99).to_string(), w::font_bold(10.0), t.on_accent);
+                }
+                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    clicked = Some(p.steam_id);
+                }
             }
-            let mut c = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(6.0, 6.0))).layout(Layout::left_to_right(Align::Center)));
-            w::avatar(&mut c, t, &art::avatar(p.avatar_hash.as_deref()), 36.0, Some(crate::shell::status_color(t, p)));
-            c.add_space(8.0);
-            c.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 1.0;
-                ui.add_space(2.0);
-                let off = p.state == PersonaState::Offline;
-                ui.add(egui::Label::new(w::text_medium(&p.name, 14.0, if off { t.text_faint } else { t.text })).truncate());
-                let status = if state.is_typing(p.steam_id) {
-                    "typing…".to_string()
-                } else if let Some(m) = state.chats.get(&p.steam_id).and_then(|c| c.last()) {
-                    super::chat_render::toast_preview(&m.text, &m.media)
-                } else {
-                    crate::shell::status_text(state, p)
-                };
-                ui.add(egui::Label::new(w::text(status, 12.0, t.text_dim)).truncate());
-            });
-            if let Some(n) = state.unread.get(&p.steam_id).filter(|n| **n > 0) {
-                let cc = rect.right_center() - vec2(16.0, 0.0);
-                ui.painter().circle_filled(cc, 9.0, t.accent);
-                ui.painter().text(cc, egui::Align2::CENTER_CENTER, n.min(&99).to_string(), w::font_bold(10.0), t.on_accent);
-            }
-            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                clicked = Some(p.steam_id);
-            }
-        }
-    });
+        });
+    }
     clicked
 }
 

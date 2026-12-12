@@ -460,6 +460,9 @@ pub fn prefetch_contain(ui: &Ui, url: &str, size: Vec2) {
 
 /// Draw a remote image as large as fits in `rect`, anchored by `align`.
 pub fn paint_contain(ui: &Ui, rect: Rect, url: &str, align: Align2) -> bool {
+    if !near_screen(ui.clip_rect(), rect) {
+        return false;
+    }
     let (_, Some(texture)) = load(ui, url, rect.size(), false) else {
         return false;
     };
@@ -470,6 +473,9 @@ pub fn paint_contain(ui: &Ui, rect: Rect, url: &str, align: Align2) -> bool {
 /// Like [`paint_contain`], fading in over 140 ms when loaded after the first
 /// frame and returning its [`ImageState`] so callers only draw text on `Missing`.
 pub fn paint_contain_fade(ui: &Ui, rect: Rect, url: &str, align: Align2, id: egui::Id) -> ImageState {
+    if !near_screen(ui.clip_rect(), rect) {
+        return ImageState::Loading;
+    }
     let (state, texture) = load(ui, url, rect.size(), false);
     let alpha = ui.ctx().animate_bool_with_time(id, texture.is_some(), 0.14);
     if let Some(texture) = texture {
@@ -750,6 +756,9 @@ fn animation_texture(ctx: &egui::Context, url: &str, bytes: Bytes, animate: bool
 /// Like [`paint_cover`], but animated GIFs, WebPs and APNGs play, at most
 /// `max_fps` frames a second and only while `rect` is on screen.
 pub fn paint_cover_animated(ui: &Ui, rect: Rect, url: &str, radius: CornerRadius, max_fps: f32) -> bool {
+    if !near_screen(ui.clip_rect(), rect) {
+        return false;
+    }
     let ctx = ui.ctx();
     match ctx.try_load_bytes(url) {
         Ok(BytesPoll::Ready { bytes, .. }) if is_animation(&bytes) => {
@@ -766,6 +775,9 @@ pub fn paint_cover_animated(ui: &Ui, rect: Rect, url: &str, radius: CornerRadius
 
 /// Like [`paint_contain`], with animated GIF/WebP/APNG playback while visible.
 pub fn paint_contain_animated(ui: &Ui, rect: Rect, url: &str, align: Align2, max_fps: f32) -> bool {
+    if !near_screen(ui.clip_rect(), rect) {
+        return false;
+    }
     let ctx = ui.ctx();
     match ctx.try_load_bytes(url) {
         Ok(BytesPoll::Ready { bytes, .. }) if is_animation(&bytes) => {
@@ -786,7 +798,12 @@ pub fn paint_contain_animated(ui: &Ui, rect: Rect, url: &str, align: Align2, max
 pub fn picture_fit_width(ui: &mut Ui, t: &Theme, url: &str, width: f32, max_height: f32, max_fps: f32) -> Response {
     let ctx = ui.ctx();
     let original = parse_sized(url).map_or(url, |(original, _, _, _)| original);
-    let ahead = Rect::from_min_size(ui.cursor().min, vec2(width, max_height));
+    let size_id = egui::Id::unique(("picture-fit-width-h", original, width.to_bits(), max_height.to_bits()));
+    let placeholder_h = ctx.data(|d| d.get_temp::<f32>(size_id)).unwrap_or(width * 9.0 / 16.0);
+    let ahead = Rect::from_min_size(ui.cursor().min, vec2(width, placeholder_h));
+    if !near_screen(ui.clip_rect(), ahead) {
+        return ui.allocate_exact_size(vec2(width, placeholder_h), Sense::click()).1;
+    }
     let texture = match ctx.try_load_bytes(original) {
         Ok(BytesPoll::Ready { bytes, .. }) if is_animation(&bytes) => {
             animation_texture(ctx, original, bytes, ui.is_rect_visible(ahead), max_fps)
@@ -801,6 +818,7 @@ pub fn picture_fit_width(ui: &mut Ui, t: &Theme, url: &str, width: f32, max_heig
             if size.y > max_height {
                 size = vec2(max_height * texture.size.x / texture.size.y, max_height);
             }
+            ui.ctx().data_mut(|d| d.insert_temp(size_id, size.y));
             let (outer, resp) = ui.allocate_exact_size(vec2(width, size.y), Sense::click());
             let rect = Align2::CENTER_TOP.align_size_within_rect(size, outer);
             egui::Image::from_texture(texture).paint_at(ui, rect);

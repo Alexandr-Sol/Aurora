@@ -22,37 +22,48 @@ pub async fn load(web: Option<&Web>, steam_id: SteamId, language: &str) -> Resul
         .await
         .map_err(|e| e.to_string())?;
     let mut page = parse(&body);
-    if !page.groups_in_common.is_empty() {
-        page.common_groups = Some(async {
-            let body = http.get(format!("{COMMUNITY}/profiles/{steam_id}/groupscommon/"))
-                .send().await.map_err(|e| e.to_string())?.error_for_status().map_err(|e| e.to_string())?
-                .text().await.map_err(|e| e.to_string())?;
-            let groups = crate::social::parse_groups(&body);
-            if !groups.is_empty() { return Ok(groups); }
-            // Some responses use a different page layout. Compare both full
-            // group lists using the signed-in account as a fallback.
-            let me = web.filter(|w| w.me != 0).ok_or("Sign in to load groups in common.")?.me;
-            let (theirs, ours) = tokio::try_join!(crate::social::groups(web, steam_id), crate::social::groups(web, me))?;
-            let normalize = |url: &str| url.trim_end_matches('/').to_ascii_lowercase();
-            let ours: std::collections::HashSet<_> = ours.iter().map(|g| normalize(&g.url)).collect();
-            Ok(theirs.into_iter().filter(|g| ours.contains(&normalize(&g.url))).collect())
-        }.await);
-    }
-    if !page.friends_in_common.is_empty() {
-        let result = async {
-            let body = http.get(format!("{COMMUNITY}/actions/PlayerList/"))
-                .query(&[("type", "friendsincommon".to_string()), ("target", steam_id.saturating_sub(BASE_ID).to_string()), ("l", lang.to_string())])
-                .send().await.map_err(|e| e.to_string())?
-                .error_for_status().map_err(|e| e.to_string())?
-                .text().await.map_err(|e| e.to_string())?;
-            let friends = parse_friends(&body);
-            if friends.is_empty() {
-                return Err("Steam did not return the friends in common list.".to_string());
+    let has_common_groups = !page.groups_in_common.is_empty();
+    let has_common_friends = !page.friends_in_common.is_empty();
+    let (common_groups, mutual_friends) = tokio::join!(
+        async {
+            if !has_common_groups {
+                return None;
             }
-            Ok(friends)
-        }.await;
-        page.mutual_friends = Some(result);
-    }
+            Some(async {
+                let body = http.get(format!("{COMMUNITY}/profiles/{steam_id}/groupscommon/"))
+                    .send().await.map_err(|e| e.to_string())?.error_for_status().map_err(|e| e.to_string())?
+                    .text().await.map_err(|e| e.to_string())?;
+                let groups = crate::social::parse_groups(&body);
+                if !groups.is_empty() { return Ok(groups); }
+                // Some responses use a different page layout. Compare both full
+                // group lists using the signed-in account as a fallback.
+                let me = web.filter(|w| w.me != 0).ok_or("Sign in to load groups in common.")?.me;
+                let (theirs, ours) = tokio::try_join!(crate::social::groups(web, steam_id), crate::social::groups(web, me))?;
+                let normalize = |url: &str| url.trim_end_matches('/').to_ascii_lowercase();
+                let ours: std::collections::HashSet<_> = ours.iter().map(|g| normalize(&g.url)).collect();
+                Ok(theirs.into_iter().filter(|g| ours.contains(&normalize(&g.url))).collect())
+            }.await)
+        },
+        async {
+            if !has_common_friends {
+                return None;
+            }
+            Some(async {
+                let body = http.get(format!("{COMMUNITY}/actions/PlayerList/"))
+                    .query(&[("type", "friendsincommon".to_string()), ("target", steam_id.saturating_sub(BASE_ID).to_string()), ("l", lang.to_string())])
+                    .send().await.map_err(|e| e.to_string())?
+                    .error_for_status().map_err(|e| e.to_string())?
+                    .text().await.map_err(|e| e.to_string())?;
+                let friends = parse_friends(&body);
+                if friends.is_empty() {
+                    return Err("Steam did not return the friends in common list.".to_string());
+                }
+                Ok(friends)
+            }.await)
+        },
+    );
+    page.common_groups = common_groups;
+    page.mutual_friends = mutual_friends;
     Ok(page)
 }
 
