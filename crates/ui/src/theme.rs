@@ -69,6 +69,9 @@ pub struct Theme {
     /// Live native style data. Saved themes never retain machine-specific data.
     #[serde(skip)]
     pub native_metrics: Option<crate::native_style::NativeControlMetrics>,
+    /// Visible window buttons (`[minimize, maximize, close]`) from desktop settings.
+    #[serde(skip)]
+    pub window_buttons: Option<[bool; 3]>,
     #[serde(default = "default_font_scale")]
     pub font_scale: f32,
 }
@@ -121,6 +124,7 @@ impl Theme {
             weight_preset: WeightPreset::Heavy,
             widget_style: WidgetStyle::Aurora,
             native_metrics: None,
+            window_buttons: None,
             font_scale: 1.0,
         }
     }
@@ -152,6 +156,7 @@ impl Theme {
             weight_preset: WeightPreset::Heavy,
             widget_style: WidgetStyle::Aurora,
             native_metrics: None,
+            window_buttons: None,
             font_scale: 1.0,
         }
     }
@@ -240,6 +245,7 @@ impl Theme {
             weight_preset: WeightPreset::Heavy,
             widget_style: WidgetStyle::Aurora,
             native_metrics: None,
+            window_buttons: None,
             font_scale: 1.0,
         }
     }
@@ -278,6 +284,7 @@ impl Theme {
             weight_preset: WeightPreset::Balanced,
             widget_style: WidgetStyle::Adwaita,
             native_metrics: None,
+            window_buttons: None,
             font_scale: 1.0,
         }
     }

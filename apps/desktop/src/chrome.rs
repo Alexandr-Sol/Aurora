@@ -62,23 +62,24 @@ fn adwaita_window_buttons(ui: &mut Ui, t: &Theme, height: f32, can_maximize: boo
     let ctx = ui.ctx().clone();
     let max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
     let rtl = ui.layout().main_dir() == egui::Direction::RightToLeft;
+    let [show_min, show_max, show_close] = t.window_buttons.unwrap_or([true, true, true]);
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         let close_btn = |ui: &mut Ui| {
-            if adwaita_circle_button(ui, t, icons::X, height, true).on_hover_text(i18n::tr_dyn("Close")).clicked() {
+            if show_close && adwaita_circle_button(ui, t, icons::X, height).on_hover_text(i18n::tr_dyn("Close")).clicked() {
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             }
         };
         let max_btn = |ui: &mut Ui| {
-            if can_maximize {
+            if show_max && can_maximize {
                 let (icon, tip) = if max { (icons::RESTORE, "Restore") } else { (icons::SQUARE, "Maximize") };
-                if adwaita_circle_button(ui, t, icon, height, false).on_hover_text(i18n::tr_dyn(tip)).clicked() {
+                if adwaita_circle_button(ui, t, icon, height).on_hover_text(i18n::tr_dyn(tip)).clicked() {
                     toggle_maximized(&ctx);
                 }
             }
         };
         let min_btn = |ui: &mut Ui| {
-            if adwaita_circle_button(ui, t, icons::MINUS, height, false).on_hover_text(i18n::tr_dyn("Minimize")).clicked() {
+            if show_min && adwaita_circle_button(ui, t, icons::MINUS, height).on_hover_text(i18n::tr_dyn("Minimize")).clicked() {
                 minimize(&ctx);
             }
         };
@@ -96,19 +97,12 @@ fn adwaita_window_buttons(ui: &mut Ui, t: &Theme, height: f32, can_maximize: boo
     });
 }
 
-fn adwaita_circle_button(ui: &mut Ui, t: &Theme, icon: &str, height: f32, close: bool) -> egui::Response {
+fn adwaita_circle_button(ui: &mut Ui, t: &Theme, icon: &str, height: f32) -> egui::Response {
     let (outer, resp) = ui.allocate_exact_size(vec2(26.0, height), Sense::click());
     let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.08);
-    let bg = if close {
-        w::mix(t.text.gamma_multiply(0.10), t.text.gamma_multiply(0.18), hover)
-    } else {
-        t.surface_hover.gamma_multiply(hover)
-    };
-    if bg != Color32::TRANSPARENT {
-        ui.painter().circle_filled(outer.center(), 12.0, bg);
-    }
-    let fg = if close { t.text } else { w::mix(t.text_dim, t.text, hover) };
-    ui.painter().text(outer.center(), Align2::CENTER_CENTER, icon, w::font(12.0), fg);
+    let bg = w::mix(t.text.gamma_multiply(0.10), t.text.gamma_multiply(0.18), hover);
+    ui.painter().circle_filled(outer.center(), 12.0, bg);
+    ui.painter().text(outer.center(), Align2::CENTER_CENTER, icon, w::font(12.0), t.text);
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 

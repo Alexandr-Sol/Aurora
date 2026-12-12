@@ -18,6 +18,8 @@ pub struct NativeAppearance {
     pub accent: Option<Color32>,
     pub high_contrast: bool,
     pub library: Option<NativeLibraryPalette>,
+    /// Visible window buttons `[minimize, maximize, close]` from desktop settings.
+    pub window_buttons: Option<[bool; 3]>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,6 +162,7 @@ impl NativeThemeConfig {
                 danger_fill: colors.danger_fill,
             });
         }
+        theme.window_buttons = appearance.window_buttons;
         if appearance.high_contrast {
             theme.text = if dark { Color32::WHITE } else { Color32::BLACK };
             theme.text_dim = theme.text;
@@ -319,6 +322,10 @@ fn poll_gsettings_once(desktop: &mut NativeAppearance, gtk_theme: &mut Option<St
             _ => {}
         }
     }
+    if let Some(raw) = read_setting("org.gnome.desktop.wm.preferences", "button-layout") {
+        any = true;
+        desktop.window_buttons = parse_button_layout(&raw);
+    }
     any
 }
 
@@ -352,6 +359,7 @@ fn refresh_native_state(
             Err(error) => tracing::debug!(%error, "native Adwaita unavailable; using portable styling"),
         }
     }
+    current.window_buttons = desktop.window_buttons;
     if let Ok(mut value) = latest.lock() {
         *value = Some(*current);
     }
@@ -432,6 +440,7 @@ fn watch_linux_appearance(
                                 || line.starts_with("accent-color:")
                                 || line.starts_with("gtk-theme:")
                                 || line.starts_with("high-contrast:")
+                                || line.starts_with("button-layout:")
                             {
                                 let _ = tx.send(MonitorMsg::Changed);
                             }
@@ -444,12 +453,15 @@ fn watch_linux_appearance(
     };
 
     let mut alive_monitors = 0usize;
-    let total_schemas = 2usize;
+    let total_schemas = 3usize;
     if has_gsettings {
         if spawn_monitor("org.gnome.desktop.interface", tx.clone()).is_some() {
             alive_monitors += 1;
         }
         if spawn_monitor("org.gnome.desktop.a11y.interface", tx.clone()).is_some() {
+            alive_monitors += 1;
+        }
+        if spawn_monitor("org.gnome.desktop.wm.preferences", tx.clone()).is_some() {
             alive_monitors += 1;
         }
     }
@@ -679,6 +691,24 @@ fn parse_accent(raw: &str) -> Option<Color32> {
     accent.color()
 }
 
+#[cfg(any(target_os = "linux", test))]
+fn parse_button_layout(raw: &str) -> Option<[bool; 3]> {
+    let layout = raw.trim().trim_matches('\'');
+    if layout.is_empty() {
+        return None;
+    }
+    let mut flags = [false; 3];
+    for token in layout.split([':', ',']).map(str::trim) {
+        match token {
+            "minimize" => flags[0] = true,
+            "maximize" => flags[1] = true,
+            "close" => flags[2] = true,
+            _ => {}
+        }
+    }
+    Some(flags)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -688,6 +718,10 @@ mod tests {
         assert_eq!(parse_color_scheme("'prefer-light'"), Some(false));
         assert_eq!(parse_color_scheme("'prefer-dark'"), Some(true));
         assert_eq!(parse_color_scheme("'default'"), Some(false));
+        assert_eq!(parse_button_layout("'appmenu:close'"), Some([false, false, true]));
+        assert_eq!(parse_button_layout("':minimize,maximize,close'"), Some([true, true, true]));
+        assert_eq!(parse_button_layout("':minimize,close'"), Some([true, false, true]));
+        assert_eq!(parse_button_layout("''"), None);
         assert_eq!(parse_color_scheme("'future-scheme'"), None);
         assert_eq!(
             parse_accent("'purple'"),
@@ -739,6 +773,7 @@ mod tests {
             accent: Some(slate_portal),
             high_contrast: false,
             library: Some(palette),
+            window_buttons: None,
         };
         let sys = NativeThemeConfig {
             provider: NativeProvider::Adwaita,
