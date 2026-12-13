@@ -293,14 +293,14 @@ impl Library {
         ui.add_space(8.0);
         let open = self.cloud_files_open.contains(&app);
         ui.horizontal(|ui| {
-            let label = t!("Files in the cloud ({n})", n = r.files.len());
-            if w::button(ui, t, Some(if open { icons::CARET_DOWN } else { icons::CARET_RIGHT }), &label, w::Kind::Ghost, w::Size::Sm).clicked() {
+            if w::button(ui, t, Some(if open { icons::CARET_DOWN } else { icons::CARET_RIGHT }), t!("Files in the cloud"), w::Kind::Ghost, w::Size::Sm).clicked() {
                 if open {
                     self.cloud_files_open.remove(&app);
                 } else {
                     self.cloud_files_open.insert(app);
                 }
             }
+            w::count_pill(ui, t, r.files.len());
             if open {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.add_enabled_ui(!syncing, |ui| {
@@ -876,7 +876,7 @@ impl Library {
                 ui.label(w::text(t!("{n} selected · {size}", n = n, size = ui::bytes(size)), 13.0, t.text_dim));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.add_enabled_ui(n > 0, |ui| {
-                        if w::button(ui, t, Some(icons::TRASH), &t!("Unsubscribe selected ({n})", n = n), w::Kind::Danger, w::Size::Sm).clicked() {
+                        if w::button(ui, t, Some(icons::TRASH), &t!("Unsubscribe selected · {n}", n = n), w::Kind::Danger, w::Size::Sm).clicked() {
                             props.ws_confirm = true;
                         }
                     });

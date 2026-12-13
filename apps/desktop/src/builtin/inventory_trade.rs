@@ -88,12 +88,12 @@ impl Inventory {
                 ui.spacing_mut().item_spacing.x = 16.0;
                 ui.vertical(|ui| {
                     ui.set_width(half);
-                    w::caption(ui, t, &t!("You give ({n})", n = d.give.len()));
+                    w::caption(ui, t, &t!("You give · {n}", n = d.give.len()));
                     item_grid(ui, t, ctx, (me, d.app, d.context), &mut d.give, half, "give");
                 });
                 ui.vertical(|ui| {
                     ui.set_width(half);
-                    w::caption(ui, t, &t!("You ask for ({n})", n = d.take.len()));
+                    w::caption(ui, t, &t!("You ask for · {n}", n = d.take.len()));
                     item_grid(ui, t, ctx, (partner, d.app, d.context), &mut d.take, half, "take");
                 });
             });

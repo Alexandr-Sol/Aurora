@@ -1774,7 +1774,8 @@ impl Library {
             self.filter = Filter::All;
         }
         let n = self.adv.count();
-        let filters_label = if n > 0 { format!("{}  {} ({n})", icons::FUNNEL, t!("Filters")) } else { format!("{}  {}", icons::FUNNEL, t!("Filters")) };
+        let filters_label = format!("{}  {}", icons::FUNNEL, t!("Filters"));
+        let filters_badge = (n > 0).then_some((n, true));
         let collections_label = format!("{}  {}", icons::GRID, t!("Collections"));
         let top_nat = [
             w::chip_width(ui, chips[0].1),
@@ -1782,7 +1783,7 @@ impl Library {
             w::chip_width(ui, chips[2].1),
             w::chip_width(ui, chips[3].1),
         ];
-        let bottom_nat = (!self.hide_collections).then(|| [w::chip_width(ui, &filters_label), w::chip_width(ui, &collections_label)]);
+        let bottom_nat = (!self.hide_collections).then(|| [w::chip_badge_width(ui, &filters_label, (n > 0).then_some(n)), w::chip_width(ui, &collections_label)]);
         let (top_widths, bottom_widths) = sidebar_filter_widths(top_nat, bottom_nat, width, gap);
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing = vec2(gap, gap);
@@ -1805,12 +1806,12 @@ impl Library {
             }
             // Steam-style filters in a popup, paired with clickable "Collections" button when collections are on.
             let filters_resp = if self.hide_collections {
-                w::wide_chip(ui, t, &filters_label, n > 0, width)
+                w::wide_chip_badge(ui, t, &filters_label, filters_badge, n > 0, width)
             } else if let Some([fw, cw]) = bottom_widths {
                 let mut f_resp = None;
                 let mut c_resp = None;
                 ui.horizontal(|ui| {
-                    f_resp = Some(w::wide_chip(ui, t, &filters_label, n > 0, fw));
+                    f_resp = Some(w::wide_chip_badge(ui, t, &filters_label, filters_badge, n > 0, fw));
                     c_resp = Some(w::wide_chip(ui, t, &collections_label, self.collections_view.is_some(), cw));
                 });
                 if c_resp.unwrap().on_hover_text(t!("Manage your collections")).clicked() {
@@ -1818,8 +1819,9 @@ impl Library {
                 }
                 f_resp.unwrap()
             } else {
+                let fallback_filters = if n > 0 { format!("{filters_label} · {n}") } else { filters_label.clone() };
                 let labels = [
-                    (filters_label.clone(), n > 0),
+                    (fallback_filters, n > 0),
                     (collections_label.clone(), self.collections_view.is_some()),
                 ];
                 let mut row = chip_rows(ui, t, &labels, width, gap);
@@ -2222,11 +2224,14 @@ impl Library {
                                     job.halign = Align::Center;
                                     job.wrap.max_rows = 3;
                                     let title_g = ui.painter().layout_job(job);
-                                    let count_g = ui.painter().layout_no_wrap(format!("( {count} )"), w::font_medium(13.0), Color32::from_white_alpha(205));
-                                    let total_h = title_g.size().y + 6.0 + count_g.size().y;
+                                    let count_g = ui.painter().layout_no_wrap(count.to_string(), w::font_semibold(12.0), Color32::from_white_alpha(230));
+                                    let pill_sz = vec2((count_g.size().x + 14.0).max(24.0), 20.0);
+                                    let total_h = title_g.size().y + 8.0 + pill_sz.y;
                                     let top_y = rect.center().y - total_h * 0.5;
                                     ui.painter().galley(pos2(rect.center().x, top_y), title_g, Color32::WHITE);
-                                    ui.painter().galley(pos2(rect.center().x - count_g.size().x * 0.5, top_y + total_h - count_g.size().y), count_g, Color32::from_white_alpha(205));
+                                    let pill_r = Rect::from_center_size(pos2(rect.center().x, top_y + total_h - pill_sz.y * 0.5), pill_sz);
+                                    ui.painter().rect_filled(pill_r, CornerRadius::same(6), Color32::from_black_alpha(120));
+                                    ui.painter().galley(pill_r.center() - count_g.size() * 0.5, count_g, Color32::from_white_alpha(230));
                                     resp.context_menu(|ui| {
                                         if ui.button(format!("{}   {}", icons::NOTE, t!("Rename"))).clicked() {
                                             rename_col = Some((*i, name.clone()));
@@ -2301,7 +2306,7 @@ impl Library {
                     if w::icon_button(ui, t, icons::NOTE, t!("Rename collection"), false, 0).clicked() {
                         rename = true;
                     }
-                    ui.label(w::text(format!("({})", items.len()), 15.0, t.text_faint));
+                    w::count_pill(ui, t, items.len());
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if w::button(ui, t, Some(icons::TRASH), t!("Delete collection"), w::Kind::Ghost, w::Size::Sm).clicked() {
                             delete_this = true;
@@ -2487,10 +2492,10 @@ impl Library {
     }
 
     fn all_games_header(&mut self, ui: &mut Ui, t: &Theme, count: usize) {
-        let title = t!("All games ({n})", n = count);
+        let title = t!("All games");
         let sort_label = t!("Sort");
         let sort_opts = [(Sort::Name, t!("Name")), (Sort::Recent, t!("Recent")), (Sort::Playtime, t!("Hours")), (Sort::Size, t!("Size"))];
-        let title_w = ui.painter().layout_no_wrap(title.clone(), w::font_bold(18.0), t.text).size().x;
+        let title_w = ui.painter().layout_no_wrap(title.to_string(), w::font_bold(18.0), t.text).size().x + 40.0;
         let sort_w = ui.painter().layout_no_wrap(sort_label.to_string(), w::font(13.0), t.text_faint).size().x;
         let seg_w: f32 = sort_opts
             .iter()
@@ -2502,13 +2507,17 @@ impl Library {
         if title_w + controls_w + 20.0 <= ui.available_width() {
             ui.horizontal(|ui| {
                 ui.label(w::text_bold(title, 18.0, t.text));
+                w::count_pill(ui, t, count);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     w::segmented(ui, t, &mut self.sort, &sort_opts);
                     ui.label(w::text(sort_label, 13.0, t.text_faint));
                 });
             });
         } else {
-            ui.label(w::text_bold(title, 18.0, t.text));
+            ui.horizontal(|ui| {
+                ui.label(w::text_bold(title, 18.0, t.text));
+                w::count_pill(ui, t, count);
+            });
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
@@ -2983,7 +2992,10 @@ impl Library {
         let dlc_stroke = if t.widget_style == ui::WidgetStyle::Adwaita { Stroke::NONE } else { Stroke::new(1.0, t.accent_2.gamma_multiply(0.5)) };
         egui::Frame::new().fill(t.surface).stroke(dlc_stroke).corner_radius(t.corner()).inner_margin(Margin::same(12)).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(w::text_bold(t!("YOUR DLC ({n})", n = dlc.len()), 12.0, t.text_dim));
+            ui.horizontal(|ui| {
+                ui.label(w::text_bold(t!("YOUR DLC"), 12.0, t.text_dim));
+                w::count_pill(ui, t, dlc.len());
+            });
             ui.add_space(6.0);
             egui::ScrollArea::horizontal().id_salt(("dlc", id)).show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -5046,17 +5058,20 @@ impl crate::theme_renderer::LibraryHost for Library {
                         ui.painter().rect_stroke(hrect, CornerRadius::ZERO, Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
                     }
                     let mark = if open { "−" } else { "+" };
-                    let count_suffix = if show_counts { format!(" ({})", group.games.len()) } else { String::new() };
-                    let count_galley = ui.painter().layout_no_wrap(count_suffix, w::font(11.5), t.text_faint);
+                    let count_str = if show_counts { group.games.len().to_string() } else { String::new() };
+                    let count_galley = ui.painter().layout_no_wrap(count_str, w::font(11.5), t.text_faint);
                     let label_x = hrect.left() + 4.0;
-                    let max_title_w = (hrect.right() - label_x - count_galley.size().x - 6.0).max(24.0);
+                    let right_pad = if show_counts { count_galley.size().x + 12.0 } else { 6.0 };
+                    let max_title_w = (hrect.right() - label_x - right_pad).max(24.0);
                     let title_color = w::mix(t.text_dim, t.text, hhover);
                     let mut title_job = egui::text::LayoutJob::simple_singleline(format!("{mark} {}", group.label.to_uppercase()), w::font(11.5), title_color);
                     title_job.wrap = egui::text::TextWrapping::truncate_at_width(max_title_w);
                     let title_galley = ui.painter().layout_job(title_job);
-                    let count_x = label_x + title_galley.size().x;
                     ui.painter().galley(pos2(label_x, hrect.center().y - title_galley.size().y * 0.5), title_galley, title_color);
-                    ui.painter().galley(pos2(count_x, hrect.center().y - count_galley.size().y * 0.5), count_galley, t.text_faint);
+                    if show_counts {
+                        let count_x = hrect.right() - 6.0 - count_galley.size().x;
+                        ui.painter().galley(pos2(count_x, hrect.center().y - count_galley.size().y * 0.5), count_galley, t.text_faint);
+                    }
                     if !open {
                         ui.add_space(2.0);
                         continue;
@@ -5148,9 +5163,11 @@ impl crate::theme_renderer::LibraryHost for Library {
                     group_context_menu(&hresp, None, total_groups, &mut group_act);
                     ui.painter().rect_filled(hrect, CornerRadius::ZERO, w::mix(t.raised.gamma_multiply(0.45), t.surface_hover.gamma_multiply(0.55), hhover));
                     let mark = if open { "−" } else { "+" };
-                    let suffix = if show_counts { format!(" ({})", self.custom.len()) } else { String::new() };
-                    let label = format!("{mark} {}{suffix}", t!("Non-Steam").to_uppercase());
+                    let label = format!("{mark} {}", t!("Non-Steam").to_uppercase());
                     ui.painter().text(pos2(hrect.left() + 4.0, hrect.center().y), Align2::LEFT_CENTER, label, w::font(11.5), w::mix(t.text_dim, t.text, hhover));
+                    if show_counts {
+                        ui.painter().text(pos2(hrect.right() - 6.0, hrect.center().y), Align2::RIGHT_CENTER, self.custom.len().to_string(), w::font(11.5), t.text_faint);
+                    }
                 }
                 if open {
                     for (i, g) in self.custom.iter().enumerate() {
@@ -5440,12 +5457,10 @@ impl crate::theme_renderer::LibraryHost for Library {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
                 if let Some(hdr) = title {
-                    let heading = if show_count {
-                        format!("{} ({})", i18n::tr_dyn(hdr), items.len())
-                    } else {
-                        i18n::tr_dyn(hdr)
-                    };
-                    ui.label(w::text(heading, 16.0, t.text));
+                    ui.label(w::text(i18n::tr_dyn(hdr), 16.0, t.text));
+                    if show_count {
+                        w::count_pill(ui, t, items.len());
+                    }
                 }
                 if show_sort {
                     ui.add_space(4.0);

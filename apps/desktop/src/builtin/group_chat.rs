@@ -349,8 +349,8 @@ fn channel_bar(
                 if !ch.voice_allowed {
                     let selected = ch.id == active_chat_id;
                     let unread = ch.unread_badge();
-                    let label = if unread > 0 { format!("# {ch_name} ({unread})") } else { format!("# {ch_name}") };
-                    let resp = w::chip(ui, t, &label, selected);
+                    let label = format!("# {ch_name}");
+                    let resp = w::chip_badge(ui, t, &label, (unread > 0).then_some((unread, true)), selected);
                     if resp.clicked() {
                         ui_state.chat_id = Some(ch.id);
                     }
@@ -371,8 +371,8 @@ fn channel_bar(
                     }
                 } else {
                     let n = ch.members_in_voice.len();
-                    let label = if n > 0 { format!("{} {} ({n})", icons::SPEAKER_HIGH, ch_name) } else { format!("{} {}", icons::SPEAKER_HIGH, ch_name) };
-                    let resp = w::tinted_chip(ui, t, &label, (n > 0).then_some(t.online), false);
+                    let label = format!("{} {ch_name}", icons::SPEAKER_HIGH);
+                    let resp = w::tinted_chip_badge(ui, t, &label, (n > 0).then_some(t.online), (n > 0).then_some((n, false)), false);
                     let tip = if n > 0 {
                         t!("{n} in voice channel · Voice chat coming next", n = n)
                     } else {

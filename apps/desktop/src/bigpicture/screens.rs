@@ -698,10 +698,10 @@ fn library_tab(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32) -> f32
     let mut chips: Vec<(LibraryFilter, Option<&'static str>, String)> = vec![(
         LibraryFilter::Installed,
         None,
-        t!("Installed ({n})", n = n_installed),
+        format!("{} · {n_installed}", t!("Installed")),
     )];
     if n_favorites > 0 {
-        chips.push((LibraryFilter::Favorites, Some(icons::STAR), t!("Favorites ({n})", n = n_favorites)));
+        chips.push((LibraryFilter::Favorites, Some(icons::STAR), format!("{} · {n_favorites}", t!("Favorites"))));
     }
     if n_runs < total_games {
         let os_icon = if cfg!(target_os = "macos") {
@@ -711,11 +711,11 @@ fn library_tab(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32) -> f32
         } else {
             icons::LINUX
         };
-        chips.push((LibraryFilter::RunsHere, Some(os_icon), t!("Runs here ({n})", n = n_runs)));
+        chips.push((LibraryFilter::RunsHere, Some(os_icon), format!("{} · {n_runs}", t!("Runs here"))));
     }
-    chips.push((LibraryFilter::All, None, t!("All ({n})", n = total_games)));
+    chips.push((LibraryFilter::All, None, format!("{} · {total_games}", t!("All"))));
     for (cname, count) in &collection_chips {
-        chips.push((LibraryFilter::Collection(cname.clone()), Some(icons::TAG), format!("{cname} ({count})")));
+        chips.push((LibraryFilter::Collection(cname.clone()), Some(icons::TAG), format!("{cname} · {count}")));
     }
 
     let current = bp.library_filter.clone().unwrap_or(LibraryFilter::Installed);
@@ -2075,7 +2075,7 @@ fn downloads(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32) -> f32 {
     // Available game updates (matching desktop Downloads).
     if !updates.is_empty() {
         y += 18.0 * s;
-        heading(ui, f, &mut y, &t!("Updates available ({n})", n = updates.len()));
+        heading(ui, f, &mut y, &format!("{} · {}", t!("Updates available"), updates.len()));
         if updates.len() > 1 {
             let (_, all_hit) = button(bp, ui, f, Id::unique("bp-dl-update-all"), pos2(left, y), 0.0, Some(icons::DOWNLOAD), t!("Update all"), Kind::Primary, None);
             if all_hit.activated {

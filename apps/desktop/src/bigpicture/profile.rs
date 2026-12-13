@@ -1116,7 +1116,7 @@ fn profile_comments(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, left: f32, 
         Some(Ok(c)) => c.total,
         _ => 0,
     };
-    let title = if total > 0 { format!("{}  ({total})", t!("Comments")) } else { t!("Comments").to_string() };
+    let title = if total > 0 { format!("{} · {total}", t!("Comments")) } else { t!("Comments").to_string() };
     if section_header_button(
         bp,
         ui,

@@ -488,7 +488,7 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
     dlcs.sort_by(|a, b| model::cmp_ignore_case(&a.name, &b.name));
     if !dlcs.is_empty() {
         y += 14.0 * s;
-        heading(ui, f, &mut y, &t!("DLC ({n})", n = dlcs.len()));
+        heading(ui, f, &mut y, &format!("{} · {}", t!("DLC"), dlcs.len()));
         for dlc in dlcs.iter().take(24) {
             let has_content = owned.as_ref().is_some_and(|o| o.depots.iter().any(|x| x.dlc_app == Some(dlc.app_id)));
             let is_installed = bp.manage.installed_depots.iter().any(|x| x.dlc_app == Some(dlc.app_id));

@@ -1824,6 +1824,15 @@ async fn online(
                             .await;
                     });
                 }
+                // Asked for by the UI: a friend's game outside the library.
+                Some(Command::AppNames(ids)) => {
+                    let (conn, sink) = (conn.clone(), sink.clone());
+                    tokio::spawn(async move {
+                        if let Ok(names) = pics::names(&conn, &ids).await {
+                            sink(Event::AppNames(names));
+                        }
+                    });
+                }
                 Some(other) => {
                     if let Some(unhandled) = handle_storage_command(
                         other,

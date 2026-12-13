@@ -403,16 +403,23 @@ fn live_badge(ui: &Ui, t: &Theme, r: Rect) {
 }
 
 fn stat_chip(ui: &mut Ui, t: &Theme, icon: &str, label: Option<&str>, count: &str) -> egui::Response {
-    let text = match label {
-        Some(l) => format!("{icon}  {l} ({count})"),
+    let lead = match label {
+        Some(l) => format!("{icon}  {l}"),
         None => format!("{icon}  {count}"),
     };
-    let galley = ui.painter().layout_no_wrap(text, w::font_medium(12.5), Color32::PLACEHOLDER);
-    let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 18.0, 26.0), Sense::click());
+    let lead_g = ui.painter().layout_no_wrap(lead, w::font_medium(12.5), Color32::PLACEHOLDER);
+    let count_g = label.map(|_| ui.painter().layout_no_wrap(count.to_string(), w::font_medium(12.0), Color32::PLACEHOLDER));
+    let extra = count_g.as_ref().map_or(0.0, |g| 6.0 + g.size().x);
+    let (rect, resp) = ui.allocate_exact_size(vec2(lead_g.size().x + extra + 18.0, 26.0), Sense::click());
     let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
     ui.painter().rect_filled(rect, t.corner_small(), w::mix(t.raised, t.surface_hover, hover));
     let c = w::mix(t.text_dim, t.text, hover);
-    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, c);
+    let lead_w = lead_g.size().x;
+    let x = rect.left() + 9.0;
+    ui.painter().galley(pos2(x, rect.center().y - lead_g.size().y / 2.0), lead_g, c);
+    if let Some(cg) = count_g {
+        ui.painter().galley(pos2(x + lead_w + 6.0, rect.center().y - cg.size().y / 2.0), cg, w::mix(t.text_faint, t.text_dim, hover));
+    }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 

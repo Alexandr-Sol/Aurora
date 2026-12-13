@@ -295,6 +295,20 @@ fn top_right_inset_id() -> Id {
 }
 
 /// Width reserved in the top-right corner for window buttons before the north resize strip starts.
+pub fn top_right_inset(t: &Theme) -> f32 {
+    if t.widget_style == ui::WidgetStyle::Adwaita {
+        let n = t.window_buttons.unwrap_or([true, true, true]).into_iter().filter(|&b| b).count();
+        if n == 0 {
+            0.0
+        } else {
+            n as f32 * 26.0 + (n - 1) as f32 * 4.0 + 12.0
+        }
+    } else {
+        3.0 * 46.0 + 8.0
+    }
+}
+
+/// Store the top-right window-button inset for [`resize_handles`].
 pub fn set_top_right_inset(ctx: &egui::Context, inset: f32) {
     ctx.data_mut(|d| d.insert_temp(top_right_inset_id(), inset));
 }
@@ -696,5 +710,18 @@ mod tests {
             }
         }
         panic!("double-clicking titlebar drag_area did not emit ViewportCommand::Maximized(true)");
+    }
+
+    #[test]
+    fn adwaita_top_right_inset_matches_visible_button_count() {
+        let mut t = Theme::adwaita(true);
+        t.window_buttons = Some([false, false, false]);
+        assert_eq!(top_right_inset(&t), 0.0);
+        t.window_buttons = Some([false, false, true]);
+        assert_eq!(top_right_inset(&t), 38.0);
+        t.window_buttons = Some([true, true, true]);
+        assert_eq!(top_right_inset(&t), 98.0);
+        t.window_buttons = None;
+        assert_eq!(top_right_inset(&t), 98.0);
     }
 }

@@ -390,7 +390,10 @@ impl Inventory {
                 if rows.is_empty() {
                     continue;
                 }
-                ui.label(w::text_bold(format!("{title} ({})", rows.len()), 15.0, t.text));
+                ui.horizontal(|ui| {
+                    ui.label(w::text_bold(title, 15.0, t.text));
+                    w::count_pill(ui, t, rows.len());
+                });
                 if !hint.is_empty() {
                     ui.label(w::text(hint, 12.5, t.text_faint));
                 }
@@ -412,7 +415,10 @@ impl Inventory {
                 ui.add_space(14.0);
             }
             if !data.buy_orders.is_empty() {
-                ui.label(w::text_bold(format!("{} ({})", t!("Buy orders"), data.buy_orders.len()), 15.0, t.text));
+                ui.horizontal(|ui| {
+                    ui.label(w::text_bold(t!("Buy orders"), 15.0, t.text));
+                    w::count_pill(ui, t, data.buy_orders.len());
+                });
                 ui.add_space(4.0);
                 for o in &data.buy_orders {
                     let sub = t!("{left} of {n} left", left = o.remaining, n = o.quantity);

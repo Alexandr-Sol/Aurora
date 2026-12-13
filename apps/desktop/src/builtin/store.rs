@@ -876,10 +876,10 @@ impl Store {
         let signed_in = ctx.state.steam_id != 0;
         let cart = ctx.state.cart.as_ref().map(|c| c.len()).unwrap_or(0);
         let wish = self.wishlist_entries(ctx).map(|w| w.len()).unwrap_or(0);
-        let cart_label = format!("{} ({cart})", t!("Cart"));
-        let wish_label = format!("{} ({wish})", t!("Wishlist"));
-        let tab_w = |lbl: &str| ui.painter().layout_no_wrap(lbl.to_string(), w::font_medium(13.0), t.text).size().x + 46.0;
-        let right_w = tab_w(&cart_label) + if signed_in { tab_w(&wish_label) + 6.0 } else { 0.0 };
+        let cart_badge = (cart > 0).then_some(cart);
+        let wish_badge = (wish > 0).then_some(wish);
+        let right_w = w::nav_tab_badge_width(ui, true, t!("Cart"), cart_badge, 34.0)
+            + if signed_in { w::nav_tab_badge_width(ui, true, t!("Wishlist"), wish_badge, 34.0) + 6.0 } else { 0.0 };
         let search_w = (width - right_w - 16.0).clamp(150.0, 240.0).min(width);
 
         let mut search_ui = ui.new_child(
@@ -893,13 +893,13 @@ impl Store {
         let mut right_ui = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(Layout::right_to_left(Align::Center)));
         right_ui.spacing_mut().item_spacing.x = 6.0;
         let mut right_left = bar.right();
-        let cart_r = w::nav_tab_icon(&mut right_ui, t, Some(icons::CART), &cart_label, self.view == View::Cart, 34.0);
+        let cart_r = w::nav_tab_badge(&mut right_ui, t, Some(icons::CART), t!("Cart"), cart_badge.map(|n| (n, true)), self.view == View::Cart, 34.0);
         right_left = right_left.min(cart_r.rect.left());
         if cart_r.clicked() {
             self.open(View::Cart);
         }
         if signed_in {
-            let wish_r = w::nav_tab_icon(&mut right_ui, t, Some(icons::HEART), &wish_label, self.view == View::Wishlist, 34.0);
+            let wish_r = w::nav_tab_badge(&mut right_ui, t, Some(icons::HEART), t!("Wishlist"), wish_badge.map(|n| (n, false)), self.view == View::Wishlist, 34.0);
             right_left = right_left.min(wish_r.rect.left());
             if wish_r.clicked() {
                 self.open(View::Wishlist);
@@ -1634,6 +1634,7 @@ impl Store {
             let tr = &trailers[self.shot];
             let source = tr.hls.clone().map(video::Source::Hls).or_else(|| tr.micro_mp4.clone().map(video::Source::Mp4));
             if let Some(src) = source.filter(|_| self.trailer_ok || ui.rect_contains_pointer(main)) {
+                self.trailer_ok = true;
                 self.drawn_frame = self.frames;
                 if self.trailer.as_ref().is_none_or(|(url, _)| url != src.url()) {
                     // A picked trailer plays right away (muted until the user
@@ -1794,6 +1795,9 @@ impl Store {
     fn prefetch_on_hover(&mut self, ui: &Ui, id: AppId, hovered: bool) {
         const DELAY: f64 = 0.35;
         if !hovered {
+            if self.hover_prefetch.is_some_and(|(a, _)| a == id) {
+                self.hover_prefetch = None;
+            }
             return;
         }
         let now = ui.input(|i| i.time);

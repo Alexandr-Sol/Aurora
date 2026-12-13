@@ -288,8 +288,8 @@ impl Extension for Inventory {
                 w::toggle_chip(ui, &t, t!("Group duplicates"), &mut self.group);
                 divider(ui);
                 let active: usize = self.tags.values().map(|v| v.len()).sum();
-                let label = if active > 0 { format!("{}  {} ({active})", icons::FUNNEL, t!("Filters")) } else { format!("{}  {}", icons::FUNNEL, t!("Filters")) };
-                let r = w::chip(ui, &t, &label, active > 0).on_hover_text(t!("Filter by this game's own item tags"));
+                let label = format!("{}  {}", icons::FUNNEL, t!("Filters"));
+                let r = w::chip_badge(ui, &t, &label, (active > 0).then_some((active, true)), active > 0).on_hover_text(t!("Filter by this game's own item tags"));
                 egui::Popup::from_toggle_button_response(&r)
                     .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                     .width(520.0)
@@ -492,7 +492,7 @@ impl Inventory {
             // Categories with a single value don't filter anything.
             for (cat, values) in cats.iter().filter(|(_, v)| v.len() > 1) {
                 let chosen = self.tags.get(*cat).map(|s| s.len()).unwrap_or(0);
-                let title = if chosen > 0 { format!("{cat} ({chosen})") } else { cat.to_string() };
+                let title = if chosen > 0 { format!("{cat} · {chosen}") } else { cat.to_string() };
                 egui::CollapsingHeader::new(w::text_semibold(title, 13.0, t.text_dim)).id_salt(("tagcat", *cat)).default_open(values.len() <= 12).show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = vec2(6.0, 6.0);

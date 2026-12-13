@@ -208,20 +208,31 @@ fn load(ui: &Ui, url: &str, size: Vec2, cover: bool) -> (ImageState, Option<egui
     (state, texture)
 }
 
+/// Last ready sized URI per `(url, cover)`, bounded so long sessions don't grow forever.
+static LAST_READY_URI: std::sync::Mutex<Option<std::collections::HashMap<(String, bool), String>>> = std::sync::Mutex::new(None);
+/// Last decoded height per `(original_url, width_px, max_height_px)` for [`picture_fit_width`].
+static FIT_WIDTH_HEIGHT: std::sync::Mutex<Option<std::collections::HashMap<(String, u32, u32), f32>>> = std::sync::Mutex::new(None);
+
 fn load_sized(ui: &Ui, url: &str, size: Vec2, cover: bool) -> (ImageState, Option<egui::load::SizedTexture>) {
     if url.is_empty() {
         return (ImageState::Missing, None);
     }
     let uri = sized_url(url, size * ui.ctx().pixels_per_point(), cover);
-    let key = egui::Id::unique(("last-ready-uri", url, cover));
+    let key = (url.to_string(), cover);
     let res = load_uri(ui, url, &uri, size);
     if res.1.is_some() {
-        ui.ctx().data_mut(|d| d.insert_temp(key, uri));
+        let mut guard = LAST_READY_URI.lock().unwrap();
+        let map = guard.get_or_insert_with(Default::default);
+        if map.len() >= IMAGE_HISTORY_LIMIT && !map.contains_key(&key) {
+            map.clear();
+        }
+        map.insert(key, uri);
         return res;
     }
     // Keep showing the previously loaded size step while a new resize step decodes.
+    let prev_uri = LAST_READY_URI.lock().unwrap().as_ref().and_then(|m| m.get(&key).cloned());
     if res.0 == ImageState::Loading
-        && let Some(prev_uri) = ui.ctx().data(|d| d.get_temp::<String>(key))
+        && let Some(prev_uri) = prev_uri
         && prev_uri != uri
         && let (ImageState::Ready, Some(tex)) = load_uri(ui, url, &prev_uri, size)
     {
@@ -798,8 +809,13 @@ pub fn paint_contain_animated(ui: &Ui, rect: Rect, url: &str, align: Align2, max
 pub fn picture_fit_width(ui: &mut Ui, t: &Theme, url: &str, width: f32, max_height: f32, max_fps: f32) -> Response {
     let ctx = ui.ctx();
     let original = parse_sized(url).map_or(url, |(original, _, _, _)| original);
-    let size_id = egui::Id::unique(("picture-fit-width-h", original, width.to_bits(), max_height.to_bits()));
-    let placeholder_h = ctx.data(|d| d.get_temp::<f32>(size_id)).unwrap_or(width * 9.0 / 16.0);
+    let size_key = (original.to_string(), width.round().max(0.0) as u32, max_height.round().max(0.0) as u32);
+    let placeholder_h = FIT_WIDTH_HEIGHT
+        .lock()
+        .unwrap()
+        .as_ref()
+        .and_then(|m| m.get(&size_key).copied())
+        .unwrap_or(width * 9.0 / 16.0);
     let ahead = Rect::from_min_size(ui.cursor().min, vec2(width, placeholder_h));
     if !near_screen(ui.clip_rect(), ahead) {
         return ui.allocate_exact_size(vec2(width, placeholder_h), Sense::click()).1;
@@ -818,7 +834,14 @@ pub fn picture_fit_width(ui: &mut Ui, t: &Theme, url: &str, width: f32, max_heig
             if size.y > max_height {
                 size = vec2(max_height * texture.size.x / texture.size.y, max_height);
             }
-            ui.ctx().data_mut(|d| d.insert_temp(size_id, size.y));
+            {
+                let mut guard = FIT_WIDTH_HEIGHT.lock().unwrap();
+                let map = guard.get_or_insert_with(Default::default);
+                if map.len() >= IMAGE_HISTORY_LIMIT && !map.contains_key(&size_key) {
+                    map.clear();
+                }
+                map.insert(size_key, size.y);
+            }
             let (outer, resp) = ui.allocate_exact_size(vec2(width, size.y), Sense::click());
             let rect = Align2::CENTER_TOP.align_size_within_rect(size, outer);
             egui::Image::from_texture(texture).paint_at(ui, rect);
@@ -1114,11 +1137,54 @@ pub fn active_fill(t: &Theme) -> Color32 {
 /// a row `height` tall. The open page gets an accent-tinted fill and accent
 /// text, the others the neutral control fill.
 pub fn nav_tab_icon(ui: &mut Ui, t: &Theme, icon: Option<&str>, label: &str, selected: bool, height: f32) -> Response {
+    nav_tab_badge(ui, t, icon, label, None, selected, height)
+}
+
+fn count_badge_size(ui: &Ui, count: usize) -> (std::sync::Arc<egui::Galley>, Vec2) {
+    let g = ui.painter().layout_no_wrap(count.to_string(), font_semibold(11.0), Color32::PLACEHOLDER);
+    let w = (g.size().x + 10.0).max(18.0);
+    (g, vec2(w, 17.0))
+}
+
+fn paint_count_badge(p: &egui::Painter, t: &Theme, rect: Rect, galley: std::sync::Arc<egui::Galley>, accent: bool) {
+    let (bg, fg) = if accent {
+        (t.accent, t.on_accent)
+    } else {
+        (mix(t.chrome, t.text, 0.12), t.text_dim)
+    };
+    p.rect_filled(rect, CornerRadius::same(5), bg);
+    p.galley(rect.center() - galley.size() / 2.0, galley, fg);
+}
+
+/// Width [`nav_tab_badge`] reserves for its contents.
+pub fn nav_tab_badge_width(ui: &Ui, icon: bool, label: &str, badge: Option<usize>, height: f32) -> f32 {
+    let fs = if height >= 48.0 { 13.5 } else { 13.0 };
+    let text_w = ui.painter().layout_no_wrap(label.to_string(), font_medium(fs), Color32::PLACEHOLDER).size().x;
+    let icon_w = if icon { 22.0 } else { 0.0 };
+    let badge_w = badge.map_or(0.0, |n| 7.0 + count_badge_size(ui, n).1.x);
+    text_w + 24.0 + icon_w + badge_w
+}
+
+/// Navigation button with an optional trailing count badge `(count, accent)`.
+pub fn nav_tab_badge(
+    ui: &mut Ui,
+    t: &Theme,
+    icon: Option<&str>,
+    label: &str,
+    badge: Option<(usize, bool)>,
+    selected: bool,
+    height: f32,
+) -> Response {
     // Laid out without a color, so the state color below applies.
     let fs = if height >= 48.0 { 13.5 } else { 13.0 };
     let galley = ui.painter().layout_no_wrap(label.to_string(), font_medium(fs), Color32::PLACEHOLDER);
     let icon_w = if icon.is_some() { 22.0 } else { 0.0 };
-    let w = galley.size().x + 24.0 + icon_w;
+    let badge_laid = badge.map(|(n, accent)| {
+        let (g, sz) = count_badge_size(ui, n);
+        (g, sz, accent)
+    });
+    let badge_w = badge_laid.as_ref().map_or(0.0, |(_, sz, _)| 7.0 + sz.x);
+    let w = galley.size().x + 24.0 + icon_w + badge_w;
     let (rect, resp) = ui.allocate_exact_size(vec2(w, height), Sense::click());
     let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
     let sel = ui.ctx().animate_bool_with_time(resp.id.with("sel"), selected, 0.15);
@@ -1133,7 +1199,13 @@ pub fn nav_tab_icon(ui: &mut Ui, t: &Theme, icon: Option<&str>, label: &str, sel
         p.text(pos2(x + 7.0, pill.center().y), Align2::CENTER_CENTER, i, font(15.0), color);
         x += icon_w;
     }
+    let text_w = galley.size().x;
     p.galley(pos2(x, pill.center().y - galley.size().y / 2.0), galley, color);
+    if let Some((bg_galley, sz, accent)) = badge_laid {
+        let bx = x + text_w + 7.0;
+        let brect = Rect::from_center_size(pos2(bx + sz.x / 2.0, pill.center().y), sz);
+        paint_count_badge(p, t, brect, bg_galley, accent);
+    }
     focus_ring(ui, t, &resp, pill);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -1143,27 +1215,77 @@ pub fn chip(ui: &mut Ui, t: &Theme, label: &str, selected: bool) -> Response {
     tinted_chip(ui, t, label, None, selected)
 }
 
+/// Rounded filter chip with an optional trailing count badge `(count, accent)`.
+pub fn chip_badge(ui: &mut Ui, t: &Theme, label: &str, badge: Option<(usize, bool)>, selected: bool) -> Response {
+    chip_impl(ui, t, label, None, badge, selected, None)
+}
+
 /// A chip in its own color, e.g. an item rarity: a colored dot and text,
 /// and a tinted fill when selected.
 pub fn tinted_chip(ui: &mut Ui, t: &Theme, label: &str, tint: Option<Color32>, selected: bool) -> Response {
-    chip_impl(ui, t, label, tint, selected, None)
+    chip_impl(ui, t, label, tint, None, selected, None)
+}
+
+/// Tinted chip with an optional trailing count badge `(count, accent)`.
+pub fn tinted_chip_badge(
+    ui: &mut Ui,
+    t: &Theme,
+    label: &str,
+    tint: Option<Color32>,
+    badge: Option<(usize, bool)>,
+    selected: bool,
+) -> Response {
+    chip_impl(ui, t, label, tint, badge, selected, None)
 }
 
 /// A chip stretched to `width`, its label centered (e.g. a full-row button
 /// under a row of chips).
 pub fn wide_chip(ui: &mut Ui, t: &Theme, label: &str, selected: bool, width: f32) -> Response {
-    chip_impl(ui, t, label, None, selected, Some(width))
+    chip_impl(ui, t, label, None, None, selected, Some(width))
+}
+
+/// A stretched chip with an optional trailing count badge `(count, accent)`.
+pub fn wide_chip_badge(
+    ui: &mut Ui,
+    t: &Theme,
+    label: &str,
+    badge: Option<(usize, bool)>,
+    selected: bool,
+    width: f32,
+) -> Response {
+    chip_impl(ui, t, label, None, badge, selected, Some(width))
 }
 
 /// The width [`chip`] gives `label`.
 pub fn chip_width(ui: &Ui, label: &str) -> f32 {
-    ui.painter().layout_no_wrap(label.to_string(), font_medium(13.0), Color32::PLACEHOLDER).size().x + 24.0
+    chip_badge_width(ui, label, None)
 }
 
-fn chip_impl(ui: &mut Ui, t: &Theme, label: &str, tint: Option<Color32>, selected: bool, width: Option<f32>) -> Response {
+/// The width [`chip_badge`] gives `label` and `badge`.
+pub fn chip_badge_width(ui: &Ui, label: &str, badge: Option<usize>) -> f32 {
+    let text_w = ui.painter().layout_no_wrap(label.to_string(), font_medium(13.0), Color32::PLACEHOLDER).size().x;
+    let badge_w = badge.map_or(0.0, |n| 6.0 + count_badge_size(ui, n).1.x);
+    text_w + 24.0 + badge_w
+}
+
+fn chip_impl(
+    ui: &mut Ui,
+    t: &Theme,
+    label: &str,
+    tint: Option<Color32>,
+    badge: Option<(usize, bool)>,
+    selected: bool,
+    width: Option<f32>,
+) -> Response {
     let galley = ui.painter().layout_no_wrap(label.to_string(), font_medium(13.0), Color32::PLACEHOLDER);
     let dot = if tint.is_some() { 14.0 } else { 0.0 };
-    let natural = galley.size().x + 24.0 + dot;
+    let badge_laid = badge.map(|(n, accent)| {
+        let (g, sz) = count_badge_size(ui, n);
+        (g, sz, accent)
+    });
+    let badge_w = badge_laid.as_ref().map_or(0.0, |(_, sz, _)| 6.0 + sz.x);
+    let content_w = galley.size().x + badge_w;
+    let natural = content_w + 24.0 + dot;
     let (rect, resp) = ui.allocate_exact_size(vec2(width.map_or(natural, |w| w.max(natural)), control_height(t, 28.0)), Sense::click());
     let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
     let p = ui.painter();
@@ -1182,9 +1304,15 @@ fn chip_impl(ui: &mut Ui, t: &Theme, label: &str, tint: Option<Color32>, selecte
     if let Some(c) = tint {
         p.circle_filled(egui::pos2(rect.left() + 16.0, rect.center().y), 4.0, c);
     }
-    let x = if width.is_some() { rect.center().x - galley.size().x / 2.0 } else { rect.left() + 12.0 + dot };
+    let x = if width.is_some() { rect.center().x - content_w / 2.0 } else { rect.left() + 12.0 + dot };
+    let text_w = galley.size().x;
     let pos = egui::pos2(x, rect.center().y - galley.size().y / 2.0);
     p.galley(pos, galley, color);
+    if let Some((bg_galley, sz, is_accent)) = badge_laid {
+        let bx = x + text_w + 6.0;
+        let brect = Rect::from_center_size(pos2(bx + sz.x / 2.0, rect.center().y), sz);
+        paint_count_badge(p, t, brect, bg_galley, is_accent);
+    }
     focus_ring(ui, t, &resp, rect);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -1203,9 +1331,14 @@ pub fn toggle_chip(ui: &mut Ui, t: &Theme, label: &str, on: &mut bool) -> Respon
 /// Small non-interactive label pill.
 pub fn pill(ui: &mut Ui, text_: &str, fg: Color32, bg: Color32) {
     let galley = ui.painter().layout_no_wrap(text_.to_string(), font_semibold(11.0), fg);
-    let (rect, _) = ui.allocate_exact_size(vec2(galley.size().x + 14.0, 20.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2((galley.size().x + 12.0).max(20.0), 20.0), Sense::hover());
     ui.painter().rect_filled(rect, CornerRadius::same(5), bg);
     ui.painter().galley(rect.center() - galley.size() / 2.0, galley, fg);
+}
+
+/// Muted count pill for section headers and titles.
+pub fn count_pill(ui: &mut Ui, t: &Theme, count: usize) {
+    pill(ui, &count.to_string(), t.text_dim, t.raised);
 }
 
 /// Segmented control: side-by-side buttons, the chosen one accent-tinted
@@ -1292,7 +1425,7 @@ pub fn search_sized(ui: &mut Ui, t: &Theme, value: &mut String, hint: &str, widt
     let height = control_height(t, height);
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let r = t.corner_small();
-    let fill = if t.widget_style == WidgetStyle::Adwaita { ui.visuals().extreme_bg_color } else { t.raised };
+    let fill = t.raised;
     ui.painter().rect_filled(rect, r, fill);
     ui.painter().text(rect.left_center() + vec2(15.0, 0.0), Align2::CENTER_CENTER, crate::icons::SEARCH, font(14.0), t.text_faint);
     let clear_w = if value.is_empty() { 0.0 } else { 26.0 };
@@ -1474,9 +1607,21 @@ pub fn page_title(ui: &mut Ui, t: &Theme, title: &str, subtitle: Option<&str>) {
 
 /// Section header; returns true if the action link was clicked.
 pub fn section(ui: &mut Ui, t: &Theme, title: &str, action: Option<&str>) -> bool {
+    section_impl(ui, t, title, None, action)
+}
+
+/// Section header with a trailing count pill.
+pub fn section_count(ui: &mut Ui, t: &Theme, title: &str, count: usize, action: Option<&str>) -> bool {
+    section_impl(ui, t, title, Some(count), action)
+}
+
+fn section_impl(ui: &mut Ui, t: &Theme, title: &str, count: Option<usize>, action: Option<&str>) -> bool {
     let mut clicked = false;
     ui.horizontal(|ui| {
         ui.label(text_bold(title, 18.0, t.text));
+        if let Some(n) = count {
+            count_pill(ui, t, n);
+        }
         if let Some(a) = action {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let r = ui.add(egui::Label::new(text_medium(a, 13.0, t.text_dim)).sense(Sense::click()));

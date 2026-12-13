@@ -781,7 +781,7 @@ impl Store {
         let copies = ctx.state.cart.as_ref().map(|c| c.iter().filter(|l| l.package_id == pkg).count()).unwrap_or(0);
         ui.add_space(6.0);
         if copies > 0 {
-            let label = if copies > 1 { t!("In cart ({n})", n = copies).to_string() } else { t!("In cart").to_string() };
+            let label = if copies > 1 { t!("In cart · ×{n}", n = copies).to_string() } else { t!("In cart").to_string() };
             if w::button(ui, t, Some(icons::CART), &label, w::Kind::Play, w::Size::Lg).on_hover_text(t!("Add another copy, or make one a gift")).clicked() {
                 self.cart_popup = Some(CartPopup { app: id, package: pkg, name: name.to_string(), price, owned, waiting: false });
             }
@@ -845,7 +845,7 @@ impl Store {
                     close = true;
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if w::button(ui, t, Some(icons::CART), &t!("View my cart ({n})", n = all.len()), w::Kind::Primary, w::Size::Md).clicked() {
+                    if w::button(ui, t, Some(icons::CART), &t!("View my cart · {n}", n = all.len()), w::Kind::Primary, w::Size::Md).clicked() {
                         close = true;
                         self.open(View::Cart);
                     }
@@ -1186,7 +1186,7 @@ fn filter_column(ui: &mut Ui, t: &Theme, active: usize, add: impl FnOnce(&mut Ui
         ui.horizontal(|ui| {
             ui.label(w::caption_text(t, &t!("Filters").to_uppercase()));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let label = if active > 0 { t!("Clear ({n})", n = active) } else { t!("Clear").to_string() };
+                let label = if active > 0 { t!("Clear · {n}", n = active) } else { t!("Clear").to_string() };
                 let r = ui
                     .add_enabled_ui(active > 0, |ui| w::button(ui, t, Some(icons::X), &label, w::Kind::Ghost, w::Size::Sm))
                     .inner

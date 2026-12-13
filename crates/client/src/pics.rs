@@ -295,7 +295,8 @@ pub async fn raw_app_info(conn: &Connection, id: AppId) -> Option<vdf::Obj> {
 
 /// Names of any apps, from their public info (no ownership needed).
 pub async fn names(conn: &Connection, ids: &[AppId]) -> Result<Vec<(AppId, String)>> {
-    let apps = app_info(conn, ids, &HashMap::new()).await?;
+    let tokens = app_tokens(conn, ids).await.unwrap_or_default();
+    let apps = app_info(conn, ids, &tokens).await?;
     Ok(apps.into_iter().filter(|a| a.name != "Unknown").map(|a| (a.app_id, a.name)).collect())
 }
 

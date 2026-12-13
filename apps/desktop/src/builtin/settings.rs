@@ -769,7 +769,10 @@ fn appearance(
         (st.manager.installed.clone(), st.manager.broken.clone())
     };
 
-    ui.label(w::text_semibold(format!("Installed Themes ({})", installed.len()), 15.0, t.text));
+    ui.horizontal(|ui| {
+        ui.label(w::text_semibold("Installed Themes", 15.0, t.text));
+        w::count_pill(ui, t, installed.len());
+    });
     ui.add_space(8.0);
 
     if installed.is_empty() {
@@ -882,7 +885,10 @@ fn appearance(
             .stroke(egui::Stroke::new(1.0, t.away))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(w::text_semibold(format!("{}  Broken Themes ({})", icons::WARNING, broken.len()), 14.0, t.away));
+                ui.horizontal(|ui| {
+                    ui.label(w::text_semibold(format!("{}  Broken Themes", icons::WARNING), 14.0, t.away));
+                    w::pill(ui, &broken.len().to_string(), t.away, t.away.gamma_multiply(0.15));
+                });
                 ui.add_space(6.0);
                 for (path, err) in &broken {
                     ui.label(w::text_medium(path.display().to_string(), 12.5, t.text));

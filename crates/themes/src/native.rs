@@ -486,6 +486,8 @@ fn watch_linux_appearance(
 
     // Watch `gsettings` events and check GTK4 CSS file stamps every 2s so
     // wallpaper-driven theme rewrites apply live without restarting.
+    const GSETTINGS_FALLBACK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(10);
+    let mut last_gsettings_poll = std::time::Instant::now();
     while !stop.load(Ordering::Relaxed) {
         let timeout = if has_css_dir {
             std::time::Duration::from_secs(2)
@@ -550,8 +552,12 @@ fn watch_linux_appearance(
                 }
             }
         }
-        if has_gsettings && (should_poll_gsettings || alive_monitors < total_schemas) {
+        if has_gsettings
+            && (should_poll_gsettings
+                || (alive_monitors < total_schemas && last_gsettings_poll.elapsed() >= GSETTINGS_FALLBACK_INTERVAL))
+        {
             poll_gsettings_once(&mut desktop, &mut gtk_theme);
+            last_gsettings_poll = std::time::Instant::now();
         }
         refresh_native_state(
             &desktop,

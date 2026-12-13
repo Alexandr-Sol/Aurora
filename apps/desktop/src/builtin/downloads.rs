@@ -162,7 +162,7 @@ impl Extension for Downloads {
                 let busy = |id: model::AppId| running(ctx.state).any(|d| d.app_id == id) || ctx.state.download_queue.contains(&id);
                 let mut queue: Vec<_> = ctx.local.games.iter().filter(|g| matches!(g.state, InstallState::UpdateRequired | InstallState::Downloading) && !busy(g.app_id)).collect();
                 queue.sort_by(|a, b| model::cmp_ignore_case(&a.name, &b.name));
-                w::section(ui, &t, &t!("Up next ({n})", n = queue.len()), None);
+                w::section_count(ui, &t, t!("Up next"), queue.len(), None);
                 if queue.is_empty() {
                     w::card(&t).show(ui, |ui| {
                         ui.set_width(ui.available_width());

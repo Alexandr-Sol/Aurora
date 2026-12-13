@@ -168,6 +168,8 @@ pub enum Command {
     QueryServerDetails { addr: String },
     /// Load Steam Community's "Recently Played With" coplay list.
     LoadRecentPlayers,
+    /// Names of apps outside the library (e.g. what a friend started playing).
+    AppNames(Vec<AppId>),
     /// Tell a friend you're typing.
     Typing { to: SteamId },
     /// Fetch recent chat history with a friend.
@@ -428,6 +430,7 @@ impl std::fmt::Debug for Command {
             Command::DiscoverLanServers { request_id } => f.debug_struct("DiscoverLanServers").field("request_id", request_id).finish(),
             Command::QueryServerDetails { addr } => f.debug_struct("QueryServerDetails").field("addr", addr).finish(),
             Command::LoadRecentPlayers => f.write_str("LoadRecentPlayers"),
+            Command::AppNames(ids) => f.debug_tuple("AppNames").field(ids).finish(),
             Command::Typing { to } => f.debug_struct("Typing").field("to", to).finish(),
             Command::LoadHistory { friend } => f.debug_struct("LoadHistory").field("friend", friend).finish(),
             Command::LoadChatGroups => f.write_str("LoadChatGroups"),

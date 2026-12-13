@@ -237,6 +237,8 @@ pub struct SteamApp {
     pub ask_language: Option<i18n::Lang>,
     pub login: crate::login::LoginForm,
     pub toasts: Vec<Toast>,
+    /// Friend-in-game notices waiting for the name of a game outside the library.
+    waiting_game_notices: crate::desktop_notify::Waiting,
     pub friend_filter: String,
     /// An open friend dialog (nickname, server info, remove, block) and the
     /// window it belongs to.
@@ -463,6 +465,7 @@ impl SteamApp {
             ask_language,
             login: Default::default(),
             toasts: Vec::new(),
+            waiting_game_notices: Default::default(),
             friend_filter: String::new(),
             friend_dialog: None,
             back: Vec::new(),
@@ -563,6 +566,10 @@ impl SteamApp {
             self.local = l;
         }
         let now = ctx.input(|i| i.time);
+        // Names of games outside the library arrive after the friend's status.
+        for (title, body) in self.waiting_game_notices.take_ready(&self.state, now) {
+            self.notify(ctx, now, title, body);
+        }
         while let Ok(e) = self.events.try_recv() {
             // Toast-worthy things are decided before state changes.
             if let Event::Message(m) = &e {
@@ -604,8 +611,15 @@ impl SteamApp {
             }
             if let (Event::Personas(list), true) = (&e, self.prefs.toast_friend_activity) {
                 for p in list {
-                    if let Some((title, body)) = crate::desktop_notify::friend_started_playing(&self.state, p) {
-                        self.notify(ctx, now, title, body);
+                    match crate::desktop_notify::friend_started_playing(&self.state, p) {
+                        Some(crate::desktop_notify::FriendGame::Known { title, body }) => self.notify(ctx, now, title, body),
+                        Some(crate::desktop_notify::FriendGame::Unknown { steam_id, title, app_id }) => {
+                            // Ask for the name ourselves too: the session only
+                            // does that for persona updates it received itself.
+                            self.client.send(Command::AppNames(vec![app_id]));
+                            self.waiting_game_notices.add(steam_id, title, app_id, now);
+                        }
+                        None => {}
                     }
                 }
             }
@@ -1837,10 +1851,7 @@ impl eframe::App for SteamApp {
         crate::builtin::chat_render::show_lightbox(&ctx, &self.prefs.theme);
         if !big_picture || self.bigpicture.is_windowed() {
             if signed_in || self.bigpicture.is_windowed() {
-                crate::chrome::set_top_right_inset(
-                    &ctx,
-                    if self.prefs.theme.widget_style == ui::WidgetStyle::Adwaita { 38.0 } else { 3.0 * 46.0 + 8.0 },
-                );
+                crate::chrome::set_top_right_inset(&ctx, crate::chrome::top_right_inset(&self.prefs.theme));
                 crate::chrome::resize_handles(&ctx);
                 crate::chrome::resize_grip(&ctx, &self.prefs.theme);
             }

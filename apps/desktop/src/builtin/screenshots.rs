@@ -327,7 +327,10 @@ impl Extension for Screenshots {
                                 .app_name(app_id)
                                 .map(String::from)
                                 .unwrap_or_else(|| format!("App {app_id}"));
-                            if ui.selectable_label(self.filter_app == Some(app_id), format!("{name} ({count})")).clicked() {
+                            let mut job = egui::text::LayoutJob::default();
+                            job.append(&name, 0.0, egui::TextFormat::simple(w::font(13.0), t.text));
+                            job.append(&format!("  {count}"), 0.0, egui::TextFormat::simple(w::font(12.0), t.text_faint));
+                            if ui.selectable_label(self.filter_app == Some(app_id), job).clicked() {
                                 self.filter_app = Some(app_id);
                             }
                         }
