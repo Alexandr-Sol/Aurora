@@ -131,30 +131,62 @@ fn windows_mode(app: &OwnedApp, install_dir: &Path) -> LaunchMode {
     LaunchMode::Aurora
 }
 
-/// What [`mode_cached`] remembers.
-static MODE_CACHE: Mutex<Option<std::collections::HashMap<(AppId, PathBuf), (Instant, LaunchMode)>>> = Mutex::new(None);
+type ModeKey = (AppId, PathBuf, bool);
+/// What [`mode_cached`] remembers, keyed by `(app, dir, host_ready)` so
+/// opening/closing official Steam takes effect without waiting for `MODE_FRESH`.
+static MODE_CACHE: Mutex<Option<std::collections::HashMap<ModeKey, (Instant, Duration, LaunchMode)>>> = Mutex::new(None);
 /// Games whose mode is being worked out in the background.
-static MODE_PENDING: Mutex<Option<std::collections::HashSet<(AppId, PathBuf)>>> = Mutex::new(None);
+static MODE_PENDING: Mutex<Option<std::collections::HashSet<ModeKey>>> = Mutex::new(None);
+/// Short cache for `headless_host_available() && !official_steam_open()` so
+/// per-frame UI checks don't scan `/proc` or `registry.vdf` every frame.
+static HOST_READY_CACHE: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
 /// How long a remembered mode counts as current.
 const MODE_FRESH: Duration = Duration::from_secs(60);
+const MODE_TRANSIENT_FRESH: Duration = Duration::from_secs(2);
+const HOST_READY_FRESH: Duration = Duration::from_secs(2);
 
-fn mode_lookup(key: &(AppId, PathBuf)) -> Option<(bool, LaunchMode)> {
-    let cache = MODE_CACHE.lock().unwrap();
-    cache.as_ref()?.get(key).map(|(at, m)| (at.elapsed() < MODE_FRESH, m.clone()))
+pub(crate) fn clear_mode_cache() {
+    *MODE_CACHE.lock().unwrap() = None;
+    *HOST_READY_CACHE.lock().unwrap() = None;
 }
 
-fn mode_store(key: (AppId, PathBuf), m: LaunchMode) {
-    MODE_CACHE.lock().unwrap().get_or_insert_with(Default::default).insert(key, (Instant::now(), m));
+fn host_ready_cached() -> bool {
+    let mut cache = HOST_READY_CACHE.lock().unwrap();
+    if let Some((at, ready)) = *cache
+        && at.elapsed() < HOST_READY_FRESH
+    {
+        return ready;
+    }
+    let ready = headless_host_available() && !official_steam_open();
+    *cache = Some((Instant::now(), ready));
+    ready
+}
+
+fn mode_ttl(app: &OwnedApp, mode: &LaunchMode) -> Duration {
+    if app.launch.is_empty() || matches!(mode, LaunchMode::OfficialSteam { anti_cheat } if anti_cheat.starts_with("unknown (")) {
+        MODE_TRANSIENT_FRESH
+    } else {
+        MODE_FRESH
+    }
+}
+
+fn mode_lookup(key: &ModeKey) -> Option<(bool, LaunchMode)> {
+    let cache = MODE_CACHE.lock().unwrap();
+    cache.as_ref()?.get(key).map(|(at, ttl, m)| (at.elapsed() < *ttl, m.clone()))
+}
+
+fn mode_store(key: ModeKey, ttl: Duration, m: LaunchMode) {
+    MODE_CACHE.lock().unwrap().get_or_insert_with(Default::default).insert(key, (Instant::now(), ttl, m));
 }
 
 /// Work the mode out on a background thread (once at a time per game,
 /// capped at a small number of concurrent refresh threads).
-fn mode_refresh(app: &OwnedApp, install_dir: &Path) {
+fn mode_refresh(app: &OwnedApp, install_dir: &Path, host_ready: bool) {
     use std::sync::atomic::{AtomicUsize, Ordering};
     const MAX_MODE_WORKERS: usize = 4;
     static ACTIVE_WORKERS: AtomicUsize = AtomicUsize::new(0);
 
-    let key = (app.app_id, install_dir.to_path_buf());
+    let key = (app.app_id, install_dir.to_path_buf(), host_ready);
     let prev = ACTIVE_WORKERS.fetch_add(1, Ordering::AcqRel);
     if prev >= MAX_MODE_WORKERS {
         ACTIVE_WORKERS.fetch_sub(1, Ordering::AcqRel);
@@ -166,8 +198,9 @@ fn mode_refresh(app: &OwnedApp, install_dir: &Path) {
     }
     let (owned, k) = (app.clone(), key.clone());
     let spawned = std::thread::Builder::new().name("launch-mode".into()).spawn(move || {
-        let m = mode(&owned, &k.1);
-        mode_store(k.clone(), m);
+        let m = mode_with_host(&owned, &k.1, 0, k.2);
+        let ttl = mode_ttl(&owned, &m);
+        mode_store(k.clone(), ttl, m);
         MODE_PENDING.lock().unwrap().get_or_insert_with(Default::default).remove(&k);
         ACTIVE_WORKERS.fetch_sub(1, Ordering::AcqRel);
     });
@@ -180,30 +213,36 @@ fn mode_refresh(app: &OwnedApp, install_dir: &Path) {
 /// [`mode`], remembered: a stale answer is returned at once and refreshed in
 /// the background. Only the very first ask for a game waits for it.
 pub fn mode_cached(app: &OwnedApp, install_dir: &Path) -> LaunchMode {
-    let key = (app.app_id, install_dir.to_path_buf());
+    let host_ready = host_ready_cached();
+    let key = (app.app_id, install_dir.to_path_buf(), host_ready);
     match mode_lookup(&key) {
         Some((fresh, m)) => {
             if !fresh {
-                mode_refresh(app, install_dir);
+                mode_refresh(app, install_dir, host_ready);
             }
             m
         }
         None => {
-            let m = mode(app, install_dir);
-            mode_store(key, m.clone());
+            let m = mode_with_host(app, install_dir, 0, host_ready);
+            mode_store(key, mode_ttl(app, &m), m.clone());
             m
         }
     }
 }
 
 /// [`mode_cached`] for UI drawn every frame: never waits (reading the install
-/// folder can take tens of milliseconds); `None` until the first answer is in.
-pub fn mode_peek(app: &OwnedApp, install_dir: &Path) -> Option<LaunchMode> {
-    let found = mode_lookup(&(app.app_id, install_dir.to_path_buf()));
-    if !found.as_ref().is_some_and(|(fresh, _)| *fresh) {
-        mode_refresh(app, install_dir);
+/// folder can take tens of milliseconds); returns `(mode, refreshing)` where
+/// `refreshing` is `true` while a background update is in flight.
+pub fn mode_peek(app: &OwnedApp, install_dir: &Path) -> (Option<LaunchMode>, bool) {
+    let host_ready = host_ready_cached();
+    let key = (app.app_id, install_dir.to_path_buf(), host_ready);
+    let found = mode_lookup(&key);
+    let stale = !found.as_ref().is_some_and(|(fresh, _)| *fresh);
+    if stale {
+        mode_refresh(app, install_dir, host_ready);
     }
-    found.map(|(_, m)| m)
+    let refreshing = stale || MODE_PENDING.lock().unwrap().as_ref().is_some_and(|p| p.contains(&key));
+    (found.map(|(_, m)| m), refreshing)
 }
 
 // ---------------------------------------------------------- anti-cheat
@@ -372,7 +411,7 @@ pub fn mark_steam_drm(app_id: AppId) -> bool {
     }
     let _ = std::fs::write(&path, text);
     if let Some(map) = MODE_CACHE.lock().unwrap().as_mut() {
-        map.retain(|(id, _), _| *id != app_id);
+        map.retain(|(id, _, _), _| *id != app_id);
     }
     true
 }
@@ -2498,7 +2537,7 @@ static PREFER_OFFICIAL: std::sync::atomic::AtomicBool = std::sync::atomic::Atomi
 /// that refuse to run without it). Off by default.
 pub fn set_prefer_official(on: bool) {
     if PREFER_OFFICIAL.swap(on, std::sync::atomic::Ordering::Relaxed) != on {
-        *MODE_CACHE.lock().unwrap() = None;
+        clear_mode_cache();
     }
 }
 
@@ -2531,6 +2570,7 @@ static PROTON_OVERRIDE: Mutex<Option<String>> = Mutex::new(None);
 /// Force a specific Proton for every Proton launch; `None`/empty = automatic.
 pub fn set_proton_override(name: Option<String>) {
     *PROTON_OVERRIDE.lock().unwrap() = name.filter(|s| !s.is_empty());
+    clear_mode_cache();
     crate::preferences_changed();
 }
 
@@ -2570,7 +2610,7 @@ pub fn set_app_proton(app: AppId, name: Option<String>) {
     drop(map);
     if changed {
         // A forced Proton can turn a native game into a Proton one.
-        *MODE_CACHE.lock().unwrap() = None;
+        clear_mode_cache();
     }
     crate::preferences_changed();
 }
@@ -2587,7 +2627,7 @@ pub fn app_protons() -> std::collections::BTreeMap<AppId, String> {
 
 pub fn set_app_protons(map: std::collections::BTreeMap<AppId, String>) {
     *PROTON_PER_APP.lock().unwrap() = map;
-    *MODE_CACHE.lock().unwrap() = None;
+    clear_mode_cache();
     crate::preferences_changed();
 }
 
@@ -3320,8 +3360,13 @@ mod win {
     pub fn delete_value(_: &str, _: &str) -> Result<(), String> {
         Ok(())
     }
+    pub(super) fn proc_stat_alive(stat: &str) -> bool {
+        stat.rsplit_once(')')
+            .and_then(|(_, rest)| rest.split_whitespace().next())
+            .is_some_and(|state| !matches!(state, "Z" | "X" | "x"))
+    }
     pub fn is_alive(pid: u32) -> bool {
-        pid != 0 && Path::new(&format!("/proc/{pid}")).exists()
+        pid != 0 && std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|s| proc_stat_alive(&s))
     }
     pub fn is_steam_process(pid: u32) -> bool {
         is_alive(pid) && std::fs::read_to_string(format!("/proc/{pid}/comm")).is_ok_and(|c| c.trim() == "steam")
@@ -4186,6 +4231,37 @@ mod tests {
         let second = HostCount::acquire().expect("stopping host should hand off once dropped");
         releaser.join().unwrap();
         drop(second);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn proc_stat_rejects_zombie_and_dead_processes() {
+        assert!(win::proc_stat_alive("1234 (steam) S 1 1234 1234 0 -1"));
+        assert!(win::proc_stat_alive("1234 (steam (web)) R 1 1234"));
+        assert!(!win::proc_stat_alive("1234 (steam) Z 1 1234"));
+        assert!(!win::proc_stat_alive("1234 (steam) X 1 1234"));
+        assert!(!win::proc_stat_alive("malformed"));
+    }
+
+    #[test]
+    fn mode_cache_separates_host_ready_and_shortens_transient_ttl() {
+        let dir = PathBuf::from("/tmp/aurora-mode-cache-test");
+        let empty = OwnedApp { app_id: 9_999_001, ..Default::default() };
+        let full = OwnedApp {
+            app_id: 9_999_001,
+            launch: vec![model::LaunchOption { executable: "game.exe".into(), os_list: "windows".into(), ..Default::default() }],
+            ..Default::default()
+        };
+        assert_eq!(mode_ttl(&empty, &LaunchMode::OfficialSteam { anti_cheat: "Steam for Linux".into() }), MODE_TRANSIENT_FRESH);
+        assert_eq!(mode_ttl(&full, &LaunchMode::OfficialSteam { anti_cheat: "unknown (install folder unreadable)".into() }), MODE_TRANSIENT_FRESH);
+        assert_eq!(mode_ttl(&full, &LaunchMode::HeadlessHost { steam_drm: false }), MODE_FRESH);
+
+        mode_store((full.app_id, dir.clone(), false), MODE_FRESH, LaunchMode::OfficialSteam { anti_cheat: "Steam for Linux".into() });
+        mode_store((full.app_id, dir.clone(), true), MODE_FRESH, LaunchMode::HeadlessHost { steam_drm: false });
+        assert_eq!(mode_lookup(&(full.app_id, dir.clone(), false)).map(|(_, m)| m), Some(LaunchMode::OfficialSteam { anti_cheat: "Steam for Linux".into() }));
+        assert_eq!(mode_lookup(&(full.app_id, dir.clone(), true)).map(|(_, m)| m), Some(LaunchMode::HeadlessHost { steam_drm: false }));
+        clear_mode_cache();
+        assert_eq!(mode_lookup(&(full.app_id, dir, true)), None);
     }
 }
 

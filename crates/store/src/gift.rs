@@ -64,8 +64,9 @@ impl StoreClient {
             check.verdict = Verdict::Unknown("no country".into());
             return Ok(check);
         };
-        check.yours = self.base_price(app, my_country).await?;
-        check.theirs = self.base_price(app, &cc).await?;
+        let (yours, theirs) = tokio::try_join!(self.base_price(app, my_country), self.base_price(app, &cc))?;
+        check.yours = yours;
+        check.theirs = theirs;
         let (Some((mine, my_cur)), Some((theirs, their_cur))) = (check.yours.clone(), check.theirs.clone()) else {
             check.verdict = Verdict::Unknown("no price".into());
             return Ok(check);

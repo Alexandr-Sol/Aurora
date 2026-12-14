@@ -27,10 +27,10 @@ const FRESH_FOR: Duration = Duration::from_secs(3 * 24 * 60 * 60);
 /// Cache size limit; trimmed back to 80% of it, oldest first.
 const MAX_BYTES: u64 = 512 * 1024 * 1024;
 /// Downloads at once (Steam's CDN drops connections when flooded).
-const PARALLEL: usize = 8;
+const PARALLEL: usize = 16;
 /// Textures not drawn (or prefetched) for this long are unloaded.
 const MAX_TEXTURE_BYTES: usize = 96 * 1024 * 1024;
-const UNUSED_FOR: Duration = Duration::from_secs(5);
+const UNUSED_FOR: Duration = Duration::from_secs(30);
 /// Failed in-memory entries expire after this TTL so transient errors can retry,
 /// and the failed-entry set is capped to avoid unbounded growth in long sessions.
 const FAILED_TTL: Duration = Duration::from_secs(120);
@@ -292,7 +292,7 @@ impl BytesLoader for ImageCache {
                 DiskHit::Miss => (false, Meta::default()),
             };
             // 2. Download, or revalidate an old copy.
-            let _slot = slots.acquire().await;
+            let slot = slots.acquire().await;
             let mut req = http.get(&uri);
             if has_saved {
                 if let Some(etag) = &meta.etag {
@@ -310,6 +310,7 @@ impl BytesLoader for ImageCache {
                         !is_public_ip(a.ip())
                     }
                 }) => {
+                    drop(slot);
                     if let Some(addr) = resp.remote_addr() {
                         tracing::warn!("image_cache: blocked response from non-public IP {addr} for {uri}");
                     }
@@ -318,6 +319,7 @@ impl BytesLoader for ImageCache {
                     }
                 }
                 Ok(resp) if resp.status() == reqwest::StatusCode::NOT_MODIFIED => {
+                    drop(slot);
                     // Still current: mark it fresh again.
                     let touch_path = path.clone();
                     let _ = tokio::task::spawn_blocking(move || {
@@ -330,7 +332,9 @@ impl BytesLoader for ImageCache {
                 Ok(resp) if resp.status().is_success() => {
                     let header = |name| resp.headers().get(name).and_then(|v: &reqwest::header::HeaderValue| v.to_str().ok()).map(String::from);
                     let meta = Meta { mime: header(reqwest::header::CONTENT_TYPE), etag: header(reqwest::header::ETAG), last_modified: header(reqwest::header::LAST_MODIFIED) };
-                    match read_image_bytes(resp).await {
+                    let bytes = read_image_bytes(resp).await;
+                    drop(slot);
+                    match bytes {
                         Ok(bytes) => {
                             let shared = Bytes::from(bytes);
                             let mime = meta.mime.clone();
@@ -355,6 +359,7 @@ impl BytesLoader for ImageCache {
                 }
                 Ok(resp) if !has_saved => {
                     let status = resp.status();
+                    drop(slot);
                     // Remember pictures that don't exist (not server hiccups).
                     let disk_cached = matches!(status.as_u16(), 403 | 404 | 410);
                     if disk_cached {
@@ -371,9 +376,12 @@ impl BytesLoader for ImageCache {
                     }
                     done(Entry::Failed { err: format!("HTTP {status}"), at: std::time::Instant::now(), disk_cached });
                 }
-                Err(e) if !has_saved => done(Entry::Failed { err: e.to_string(), at: std::time::Instant::now(), disk_cached: false }),
+                Err(e) if !has_saved => {
+                    drop(slot);
+                    done(Entry::Failed { err: e.to_string(), at: std::time::Instant::now(), disk_cached: false });
+                }
                 // Offline or the server hiccuped: keep showing the saved copy.
-                _ => {}
+                _ => drop(slot),
             }
         });
         Ok(BytesPoll::Pending { size: None })
@@ -732,6 +740,8 @@ fn build_http_client() -> reqwest::Client {
     reqwest::Client::builder()
         .user_agent(concat!("Aurora/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(30))
+        .http2_adaptive_window(true)
+        .pool_max_idle_per_host(PARALLEL)
         .redirect(redirect)
         .dns_resolver(Arc::new(PublicDnsResolver))
         .build()
@@ -757,6 +767,8 @@ fn build_trusted_https_client() -> reqwest::Client {
     reqwest::Client::builder()
         .user_agent(concat!("Aurora/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(30))
+        .http2_adaptive_window(true)
+        .pool_max_idle_per_host(PARALLEL)
         .https_only(true)
         .redirect(redirect)
         .dns_resolver(Arc::new(TrustedSteamCdnDnsResolver))

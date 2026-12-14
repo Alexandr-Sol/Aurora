@@ -70,11 +70,11 @@ impl StoreClient {
         // In the interface language; English when Steam has no list for it
         // (it answers an unknown language with an empty one) or the request
         // fails, and English names fill any gaps.
-        let local = self.tag_list(&self.language).await;
         if self.language == "english" {
-            return local;
+            return self.tag_list("english").await;
         }
-        let mut names = self.tag_list("english").await.unwrap_or_default();
+        let (local, english) = tokio::join!(self.tag_list(&self.language), self.tag_list("english"));
+        let mut names = english.unwrap_or_default();
         match local {
             Ok(l) => names.extend(l),
             Err(e) if names.is_empty() => return Err(e),

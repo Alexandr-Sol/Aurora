@@ -182,8 +182,7 @@ impl StoreClient {
 impl StoreClient {
     /// Cards (price, art, reviews) for specific apps, e.g. a wishlist.
     pub async fn items(&self, ids: &[AppId]) -> Result<Vec<QueryItem>> {
-        let mut out = Vec::new();
-        for chunk in ids.chunks(100) {
+        let futs = ids.chunks(100).map(|chunk| async move {
             let input = serde_json::json!({
                 "ids": chunk.iter().map(|id| serde_json::json!({ "appid": id })).collect::<Vec<_>>(),
                 "context": { "language": self.language, "country_code": self.country.to_uppercase() },
@@ -198,9 +197,10 @@ impl StoreClient {
                 .error_for_status()?
                 .json()
                 .await?;
-            out.extend(resp.response.store_items.into_iter().filter(|i| i.appid != 0).map(QueryItem::from));
-        }
-        Ok(out)
+            Ok::<_, crate::Error>(resp.response.store_items.into_iter().filter(|i| i.appid != 0).map(QueryItem::from))
+        });
+        let chunks = futures_util::future::try_join_all(futs).await?;
+        Ok(chunks.into_iter().flatten().collect())
     }
 
     /// Names and art for packages (cart lines are packages, not apps).

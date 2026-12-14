@@ -452,6 +452,7 @@ impl State {
                     }
                 }
                 self.apps = Some(apps.iter().map(|a| (a.app_id, a.clone())).collect());
+                crate::launch::clear_mode_cache();
             }
             Event::Friends(list) => self.friends = list.iter().copied().collect(),
             Event::Personas(list) => {

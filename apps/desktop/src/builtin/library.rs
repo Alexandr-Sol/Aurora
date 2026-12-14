@@ -2697,9 +2697,11 @@ impl Library {
                         // Where the game's Steam features come from (see docs/steam-compatibility.md).
                         // Worked out in the background: reading the install folder
                         // would hold up the frame (the stat appears a moment later).
-                        let mode = owned.as_ref().and_then(|o| client::launch_mode_peek(o, &g.install_dir));
-                        if owned.is_some() && mode.is_none() {
+                        let (mode, refreshing) = owned.as_ref().map(|o| client::launch_mode_peek(o, &g.install_dir)).unwrap_or((None, false));
+                        if owned.is_some() && (mode.is_none() || refreshing) {
                             ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+                        } else if matches!(mode, Some(client::LaunchMode::OfficialSteam { .. })) {
+                            ui.ctx().request_repaint_after(std::time::Duration::from_secs(2));
                         }
                         if let Some(mode) = mode {
                             let (mode, why) = match mode {
@@ -3786,6 +3788,9 @@ impl Library {
             ui.add_space(6.0);
             let headless = ctx.state.online()
                 && ctx.state.apps.as_ref().and_then(|a| a.get(&id)).is_some_and(|o| matches!(client::launch_mode_cached(o, &install_dir), client::LaunchMode::HeadlessHost { .. }));
+            if ctx.state.online() && !headless {
+                ui.ctx().request_repaint_after(std::time::Duration::from_secs(2));
+            }
             let body = if headless {
                 t!("{name} gets its Steam features (and Steam DRM check) from your own Steam. Aurora starts a limited, windowless copy of it — no store, friends or web browser — signs in, and closes it again when you quit the game.", name = name)
             } else {

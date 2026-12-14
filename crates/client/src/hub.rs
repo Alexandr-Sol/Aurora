@@ -799,40 +799,55 @@ async fn item(conn: &Connection, me: SteamId, file_id: u64, language: &str) -> R
             it.previews.push(Preview { url, youtube: yt });
         }
     }
-    // Required items: one more lookup for their names.
+    // Required items, change notes, and the user's vote in parallel.
     let mut children: Vec<_> = d.children.iter().filter(|c| c.file_type() == 0).collect();
     children.sort_by_key(|c| c.sortorder());
     let ids: Vec<u64> = children.iter().map(|c| c.publishedfileid()).collect();
-    if !ids.is_empty() {
-        if let Ok(list) = details(conn, ids.clone(), language, false).await {
-            let by_id: HashMap<u64, FileEntry> = list.iter().filter(|c| c.result() == 1).map(|c| (c.publishedfileid(), entry(c))).collect();
-            it.required = ids.iter().filter_map(|i| by_id.get(i).cloned()).collect();
+    let req_fut = async {
+        if ids.is_empty() {
+            return None;
         }
-    }
-    // Change notes (Workshop items only; guides have none).
-    if it.file_type == 0 {
+        details(conn, ids.clone(), language, false).await.ok()
+    };
+    let changes_fut = async {
+        if it.file_type != 0 {
+            return None;
+        }
         let req = CPublishedFileGetChangeHistoryRequest { publishedfileid: Some(file_id), total_only: Some(false), startindex: Some(0), count: Some(10), language: Some(language_id(language)) };
-        if let Ok(r) = conn.call::<_, CPublishedFileGetChangeHistoryResponse>("PublishedFile.GetChangeHistory#1", &req).await {
-            it.change_total = r.total();
-            it.change_notes = r.changes.iter().map(|c| ChangeNote { time: c.timestamp() as u64, text: c.change_description().to_string() }).collect();
+        conn.call::<_, CPublishedFileGetChangeHistoryResponse>("PublishedFile.GetChangeHistory#1", &req).await.ok()
+    };
+    let vote_fut = async {
+        if me == 0 {
+            return None;
         }
+        conn.call::<_, CPublishedFileGetUserVoteSummaryResponse>("PublishedFile.GetUserVoteSummary#1", &CPublishedFileGetUserVoteSummaryRequest { publishedfileids: vec![file_id] }).await.ok()
+    };
+    let (req_list, changes, vote) = tokio::join!(req_fut, changes_fut, vote_fut);
+    if let Some(list) = req_list {
+        let by_id: HashMap<u64, FileEntry> = list.iter().filter(|c| c.result() == 1).map(|c| (c.publishedfileid(), entry(c))).collect();
+        it.required = ids.iter().filter_map(|i| by_id.get(i).cloned()).collect();
     }
-    if me != 0 {
-        if let Ok(r) = conn.call::<_, CPublishedFileGetUserVoteSummaryResponse>("PublishedFile.GetUserVoteSummary#1", &CPublishedFileGetUserVoteSummaryRequest { publishedfileids: vec![file_id] }).await {
-            if let Some(s) = r.summaries.first() {
-                it.my_vote = if s.vote_for() { Some(true) } else if s.vote_against() { Some(false) } else { None };
-            }
+    if let Some(r) = changes {
+        it.change_total = r.total();
+        it.change_notes = r.changes.iter().map(|c| ChangeNote { time: c.timestamp() as u64, text: c.change_description().to_string() }).collect();
+    }
+    if let Some(r) = vote {
+        if let Some(s) = r.summaries.first() {
+            it.my_vote = if s.vote_for() { Some(true) } else if s.vote_against() { Some(false) } else { None };
         }
     }
     Ok(it)
 }
 
 async fn achievements(conn: &Connection, steam_id: SteamId, app_id: AppId, language: &str) -> Result<Vec<model::Achievement>, String> {
-    let schema: CPlayerGetGameAchievementsResponse = conn
-        .call("Player.GetGameAchievements#1", &CPlayerGetGameAchievementsRequest { appid: Some(app_id), language: Some(language.to_string()), hash_only: Some(false) })
-        .await
-        .map_err(|e| e.to_string())?;
-    let theirs: CPlayerGetUserAchievementsResponse = match conn.call("Player.GetUserAchievements#1", &CPlayerGetUserAchievementsRequest { steamid: Some(steam_id), appid: Some(app_id) }).await {
+    let schema_req = CPlayerGetGameAchievementsRequest { appid: Some(app_id), language: Some(language.to_string()), hash_only: Some(false) };
+    let user_req = CPlayerGetUserAchievementsRequest { steamid: Some(steam_id), appid: Some(app_id) };
+    let (schema, theirs) = tokio::join!(
+        conn.call::<_, CPlayerGetGameAchievementsResponse>("Player.GetGameAchievements#1", &schema_req),
+        conn.call::<_, CPlayerGetUserAchievementsResponse>("Player.GetUserAchievements#1", &user_req),
+    );
+    let schema = schema.map_err(|e| e.to_string())?;
+    let theirs = match theirs {
         Ok(r) => r,
         Err(net::Error::EResult(code, _)) if code == net::eresult::ACCESS_DENIED => return Err("private".into()),
         Err(e) => return Err(e.to_string()),
