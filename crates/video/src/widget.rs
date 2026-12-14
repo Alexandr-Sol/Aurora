@@ -29,6 +29,8 @@ pub(crate) struct UiState {
     menu: bool,
     /// When this player was first shown.
     shown: Option<f64>,
+    /// When the first video frame appeared (for crossfade from poster).
+    first_frame: Option<f64>,
     fs_logged: bool,
     fs_focused: bool,
 }
@@ -150,14 +152,21 @@ fn draw(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, poster: &str, fullsc
     let status = p.status();
     let first_shown = *p.ui.shown.get_or_insert(now);
 
-    // Picture, letterboxed; the poster until the first frame.
+    // Picture, letterboxed; the poster until the first frame, then crossfade.
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, radius, Color32::BLACK);
     match p.texture() {
         Some((id, size)) if size.x > 0.0 && size.y > 0.0 => {
+            let t0 = *p.ui.first_frame.get_or_insert(now);
+            let alpha = ((now - t0) / 0.18).clamp(0.0, 1.0) as f32;
+            if alpha < 1.0 {
+                w::paint_cover(ui, rect, poster, radius);
+                ctx.request_repaint();
+            }
             let s = (rect.width() / size.x).min(rect.height() / size.y);
             let r = Rect::from_center_size(rect.center(), size * s);
-            painter.add(egui::epaint::RectShape::filled(r, if r.width() >= rect.width() - 1.0 { radius } else { CornerRadius::ZERO }, Color32::WHITE).with_texture(id, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))));
+            let tint = Color32::from_white_alpha((alpha * 255.0).round() as u8);
+            painter.add(egui::epaint::RectShape::filled(r, if r.width() >= rect.width() - 1.0 { radius } else { CornerRadius::ZERO }, tint).with_texture(id, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))));
         }
         _ => {
             w::paint_cover(ui, rect, poster, radius);
@@ -208,7 +217,8 @@ fn draw(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, poster: &str, fullsc
     let st = &mut p.ui;
     let busy = matches!(status, Status::Loading | Status::Buffering) && now - first_shown > 0.2;
     if busy {
-        egui::Spinner::new().size(36.0).color(Color32::WHITE).paint_at(ui, Rect::from_center_size(rect.center(), vec2(36.0, 36.0)));
+        painter.circle_filled(rect.center(), 26.0, Color32::from_black_alpha(120));
+        egui::Spinner::new().size(32.0).color(Color32::WHITE).paint_at(ui, Rect::from_center_size(rect.center(), vec2(32.0, 32.0)));
     } else if matches!(status, Status::Paused | Status::Ended) && st.drag.is_none() {
         painter.circle_filled(rect.center(), 34.0, Color32::from_black_alpha(160));
         let (icon, dx) = if status == Status::Ended { (REPLAY, 0.0) } else { (PLAY, 3.0) };

@@ -311,10 +311,15 @@ pub fn paint_cover(ui: &Ui, rect: Rect, url: &str, radius: CornerRadius) -> bool
     paint_cover_state(ui, rect, url, radius) == ImageState::Ready
 }
 
+fn fade_alpha(ui: &Ui, url: &str, ready: bool) -> f32 {
+    ui.ctx().animate_bool_with_time(egui::Id::unique(("img-fade", url)), ready, 0.16)
+}
+
 fn paint_cover_state(ui: &Ui, rect: Rect, url: &str, radius: CornerRadius) -> ImageState {
     let (state, texture) = load(ui, url, rect.size(), true);
+    let alpha = fade_alpha(ui, url, texture.is_some());
     if let Some(texture) = texture {
-        paint_cover_texture(ui, rect, texture, radius);
+        paint_cover_texture_zoom_alpha(ui, rect, texture, radius, 1.0, alpha);
     }
     state
 }
@@ -359,11 +364,15 @@ pub fn paint_cover_first_zoom(ui: &Ui, rect: Rect, urls: &[&str], radius: Corner
     for url in urls {
         match load(ui, url, rect.size(), true) {
             (_, Some(texture)) => {
-                paint_cover_texture_zoom(ui, rect, texture, radius, zoom);
+                let alpha = fade_alpha(ui, url, true);
+                paint_cover_texture_zoom_alpha(ui, rect, texture, radius, zoom, alpha);
                 return true;
             }
             (ImageState::Missing, _) => continue,
-            _ => return false,
+            _ => {
+                fade_alpha(ui, url, false);
+                return false;
+            }
         }
     }
     false
@@ -474,10 +483,12 @@ pub fn paint_contain(ui: &Ui, rect: Rect, url: &str, align: Align2) -> bool {
     if !near_screen(ui.clip_rect(), rect) {
         return false;
     }
-    let (_, Some(texture)) = load(ui, url, rect.size(), false) else {
+    let (_, texture) = load(ui, url, rect.size(), false);
+    let alpha = fade_alpha(ui, url, texture.is_some());
+    let Some(texture) = texture else {
         return false;
     };
-    paint_contain_texture(ui, rect, texture, align);
+    paint_contain_texture_alpha(ui, rect, texture, align, alpha);
     true
 }
 
@@ -892,9 +903,21 @@ pub fn image_or_title(ui: &Ui, t: &Theme, rect: Rect, url: &str, title: &str, ra
     if !near_screen(ui.clip_rect(), rect) {
         return;
     }
-    match paint_cover_state(ui, rect, url, radius) {
-        ImageState::Ready => {}
-        ImageState::Loading => skeleton(ui, t, rect, radius),
+    let (state, texture) = load(ui, url, rect.size(), true);
+    match state {
+        ImageState::Ready => {
+            let alpha = fade_alpha(ui, url, true);
+            if alpha < 1.0 {
+                skeleton(ui, t, rect, radius);
+            }
+            if let Some(texture) = texture {
+                paint_cover_texture_zoom_alpha(ui, rect, texture, radius, 1.0, alpha);
+            }
+        }
+        ImageState::Loading => {
+            fade_alpha(ui, url, false);
+            skeleton(ui, t, rect, radius);
+        }
         ImageState::Missing => placeholder(ui, t, rect, title, radius),
     }
 }
