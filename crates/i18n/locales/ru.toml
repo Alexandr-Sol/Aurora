@@ -2241,7 +2241,7 @@
 "No filters are on" = "Фильтры не выбраны"
 "{count} user reviews" = "{count} обзоров пользователей"
 "Ends in {n} hours" = "Заканчивается через {n} ч."
-"Offer ends {date}" = "Предложение действует до {date}"
+"Offer ends {date}" = "Скидка до {date}"
 "Search the store" = "Поиск в магазине"
 "See all results for “{q}”" = "Все результаты для «{q}»"
 "Steam didn't send a queue. Try again in a moment." = "Steam не прислал список. Попробуйте снова через мгновение."

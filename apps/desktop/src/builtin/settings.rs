@@ -177,12 +177,13 @@ impl Extension for Settings {
 
     fn page(&mut self, _page: &str, ui: &mut Ui, ctx: &mut Ctx) {
         let t = ctx.theme.clone();
-        egui::Panel::left("settings-nav")
+        let adwaita = t.widget_style == ui::WidgetStyle::Adwaita;
+        let nav_resp = egui::Panel::left("settings-nav")
             .exact_size(240.0)
             .resizable(false)
             .frame(
                 egui::Frame::new()
-                    .fill(t.chrome)
+                    .fill(if adwaita { t.bg } else { t.chrome })
                     .corner_radius(crate::theme_renderer::panel_window_rounding(ui, themes::PanelSide::Left))
                     .inner_margin(Margin { left: 14, right: 12, top: 24, bottom: 10 }),
             )
@@ -204,9 +205,22 @@ impl Extension for Settings {
                             let on = self.section == s;
                             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
                             if on || resp.hovered() {
-                                ui.painter().rect_filled(r, t.corner_small(), if on { w::active_fill(&t) } else { t.raised });
+                                let fill = if adwaita {
+                                    if on { w::active_fill(&t) } else { t.text.gamma_multiply(0.05) }
+                                } else if on {
+                                    w::active_fill(&t)
+                                } else {
+                                    t.raised
+                                };
+                                ui.painter().rect_filled(r, t.corner_small(), fill);
                             }
-                            let c = if on { t.accent } else if resp.hovered() { t.text } else { t.text_dim };
+                            let c = if on {
+                                if adwaita { t.text } else { t.accent }
+                            } else if resp.hovered() {
+                                t.text
+                            } else {
+                                t.text_dim
+                            };
                             ui.painter().text(egui::pos2(r.left() + 18.0, r.center().y), egui::Align2::CENTER_CENTER, icon, w::font(16.0), c);
                             ui.painter().text(egui::pos2(r.left() + 40.0, r.center().y), egui::Align2::LEFT_CENTER, i18n::tr_dyn(label), w::font_medium(13.5), c);
                             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -217,6 +231,10 @@ impl Extension for Settings {
                     });
                 });
             });
+        if adwaita {
+            let r = nav_resp.response.rect;
+            ui.painter().vline(r.right(), r.top()..=r.bottom(), egui::Stroke::new(1.0, t.border));
+        }
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(t.bg).corner_radius(crate::theme_renderer::panel_window_rounding(ui, themes::PanelSide::Center)))
             .show(ui, |ui| {

@@ -91,38 +91,54 @@ fn viewport_ui(app: &mut SteamApp, ui: &mut Ui, actions: &mut Vec<Action>) {
     let wr = crate::chrome::window_rounding(ui.ctx());
     // No title bar row, like Steam's friends window: the window buttons
     // sit in the header (top right), and the header drags the window.
+    let adwaita = t.widget_style == ui::WidgetStyle::Adwaita;
+    let list_bg = if adwaita { t.bg } else { t.chrome };
+    let list_margin = if adwaita { Margin::ZERO } else { Margin { left: 14, right: 14, top: 12, bottom: 8 } };
     if let Some(target) = app.friends_window.chat {
-        egui::Panel::left("fw-list")
+        let panel_resp = egui::Panel::left("fw-list")
             .exact_size(340.0)
             .resizable(false)
             .frame(
                 egui::Frame::new()
-                    .fill(t.chrome)
+                    .fill(list_bg)
                     .corner_radius(egui::CornerRadius { nw: wr.nw, ne: 0, sw: wr.sw, se: 0 })
-                    .inner_margin(Margin { left: 14, right: 14, top: 12, bottom: 8 }),
+                    .inner_margin(list_margin),
             )
             .show(ui, |ui| list(app, ui, actions));
+        let split_x = panel_resp.response.rect.right();
+        let split_y = panel_resp.response.rect.y_range();
+        let central_margin = if adwaita { Margin::ZERO } else { Margin { left: 16, right: 0, top: 0, bottom: 16 } };
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
                     .fill(t.bg)
                     .corner_radius(egui::CornerRadius { nw: 0, ne: wr.ne, sw: 0, se: wr.se })
-                    .inner_margin(Margin { left: 16, right: 0, top: 0, bottom: 16 }),
+                    .inner_margin(central_margin),
             )
             .show(ui, |ui| {
-                // Window buttons on the top edge of the chat side.
-                let top = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(ui.max_rect().width(), 30.0));
-                crate::chrome::drag_area(ui, top, true);
-                ui.allocate_ui_with_layout(top.size(), Layout::right_to_left(Align::Min), |ui| crate::chrome::window_buttons(ui, &t, 30.0, true));
-                ui.add_space(4.0);
-                egui::Frame::new().inner_margin(Margin { left: 0, right: 16, top: 0, bottom: 0 }).show(ui, |ui| match target {
-                    ChatTarget::Friend(id) => chat(app, ui, actions, id),
-                    ChatTarget::Group(gid) => group_panel(app, ui, actions, gid),
-                });
+                if adwaita {
+                    match target {
+                        ChatTarget::Friend(id) => chat_adwaita(app, ui, actions, id, wr),
+                        ChatTarget::Group(gid) => group_panel_adwaita(app, ui, actions, gid, wr),
+                    }
+                } else {
+                    // Window buttons on the top edge of the chat side.
+                    let top = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(ui.max_rect().width(), 30.0));
+                    crate::chrome::drag_area(ui, top, true);
+                    ui.allocate_ui_with_layout(top.size(), Layout::right_to_left(Align::Min), |ui| crate::chrome::window_buttons(ui, &t, 30.0, true));
+                    ui.add_space(4.0);
+                    egui::Frame::new().inner_margin(Margin { left: 0, right: 16, top: 0, bottom: 0 }).show(ui, |ui| match target {
+                        ChatTarget::Friend(id) => chat(app, ui, actions, id),
+                        ChatTarget::Group(gid) => group_panel(app, ui, actions, gid),
+                    });
+                }
             });
+        if adwaita {
+            ui.painter().vline(split_x, split_y, egui::Stroke::new(1.0, t.border));
+        }
     } else {
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(t.chrome).corner_radius(wr).inner_margin(Margin { left: 14, right: 14, top: 12, bottom: 8 }))
+            .frame(egui::Frame::new().fill(list_bg).corner_radius(wr).inner_margin(list_margin))
             .show(ui, |ui| list(app, ui, actions));
     }
     crate::chrome::resize_edges(ui);
@@ -133,9 +149,102 @@ fn viewport_ui(app: &mut SteamApp, ui: &mut Ui, actions: &mut Vec<Action>) {
     crate::builtin::chat_render::show_lightbox(&ctx, &t);
 }
 
+fn status_selector(app: &mut SteamApp, ui: &mut Ui, t: &ui::Theme, me: &model::Persona) {
+    let col = crate::shell::status_color(t, me);
+    let label = i18n::tr_dyn(me.state.label());
+    let galley = ui.painter().layout_no_wrap(label, w::font_medium(12.0), col);
+    let w_px = galley.size().x + 34.0;
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(w_px, 22.0), egui::Sense::click());
+    let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+    let bg = w::mix(t.text.gamma_multiply(0.06), t.text.gamma_multiply(0.13), hover);
+    ui.painter().rect_filled(rect, egui::CornerRadius::same(11), bg);
+    ui.painter().circle_filled(egui::pos2(rect.left() + 9.0, rect.center().y), 3.5, col);
+    ui.painter().galley(egui::pos2(rect.left() + 16.0, rect.center().y - galley.size().y * 0.5), galley, t.text_dim);
+    ui.painter().text(egui::pos2(rect.right() - 9.0, rect.center().y), egui::Align2::CENTER_CENTER, icons::CARET_DOWN, w::font(10.0), t.text_dim);
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    egui::Popup::from_toggle_button_response(&resp)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .width(160.0)
+        .show(|ui| {
+            w::menu_spacing(ui);
+            for s in PersonaState::SELECTABLE {
+                let active = me.state == s;
+                if w::menu_row(ui, t, if active { icons::CHECK } else { "" }, &i18n::tr_dyn(s.label()), active).clicked() {
+                    app.set_persona_state(s);
+                    ui.close();
+                }
+            }
+        });
+}
+
 fn list(app: &mut SteamApp, ui: &mut Ui, actions: &mut Vec<Action>) {
     let t = app.prefs.theme.clone();
+    let adwaita = t.widget_style == ui::WidgetStyle::Adwaita;
     let me = app.state.me().cloned().unwrap_or_default();
+
+    if adwaita {
+        let wr = crate::chrome::window_rounding(ui.ctx());
+        let header_r = egui::CornerRadius { nw: wr.nw, ne: if app.friends_window.chat.is_none() { wr.ne } else { 0 }, sw: 0, se: 0 };
+        let header_rect = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(ui.available_width(), 58.0));
+        // Register drag_area before the header widgets so status_selector and window_buttons keep their clicks.
+        crate::chrome::drag_area(ui, header_rect, true);
+        let hdr_resp = egui::Frame::new()
+            .fill(t.chrome)
+            .corner_radius(header_r)
+            .inner_margin(Margin { left: 12, right: 8, top: 10, bottom: 10 })
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    w::avatar(ui, &t, &art::avatar(me.avatar_hash.as_deref()), 38.0, Some(crate::shell::status_color(&t, &me)));
+                    ui.add_space(4.0);
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 3.0;
+                        ui.add(egui::Label::new(w::text_semibold(&app.state.persona_name, 14.5, t.text)).truncate());
+                        status_selector(app, ui, &t, &me);
+                    });
+                    if app.friends_window.chat.is_none() {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            crate::chrome::window_buttons(ui, &t, 38.0, true);
+                        });
+                    }
+                });
+            })
+            .response;
+        ui.painter().hline(hdr_resp.rect.left()..=hdr_resp.rect.right(), hdr_resp.rect.bottom(), egui::Stroke::new(1.0, t.border));
+
+        egui::Frame::new()
+            .inner_margin(Margin { left: 12, right: 12, top: 10, bottom: 8 })
+            .show(ui, |ui| {
+                let width = ui.available_width();
+                w::search(ui, &t, &mut app.friend_filter, t!("Search friends & groups"), width);
+                ui.add_space(10.0);
+                egui::ScrollArea::vertical().id_salt("fw-unified-scroll").auto_shrink([false, false]).show(ui, |ui| {
+                    let sel_group = match app.friends_window.chat {
+                        Some(ChatTarget::Group(gid)) => Some(gid),
+                        _ => None,
+                    };
+                    if let Some(gid) = group_chat::group_list_inline(ui, &t, &app.state, &app.friend_filter, sel_group, &mut app.friends_window.group_ui, &app.client, actions) {
+                        app.friends_window.chat = Some(ChatTarget::Group(gid));
+                        app.friends_window.group_ui.chat_id = None;
+                    }
+                    ui.add_space(10.0);
+                    let friends = app.state.friend_list();
+                    let sel_friend = match app.friends_window.chat {
+                        Some(ChatTarget::Friend(id)) => id,
+                        _ => 0,
+                    };
+                    let mut local_actions = Vec::new();
+                    if let Some(id) = crate::shell::friend_list_sections(app, ui, &t, &mut local_actions, &friends, Some(sel_friend), true) {
+                        app.friends_window.chat = Some(ChatTarget::Friend(id));
+                        app.client.send(client::Command::LoadHistory { friend: id });
+                        actions.push(Action::MarkRead(id));
+                    }
+                    actions.extend(local_actions.into_iter().filter(|a| !matches!(a, Action::OpenChat(_))));
+                });
+            });
+        return;
+    }
+
     // The header drags the window (widgets on top of it still get their clicks).
     let header = egui::Rect::from_min_size(ui.max_rect().min - egui::vec2(14.0, 12.0), egui::vec2(ui.max_rect().width() + 28.0, 64.0));
     crate::chrome::drag_area(ui, header, true);
@@ -157,7 +266,7 @@ fn list(app: &mut SteamApp, ui: &mut Ui, actions: &mut Vec<Action>) {
                 .show_ui(ui, |ui| {
                     for s in PersonaState::SELECTABLE {
                         if ui.selectable_label(me.state == s, i18n::tr_dyn(s.label())).clicked() {
-                            app.client.send(client::Command::SetPersonaState(s));
+                            app.set_persona_state(s);
                         }
                     }
                 });
@@ -247,4 +356,79 @@ fn group_panel(app: &mut SteamApp, ui: &mut Ui, actions: &mut Vec<Action>, group
     ui.separator();
     let h = ui.available_height();
     group_chat::group_view(ui, &t, &app.state, &app.client, group_id, &mut app.friends_window.group_ui, actions, false, h);
+}
+
+fn adwaita_chat_header(ui: &mut Ui, t: &ui::Theme, wr: egui::CornerRadius, content: impl FnOnce(&mut Ui)) {
+    let header_r = egui::CornerRadius { nw: 0, ne: wr.ne, sw: 0, se: 0 };
+    let header_rect = egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(ui.available_width(), 58.0));
+    crate::chrome::drag_area(ui, header_rect, true);
+    let hdr_resp = egui::Frame::new()
+        .fill(t.chrome)
+        .corner_radius(header_r)
+        .inner_margin(Margin { left: 12, right: 8, top: 10, bottom: 10 })
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    crate::chrome::window_buttons(ui, t, 38.0, true);
+                    content(ui);
+                });
+            });
+        })
+        .response;
+    ui.painter().hline(hdr_resp.rect.left()..=hdr_resp.rect.right(), hdr_resp.rect.bottom(), egui::Stroke::new(1.0, t.border));
+}
+
+fn chat_adwaita(app: &mut SteamApp, ui: &mut Ui, actions: &mut Vec<Action>, id: SteamId, wr: egui::CornerRadius) {
+    let t = app.prefs.theme.clone();
+    let p = app.state.persona(id);
+    if app.state.unread.contains_key(&id) {
+        actions.push(Action::MarkRead(id));
+    }
+    adwaita_chat_header(ui, &t, wr, |ui| {
+        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            if w::icon_button_sized(ui, &t, icons::ARROW_LEFT, t!("Back"), false, 0, 28.0).clicked() {
+                app.friends_window.chat = None;
+            }
+            w::avatar(ui, &t, &art::avatar(p.avatar_hash.as_deref()), 36.0, Some(crate::shell::status_color(&t, &p)));
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                ui.add(egui::Label::new(w::text_semibold(p.display_name(), 14.5, t.text)).truncate());
+                let status = crate::shell::status_text(&app.state, &p);
+                ui.add(egui::Label::new(w::text(&status, 12.0, crate::shell::status_color(&t, &p))).truncate()).on_hover_text(&status);
+            });
+        });
+    });
+    egui::Frame::new().inner_margin(Margin { left: 16, right: 16, top: 8, bottom: 16 }).show(ui, |ui| {
+        let h = ui.available_height();
+        actions.extend(crate::builtin::community::chat_body(ui, &t, &app.state, &app.client, id, &mut app.friends_window.input, h, false));
+    });
+}
+
+fn group_panel_adwaita(app: &mut SteamApp, ui: &mut Ui, actions: &mut Vec<Action>, group_id: GroupChatId, wr: egui::CornerRadius) {
+    let t = app.prefs.theme.clone();
+    let Some(g) = app.state.chat_groups.get(&group_id).cloned() else {
+        app.friends_window.chat = None;
+        return;
+    };
+    let name = app.state.group_display_name(&g);
+    adwaita_chat_header(ui, &t, wr, |ui| {
+        group_chat::header_actions(ui, &t, &app.state, &app.client, &g, &mut app.friends_window.group_ui, false);
+        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            if w::icon_button_sized(ui, &t, icons::ARROW_LEFT, t!("Back"), false, 0, 28.0).clicked() {
+                app.friends_window.chat = None;
+            }
+            group_chat::group_avatar(ui, &t, &g, &name, 36.0);
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                ui.add(egui::Label::new(w::text_semibold(&name, 14.5, t.text)).truncate());
+                let sub = t!("{n} members", n = g.active_member_count.max(g.members.len() as u32));
+                ui.add(egui::Label::new(w::text(sub, 12.0, t.text_dim)).truncate());
+            });
+        });
+    });
+    egui::Frame::new().inner_margin(Margin { left: 16, right: 16, top: 8, bottom: 16 }).show(ui, |ui| {
+        let h = ui.available_height();
+        group_chat::group_view(ui, &t, &app.state, &app.client, group_id, &mut app.friends_window.group_ui, actions, false, h);
+    });
 }

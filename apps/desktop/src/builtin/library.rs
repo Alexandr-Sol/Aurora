@@ -1880,7 +1880,7 @@ impl Library {
                     self.toggle_group(ui, &group.key, searching);
                     open = !open;
                 }
-                group_context_menu(&hresp, group.collection, total_groups, &mut group_act);
+                group_context_menu(&hresp, t, group.collection, total_groups, &mut group_act);
                 if !open {
                     ui.add_space(2.0);
                     continue;
@@ -1958,7 +1958,7 @@ impl Library {
                     self.toggle_group(ui, key, searching);
                     open = !open;
                 }
-                group_context_menu(&hresp, None, total_groups, &mut group_act);
+                group_context_menu(&hresp, t, None, total_groups, &mut group_act);
                 if open {
                     ui.add_space(2.0);
                     for (i, g) in self.custom.iter().enumerate() {
@@ -2156,7 +2156,7 @@ impl Library {
         egui::ScrollArea::vertical().id_salt("lib-collections-overview").auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(24.0);
             w::centered(ui, 1400.0, 28.0, |ui| {
-                ui.label(w::text_semibold(t!("Your collections").to_uppercase(), 14.0, t.text_dim));
+                ui.label(w::text_semibold(if t.widget_style == ui::WidgetStyle::Adwaita { t!("Your collections").to_string() } else { t!("Your collections").to_uppercase() }, 14.0, t.text_dim));
                 ui.add_space(16.0);
                 let (card_w, card_h, gap) = (196.0_f32, 236.0_f32, 18.0_f32);
                 let avail = ui.available_width();
@@ -2181,8 +2181,13 @@ impl Library {
                                         w::font(32.0),
                                         w::mix(t.text_dim, t.text, hover),
                                     );
+                                    let create_lbl = if t.widget_style == ui::WidgetStyle::Adwaita {
+                                        t!("Create a new collection").to_string()
+                                    } else {
+                                        t!("Create a new collection").to_uppercase()
+                                    };
                                     let mut create_job = egui::text::LayoutJob::simple(
-                                        t!("Create a new collection").to_uppercase(),
+                                        create_lbl,
                                         w::font_bold(12.5),
                                         w::mix(t.text_dim, t.text, hover),
                                         card_w - 28.0,
@@ -2215,8 +2220,9 @@ impl Library {
                                     } else if t.widget_style != ui::WidgetStyle::Adwaita {
                                         ui.painter().rect_stroke(rect, radius, Stroke::new(1.0, w::mix(t.border, t.text_faint, hover)), egui::StrokeKind::Inside);
                                     }
+                                    let card_title = if t.widget_style == ui::WidgetStyle::Adwaita { name.clone() } else { name.to_uppercase() };
                                     let mut job = egui::text::LayoutJob::simple(
-                                        name.to_uppercase(),
+                                        card_title,
                                         w::font_bold(15.0),
                                         Color32::WHITE,
                                         card_w - 24.0,
@@ -2233,11 +2239,12 @@ impl Library {
                                     ui.painter().rect_filled(pill_r, CornerRadius::same(6), Color32::from_black_alpha(120));
                                     ui.painter().galley(pill_r.center() - count_g.size() * 0.5, count_g, Color32::from_white_alpha(230));
                                     resp.context_menu(|ui| {
-                                        if ui.button(format!("{}   {}", icons::NOTE, t!("Rename"))).clicked() {
+                                        w::menu_spacing(ui);
+                                        if w::menu_item(ui, t, icons::NOTE, t!("Rename")).clicked() {
                                             rename_col = Some((*i, name.clone()));
                                             ui.close();
                                         }
-                                        if ui.button(format!("{}   {}", icons::TRASH, t!("Delete collection"))).clicked() {
+                                        if w::menu_item_tinted(ui, t, icons::TRASH, t!("Delete collection"), Some(t.danger)).clicked() {
                                             delete_col = Some(*i);
                                             ui.close();
                                         }
@@ -4190,30 +4197,31 @@ fn sidebar_group_header(ui: &mut Ui, t: &Theme, title: &str, count: usize, open:
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-fn group_context_menu(resp: &egui::Response, collection: Option<usize>, total_groups: usize, out: &mut Option<GroupMenuAct>) {
+fn group_context_menu(resp: &egui::Response, t: &Theme, collection: Option<usize>, total_groups: usize, out: &mut Option<GroupMenuAct>) {
     if collection.is_none() && total_groups <= 1 {
         return;
     }
     resp.context_menu(|ui| {
+        w::menu_spacing(ui);
         if let Some(i) = collection {
-            if ui.button(format!("{}   {}", icons::NOTE, t!("Rename"))).clicked() {
+            if w::menu_item(ui, t, icons::NOTE, t!("Rename")).clicked() {
                 *out = Some(GroupMenuAct::Rename(i));
                 ui.close();
             }
-            if ui.button(format!("{}   {}", icons::TRASH, t!("Delete collection"))).clicked() {
+            if w::menu_item_tinted(ui, t, icons::TRASH, t!("Delete collection"), Some(t.danger)).clicked() {
                 *out = Some(GroupMenuAct::Delete(i));
                 ui.close();
             }
             if total_groups > 1 {
-                ui.separator();
+                w::menu_separator(ui, t);
             }
         }
         if total_groups > 1 {
-            if ui.button(t!("Collapse all")).clicked() {
+            if w::menu_item(ui, t, icons::MINUS, t!("Collapse all")).clicked() {
                 *out = Some(GroupMenuAct::CollapseAll);
                 ui.close();
             }
-            if ui.button(t!("Expand all")).clicked() {
+            if w::menu_item(ui, t, icons::PLUS, t!("Expand all")).clicked() {
                 *out = Some(GroupMenuAct::ExpandAll);
                 ui.close();
             }
@@ -5052,7 +5060,7 @@ impl crate::theme_renderer::LibraryHost for Library {
                         self.toggle_group(ui, &group.key, searching);
                         open = !open;
                     }
-                    group_context_menu(&hresp, group.collection, total_groups, &mut group_act);
+                    group_context_menu(&hresp, t, group.collection, total_groups, &mut group_act);
                     let bg = if drop_hover {
                         t.accent.gamma_multiply(0.25)
                     } else {
@@ -5165,7 +5173,7 @@ impl crate::theme_renderer::LibraryHost for Library {
                         self.toggle_group(ui, key, searching);
                         open = !open;
                     }
-                    group_context_menu(&hresp, None, total_groups, &mut group_act);
+                    group_context_menu(&hresp, t, None, total_groups, &mut group_act);
                     ui.painter().rect_filled(hrect, CornerRadius::ZERO, w::mix(t.raised.gamma_multiply(0.45), t.surface_hover.gamma_multiply(0.55), hhover));
                     let mark = if open { "−" } else { "+" };
                     let label = format!("{mark} {}", t!("Non-Steam").to_uppercase());

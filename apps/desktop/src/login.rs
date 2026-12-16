@@ -122,7 +122,8 @@ pub fn show(app: &mut SteamApp, ui: &mut Ui) {
         background(ui, &t, full, wr);
 
         // Title strip: drag to move, minimize and close.
-        let bar = Rect::from_min_size(full.min, vec2(full.width(), BAR));
+        let bar_h = if t.widget_style == ui::WidgetStyle::Adwaita { 44.0 } else { BAR };
+        let bar = Rect::from_min_size(full.min, vec2(full.width(), bar_h));
         crate::chrome::drag_area(ui, bar, false);
         let mut strip = ui.new_child(egui::UiBuilder::new().max_rect(bar).layout(Layout::left_to_right(Align::Center)));
         strip.add_space(12.0);
@@ -131,7 +132,7 @@ pub fn show(app: &mut SteamApp, ui: &mut Ui) {
         strip.label(w::text_semibold(i18n::BRAND, 12.5, t.text_dim));
         strip.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
-            crate::chrome::window_buttons(ui, &t, BAR, false);
+            crate::chrome::window_buttons(ui, &t, bar_h, false);
         });
 
         let splash = wants_splash(app) && app.ask_language.is_none();

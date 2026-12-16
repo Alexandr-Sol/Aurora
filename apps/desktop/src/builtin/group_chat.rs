@@ -116,6 +116,35 @@ pub fn group_list_section(
     client: &impl Sender,
     actions: &mut Vec<Action>,
 ) -> Option<GroupChatId> {
+    group_list_impl(ui, t, state, filter, selected, ui_state, client, actions, true)
+}
+
+/// Same group list without an inner `ScrollArea`, for embedding inside a unified scroll container.
+pub fn group_list_inline(
+    ui: &mut Ui,
+    t: &Theme,
+    state: &State,
+    filter: &str,
+    selected: Option<GroupChatId>,
+    ui_state: &mut GroupUiState,
+    client: &impl Sender,
+    actions: &mut Vec<Action>,
+) -> Option<GroupChatId> {
+    group_list_impl(ui, t, state, filter, selected, ui_state, client, actions, false)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn group_list_impl(
+    ui: &mut Ui,
+    t: &Theme,
+    state: &State,
+    filter: &str,
+    selected: Option<GroupChatId>,
+    ui_state: &mut GroupUiState,
+    client: &impl Sender,
+    actions: &mut Vec<Action>,
+    own_scroll: bool,
+) -> Option<GroupChatId> {
     let q = filter.trim().to_lowercase();
     let groups: Vec<(&ChatGroup, String)> = state
         .group_list()
@@ -124,26 +153,29 @@ pub fn group_list_section(
         .filter(|(_, name)| q.is_empty() || name.to_lowercase().contains(&q))
         .collect();
 
+    let adwaita = t.widget_style == ui::WidgetStyle::Adwaita;
+    let btn_sz = if adwaita { 28.0 } else { 24.0 };
     ui.horizontal(|ui| {
         w::caption(ui, t, &format!("{} · {}", t!("Group chats"), groups.len()));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if w::icon_button_sized(ui, t, icons::PLUS, t!("Create group chat"), false, 0, 24.0).clicked() {
+            if w::icon_button_sized(ui, t, icons::PLUS, t!("Create group chat"), false, 0, btn_sz).clicked() {
                 ui_state.open_create();
             }
-            if w::icon_button_sized(ui, t, icons::LINK, t!("Join group by link"), false, 0, 24.0).clicked() {
+            if w::icon_button_sized(ui, t, icons::LINK, t!("Join group by link"), false, 0, btn_sz).clicked() {
                 ui_state.open_join_link();
             }
         });
     });
-    ui.add_space(2.0);
+    ui.add_space(if adwaita { 4.0 } else { 2.0 });
     if groups.is_empty() {
         ui.label(w::text(t!("No group chats yet"), 12.0, t.text_faint));
         return None;
     }
 
     let mut clicked = None;
-    egui::ScrollArea::vertical().id_salt(ui.next_auto_id()).max_height(200.0).auto_shrink([false, true]).show(ui, |ui| {
-        for (g, name) in groups {
+    let mut draw_rows = |ui: &mut Ui| {
+        let count = groups.len();
+        for (idx, (g, name)) in groups.iter().enumerate() {
             let is_selected = selected == Some(g.id);
             let unread = g.unread_count();
             let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::click());
@@ -157,11 +189,11 @@ pub fn group_list_section(
             let inner = rect.shrink2(vec2(6.0, 6.0));
             let inner = if unread > 0 { Rect::from_min_max(inner.min, pos2(inner.right() - 26.0, inner.bottom())) } else { inner };
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(Layout::left_to_right(Align::Center)));
-            group_avatar(&mut child, t, g, &name, 36.0);
+            group_avatar(&mut child, t, g, name, 36.0);
             child.add_space(4.0);
             child.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 1.0;
-                ui.add(egui::Label::new(w::text_medium(&name, 14.0, t.text)).truncate());
+                ui.add(egui::Label::new(w::text_medium(name, 14.0, t.text)).truncate());
                 let sub = if g.active_voice_member_count > 0 {
                     format!("{} {} · {}", icons::SPEAKER_HIGH, t!("{n} in voice", n = g.active_voice_member_count), t!("{n} members", n = g.active_member_count.max(g.members.len() as u32)))
                 } else {
@@ -174,22 +206,26 @@ pub fn group_list_section(
                 ui.painter().circle_filled(c, 9.0, t.accent);
                 ui.painter().text(c, Align2::CENTER_CENTER, unread.min(99).to_string(), w::font_bold(10.0), t.on_accent);
             }
+            if adwaita && idx + 1 < count {
+                ui.painter().hline(rect.left() + 52.0..=rect.right() - 8.0, rect.bottom(), Stroke::new(1.0, t.border));
+            }
 
             let g_clone = g.clone();
             let name_clone = name.clone();
             resp.context_menu(|ui| {
-                if ui.button(format!("{}  {}", icons::CHAT, t!("Open group chat"))).clicked() {
+                w::menu_spacing(ui);
+                if w::menu_item(ui, t, icons::CHAT, t!("Open group chat")).clicked() {
                     actions.push(Action::OpenGroupChat { group_id: g_clone.id, chat_id: None });
                     ui.close();
                 }
                 if g_clone.effective_permissions(steam_id_to_account(state.steam_id)).can_invite {
-                    if ui.button(format!("{}  {}", icons::USER_PLUS, t!("Invite friends…"))).clicked() {
+                    if w::menu_item(ui, t, icons::USER_PLUS, t!("Invite friends…")).clicked() {
                         ui_state.modal = Some(GroupModal::InviteFriends { group_id: g_clone.id, chat_id: None, filter: String::new() });
                         ui.close();
                     }
                 }
                 let mute_label = if g_clone.unread_muted { t!("Unmute notifications") } else { t!("Mute notifications") };
-                if ui.button(format!("{}  {mute_label}", icons::BELL)).clicked() {
+                if w::menu_item(ui, t, icons::BELL, &mute_label).clicked() {
                     client.send(Command::SetGroupNotificationPrefs {
                         group_id: g_clone.id,
                         unread_muted: !g_clone.unread_muted,
@@ -197,12 +233,12 @@ pub fn group_list_section(
                     });
                     ui.close();
                 }
-                if ui.button(format!("{}  {}", icons::GEAR, t!("Group settings…"))).clicked() {
+                if w::menu_item(ui, t, icons::GEAR, t!("Group settings…")).clicked() {
                     ui_state.open_settings(&g_clone);
                     ui.close();
                 }
-                ui.separator();
-                if ui.button(w::text(t!("Leave group chat…"), 13.5, t.danger)).clicked() {
+                w::menu_separator(ui, t);
+                if w::menu_item_tinted(ui, t, icons::SIGN_OUT, t!("Leave group chat…"), Some(t.danger)).clicked() {
                     ui_state.modal = Some(GroupModal::ConfirmLeave { group_id: g_clone.id, name: name_clone.clone() });
                     ui.close();
                 }
@@ -211,7 +247,31 @@ pub fn group_list_section(
                 clicked = Some(g.id);
             }
         }
-    });
+    };
+
+    let draw_boxed = |ui: &mut Ui, draw: &mut dyn FnMut(&mut Ui)| {
+        if adwaita {
+            egui::Frame::new()
+                .fill(t.surface)
+                .stroke(Stroke::new(1.0, t.border))
+                .corner_radius(t.corner())
+                .inner_margin(Margin::same(4))
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    draw(ui);
+                });
+        } else {
+            draw(ui);
+        }
+    };
+
+    if own_scroll {
+        egui::ScrollArea::vertical().id_salt(ui.next_auto_id()).max_height(200.0).auto_shrink([false, true]).show(ui, |ui| {
+            draw_boxed(ui, &mut draw_rows);
+        });
+    } else {
+        draw_boxed(ui, &mut draw_rows);
+    }
     clicked
 }
 
@@ -359,11 +419,12 @@ fn channel_bar(
                         let cid = ch.id;
                         let cname = ch_name.to_string();
                         resp.context_menu(|ui| {
-                            if ui.button(t!("Rename channel…")).clicked() {
+                            w::menu_spacing(ui);
+                            if w::menu_item(ui, t, icons::NOTE, t!("Rename channel…")).clicked() {
                                 ui_state.modal = Some(GroupModal::RenameChannel { group_id: gid, chat_id: cid, name: cname.clone() });
                                 ui.close();
                             }
-                            if rooms.iter().filter(|r| !r.voice_allowed).count() > 1 && ui.button(w::text(t!("Delete channel"), 13.5, t.danger)).clicked() {
+                            if rooms.iter().filter(|r| !r.voice_allowed).count() > 1 && w::menu_item_tinted(ui, t, icons::TRASH, t!("Delete channel"), Some(t.danger)).clicked() {
                                 client.send(Command::DeleteChatChannel { group_id: gid, chat_id: cid });
                                 ui.close();
                             }
@@ -622,7 +683,7 @@ fn group_message_body(
             }
         });
         super::chat_render::context_menu_items(ui, t, &m.text, &m.media);
-        if can_delete && m.ordinal > 0 && ui.button(w::text(format!("{}  {}", icons::TRASH, t!("Delete message")), 13.5, t.danger)).clicked() {
+        if can_delete && m.ordinal > 0 && w::menu_item_tinted(ui, t, icons::TRASH, t!("Delete message"), Some(t.danger)).clicked() {
             client.send(Command::DeleteGroupMessages { group_id: g.id, chat_id, messages: vec![(m.time as u32, m.ordinal)] });
             ui.close();
         }
@@ -850,23 +911,24 @@ fn member_row(
         actions.push(Action::OpenChat(sid));
     }
     resp.context_menu(|ui| {
-        if !is_me && ui.button(format!("{}  {}", icons::CHAT, t!("Send a message"))).clicked() {
+        w::menu_spacing(ui);
+        if !is_me && w::menu_item(ui, t, icons::CHAT, t!("Send a message")).clicked() {
             actions.push(Action::OpenChat(sid));
             ui.close();
         }
-        if ui.button(format!("{}  {}", icons::USER_CIRCLE, t!("View profile"))).clicked() {
+        if w::menu_item(ui, t, icons::USER_CIRCLE, t!("View profile")).clicked() {
             actions.push(Action::Navigate { page: "profile".into(), arg: Some(sid.to_string()) });
             ui.close();
         }
         if can_mod && perms.can_kick {
-            ui.separator();
-            if ui.button(w::text(t!("Kick from group…"), 13.5, t.danger)).clicked() {
+            w::menu_separator(ui, t);
+            if w::menu_item_tinted(ui, t, icons::X, t!("Kick from group…"), Some(t.danger)).clicked() {
                 ui_state.modal = Some(GroupModal::ConfirmKick { group_id: g.id, steam_id: sid, name: name.clone() });
                 ui.close();
             }
         }
         if can_mod && perms.can_ban {
-            if ui.button(w::text(t!("Ban from group…"), 13.5, t.danger)).clicked() {
+            if w::menu_item_tinted(ui, t, icons::X, t!("Ban from group…"), Some(t.danger)).clicked() {
                 ui_state.modal = Some(GroupModal::ConfirmBan { group_id: g.id, steam_id: sid, name: name.clone() });
                 ui.close();
             }

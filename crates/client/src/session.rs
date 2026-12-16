@@ -201,6 +201,7 @@ pub async fn run(mut cmds: Cmds, sink: Sink) {
     // A login command that arrived while another login was waiting.
     let mut next: Option<Command> = None;
     let storage: SharedStorageJobs = Default::default();
+    let mut persona_state = PersonaState::Online;
     loop {
         let cmd = match next.take() {
             Some(c) => c,
@@ -239,6 +240,10 @@ pub async fn run(mut cmds: Cmds, sink: Sink) {
                 store::remove(&account);
                 continue;
             }
+            Command::SetPersonaState(s) => {
+                persona_state = s;
+                continue;
+            }
             _ => continue,
         };
         // A saved login that can't reach Steam isn't a failed login: offer
@@ -248,7 +253,7 @@ pub async fn run(mut cmds: Cmds, sink: Sink) {
             _ => None,
         };
         sink(Event::Connecting);
-        match session(login, &mut cmds, &sink, &mut next, &storage).await {
+        match session(login, &mut cmds, &sink, &mut next, &storage, persona_state).await {
             Ok(reason) => sink(Event::LoggedOut { reason }),
             Err(_) if next.is_some() => {} // replaced by a newer login
             Err(e) if saved.is_some() && is_network(&e) => {
@@ -361,12 +366,12 @@ async fn reconnect(account: store::SavedAccount) -> Result<(Connection, net::con
     Ok((conn, events, info))
 }
 
-async fn session(login: Login, cmds: &mut Cmds, sink: &Sink, next: &mut Option<Command>, storage: &SharedStorageJobs) -> Result<String, Error> {
+async fn session(login: Login, cmds: &mut Cmds, sink: &Sink, next: &mut Option<Command>, storage: &SharedStorageJobs, persona_state: PersonaState) -> Result<String, Error> {
     if let Login::Offline(account) = &login {
         if offline::load_account(account.steam_id).is_none() {
             return Err(Error::Other("This account hasn't signed in online on this PC yet, so it can't start in offline mode.".into()));
         }
-        return online(None, cmds, sink, account, storage).await;
+        return online(None, cmds, sink, account, storage, persona_state).await;
     }
     let (conn, mut events) = connect_any().await?;
     conn.send(emsg::CLIENT_HELLO, &CMsgClientHello { protocol_version: Some(PROTOCOL_VERSION) })?;
@@ -409,7 +414,7 @@ async fn session(login: Login, cmds: &mut Cmds, sink: &Sink, next: &mut Option<C
     let info = logon(&conn, &mut events, &account).await?;
     store::upsert(account.clone());
     sink(Event::LoggedIn { steam_id: info.steam_id, account: account.account_name.clone() });
-    online(Some((conn, events, info)), cmds, sink, &account, storage).await
+    online(Some((conn, events, info)), cmds, sink, &account, storage, persona_state).await
 }
 
 async fn guard_flow(
@@ -624,6 +629,7 @@ async fn online(
     sink: &Sink,
     account: &store::SavedAccount,
     storage: &SharedStorageJobs,
+    persona_state: PersonaState,
 ) -> Result<String, Error> {
     launch::repair_registry();
     let (ipc_server, mut ipc_rx) = crate::ipc::Server::start();
@@ -692,7 +698,7 @@ async fn online(
         generation: 0,
         last_rx: std::time::Instant::now(),
         probing: false,
-        persona_state: PersonaState::Online,
+        persona_state,
         unconnected_play: HashMap::new(),
         auto_paused: false,
         auto_downloads: true,

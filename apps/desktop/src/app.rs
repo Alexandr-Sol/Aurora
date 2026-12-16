@@ -65,6 +65,9 @@ pub struct Prefs {
     pub toast_friend_activity: bool,
     /// Offline mode was on at exit: start offline again, like Steam.
     pub wants_offline: bool,
+    /// Friends status to restore on startup (Online, Away, Busy, Invisible).
+    #[serde(default = "default_persona_state")]
+    pub persona_state: model::PersonaState,
     /// Start in offline mode by itself when Steam can't be reached.
     pub auto_offline: bool,
     /// Friends pinned to the top of the list ("Favorites"), like Steam.
@@ -145,6 +148,10 @@ fn yes() -> bool {
     true
 }
 
+fn default_persona_state() -> model::PersonaState {
+    model::PersonaState::Online
+}
+
 impl Default for Prefs {
     fn default() -> Self {
         Self {
@@ -170,6 +177,7 @@ impl Default for Prefs {
             toast_notifications: true,
             toast_friend_activity: true,
             wants_offline: false,
+            persona_state: model::PersonaState::Online,
             auto_offline: false,
             favorite_friends: Vec::new(),
             scroll_speed: 2.0,
@@ -392,6 +400,7 @@ impl SteamApp {
             // Tell the session the setting before it signs in and would otherwise
             // resume saved downloads on its own.
             c.send(Command::SetAutoDownloads(prefs.auto_updates));
+            c.send(Command::SetPersonaState(prefs.persona_state));
             c
         };
 
@@ -727,7 +736,7 @@ impl SteamApp {
                         a.result = Some(r.clone());
                     }
                     if r.is_ok() {
-                        self.client.send(Command::SetPersonaState(self.state.me().map(|m| m.state).unwrap_or(model::PersonaState::Online)));
+                        self.client.send(Command::SetPersonaState(self.state.me().map(|m| m.state).unwrap_or(self.prefs.persona_state)));
                     }
                 }
                 _ => {}
@@ -743,6 +752,11 @@ impl SteamApp {
             self.registry.broadcast(&e, env);
             self.bigpicture.on_event(&e, &self.client, self.state.steam_id, actions);
         }
+    }
+
+    pub fn set_persona_state(&mut self, state: model::PersonaState) {
+        self.prefs.persona_state = state;
+        self.client.send(Command::SetPersonaState(state));
     }
 
     pub fn navigate(&mut self, page: String, arg: Option<String>) {
@@ -1250,7 +1264,7 @@ impl SteamApp {
                     actions.push(Action::Navigate { page: page.into(), arg: None });
                 }
                 TrayCmd::Friends => self.friends_window.open = true,
-                TrayCmd::Status(s) => self.client.send(Command::SetPersonaState(s)),
+                TrayCmd::Status(s) => self.set_persona_state(s),
                 TrayCmd::Exit => {
                     if self.downloading() {
                         self.show_window(ctx, frame, event.activation_token);
@@ -2106,6 +2120,19 @@ mod tests {
         let json = serde_json::to_string(&prefs).unwrap();
         let restored: Prefs = serde_json::from_str(&json).unwrap();
         assert!(!restored.toast_friend_activity);
+    }
+
+    #[test]
+    fn prefs_persona_state_defaults_online_and_roundtrips() {
+        let legacy: Prefs = serde_json::from_str("{}").unwrap();
+        assert_eq!(legacy.persona_state, model::PersonaState::Online);
+        assert_eq!(Prefs::default().persona_state, model::PersonaState::Online);
+
+        let mut prefs = Prefs::default();
+        prefs.persona_state = model::PersonaState::Invisible;
+        let json = serde_json::to_string(&prefs).unwrap();
+        let restored: Prefs = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored.persona_state, model::PersonaState::Invisible);
     }
 
     #[test]

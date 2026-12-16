@@ -89,13 +89,16 @@ pub(super) fn show(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, app: A
         ui.label(w::text(t!("Compare with"), 13.0, t.text_dim));
         let current = friend.map(|f| io.state.persona(f).name).unwrap_or_else(|| t!("Nobody").to_string());
         let mut pick: Option<Option<SteamId>> = None;
-        egui::ComboBox::from_id_salt(("ach-compare", app)).selected_text(current).width(200.0).show_ui(ui, |ui| {
-            if ui.selectable_label(friend.is_none(), t!("Nobody")).clicked() {
+        w::dropdown(ui, t, &current, Some(200.0), |ui| {
+            if w::menu_row(ui, t, if friend.is_none() { icons::CHECK } else { "" }, t!("Nobody"), friend.is_none()).clicked() {
                 pick = Some(None);
+                ui.close();
             }
             for p in io.state.friend_list() {
-                if ui.selectable_label(friend == Some(p.steam_id), &p.name).clicked() {
+                let on = friend == Some(p.steam_id);
+                if w::menu_row(ui, t, if on { icons::CHECK } else { "" }, &p.name, on).clicked() {
                     pick = Some(Some(p.steam_id));
+                    ui.close();
                 }
             }
         });

@@ -103,6 +103,7 @@ pub const COINS: &str = "\u{E78E}";
 pub const MINUS: &str = "\u{E32A}";
 pub const SQUARE: &str = "\u{E45E}";
 pub const RESTORE: &str = "\u{E1CC}";
+pub const WINDOW_RESTORE: &str = "\u{E1CE}";
 pub const USER_SWITCH: &str = "\u{E756}";
 pub const QUESTION: &str = "\u{E3E8}";
 pub const SPEAKER_HIGH: &str = "\u{E44A}";

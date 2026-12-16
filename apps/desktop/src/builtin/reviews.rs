@@ -148,29 +148,33 @@ impl ReviewWindow {
             ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
             w::segmented(ui, t, &mut self.filter.kind, &[(ReviewKind::All, t!("All reviews")), (ReviewKind::Positive, t!("Positive|review")), (ReviewKind::Negative, t!("Negative|review"))]);
             w::segmented(ui, t, &mut self.filter.all_languages, &[(false, t!("Your language")), (true, t!("All languages"))]);
-            egui::ComboBox::from_id_salt(("reviews-order", self.app))
-                .selected_text(order_label(self.filter.order))
-                .show_ui(ui, |ui| {
-                    for o in [ReviewOrder::Helpful, ReviewOrder::Recent, ReviewOrder::Funny] {
-                        ui.selectable_value(&mut self.filter.order, o, order_label(o));
+            w::dropdown(ui, t, order_label(self.filter.order), None, |ui| {
+                for o in [ReviewOrder::Helpful, ReviewOrder::Recent, ReviewOrder::Funny] {
+                    let on = self.filter.order == o;
+                    if w::menu_row(ui, t, if on { icons::CHECK } else { "" }, order_label(o), on).clicked() {
+                        self.filter.order = o;
+                        ui.close();
+                    }
+                }
+            });
+            if self.filter.order == ReviewOrder::Helpful {
+                w::dropdown(ui, t, window_label(self.filter.window), None, |ui| {
+                    for win in [
+                        TimeWindow::AllTime,
+                        TimeWindow::Day,
+                        TimeWindow::Week,
+                        TimeWindow::Month,
+                        TimeWindow::ThreeMonths,
+                        TimeWindow::SixMonths,
+                        TimeWindow::Year,
+                    ] {
+                        let on = self.filter.window == win;
+                        if w::menu_row(ui, t, if on { icons::CHECK } else { "" }, window_label(win), on).clicked() {
+                            self.filter.window = win;
+                            ui.close();
+                        }
                     }
                 });
-            if self.filter.order == ReviewOrder::Helpful {
-                egui::ComboBox::from_id_salt(("reviews-window", self.app))
-                    .selected_text(window_label(self.filter.window))
-                    .show_ui(ui, |ui| {
-                        for win in [
-                            TimeWindow::AllTime,
-                            TimeWindow::Day,
-                            TimeWindow::Week,
-                            TimeWindow::Month,
-                            TimeWindow::ThreeMonths,
-                            TimeWindow::SixMonths,
-                            TimeWindow::Year,
-                        ] {
-                            ui.selectable_value(&mut self.filter.window, win, window_label(win));
-                        }
-                    });
             }
         });
         if before != self.filter && ctx.state.account != "demo" {

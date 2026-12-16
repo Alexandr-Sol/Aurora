@@ -104,45 +104,65 @@ impl Extension for Community {
             }
         }
 
+        let adwaita = t.widget_style == ui::WidgetStyle::Adwaita;
         let mut actions = Vec::new();
-        egui::Panel::left("community-friends")
+        let panel_resp = egui::Panel::left("community-friends")
             .exact_size(300.0)
             .resizable(false)
             .frame(
                 egui::Frame::new()
-                    .fill(t.chrome)
+                    .fill(if adwaita { t.bg } else { t.chrome })
                     .corner_radius(crate::theme_renderer::panel_window_rounding(ui, themes::PanelSide::Left))
-                    .inner_margin(Margin { left: 16, right: 10, top: 18, bottom: 10 }),
+                    .inner_margin(Margin { left: 14, right: 12, top: 16, bottom: 10 }),
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    ui.label(w::text(icons::USERS, 20.0, t.text_dim));
-                    ui.label(w::text_bold(t!("Friends"), 20.0, t.text));
+                    ui.label(w::text(icons::USERS, 18.0, t.text_dim));
+                    ui.label(w::text_bold(t!("Friends"), 18.0, t.text));
                 });
                 ui.add_space(8.0);
-                let width = ui.available_width() - 4.0;
+                let width = ui.available_width();
                 w::search(ui, &t, &mut self.filter, t!("Search friends & groups"), width);
-                ui.add_space(8.0);
+                ui.add_space(10.0);
                 let sel_group = match self.selected {
                     Some(ChatTarget::Group(gid)) => Some(gid),
                     _ => None,
                 };
                 let sender = client_of(ctx);
-                if let Some(gid) = group_chat::group_list_section(ui, &t, ctx.state, &self.filter, sel_group, &mut self.group_ui, &sender, &mut actions) {
-                    self.selected = Some(ChatTarget::Group(gid));
-                    self.group_ui.chat_id = None;
-                }
-                ui.add_space(6.0);
-                w::caption(ui, &t, &format!("{} · {}", t!("Friends"), ctx.state.friend_count()));
                 let sel_friend = match self.selected {
                     Some(ChatTarget::Friend(id)) => Some(id),
                     _ => None,
                 };
-                if let Some(id) = friend_list(ui, &t, ctx.state, &self.filter, sel_friend) {
-                    self.selected = Some(ChatTarget::Friend(id));
+                if adwaita {
+                    egui::ScrollArea::vertical().id_salt("community-unified-scroll").auto_shrink([false, false]).show(ui, |ui| {
+                        if let Some(gid) = group_chat::group_list_inline(ui, &t, ctx.state, &self.filter, sel_group, &mut self.group_ui, &sender, &mut actions) {
+                            self.selected = Some(ChatTarget::Group(gid));
+                            self.group_ui.chat_id = None;
+                        }
+                        ui.add_space(10.0);
+                        w::caption(ui, &t, &format!("{} · {}", t!("Friends"), ctx.state.friend_count()));
+                        ui.add_space(4.0);
+                        if let Some(id) = friend_list(ui, &t, ctx.state, &self.filter, sel_friend) {
+                            self.selected = Some(ChatTarget::Friend(id));
+                        }
+                    });
+                } else {
+                    if let Some(gid) = group_chat::group_list_section(ui, &t, ctx.state, &self.filter, sel_group, &mut self.group_ui, &sender, &mut actions) {
+                        self.selected = Some(ChatTarget::Group(gid));
+                        self.group_ui.chat_id = None;
+                    }
+                    ui.add_space(6.0);
+                    w::caption(ui, &t, &format!("{} · {}", t!("Friends"), ctx.state.friend_count()));
+                    if let Some(id) = friend_list(ui, &t, ctx.state, &self.filter, sel_friend) {
+                        self.selected = Some(ChatTarget::Friend(id));
+                    }
                 }
             });
+        if adwaita {
+            let r = panel_resp.response.rect;
+            ui.painter().vline(r.right(), r.top()..=r.bottom(), Stroke::new(1.0, t.border));
+        }
 
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(t.bg).corner_radius(crate::theme_renderer::panel_window_rounding(ui, themes::PanelSide::Center)))
@@ -511,47 +531,63 @@ fn friend_list(ui: &mut Ui, t: &Theme, state: &State, filter: &str, selected: Op
         (unread == 0, !p.in_game(), p.state == PersonaState::Offline, p.name.to_lowercase())
     });
     let mut clicked = None;
-    let scroll = egui::ScrollArea::vertical().id_salt("community-list").auto_shrink([false, false]);
-    if list.is_empty() {
-        scroll.show(ui, |ui| {
-            ui.label(w::text(t!("No friends to show"), 13.0, t.text_faint));
-        });
-    } else {
-        scroll.show_rows(ui, 50.0, list.len(), |ui, range| {
-            for p in &list[range] {
-                let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 50.0), Sense::click());
-                let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
-                if selected == Some(p.steam_id) {
-                    ui.painter().rect_filled(rect, t.corner_small(), t.surface_hover);
-                } else if hover > 0.0 {
-                    ui.painter().rect_filled(rect, t.corner_small(), w::mix(egui::Color32::TRANSPARENT, t.surface, hover));
-                }
-                let mut c = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(6.0, 6.0))).layout(Layout::left_to_right(Align::Center)));
-                w::avatar(&mut c, t, &art::avatar(p.avatar_hash.as_deref()), 36.0, Some(crate::shell::status_color(t, p)));
-                c.add_space(8.0);
-                c.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 1.0;
-                    ui.add_space(2.0);
-                    let off = p.state == PersonaState::Offline;
-                    ui.add(egui::Label::new(w::text_medium(&p.name, 14.0, if off { t.text_faint } else { t.text })).truncate());
-                    let status = if state.is_typing(p.steam_id) {
-                        "typing…".to_string()
-                    } else if let Some(m) = state.chats.get(&p.steam_id).and_then(|c| c.last()) {
-                        super::chat_render::toast_preview(&m.text, &m.media)
-                    } else {
-                        crate::shell::status_text(state, p)
-                    };
-                    ui.add(egui::Label::new(w::text(status, 12.0, t.text_dim)).truncate());
-                });
-                if let Some(n) = state.unread.get(&p.steam_id).filter(|n| **n > 0) {
-                    let cc = rect.right_center() - vec2(16.0, 0.0);
-                    ui.painter().circle_filled(cc, 9.0, t.accent);
-                    ui.painter().text(cc, egui::Align2::CENTER_CENTER, n.min(&99).to_string(), w::font_bold(10.0), t.on_accent);
-                }
-                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                    clicked = Some(p.steam_id);
-                }
+    let adwaita = t.widget_style == ui::WidgetStyle::Adwaita;
+    let mut draw_rows = |ui: &mut Ui, slice: &[model::Persona]| {
+        let count = slice.len();
+        for (idx, p) in slice.iter().enumerate() {
+            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 50.0), Sense::click());
+            let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+            if selected == Some(p.steam_id) {
+                ui.painter().rect_filled(rect, t.corner_small(), if adwaita { w::active_fill(t) } else { t.surface_hover });
+            } else if hover > 0.0 {
+                let hcol = if adwaita { t.surface_hover } else { t.surface };
+                ui.painter().rect_filled(rect, t.corner_small(), w::mix(egui::Color32::TRANSPARENT, hcol, hover));
             }
+            let mut c = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(vec2(6.0, 6.0))).layout(Layout::left_to_right(Align::Center)));
+            w::avatar(&mut c, t, &art::avatar(p.avatar_hash.as_deref()), 36.0, Some(crate::shell::status_color(t, p)));
+            c.add_space(8.0);
+            c.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 1.0;
+                ui.add_space(2.0);
+                let off = p.state == PersonaState::Offline;
+                ui.add(egui::Label::new(w::text_medium(&p.name, 14.0, if off { t.text_faint } else { t.text })).truncate());
+                let status = if state.is_typing(p.steam_id) {
+                    "typing…".to_string()
+                } else if let Some(m) = state.chats.get(&p.steam_id).and_then(|c| c.last()) {
+                    super::chat_render::toast_preview(&m.text, &m.media)
+                } else {
+                    crate::shell::status_text(state, p)
+                };
+                ui.add(egui::Label::new(w::text(status, 12.0, t.text_dim)).truncate());
+            });
+            if let Some(n) = state.unread.get(&p.steam_id).filter(|n| **n > 0) {
+                let cc = rect.right_center() - vec2(16.0, 0.0);
+                ui.painter().circle_filled(cc, 9.0, t.accent);
+                ui.painter().text(cc, egui::Align2::CENTER_CENTER, n.min(&99).to_string(), w::font_bold(10.0), t.on_accent);
+            }
+            if adwaita && idx + 1 < count {
+                ui.painter().hline(rect.left() + 52.0..=rect.right() - 8.0, rect.bottom(), Stroke::new(1.0, t.border));
+            }
+            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                clicked = Some(p.steam_id);
+            }
+        }
+    };
+    if list.is_empty() {
+        ui.label(w::text(t!("No friends to show"), 13.0, t.text_faint));
+    } else if adwaita {
+        egui::Frame::new()
+            .fill(t.surface)
+            .stroke(Stroke::new(1.0, t.border))
+            .corner_radius(t.corner())
+            .inner_margin(Margin::same(4))
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                draw_rows(ui, &list);
+            });
+    } else {
+        egui::ScrollArea::vertical().id_salt("community-list").auto_shrink([false, false]).show_rows(ui, 50.0, list.len(), |ui, range| {
+            draw_rows(ui, &list[range]);
         });
     }
     clicked
@@ -771,20 +807,21 @@ impl Community {
             ctx.act(Action::OpenChat(p.steam_id));
         }
         resp.context_menu(|ui| {
-            if ui.button(format!("{}   {}", icons::CHAT, t!("Send a message"))).clicked() {
+            w::menu_spacing(ui);
+            if w::menu_item(ui, t, icons::CHAT, t!("Send a message")).clicked() {
                 ctx.act(Action::OpenChat(p.steam_id));
                 ui.close();
             }
-            if ui.button(format!("{}   {}", icons::USER_CIRCLE, t!("View profile"))).clicked() {
+            if w::menu_item(ui, t, icons::USER_CIRCLE, t!("View profile")).clicked() {
                 ctx.navigate("profile", Some(p.steam_id.to_string()));
                 ui.close();
             }
-            if ui.button(format!("{}   {}", icons::BACKPACK, t!("Inventory"))).clicked() {
+            if w::menu_item(ui, t, icons::BACKPACK, t!("Inventory")).clicked() {
                 ctx.navigate("inventory", Some(p.steam_id.to_string()));
                 ui.close();
             }
-            ui.separator();
-            if ui.button(format!("{}   {}", icons::X, t!("Remove friend…"))).clicked() {
+            w::menu_separator(ui, t);
+            if w::menu_item_tinted(ui, t, icons::X, t!("Remove friend…"), Some(t.danger)).clicked() {
                 self.remove_confirm = Some(p.steam_id);
                 ui.close();
             }

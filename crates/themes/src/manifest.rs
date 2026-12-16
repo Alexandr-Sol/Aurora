@@ -289,6 +289,7 @@ pub struct FontsConfig {
     pub regular: Option<String>,
     pub bold: Option<String>,
     pub mono: Option<String>,
+    pub icons: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]

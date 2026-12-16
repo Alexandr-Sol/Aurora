@@ -595,7 +595,7 @@ fn system_rows(rows: &mut DrawerRows<'_>, bp: &mut BigPicture, f: &mut Frame<'_>
     if delta != 0 {
         let next = stepped(&STATUSES, status, delta);
         if next != status {
-            f.app.client.send(Command::SetPersonaState(next));
+            f.app.set_persona_state(next);
         }
     }
     rows.gap(6.0);

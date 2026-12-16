@@ -78,6 +78,10 @@ pub const BUNDLED_THEMES: &[BundledTheme] = &[
                 bytes: include_bytes!("../../../docs/examples/adwaita/assets/fonts/AdwaitaSans-Bold.ttf"),
             },
             BundledFile {
+                path: "assets/fonts/AdwaitaIcons.ttf",
+                bytes: include_bytes!("../../../docs/examples/adwaita/assets/fonts/AdwaitaIcons.ttf"),
+            },
+            BundledFile {
                 path: "assets/fonts/OFL.txt",
                 bytes: include_bytes!("../../../docs/examples/adwaita/assets/fonts/OFL.txt"),
             },

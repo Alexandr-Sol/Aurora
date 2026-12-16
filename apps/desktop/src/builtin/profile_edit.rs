@@ -819,15 +819,23 @@ fn pick(ui: &mut Ui, t: &Theme, id: &str, label: &str, list: &Option<Vec<(String
     let mut changed = false;
     ui.vertical(|ui| {
         ui.label(w::text_semibold(label, 12.5, t.text_dim));
-        egui::ComboBox::from_id_salt(id).selected_text(shown).width(220.0).height(360.0).show_ui(ui, |ui| {
-            if ui.selectable_label(value.is_empty(), t!("Not set")).clicked() && !value.is_empty() {
-                value.clear();
-                changed = true;
+        let _ = id;
+        w::dropdown(ui, t, &shown, Some(220.0), |ui| {
+            if w::menu_row(ui, t, if value.is_empty() { icons::CHECK } else { "" }, t!("Not set"), value.is_empty()).clicked() {
+                if !value.is_empty() {
+                    value.clear();
+                    changed = true;
+                }
+                ui.close();
             }
             for (code, name) in list.iter().flatten() {
-                if ui.selectable_label(code == value, name).clicked() && code != value {
-                    *value = code.clone();
-                    changed = true;
+                let on = code == value;
+                if w::menu_row(ui, t, if on { icons::CHECK } else { "" }, name, on).clicked() {
+                    if !on {
+                        *value = code.clone();
+                        changed = true;
+                    }
+                    ui.close();
                 }
             }
         });

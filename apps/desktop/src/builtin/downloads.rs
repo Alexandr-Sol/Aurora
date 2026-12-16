@@ -659,9 +659,10 @@ fn row(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, app_id: u32, name: &str, status: &
         ctx.navigate("library", Some(app_id.to_string()));
     }
     resp.context_menu(|ui| {
+        w::menu_spacing(ui);
         ui.set_min_width(220.0);
         let mut go = |ui: &mut Ui, icon: &str, label: &str, arg: String| {
-            if ui.button(format!("{icon}   {label}")).clicked() {
+            if w::menu_item(ui, t, icon, label).clicked() {
                 ctx.navigate("library", Some(arg));
                 ui.close();
             }
@@ -670,7 +671,7 @@ fn row(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, app_id: u32, name: &str, status: &
         go(ui, icons::NOTE, t!("See what's new"), format!("news:{app_id}"));
         go(ui, icons::SHIELD, t!("Verify game files"), format!("verify:{app_id}"));
         go(ui, icons::SLIDERS, t!("Properties…"), format!("props:{app_id}"));
-        if ui.button(format!("{}   {}", icons::FOLDER, t!("Browse local files"))).clicked() {
+        if w::menu_item(ui, t, icons::FOLDER, t!("Browse local files")).clicked() {
             if let Some(g) = ctx.local.games.iter().find(|g| g.app_id == app_id) {
                 local::open_folder(&g.install_dir);
             }

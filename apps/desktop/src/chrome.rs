@@ -72,7 +72,7 @@ fn adwaita_window_buttons(ui: &mut Ui, t: &Theme, height: f32, can_maximize: boo
         };
         let max_btn = |ui: &mut Ui| {
             if show_max && can_maximize {
-                let (icon, tip) = if max { (icons::RESTORE, "Restore") } else { (icons::SQUARE, "Maximize") };
+                let (icon, tip) = if max { (icons::WINDOW_RESTORE, "Restore") } else { (icons::SQUARE, "Maximize") };
                 if adwaita_circle_button(ui, t, icon, height).on_hover_text(i18n::tr_dyn(tip)).clicked() {
                     toggle_maximized(&ctx);
                 }
@@ -102,7 +102,7 @@ fn adwaita_circle_button(ui: &mut Ui, t: &Theme, icon: &str, height: f32) -> egu
     let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.08);
     let bg = w::mix(t.text.gamma_multiply(0.10), t.text.gamma_multiply(0.18), hover);
     ui.painter().circle_filled(outer.center(), 12.0, bg);
-    ui.painter().text(outer.center(), Align2::CENTER_CENTER, icon, w::font(12.0), t.text);
+    ui.painter().text(outer.center(), Align2::CENTER_CENTER, icon, w::font(15.0), t.text);
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 

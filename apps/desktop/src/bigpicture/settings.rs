@@ -1075,7 +1075,7 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                     status_idx == 0,
                     status_idx + 1 >= STATUSES.len(),
                     step_act(move |_, f, _, delta| {
-                        f.app.client.send(Command::SetPersonaState(step_in(&STATUSES, me, delta)));
+                        f.app.set_persona_state(step_in(&STATUSES, me, delta));
                     }),
                 ),
             ];

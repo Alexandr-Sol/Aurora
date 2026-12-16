@@ -314,27 +314,24 @@ impl Extension for Screenshots {
                             .unwrap_or_else(|| format!("App {id}"))
                     })
                     .unwrap_or_else(|| t!("All games").to_string());
-                egui::ComboBox::from_id_salt("shot-app-filter")
-                    .selected_text(w::text(selected_label, 13.0, t.text))
-                    .width(240.0)
-                    .show_ui(ui, |ui| {
-                        if ui.selectable_label(self.filter_app.is_none(), t!("All games")).clicked() {
-                            self.filter_app = None;
+                w::dropdown(ui, &t, &selected_label, Some(240.0), |ui| {
+                    if w::menu_row(ui, &t, if self.filter_app.is_none() { icons::CHECK } else { "" }, t!("All games"), self.filter_app.is_none()).clicked() {
+                        self.filter_app = None;
+                        ui.close();
+                    }
+                    for (app_id, count) in app_counts {
+                        let name = ctx
+                            .state
+                            .app_name(app_id)
+                            .map(String::from)
+                            .unwrap_or_else(|| format!("App {app_id}"));
+                        let on = self.filter_app == Some(app_id);
+                        if w::menu_row(ui, &t, if on { icons::CHECK } else { "" }, &format!("{name} ({count})"), on).clicked() {
+                            self.filter_app = Some(app_id);
+                            ui.close();
                         }
-                        for (app_id, count) in app_counts {
-                            let name = ctx
-                                .state
-                                .app_name(app_id)
-                                .map(String::from)
-                                .unwrap_or_else(|| format!("App {app_id}"));
-                            let mut job = egui::text::LayoutJob::default();
-                            job.append(&name, 0.0, egui::TextFormat::simple(w::font(13.0), t.text));
-                            job.append(&format!("  {count}"), 0.0, egui::TextFormat::simple(w::font(12.0), t.text_faint));
-                            if ui.selectable_label(self.filter_app == Some(app_id), job).clicked() {
-                                self.filter_app = Some(app_id);
-                            }
-                        }
-                    });
+                    }
+                });
                 ui.add_space(8.0);
                 if w::chip(ui, &t, t!("Newest"), self.sort == ShotSort::Newest).clicked() {
                     self.sort = ShotSort::Newest;

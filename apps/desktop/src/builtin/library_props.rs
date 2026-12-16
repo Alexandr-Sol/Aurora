@@ -486,10 +486,17 @@ impl Library {
         if !langs.is_empty() {
             section(ui, t, t!("Language"), t!("Which language to download for this game."), |ui| {
                 let current = if s.language.is_empty() { t!("Same as Aurora").to_string() } else { s.language.clone() };
-                egui::ComboBox::from_id_salt(("game-lang", app)).selected_text(current).width(240.0).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut s.language, String::new(), t!("Same as Aurora"));
+                w::dropdown(ui, t, &current, Some(240.0), |ui| {
+                    if w::menu_row(ui, t, if s.language.is_empty() { icons::CHECK } else { "" }, t!("Same as Aurora"), s.language.is_empty()).clicked() {
+                        s.language.clear();
+                        ui.close();
+                    }
                     for l in &langs {
-                        ui.selectable_value(&mut s.language, l.clone(), l);
+                        let on = &s.language == l;
+                        if w::menu_row(ui, t, if on { icons::CHECK } else { "" }, l, on).clicked() {
+                            s.language = l.clone();
+                            ui.close();
+                        }
                     }
                 });
             });

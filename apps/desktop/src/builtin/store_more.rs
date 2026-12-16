@@ -156,9 +156,13 @@ impl Store {
         let reset = filter_column(ui, t, active, |ui| {
             let f = &mut self.filters;
             ui.label(w::caption_text(t, t!("SORT BY")));
-            egui::ComboBox::from_id_salt("browse-sort").selected_text(i18n::tr_dyn(f.sort.label())).width(200.0).show_ui(ui, |ui| {
+            w::dropdown(ui, t, &i18n::tr_dyn(f.sort.label()), Some(200.0), |ui| {
                 for s in Sort::ALL {
-                    ui.selectable_value(&mut f.sort, s, i18n::tr_dyn(s.label()));
+                    let on = f.sort == s;
+                    if w::menu_row(ui, t, if on { icons::CHECK } else { "" }, &i18n::tr_dyn(s.label()), on).clicked() {
+                        f.sort = s;
+                        ui.close();
+                    }
                 }
             });
             ui.add_space(10.0);
@@ -280,10 +284,12 @@ impl Store {
     /// header art, title, clickable tags, platforms/release date, review bar,
     /// price/discount expiry, Add to Cart, and Wishlist heart. Returns true when clicked.
     fn result_row(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx, it: &QueryItem, rank: Option<(usize, usize)>) -> bool {
-        let h = 144.0;
+        let avail_w = ui.available_width();
+        let img_h = (avail_w * 0.145).clamp(84.0, 116.0).round();
+        let h = (img_h + 28.0).max(132.0);
         let reorder = rank.is_some() && self.wish.reorderable;
         let sense = if reorder { Sense::click_and_drag() } else { Sense::click() };
-        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), sense);
+        let (rect, resp) = ui.allocate_exact_size(vec2(avail_w, h), sense);
         if let (true, Some((n, _))) = (reorder, rank) {
             self.wish.rows.push((it.app_id, n, rect));
             if resp.drag_started() {
@@ -309,12 +315,12 @@ impl Store {
                 x_left = rank_rect.right() + 4.0;
             }
         }
-        let img = Rect::from_min_size(pos2(x_left, rect.top() + 8.0), vec2((116.0_f32 * 460.0 / 215.0).round(), 116.0));
+        let img = Rect::from_min_size(pos2(x_left, rect.top() + ((h - img_h) * 0.5).round()), vec2((img_h * 460.0 / 215.0).round(), img_h));
         w::image_or_skeleton(ui, t, img, &it.header, t.corner_small());
         let owned = self.owned.contains(&it.app_id);
         let wished = self.is_wishlisted(ctx, it.app_id);
-        let right_w = (rect.width() * 0.28).clamp(170.0, 290.0);
-        let mid = Rect::from_min_max(pos2(img.right() + 14.0, rect.top() + 8.0), pos2((rect.right() - right_w - 8.0).max(img.right() + 120.0), rect.bottom() - 4.0));
+        let right_w = (rect.width() * 0.25).clamp(160.0, 265.0);
+        let mid = Rect::from_min_max(pos2(img.right() + 14.0, rect.top() + 8.0), pos2((rect.right() - right_w - 10.0).max(img.right() + 120.0), rect.bottom() - 4.0));
         let opened = resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
         let mut c = ui.new_child(egui::UiBuilder::new().max_rect(mid).layout(Layout::top_down(Align::Min)));
         c.set_clip_rect(mid.intersect(ui.clip_rect()));
@@ -322,29 +328,42 @@ impl Store {
         c.add(egui::Label::new(w::text_semibold(&it.name, 16.0, t.text)).truncate().selectable(false));
         let mut open_tag = None;
         let names: Vec<(u32, String)> = it.tags.iter().filter_map(|tag| Some((*tag, self.tag_name(*tag)?))).collect();
-        if !names.is_empty() || it.demo.is_some() {
+        if !names.is_empty() {
+            let max_row_w = mid.width();
+            let more_reserve = 32.0;
+            let mut shown_tags = 0usize;
             c.horizontal(|ui| {
-                ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-                for (tag, name) in names.iter().take(4) {
-                    if small_tag(ui, t, name).on_hover_text(t!("Browse games with this tag")).clicked() {
+                ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
+                let mut used = 0.0_f32;
+                for (i, (tag, name)) in names.iter().enumerate() {
+                    let has_more = i + 1 < names.len();
+                    let avail = max_row_w - used - if has_more { more_reserve } else { 0.0 };
+                    if avail < 44.0 && shown_tags > 0 {
+                        break;
+                    }
+                    let max_tag_w = (max_row_w - used - if has_more { more_reserve } else { 0.0 }).max(48.0);
+                    let r = small_tag_clamped(ui, t, name, Some(max_tag_w));
+                    used += r.rect.width() + 4.0;
+                    shown_tags += 1;
+                    if r.on_hover_text(t!("Browse games with this tag")).clicked() {
                         open_tag = Some(*tag);
                     }
+                    if used + more_reserve >= max_row_w {
+                        break;
+                    }
                 }
-                if names.len() > 4 {
-                    let more = small_tag(ui, t, &format!("+{}", names.len() - 4)).on_hover_text(t!("More tags"));
+                if shown_tags < names.len() {
+                    let more = small_tag(ui, t, &format!("+{}", names.len() - shown_tags)).on_hover_text(t!("More tags"));
                     egui::Popup::from_toggle_button_response(&more).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).width(320.0).show(|ui| {
                         ui.horizontal_wrapped(|ui| {
                             ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-                            for (tag, name) in names.iter().skip(4) {
+                            for (tag, name) in names.iter().skip(shown_tags) {
                                 if small_tag(ui, t, name).on_hover_text(t!("Browse games with this tag")).clicked() {
                                     open_tag = Some(*tag);
                                 }
                             }
                         });
                     });
-                }
-                if it.demo.is_some() {
-                    w::pill(ui, t!("Demo available"), t.accent, t.accent.gamma_multiply(0.15));
                 }
             });
         }
@@ -354,18 +373,22 @@ impl Store {
         c.horizontal(|ui| {
             let (win, mac, lin) = it.platforms;
             let systems: String = [(win, icons::WINDOWS), (mac, icons::APPLE), (lin, icons::LINUX)].iter().filter(|x| x.0).map(|x| x.1).collect::<Vec<_>>().join("  ");
-            ui.label(w::text(systems, 13.5, t.text_faint));
+            if !systems.is_empty() {
+                ui.label(w::text(systems, 13.5, t.text_faint));
+            }
             if it.coming_soon {
-                ui.label(w::text(format!("{}  {}", icons::CALENDAR, i18n::tr_dyn(&it.release_text)), 12.5, t.accent));
+                ui.add(egui::Label::new(w::text(format!("{}  {}", icons::CALENDAR, i18n::tr_dyn(&it.release_text)), 12.5, t.accent)).truncate().selectable(false));
             } else if it.released > 0 {
-                ui.label(w::text(ui::date(it.released), 12.5, t.text_faint));
+                ui.add(egui::Label::new(w::text(ui::date(it.released), 12.5, t.text_faint)).truncate().selectable(false));
             }
             if owned {
                 w::pill(ui, t!("In library"), t.play, t.play.gamma_multiply(0.15));
+            } else if it.demo.is_some() {
+                w::pill(ui, t!("Demo available"), t.accent, t.accent.gamma_multiply(0.15));
             }
         });
         if it.review_count > 0 {
-            rating_bar(&mut c, t, it.review_percent, it.review_count, 130.0);
+            rating_bar(&mut c, t, it.review_percent, it.review_count, (mid.width() - 46.0).max(40.0));
         }
 
         let side = Rect::from_min_max(pos2(rect.right() - right_w, rect.top() + 8.0), rect.max - vec2(10.0, 8.0));
@@ -376,7 +399,7 @@ impl Store {
             self.toggle_wishlist(ctx, it.app_id, wished);
         }
         if let Some(ends) = discount_ends_text(it.discount_ends) {
-            let ends_rect = Rect::from_min_max(pos2(side.left(), side.bottom() - 48.0), pos2(side.right(), side.bottom() - 32.0));
+            let ends_rect = Rect::from_min_max(pos2(side.left() + 4.0, side.bottom() - 50.0), pos2(side.right(), side.bottom() - 34.0));
             let mut e = ui.new_child(egui::UiBuilder::new().max_rect(ends_rect).layout(Layout::right_to_left(Align::Center)));
             e.set_clip_rect(ends_rect.intersect(ui.clip_rect()));
             e.add(egui::Label::new(w::text(ends, 11.5, t.text_dim)).truncate().selectable(false));
@@ -520,13 +543,15 @@ impl Store {
             ui.label(w::text(t!("{n} games · {sale} on sale now", n = items.len(), sale = on_sale), 13.5, t.text_dim));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                egui::ComboBox::from_id_salt("wish-sort")
-                    .selected_text(i18n::tr_dyn(self.wish.sort.label()))
-                    .show_ui(ui, |ui| {
-                        for s in WishSort::ALL {
-                            ui.selectable_value(&mut self.wish.sort, s, i18n::tr_dyn(s.label()));
+                w::dropdown(ui, t, &i18n::tr_dyn(self.wish.sort.label()), None, |ui| {
+                    for s in WishSort::ALL {
+                        let on = self.wish.sort == s;
+                        if w::menu_row(ui, t, if on { icons::CHECK } else { "" }, &i18n::tr_dyn(s.label()), on).clicked() {
+                            self.wish.sort = s;
+                            ui.close();
                         }
-                    });
+                    }
+                });
                 ui.label(w::text(t!("Sort by"), 12.5, t.text_dim));
                 ui.add_space(6.0);
                 if w::icon_button(ui, t, icons::GRID, t!("Grid"), self.wish.grid, 0).clicked() {
@@ -1123,14 +1148,18 @@ fn cart_row(ui: &mut Ui, t: &Theme, ctx: &Ctx, l: &model::CartLine, same: &[mode
                 }
                 ui.add_space(4.0);
                 let current = if l.is_gift { t!("This is a gift") } else { t!("For my account") };
-                egui::ComboBox::from_id_salt(("cart-line", l.line_item_id)).selected_text(current).width(170.0).show_ui(ui, |ui| {
-                    let mine = ui.add_enabled(can_be_mine || !l.is_gift, egui::Button::selectable(!l.is_gift, t!("For my account")));
+                w::dropdown(ui, t, current, Some(170.0), |ui| {
+                    let mine = ui.add_enabled_ui(can_be_mine || !l.is_gift, |ui| {
+                        w::menu_row(ui, t, if !l.is_gift { icons::CHECK } else { "" }, t!("For my account"), !l.is_gift)
+                    }).inner;
                     let mine = if owned { mine.on_disabled_hover_text(t!("You already own this game")) } else { mine.on_disabled_hover_text(t!("Another copy is already for your account")) };
                     if mine.clicked() && l.is_gift {
                         act = Some(CartAct::SetGift(l.line_item_id, false));
+                        ui.close();
                     }
-                    if ui.add(egui::Button::selectable(l.is_gift, t!("This is a gift"))).clicked() && !l.is_gift {
+                    if w::menu_row(ui, t, if l.is_gift { icons::CHECK } else { "" }, t!("This is a gift"), l.is_gift).clicked() && !l.is_gift {
                         act = Some(CartAct::SetGift(l.line_item_id, true));
+                        ui.close();
                     }
                 });
                 if l.is_gift {
@@ -1220,7 +1249,22 @@ fn wishlist_filter_count(v: &WishView) -> usize {
 
 /// Compact clickable tag pill for Browse / Wishlist rows.
 fn small_tag(ui: &mut Ui, t: &Theme, text: &str) -> egui::Response {
-    let galley = ui.painter().layout_no_wrap(text.to_string(), w::font_semibold(11.0), t.text_dim);
+    small_tag_clamped(ui, t, text, None)
+}
+
+fn small_tag_clamped(ui: &mut Ui, t: &Theme, text: &str, max_w: Option<f32>) -> egui::Response {
+    let galley = if let Some(max_w) = max_w {
+        let mut job = egui::text::LayoutJob::single_section(text.to_string(), egui::TextFormat::simple(w::font_semibold(11.0), t.text_dim));
+        job.wrap = egui::text::TextWrapping {
+            max_width: (max_w - 14.0).max(20.0),
+            max_rows: 1,
+            break_anywhere: true,
+            overflow_character: Some('…'),
+        };
+        ui.painter().layout_job(job)
+    } else {
+        ui.painter().layout_no_wrap(text.to_string(), w::font_semibold(11.0), t.text_dim)
+    };
     let (r, resp) = ui.allocate_exact_size(galley.size() + vec2(14.0, 6.0), Sense::click());
     let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
     ui.painter().rect_filled(r, egui::CornerRadius::same(4), w::mix(t.raised, t.accent.gamma_multiply(0.35), hover));

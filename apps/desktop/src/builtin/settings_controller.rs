@@ -443,14 +443,15 @@ impl ControllerPage {
 
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-                egui::ComboBox::from_id_salt("ctrl-bindings-game")
-                    .selected_text(&app_name)
-                    .width(280.0)
-                    .show_ui(ui, |ui| {
-                        for (id, name, _) in &games {
-                            ui.selectable_value(&mut self.selected_app, Some(*id), name);
+                w::dropdown(ui, t, &app_name, Some(280.0), |ui| {
+                    for (id, name, _) in &games {
+                        let on = self.selected_app == Some(*id);
+                        if w::menu_row(ui, t, if on { icons::CHECK } else { "" }, name, on).clicked() {
+                            self.selected_app = Some(*id);
+                            ui.close();
                         }
-                    });
+                    }
+                });
                 if editor_action_button(ui, t, Some(icons::REFRESH), t!("Refresh"), false).clicked() {
                     self.inspect_now(ctx, app_id, &install_dir, &current_choice);
                     if self.tab == BindingsTab::Community {
@@ -516,28 +517,37 @@ impl ControllerPage {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
             ui.label(w::text_medium(t!("Configuration:"), 13.0, t.text));
-            egui::ComboBox::from_id_salt(("ctrl-bindings-cfg", app_id))
-                .selected_text(chosen_label)
-                .width(290.0)
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut picked, BindingChoice::Auto, t!("Automatic (default)"));
-                    let has_templates = report.available.iter().any(|o| o.origin == BindingOrigin::Template);
-                    if has_templates {
-                        ui.separator();
-                        ui.label(w::caption_text(t, t!("TEMPLATES")));
-                        for opt in report.available.iter().filter(|o| o.origin == BindingOrigin::Template) {
-                            ui.selectable_value(&mut picked, opt.choice.clone(), option_label(opt));
+            w::dropdown(ui, t, &chosen_label, Some(290.0), |ui| {
+                let on_auto = picked == BindingChoice::Auto;
+                if w::menu_row(ui, t, if on_auto { icons::CHECK } else { "" }, t!("Automatic (default)"), on_auto).clicked() {
+                    picked = BindingChoice::Auto;
+                    ui.close();
+                }
+                let has_templates = report.available.iter().any(|o| o.origin == BindingOrigin::Template);
+                if has_templates {
+                    w::menu_separator(ui, t);
+                    ui.label(w::caption_text(t, t!("TEMPLATES")));
+                    for opt in report.available.iter().filter(|o| o.origin == BindingOrigin::Template) {
+                        let on = picked == opt.choice;
+                        if w::menu_row(ui, t, if on { icons::CHECK } else { "" }, &option_label(opt), on).clicked() {
+                            picked = opt.choice.clone();
+                            ui.close();
                         }
                     }
-                    let has_others = report.available.iter().any(|o| o.origin != BindingOrigin::Template);
-                    if has_others {
-                        ui.separator();
-                        ui.label(w::caption_text(t, t!("GAME & SAVED LAYOUTS")));
-                        for opt in report.available.iter().filter(|o| o.origin != BindingOrigin::Template) {
-                            ui.selectable_value(&mut picked, opt.choice.clone(), option_label(opt));
+                }
+                let has_others = report.available.iter().any(|o| o.origin != BindingOrigin::Template);
+                if has_others {
+                    w::menu_separator(ui, t);
+                    ui.label(w::caption_text(t, t!("GAME & SAVED LAYOUTS")));
+                    for opt in report.available.iter().filter(|o| o.origin != BindingOrigin::Template) {
+                        let on = picked == opt.choice;
+                        if w::menu_row(ui, t, if on { icons::CHECK } else { "" }, &option_label(opt), on).clicked() {
+                            picked = opt.choice.clone();
+                            ui.close();
                         }
                     }
-                });
+                }
+            });
             if w::button(ui, t, Some(icons::FOLDER), t!("Browse .vdf…"), w::Kind::Secondary, w::Size::Sm).clicked() {
                 if let Some(path) = rfd::FileDialog::new().add_filter("Steam Input VDF", &["vdf"]).pick_file() {
                     if client::read_layout(&path).is_ok() {

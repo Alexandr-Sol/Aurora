@@ -972,11 +972,7 @@ fn control_height(t: &Theme, height: f32) -> f32 {
     if t.widget_style == WidgetStyle::Adwaita { height.max(t.native_metrics.map(|m| m.min_height).unwrap_or(34.0)) } else { height }
 }
 
-fn focus_ring(ui: &Ui, t: &Theme, response: &Response, rect: Rect) {
-    if t.widget_style == WidgetStyle::Adwaita && response.has_focus() && ui.is_enabled() {
-        ui.painter().rect_stroke(rect, t.corner_small(), Stroke::new(1.0, t.accent.gamma_multiply(0.55)), StrokeKind::Inside);
-    }
-}
+fn focus_ring(_ui: &Ui, _t: &Theme, _response: &Response, _rect: Rect) {}
 
 /// The one button. `icon` is a glyph from [`crate::icons`].
 pub fn button(ui: &mut Ui, t: &Theme, icon: Option<&str>, label: &str, kind: Kind, size: Size) -> Response {
@@ -1028,6 +1024,49 @@ pub fn button(ui: &mut Ui, t: &Theme, icon: Option<&str>, label: &str, kind: Kin
         focus_ring(ui, t, &resp, rect);
     }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Adwaita-styled dropdown selector button with scrollable menu popup.
+pub fn dropdown(
+    ui: &mut Ui,
+    t: &Theme,
+    selected: &str,
+    width: Option<f32>,
+    body: impl FnOnce(&mut Ui),
+) -> Response {
+    let h = control_height(t, 32.0);
+    let pad = 12.0;
+    let label_g = ui.painter().layout_no_wrap(selected.to_string(), font_medium(13.0), Color32::PLACEHOLDER);
+    let w_px = width.unwrap_or_else(|| (label_g.size().x + pad * 2.0 + 18.0).clamp(110.0, 280.0));
+    let (rect, resp) = ui.allocate_exact_size(vec2(w_px, h), Sense::click());
+    let enabled = ui.is_enabled();
+    let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered() && enabled, 0.12);
+    let pressed = resp.is_pointer_button_down_on();
+    let r = t.corner_small();
+    let native = t.widget_style == WidgetStyle::Adwaita
+        && crate::native_style::paint_button(ui, t.dark, rect, resp.hovered(), pressed, enabled);
+    if !native {
+        let base = if t.widget_style == WidgetStyle::Adwaita { t.chrome } else { t.raised };
+        ui.painter().rect_filled(rect, r, mix(base, t.surface_hover, hover));
+    }
+    let fg = if enabled { t.text } else { t.text_faint };
+    let text_max = (rect.width() - pad * 2.0 - 16.0).max(20.0);
+    let mut job = egui::text::LayoutJob::single_section(selected.to_string(), egui::TextFormat::simple(font_medium(13.0), fg));
+    job.wrap = egui::text::TextWrapping { max_width: text_max, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+    let g = ui.painter().layout_job(job);
+    ui.painter().galley(pos2(rect.left() + pad, rect.center().y - g.size().y * 0.5), g, fg);
+    ui.painter().text(pos2(rect.right() - 12.0, rect.center().y), Align2::CENTER_CENTER, crate::icons::CARET_DOWN, font(11.0), t.text_dim);
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    egui::Popup::from_toggle_button_response(&resp)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .width(w_px.max(180.0))
+        .show(|ui| {
+            menu_spacing(ui);
+            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                body(ui);
+            });
+        });
+    resp
 }
 
 /// Square icon button with optional red badge.
@@ -1212,14 +1251,19 @@ pub fn nav_tab_badge(
     let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
     let sel = ui.ctx().animate_bool_with_time(resp.id.with("sel"), selected, 0.15);
     let pill = Rect::from_center_size(rect.center(), vec2(w, height.min(CONTROL_LG)));
-    let fill = mix(mix(t.raised, t.surface_hover, hover), active_fill(t), sel);
+    let (base_fill, hover_fill, sel_fill) = if t.widget_style == WidgetStyle::Adwaita {
+        (Color32::TRANSPARENT, t.text.gamma_multiply(0.05), t.text.gamma_multiply(0.09))
+    } else {
+        (t.raised, t.surface_hover, active_fill(t))
+    };
+    let fill = mix(mix(base_fill, hover_fill, hover), sel_fill, sel);
     let selected_color = if t.widget_style == WidgetStyle::Adwaita { t.text } else { t.accent_text() };
     let color = mix(mix(t.text_dim, t.text, hover), selected_color, sel);
     let p = ui.painter();
     p.rect_filled(pill, t.corner_small(), fill);
     let mut x = pill.left() + 12.0;
     if let Some(i) = icon {
-        p.text(pos2(x + 7.0, pill.center().y), Align2::CENTER_CENTER, i, font(15.0), color);
+        p.text(pos2(x + 7.5, pill.center().y), Align2::CENTER_CENTER, i, font(15.0), color);
         x += icon_w;
     }
     let text_w = galley.size().x;
@@ -1327,14 +1371,22 @@ fn chip_impl(
     if let Some(c) = tint {
         p.circle_filled(egui::pos2(rect.left() + 16.0, rect.center().y), 4.0, c);
     }
-    let x = if width.is_some() { rect.center().x - content_w / 2.0 } else { rect.left() + 12.0 + dot };
-    let text_w = galley.size().x;
-    let pos = egui::pos2(x, rect.center().y - galley.size().y / 2.0);
-    p.galley(pos, galley, color);
-    if let Some((bg_galley, sz, is_accent)) = badge_laid {
-        let bx = x + text_w + 6.0;
-        let brect = Rect::from_center_size(pos2(bx + sz.x / 2.0, rect.center().y), sz);
-        paint_count_badge(p, t, brect, bg_galley, is_accent);
+    let is_single_icon = tint.is_none()
+        && badge_laid.is_none()
+        && label.chars().count() == 1
+        && label.chars().next().is_some_and(|c| ('\u{E000}'..='\u{F8FF}').contains(&c));
+    if is_single_icon {
+        p.text(rect.center(), Align2::CENTER_CENTER, label, font(14.0), color);
+    } else {
+        let x = if width.is_some() { rect.center().x - content_w / 2.0 } else { rect.left() + 12.0 + dot };
+        let text_w = galley.size().x;
+        let pos = egui::pos2(x, rect.center().y - galley.size().y / 2.0);
+        p.galley(pos, galley, color);
+        if let Some((bg_galley, sz, is_accent)) = badge_laid {
+            let bx = x + text_w + 6.0;
+            let brect = Rect::from_center_size(pos2(bx + sz.x / 2.0, rect.center().y), sz);
+            paint_count_badge(p, t, brect, bg_galley, is_accent);
+        }
     }
     focus_ring(ui, t, &resp, rect);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -1368,24 +1420,39 @@ pub fn count_pill(ui: &mut Ui, t: &Theme, count: usize) {
 /// (like NEVKO's Friends / Chats switch). Returns true if the selection changed.
 pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, t: &Theme, value: &mut T, options: &[(T, &str)]) -> bool {
     let mut changed = false;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
+    let adwaita = t.widget_style == WidgetStyle::Adwaita;
+    let draw = |ui: &mut Ui| {
+        ui.spacing_mut().item_spacing.x = if adwaita { 2.0 } else { 4.0 };
         for (opt, label) in options {
             let on = *value == *opt;
             let galley = ui.painter().layout_no_wrap(label.to_string(), font_medium(13.0), Color32::PLACEHOLDER);
-            let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 24.0, control_height(t, 30.0)), Sense::click());
+            let h = if adwaita { control_height(t, 30.0) - 4.0 } else { control_height(t, 30.0) };
+            let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 24.0, h), Sense::click());
             let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
-            let fill = if on { active_fill(t) } else { mix(t.raised, t.surface_hover, hover) };
-            ui.painter().rect_filled(rect, t.corner_small(), fill);
-            let c = if on { if t.widget_style == WidgetStyle::Adwaita { t.text } else { t.accent_text() } } else { mix(t.text_dim, t.text, hover) };
+            let fill = if adwaita {
+                if on { active_fill(t) } else { mix(Color32::TRANSPARENT, t.text.gamma_multiply(0.05), hover) }
+            } else if on {
+                active_fill(t)
+            } else {
+                mix(t.raised, t.surface_hover, hover)
+            };
+            let r = if adwaita { CornerRadius::same(t.corner_small().nw.saturating_sub(1).max(4)) } else { t.corner_small() };
+            ui.painter().rect_filled(rect, r, fill);
+            let c = if on { if adwaita { t.text } else { t.accent_text() } } else { mix(t.text_dim, t.text, hover) };
             ui.painter().galley(rect.center() - galley.size() / 2.0, galley, c);
-            focus_ring(ui, t, &resp, rect);
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && !on {
                 *value = *opt;
                 changed = true;
             }
         }
-    });
+    };
+    if adwaita {
+        Frame::new().fill(t.raised).corner_radius(t.corner_small()).inner_margin(Margin::same(2)).show(ui, |ui| {
+            ui.horizontal(draw);
+        });
+    } else {
+        ui.horizontal(draw);
+    }
     changed
 }
 
@@ -1463,9 +1530,6 @@ pub fn search_sized(ui: &mut Ui, t: &Theme, value: &mut String, hint: &str, widt
             .align(Align2::LEFT_CENTER)
             .desired_width(field.width()),
     ).with_edit_menu();
-    if resp.has_focus() {
-        ui.painter().rect_stroke(rect, r, Stroke::new(1.0, t.accent.gamma_multiply(0.55)), StrokeKind::Inside);
-    }
     if !value.is_empty() {
         let c = pos2(rect.right() - 20.0, rect.center().y);
         let x = ui.interact(Rect::from_center_size(c, Vec2::splat(20.0)), resp.id.with("clear"), Sense::click());
@@ -1750,11 +1814,21 @@ fn choice_row(ui: &mut Ui, label: impl Into<egui::WidgetText>, paint: impl FnOnc
 /// A clearly visible radio button.
 pub fn radio(ui: &mut Ui, t: &Theme, selected: bool, label: impl Into<egui::WidgetText>) -> Response {
     choice_row(ui, label, |p, r, hover| {
-        let ring = if selected { t.accent } else { mix(t.text_faint, t.text_dim, hover) };
-        p.circle_filled(r.center(), 9.0, t.raised);
-        p.circle_stroke(r.center(), 8.5, Stroke::new(1.6, ring));
-        if selected {
-            p.circle_filled(r.center(), 4.5, t.accent);
+        if t.widget_style == WidgetStyle::Adwaita {
+            if selected {
+                p.circle_filled(r.center(), 9.0, t.accent);
+                p.circle_filled(r.center(), 3.5, t.on_accent);
+            } else {
+                p.circle_filled(r.center(), 9.0, mix(t.chrome, t.surface_hover, hover));
+                p.circle_stroke(r.center(), 8.5, Stroke::new(1.0, mix(t.border, t.text_dim, hover)));
+            }
+        } else {
+            let ring = if selected { t.accent } else { mix(t.text_faint, t.text_dim, hover) };
+            p.circle_filled(r.center(), 9.0, t.raised);
+            p.circle_stroke(r.center(), 8.5, Stroke::new(1.6, ring));
+            if selected {
+                p.circle_filled(r.center(), 4.5, t.accent);
+            }
         }
     })
 }
@@ -1772,8 +1846,9 @@ pub fn radio_value<V: PartialEq>(ui: &mut Ui, t: &Theme, current: &mut V, value:
 /// A clearly visible checkbox.
 pub fn check(ui: &mut Ui, t: &Theme, on: &mut bool, label: impl Into<egui::WidgetText>) -> Response {
     let state = *on;
+    let adwaita = t.widget_style == WidgetStyle::Adwaita;
     let mut r = choice_row(ui, label, |p, r, hover| {
-        let rr = CornerRadius::same(4);
+        let rr = CornerRadius::same(if adwaita { 5 } else { 4 });
         if state {
             p.rect_filled(r, rr, t.accent);
             let s = Stroke::new(2.0, t.on_accent);
@@ -1782,6 +1857,9 @@ pub fn check(ui: &mut Ui, t: &Theme, on: &mut bool, label: impl Into<egui::Widge
             let c = egui::pos2(r.right() - 4.0, r.top() + 5.0);
             p.line_segment([a, b], s);
             p.line_segment([b, c], s);
+        } else if adwaita {
+            p.rect_filled(r, rr, mix(t.chrome, t.surface_hover, hover));
+            p.rect_stroke(r, rr, Stroke::new(1.0, mix(t.border, t.text_dim, hover)), StrokeKind::Inside);
         } else {
             p.rect_filled(r, rr, t.raised);
             p.rect_stroke(r, rr, Stroke::new(1.6, mix(t.text_faint, t.text_dim, hover)), StrokeKind::Inside);

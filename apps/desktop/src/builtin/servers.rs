@@ -557,34 +557,34 @@ impl Extension for Servers {
                         .filter_app
                         .and_then(|id| ctx.state.app_name(id).map(String::from).or_else(|| Some(format!("App {id}"))))
                         .unwrap_or_else(|| t!("All games").to_string());
-                    egui::ComboBox::from_id_salt("srv-app-filter")
-                        .selected_text(w::text(selected_label, 13.0, t.text))
-                        .width(200.0)
-                        .show_ui(ui, |ui| {
-                            if ui.selectable_label(self.filter_app.is_none(), t!("All games")).clicked() {
-                                self.filter_app = None;
+                    w::dropdown(ui, &t, &selected_label, Some(200.0), |ui| {
+                        if w::menu_row(ui, &t, if self.filter_app.is_none() { icons::CHECK } else { "" }, t!("All games"), self.filter_app.is_none()).clicked() {
+                            self.filter_app = None;
+                            if self.tab == ServerTab::Internet {
+                                refresh_now = true;
+                            }
+                            ui.close();
+                        }
+                        let mut installed = ctx.local.games.clone();
+                        installed.sort_by(|a, b| model::cmp_ignore_case(&a.name, &b.name));
+                        for g in installed {
+                            let on = self.filter_app == Some(g.app_id);
+                            if w::menu_row(ui, &t, if on { icons::CHECK } else { "" }, &g.name, on).clicked() {
+                                self.filter_app = Some(g.app_id);
                                 if self.tab == ServerTab::Internet {
                                     refresh_now = true;
                                 }
+                                ui.close();
                             }
-                            let mut installed = ctx.local.games.clone();
-                            installed.sort_by(|a, b| model::cmp_ignore_case(&a.name, &b.name));
-                            for g in installed {
-                                if ui.selectable_label(self.filter_app == Some(g.app_id), &g.name).clicked() {
-                                    self.filter_app = Some(g.app_id);
-                                    if self.tab == ServerTab::Internet {
-                                        refresh_now = true;
-                                    }
-                                }
-                            }
-                        });
+                        }
+                    });
                     // Keep the inner text edits from moving the toolbar cursor inside the fields.
                     ui.scope(|ui| w::search(ui, &t, &mut self.search, t!("Filter server name or IP"), 210.0));
                     ui.scope(|ui| w::search(ui, &t, &mut self.map_filter, t!("Map"), 130.0));
-                    ui.checkbox(&mut self.has_players, t!("Has players"));
-                    ui.checkbox(&mut self.not_full, t!("Not full"));
-                    ui.checkbox(&mut self.no_password, t!("No password"));
-                    ui.checkbox(&mut self.vac_secure, t!("VAC secure"));
+                    w::check(ui, &t, &mut self.has_players, t!("Has players"));
+                    w::check(ui, &t, &mut self.not_full, t!("Not full"));
+                    w::check(ui, &t, &mut self.no_password, t!("No password"));
+                    w::check(ui, &t, &mut self.vac_secure, t!("VAC secure"));
                 });
                 ui.add_space(8.0);
 
@@ -687,20 +687,21 @@ impl Extension for Servers {
                             }
                             let is_fav = self.is_favorite(&entry.addr);
                             resp.context_menu(|ui| {
-                                if ui.button(format!("{}  {}", icons::PLAY, t!("Connect"))).clicked() {
+                                w::menu_spacing(ui);
+                                if w::menu_item(ui, &t, icons::PLAY, t!("Connect")).clicked() {
                                     connect_to_entry = Some((entry.clone(), None));
                                     ui.close();
                                 }
                                 let fav_lbl = if is_fav { t!("Remove from Favorites") } else { t!("Add to Favorites") };
-                                if ui.button(format!("{}  {fav_lbl}", icons::STAR)).clicked() {
+                                if w::menu_item(ui, &t, icons::STAR, fav_lbl).clicked() {
                                     fav_toggle_entry = Some(entry.clone());
                                     ui.close();
                                 }
-                                if ui.button(format!("{}  {}", icons::COPY, t!("Copy IP:Port"))).clicked() {
+                                if w::menu_item(ui, &t, icons::COPY, t!("Copy IP:Port")).clicked() {
                                     ui.ctx().copy_text(entry.addr.clone());
                                     ui.close();
                                 }
-                                if ui.button(format!("{}  {}", icons::REFRESH, t!("Query server details"))).clicked() {
+                                if w::menu_item(ui, &t, icons::REFRESH, t!("Query server details")).clicked() {
                                     query_details_addr = Some(entry.addr.clone());
                                     ui.close();
                                 }

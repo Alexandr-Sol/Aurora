@@ -26,6 +26,7 @@ pub struct CustomFonts {
     pub regular: Option<Vec<u8>>,
     pub bold: Option<Vec<u8>>,
     pub mono: Option<Vec<u8>>,
+    pub icons: Option<Vec<u8>>,
 }
 
 fn default_font_scale() -> f32 {
@@ -986,6 +987,11 @@ pub fn install_fonts_for_theme(
     // Icons are drawn from their outlines unhinted, exactly as the SVGs
     // would be: the auto-hinter otherwise bends them onto the pixel grid.
     let icon_tweak = if cfg!(target_os = "linux") { FontTweak { hinting: Some(false), ..Default::default() } } else { FontTweak::default() };
+    let mut custom_icons = None;
+    if let Some(bytes) = custom.and_then(|cf| cf.icons.as_ref()).filter(|bytes| valid_custom_font(bytes)) {
+        fonts.font_data.insert("custom-icons".into(), Arc::new(egui::FontData::from_owned(bytes.clone()).tweak(icon_tweak.clone()).lcd(lcd)));
+        custom_icons = Some("custom-icons");
+    }
     let icons = egui::FontData::from_static(PHOSPHOR).tweak(icon_tweak).lcd(lcd);
     fonts.font_data.insert("phosphor".into(), Arc::new(icons));
     // System fonts for scripts Geist and Inter don't cover, so game names in Chinese,
@@ -1039,6 +1045,9 @@ pub fn install_fonts_for_theme(
         for b in base {
             v.push((*b).to_string());
         }
+        if let Some(ci) = custom_icons {
+            v.push(ci.to_string());
+        }
         v.push("phosphor".to_string());
         v.extend(fallbacks.iter().cloned());
         v
@@ -1061,6 +1070,9 @@ pub fn install_fonts_for_theme(
     let mono = fonts.families.entry(FontFamily::Monospace).or_default();
     if let Some(cm) = custom_mono {
         mono.insert(0, cm.to_string());
+    }
+    if let Some(ci) = custom_icons {
+        mono.push(ci.to_string());
     }
     mono.push("phosphor".into());
     mono.extend(fallbacks);
@@ -1239,7 +1251,8 @@ mod tests {
             let custom = CustomFonts {
                 regular: Some(bytes.clone()),
                 bold: Some(bytes.clone()),
-                mono: Some(bytes),
+                mono: Some(bytes.clone()),
+                icons: Some(bytes),
             };
             install_fonts_for_theme(&ctx, false, WeightPreset::Balanced, Some(&custom));
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {

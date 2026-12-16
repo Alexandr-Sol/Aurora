@@ -576,10 +576,11 @@ fn load_custom_fonts(dir: &Path, cfg: &FontsConfig) -> Option<ui::CustomFonts> {
     let regular = load(&cfg.regular);
     let bold = load(&cfg.bold);
     let mono = load(&cfg.mono);
-    if regular.is_none() && bold.is_none() && mono.is_none() {
+    let icons = load(&cfg.icons);
+    if regular.is_none() && bold.is_none() && mono.is_none() && icons.is_none() {
         None
     } else {
-        Some(ui::CustomFonts { regular, bold, mono })
+        Some(ui::CustomFonts { regular, bold, mono, icons })
     }
 }
 

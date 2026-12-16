@@ -172,8 +172,8 @@ fn top_bar(app: &mut SteamApp, ui: &mut Ui, t: &Theme, actions: &mut Vec<Action>
             }
             hover_menu.add(&p.id, &tab, tab_menu_items(app, &p.id));
         }
-        if let Some((page, arg)) = hover_menu.show(ui, t) {
-            actions.push(Action::Navigate { page, arg });
+        if let Some(pick) = hover_menu.show(ui, t) {
+            apply_hover_pick(app, actions, pick);
         }
         let plugin_pages: Vec<_> = pages.iter().filter(|p| p.placement == Placement::Apps).collect();
         if !plugin_pages.is_empty() {
@@ -213,31 +213,48 @@ fn top_bar(app: &mut SteamApp, ui: &mut Ui, t: &Theme, actions: &mut Vec<Action>
     });
 }
 
-/// One entry of a header tab's hover menu: icon, label, page, page argument.
-pub(crate) type MenuEntry = (&'static str, String, &'static str, Option<String>);
+/// One entry of a header tab's hover menu.
+#[derive(Clone)]
+pub(crate) enum HoverItem {
+    Separator,
+    Link { icon: &'static str, label: String, page: &'static str, arg: Option<String> },
+    Status { state: PersonaState, active: bool },
+}
+
+pub(crate) enum HoverPick {
+    Navigate(String, Option<String>),
+    Status(PersonaState),
+}
+
+pub(crate) fn apply_hover_pick(app: &mut SteamApp, actions: &mut Vec<Action>, pick: HoverPick) {
+    match pick {
+        HoverPick::Navigate(page, arg) => actions.push(Action::Navigate { page, arg }),
+        HoverPick::Status(s) => app.set_persona_state(s),
+    }
+}
 
 /// Shortcuts into a page, like Steam's menus under STORE / LIBRARY /
-/// COMMUNITY / your name. `None` entries are separators.
-pub(crate) fn tab_menu_items(app: &SteamApp, page: &str) -> Vec<Option<MenuEntry>> {
-    let e = |icon, label: &str, page, arg: Option<String>| Some((icon, label.to_string(), page, arg));
+/// COMMUNITY / your name.
+pub(crate) fn tab_menu_items(app: &SteamApp, page: &str) -> Vec<HoverItem> {
+    let e = |icon, label: &str, page, arg: Option<String>| HoverItem::Link { icon, label: label.to_string(), page, arg };
     let me = app.state.steam_id;
     match page {
         "store" => vec![
             e(icons::SPARKLE, t!("Featured"), "store", None),
             e(icons::SLIDERS, t!("Browse"), "store", Some("browse".into())),
-            None,
+            HoverItem::Separator,
             e(icons::TAG, t!("Specials"), "store", Some("section:specials".into())),
             e(icons::FIRE, t!("Top sellers"), "store", Some("section:top_sellers".into())),
             e(icons::STAR, t!("New releases"), "store", Some("section:new_releases".into())),
             e(icons::CALENDAR, t!("Coming soon"), "store", Some("section:coming_soon".into())),
-            None,
+            HoverItem::Separator,
             e(icons::HEART, t!("Wishlist"), "store", Some("wishlist".into())),
             e(icons::CART, t!("Cart"), "store", Some("cart".into())),
         ],
         "library" => vec![
             e(icons::HOUSE, t!("Home"), "library", None),
             e(icons::DOWNLOAD, t!("Downloads"), "downloads", None),
-            None,
+            HoverItem::Separator,
             e(icons::RESTORE, t!("Restore game backup…"), "library", Some("restore".into())),
         ],
         crate::builtin::community_home::PAGE => vec![
@@ -246,7 +263,7 @@ pub(crate) fn tab_menu_items(app: &SteamApp, page: &str) -> Vec<Option<MenuEntry
             e(icons::GLOBE, t!("Explore"), crate::builtin::community_home::PAGE, Some("explore".into())),
             e(icons::NOTE, t!("Developers"), crate::builtin::community_home::PAGE, Some("developers".into())),
             e(icons::CHATS, t!("Discussions"), crate::builtin::community_home::PAGE, Some("discussions".into())),
-            None,
+            HoverItem::Separator,
             e(icons::USERS, t!("Friends"), "community", None),
             e(icons::CUBE, t!("Workshop"), "workshop", None),
             e(icons::BACKPACK, t!("Inventory"), "inventory", None),
@@ -256,14 +273,19 @@ pub(crate) fn tab_menu_items(app: &SteamApp, page: &str) -> Vec<Option<MenuEntry
                 e(icons::USER_CIRCLE, t!("My profile"), "profile", None),
                 e(icons::CONTROLLER, t!("Games"), "profile", Some(format!("{me}/games"))),
                 e(icons::BACKPACK, t!("Inventory"), "inventory", None),
+                HoverItem::Separator,
             ];
+            let current = app.state.me().map(|p| p.state).unwrap_or(app.prefs.persona_state);
+            for state in PersonaState::SELECTABLE {
+                items.push(HoverItem::Status { state, active: current == state });
+            }
             if let Some((b, c)) = app.state.wallet {
                 let amount = if app.state.wallet_pending > 0 {
                     format!("{} (+{})", model::format_money(b, c), model::format_money(app.state.wallet_pending, c))
                 } else {
                     model::format_money(b, c)
                 };
-                items.push(None);
+                items.push(HoverItem::Separator);
                 items.push(e(icons::COINS, &format!("{}: {amount}", t!("Steam Wallet")), "settings", Some("history".into())));
             }
             items
@@ -277,7 +299,7 @@ struct HoverTab {
     pill: Rect,
     bridge: Rect,
     hovered: bool,
-    items: Vec<Option<MenuEntry>>,
+    items: Vec<HoverItem>,
 }
 
 #[derive(Clone, Default)]
@@ -307,7 +329,7 @@ impl HoverMenuBar {
         Self { id, tabs: Vec::new() }
     }
 
-    pub(crate) fn add(&mut self, page_id: &str, anchor: &egui::Response, items: Vec<Option<MenuEntry>>) {
+    pub(crate) fn add(&mut self, page_id: &str, anchor: &egui::Response, items: Vec<HoverItem>) {
         if items.is_empty() {
             return;
         }
@@ -323,7 +345,7 @@ impl HoverMenuBar {
         });
     }
 
-    pub(crate) fn show(self, ui: &mut Ui, t: &Theme) -> Option<(String, Option<String>)> {
+    pub(crate) fn show(self, ui: &mut Ui, t: &Theme) -> Option<HoverPick> {
         const OPEN_DELAY: f64 = 0.20;
         const CLOSE_GRACE: f64 = 0.18;
         const PENDING_GRACE: f64 = 0.08;
@@ -465,13 +487,39 @@ impl HoverMenuBar {
                         child.spacing_mut().item_spacing.y = ROW_SPACING;
                         for item in &tab.items {
                             match item {
-                                None => {
+                                HoverItem::Separator => {
                                     let (r, _) = child.allocate_exact_size(vec2(cur_w, 9.0), Sense::hover());
                                     child.painter().hline(r.x_range().shrink(6.0), r.center().y, Stroke::new(1.0, t.border));
                                 }
-                                Some((icon, label, page, arg)) => {
+                                HoverItem::Link { icon, label, page, arg } => {
                                     if w::menu_item(&mut child, t, icon, label).clicked() && state.is_open {
-                                        picked = Some((page.to_string(), arg.clone()));
+                                        picked = Some(HoverPick::Navigate(page.to_string(), arg.clone()));
+                                    }
+                                }
+                                HoverItem::Status { state: s, active } => {
+                                    let row_h = if t.widget_style == ui::WidgetStyle::Adwaita {
+                                        t.native_metrics.map(|m| m.min_height).unwrap_or(34.0).max(30.0)
+                                    } else {
+                                        30.0
+                                    };
+                                    let (r, resp) = child.allocate_exact_size(vec2(child.available_width(), row_h), Sense::click());
+                                    if *active || resp.hovered() {
+                                        child.painter().rect_filled(r, t.corner_small(), if *active { w::active_fill(t) } else { t.surface_hover });
+                                    }
+                                    let probe = model::Persona { state: *s, ..Default::default() };
+                                    child.painter().circle_filled(egui::pos2(r.left() + 18.0, r.center().y), 4.5, steam_status_color(&probe));
+                                    child.painter().text(
+                                        egui::pos2(r.left() + 36.0, r.center().y),
+                                        Align2::LEFT_CENTER,
+                                        i18n::tr_dyn(s.label()),
+                                        w::font_medium(13.5),
+                                        if *active { t.text } else { w::mix(t.text_dim, t.text, 0.6) },
+                                    );
+                                    if *active {
+                                        child.painter().text(egui::pos2(r.right() - 14.0, r.center().y), Align2::RIGHT_CENTER, icons::CHECK, w::font(13.0), t.accent);
+                                    }
+                                    if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && state.is_open {
+                                        picked = Some(HoverPick::Status(*s));
                                     }
                                 }
                             }
@@ -496,16 +544,20 @@ impl HoverMenuBar {
     }
 }
 
-fn menu_content_width(ui: &Ui, items: &[Option<MenuEntry>]) -> f32 {
+fn menu_content_width(ui: &Ui, items: &[HoverItem]) -> f32 {
     let max_label = items
         .iter()
-        .flatten()
-        .map(|(_, label, _, _)| ui.painter().layout_no_wrap(label.clone(), w::font_medium(13.5), egui::Color32::WHITE).size().x + 52.0)
+        .filter_map(|item| match item {
+            HoverItem::Separator => None,
+            HoverItem::Link { label, .. } => Some((label.clone(), 52.0)),
+            HoverItem::Status { state, .. } => Some((i18n::tr_dyn(state.label()), 68.0)),
+        })
+        .map(|(label, pad)| ui.painter().layout_no_wrap(label, w::font_medium(13.5), egui::Color32::WHITE).size().x + pad)
         .fold(0.0f32, f32::max);
     max_label.clamp(210.0, 340.0)
 }
 
-fn menu_content_height(t: &Theme, items: &[Option<MenuEntry>], spacing: f32) -> f32 {
+fn menu_content_height(t: &Theme, items: &[HoverItem], spacing: f32) -> f32 {
     if items.is_empty() {
         return 0.0;
     }
@@ -514,7 +566,7 @@ fn menu_content_height(t: &Theme, items: &[Option<MenuEntry>], spacing: f32) -> 
     } else {
         30.0
     };
-    let rows: f32 = items.iter().map(|i| if i.is_some() { row_h } else { 9.0 }).sum();
+    let rows: f32 = items.iter().map(|i| if matches!(i, HoverItem::Separator) { 9.0 } else { row_h }).sum();
     rows + spacing * items.len().saturating_sub(1) as f32
 }
 
@@ -1214,7 +1266,7 @@ pub(crate) fn account_menu_popup(app: &mut SteamApp, resp: &egui::Response, t: &
                 ui.painter().text(egui::pos2(r.right() - 14.0, r.center().y), Align2::RIGHT_CENTER, icons::CHECK, w::font(13.0), t.accent);
             }
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                app.client.send(Command::SetPersonaState(s));
+                app.set_persona_state(s);
             }
         }
         ui.separator();
@@ -1331,6 +1383,19 @@ pub fn status_color(t: &Theme, p: &Persona) -> egui::Color32 {
     }
 }
 
+/// Standard Steam status colors (independent of UI theme palette).
+pub fn steam_status_color(p: &Persona) -> egui::Color32 {
+    if p.in_game() {
+        return egui::Color32::from_rgb(0x9C, 0xCC, 0x4B);
+    }
+    match p.state {
+        PersonaState::Offline | PersonaState::Invisible => egui::Color32::from_rgb(0x89, 0x89, 0x89),
+        PersonaState::Busy => egui::Color32::from_rgb(0xF0, 0x54, 0x4F),
+        PersonaState::Away | PersonaState::Snooze => egui::Color32::from_rgb(0xF2, 0xB8, 0x4B),
+        _ => egui::Color32::from_rgb(0x4F, 0xC3, 0xF7),
+    }
+}
+
 /// What a friend can be invited to while you play, like Steam's friend menu.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Invite {
@@ -1431,6 +1496,23 @@ pub(crate) fn friends_drawer(app: &mut SteamApp, ui: &mut Ui, t: &Theme, actions
 /// Grouped friend list, shared by the drawer and the Community page.
 /// Returns the friend that was clicked.
 pub fn friend_list(app: &mut SteamApp, ui: &mut Ui, t: &Theme, actions: &mut Vec<Action>, list: &[Persona], selected: Option<u64>) -> Option<u64> {
+    let mut clicked = None;
+    egui::ScrollArea::vertical().id_salt("friend-list").auto_shrink([false, false]).show(ui, |ui| {
+        clicked = friend_list_sections(app, ui, t, actions, list, selected, false);
+    });
+    clicked
+}
+
+/// Render friend groups directly (without creating an inner `ScrollArea`).
+pub(crate) fn friend_list_sections(
+    app: &mut SteamApp,
+    ui: &mut Ui,
+    t: &Theme,
+    actions: &mut Vec<Action>,
+    list: &[Persona],
+    selected: Option<u64>,
+    collapsible_offline: bool,
+) -> Option<u64> {
     let filter = app.friend_filter.to_lowercase();
     let mut favorites = Vec::new();
     let mut in_game = Vec::new();
@@ -1457,26 +1539,68 @@ pub fn friend_list(app: &mut SteamApp, ui: &mut Ui, t: &Theme, actions: &mut Vec
         }
     }
     let mut clicked = None;
+    let adwaita = t.widget_style == ui::WidgetStyle::Adwaita;
 
-    egui::ScrollArea::vertical().id_salt("friend-list").auto_shrink([false, false]).show(ui, |ui| {
-        if list.is_empty() {
-            ui.label(w::text(t!("Loading friends…"), 13.0, t.text_faint));
+    if list.is_empty() {
+        ui.label(w::text(t!("Loading friends…"), 13.0, t.text_faint));
+    }
+    for (idx, (title, group)) in [(t!("Favorites"), &favorites), (t!("In game"), &in_game), (t!("Online"), &online), (t!("Offline"), &offline)].into_iter().enumerate() {
+        if group.is_empty() {
+            continue;
         }
-        for (title, group) in [(t!("Favorites"), &favorites), (t!("In game"), &in_game), (t!("Online"), &online), (t!("Offline"), &offline)] {
-            if group.is_empty() {
-                continue;
+        let is_offline = idx == 3;
+        ui.add_space(4.0);
+        let expanded = if is_offline && collapsible_offline && filter.is_empty() {
+            let id = egui::Id::unique("fw-offline-expanded");
+            let mut open = ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+            let arrow = if open { icons::CARET_DOWN } else { icons::CARET_RIGHT };
+            let r = ui.horizontal(|ui| {
+                let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
+                ui.painter().text(egui::pos2(rect.left() + 2.0, rect.center().y), Align2::LEFT_CENTER, format!("{title} · {}", group.len()), w::font_semibold(11.5), t.text_dim);
+                ui.painter().text(egui::pos2(rect.right() - 6.0, rect.center().y), Align2::RIGHT_CENTER, arrow, w::font(12.0), t.text_dim);
+                resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+            }).inner;
+            if r.clicked() {
+                open = !open;
+                ui.ctx().data_mut(|d| d.insert_temp(id, open));
             }
+            open
+        } else {
+            w::caption(ui, t, &format!("{title} · {}", group.len()));
+            true
+        };
+        if !expanded {
             ui.add_space(4.0);
-            w::caption(ui, t, &format!("{title} — {}", group.len()));
-            ui.add_space(2.0);
-            for p in group.iter() {
+            continue;
+        }
+        ui.add_space(if adwaita { 4.0 } else { 2.0 });
+        let mut draw_group = |ui: &mut Ui| {
+            let count = group.len();
+            for (i, p) in group.iter().enumerate() {
                 if friend_row(app, ui, t, p, actions, selected == Some(p.steam_id)) {
                     clicked = Some(p.steam_id);
                 }
+                if adwaita && i + 1 < count {
+                    let y = ui.min_rect().bottom();
+                    ui.painter().hline(ui.max_rect().left() + 52.0..=ui.max_rect().right() - 8.0, y, Stroke::new(1.0, t.border));
+                }
             }
-            ui.add_space(8.0);
+        };
+        if adwaita {
+            egui::Frame::new()
+                .fill(t.surface)
+                .stroke(Stroke::new(1.0, t.border))
+                .corner_radius(t.corner())
+                .inner_margin(Margin::same(4))
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    draw_group(ui);
+                });
+        } else {
+            draw_group(ui);
         }
-    });
+        ui.add_space(8.0);
+    }
     if let Some(id) = clicked {
         if selected.is_none() {
             actions.push(Action::OpenChat(id));
@@ -1539,21 +1663,22 @@ fn friend_row(app: &mut SteamApp, ui: &mut Ui, t: &Theme, p: &Persona, actions: 
     let persona = p;
     let vp = ui.ctx().viewport_id();
     resp.context_menu(|ui| {
+        w::menu_spacing(ui);
         ui.label(w::text_semibold(&name, 14.0, t.text));
         if persona.nickname.is_some() && !persona.name.is_empty() {
             ui.label(w::text(&persona.name, 12.0, t.text_dim));
         }
-        ui.separator();
-        if ui.button(format!("{}  {}", icons::CHAT, t!("Send a message"))).clicked() {
+        w::menu_separator(ui, t);
+        if w::menu_item(ui, t, icons::CHAT, t!("Send a message")).clicked() {
             actions.push(Action::OpenChat(persona.steam_id));
             ui.close();
         }
         // In a game: join them, see their server, watch their broadcast, like Steam.
         if let Some(game) = persona.game_app_id.filter(|_| persona.in_game()) {
             let game_name = app.state.app_name(game).map(String::from).unwrap_or_else(|| t!("the game").to_string());
-            ui.separator();
+            w::menu_separator(ui, t);
             if let Some(args) = persona.join_args() {
-                if ui.button(format!("{}  {}", icons::PLAY, t!("Join game"))).on_hover_text(&args).clicked() {
+                if w::menu_item(ui, t, icons::PLAY, t!("Join game")).on_hover_text(&args).clicked() {
                     match app.local.games.iter().find(|g| g.app_id == game) {
                         Some(g) => {
                             app.client.send(Command::Launch { app_id: game, install_dir: g.install_dir.clone(), args: client::LaunchArgs::connect(args) });
@@ -1565,34 +1690,34 @@ fn friend_row(app: &mut SteamApp, ui: &mut Ui, t: &Theme, p: &Persona, actions: 
                 }
             }
             if let Some(addr) = persona.server.clone() {
-                if ui.button(format!("{}  {}", icons::INFO, t!("View server info"))).clicked() {
+                if w::menu_item(ui, t, icons::INFO, t!("View server info")).clicked() {
                     app.client.send(Command::QueryServer { addr: addr.clone() });
                     app.friend_dialog = Some((vp, FriendDialog::Server { name: persona.display_name(), game, addr }));
                     ui.close();
                 }
             }
-            if persona.broadcasting && ui.button(format!("{}  {}", icons::EYE, t!("Watch game"))).on_hover_text(t!("Opens their Steam broadcast")).clicked() {
+            if persona.broadcasting && w::menu_item(ui, t, icons::EYE, t!("Watch game")).on_hover_text(t!("Opens their Steam broadcast")).clicked() {
                 crate::links::open_http(&format!("https://steamcommunity.com/broadcast/watch/{}", persona.steam_id));
                 ui.close();
             }
-            if ui.button(format!("{}  {}", icons::CONTROLLER, t!("View game info"))).clicked() {
+            if w::menu_item(ui, t, icons::CONTROLLER, t!("View game info")).clicked() {
                 actions.push(game_page(&app.state, game));
                 ui.close();
             }
         }
         // While you're in a game: invite them to it, its lobby or its match.
         for (invite, label) in invite_options(&app.state) {
-            if ui.button(format!("{}  {}", icons::USER_PLUS, label)).clicked() {
+            if w::menu_item(ui, t, icons::USER_PLUS, &label).clicked() {
                 send_invite(app, persona, invite, actions);
                 ui.close();
             }
         }
-        ui.separator();
-        if ui.button(format!("{}  {}", icons::USER_CIRCLE, t!("View profile"))).clicked() {
+        w::menu_separator(ui, t);
+        if w::menu_item(ui, t, icons::USER_CIRCLE, t!("View profile")).clicked() {
             actions.push(Action::Navigate { page: "profile".into(), arg: Some(persona.steam_id.to_string()) });
             ui.close();
         }
-        if ui.button(format!("{}  {}", icons::BACKPACK, t!("Inventory"))).clicked() {
+        if w::menu_item(ui, t, icons::BACKPACK, t!("Inventory")).clicked() {
             actions.push(Action::Navigate { page: "inventory".into(), arg: Some(persona.steam_id.to_string()) });
             ui.close();
         }
@@ -1603,9 +1728,11 @@ fn friend_row(app: &mut SteamApp, ui: &mut Ui, t: &Theme, p: &Persona, actions: 
             .filter(|g| g.effective_permissions(model::steam_id_to_account(app.state.steam_id)).can_invite)
             .map(|g| (g.id, app.state.group_display_name(g), g.default_text_channel_id()))
             .collect();
-        ui.menu_button(format!("{}  {}", icons::USER_PLUS, t!("Invite to group chat")), |ui| {
+        let inv_btn = w::submenu_item(ui, t, icons::USER_PLUS, t!("Invite to group chat"));
+        egui::containers::menu::SubMenu::new().show(ui, &inv_btn, |ui| {
+            w::menu_spacing(ui);
             for (gid, gname, cid) in &invitable_groups {
-                if ui.button(gname).clicked() {
+                if w::menu_item(ui, t, icons::USERS_THREE, gname).clicked() {
                     app.client.send(Command::InviteToChatGroup {
                         group_id: *gid,
                         chat_id: *cid,
@@ -1616,9 +1743,9 @@ fn friend_row(app: &mut SteamApp, ui: &mut Ui, t: &Theme, p: &Persona, actions: 
                 }
             }
             if !invitable_groups.is_empty() {
-                ui.separator();
+                w::menu_separator(ui, t);
             }
-            if ui.button(format!("{}  {}", icons::PLUS, t!("New group chat with {name}", name = persona.display_name()))).clicked() {
+            if w::menu_item(ui, t, icons::PLUS, &t!("New group chat with {name}", name = persona.display_name())).clicked() {
                 app.client.send(Command::CreateChatGroup {
                     name: None,
                     invitees: vec![persona.steam_id],
@@ -1626,17 +1753,19 @@ fn friend_row(app: &mut SteamApp, ui: &mut Ui, t: &Theme, p: &Persona, actions: 
                 ui.close();
             }
         });
-        ui.menu_button(format!("{}  {}", icons::GEAR, t!("Manage")), |ui| {
-            if ui.button(t!("Add nickname…")).clicked() {
+        let manage_btn = w::submenu_item(ui, t, icons::GEAR, t!("Manage"));
+        egui::containers::menu::SubMenu::new().show(ui, &manage_btn, |ui| {
+            w::menu_spacing(ui);
+            if w::menu_item(ui, t, icons::NOTE, t!("Add nickname…")).clicked() {
                 app.friend_dialog = Some((vp, FriendDialog::Nickname { id: persona.steam_id, text: persona.nickname.clone().unwrap_or_default() }));
                 ui.close();
             }
-            if persona.nickname.is_some() && ui.button(t!("Remove nickname")).clicked() {
+            if persona.nickname.is_some() && w::menu_item(ui, t, icons::TRASH, t!("Remove nickname")).clicked() {
                 app.client.send(Command::SetNickname { steam_id: persona.steam_id, nickname: None });
                 ui.close();
             }
             let is_fav = app.prefs.favorite_friends.contains(&persona.steam_id);
-            if ui.button(if is_fav { t!("Remove from Favorites") } else { t!("Add to Favorites") }).clicked() {
+            if w::menu_item(ui, t, icons::STAR, if is_fav { t!("Remove from Favorites") } else { t!("Add to Favorites") }).clicked() {
                 if is_fav {
                     app.prefs.favorite_friends.retain(|f| *f != persona.steam_id);
                 } else {
@@ -1644,16 +1773,16 @@ fn friend_row(app: &mut SteamApp, ui: &mut Ui, t: &Theme, p: &Persona, actions: 
                 }
                 ui.close();
             }
-            if ui.button(t!("Copy SteamID")).clicked() {
+            if w::menu_item(ui, t, icons::COPY, t!("Copy SteamID")).clicked() {
                 ui.ctx().copy_text(persona.steam_id.to_string());
                 ui.close();
             }
-            ui.separator();
-            if ui.button(w::text(t!("Remove friend…"), 13.5, t.danger)).clicked() {
+            w::menu_separator(ui, t);
+            if w::menu_item_tinted(ui, t, icons::X, t!("Remove friend…"), Some(t.danger)).clicked() {
                 app.friend_dialog = Some((vp, FriendDialog::Remove { id: persona.steam_id, name: persona.display_name() }));
                 ui.close();
             }
-            if ui.button(w::text(t!("Block all communication…"), 13.5, t.danger)).clicked() {
+            if w::menu_item_tinted(ui, t, icons::X, t!("Block all communication…"), Some(t.danger)).clicked() {
                 app.friend_dialog = Some((vp, FriendDialog::Block { id: persona.steam_id, name: persona.display_name() }));
                 ui.close();
             }
@@ -2031,17 +2160,18 @@ mod tests {
         let id = egui::Id::unique("test-hover-menu-bar");
         let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(800.0, 600.0));
 
+        let link = |label: &str, page: &'static str| super::HoverItem::Link { icon: "", label: label.to_string(), page, arg: None };
         let tab_a_items = vec![
-            Some(("", "Alpha 1".to_string(), "a", None)),
-            Some(("", "Alpha 2".to_string(), "a", None)),
+            link("Alpha 1", "a"),
+            link("Alpha 2", "a"),
         ];
         let tab_b_items = vec![
-            Some(("", "Beta 1".to_string(), "b", None)),
-            Some(("", "Restore game backup from long label archive".to_string(), "b", None)),
-            None,
-            Some(("", "Beta 3".to_string(), "b", None)),
-            Some(("", "Beta 4".to_string(), "b", None)),
-            Some(("", "Beta 5".to_string(), "b", None)),
+            link("Beta 1", "b"),
+            link("Restore game backup from long label archive", "b"),
+            super::HoverItem::Separator,
+            link("Beta 3", "b"),
+            link("Beta 4", "b"),
+            link("Beta 5", "b"),
         ];
 
         let step = |time: f64, pointer: Option<egui::Pos2>| -> (HoverMenuState, Rect, Rect) {
@@ -2140,7 +2270,7 @@ mod tests {
         ui::install_fonts(&ctx);
         let theme = Theme::default();
         let id = egui::Id::unique("hover-popup-block");
-        let items = vec![Some((icons::HOUSE, "Home".into(), "community".into(), None))];
+        let items = vec![super::HoverItem::Link { icon: icons::HOUSE, label: "Home".into(), page: "community", arg: None }];
         let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(800.0, 600.0));
         let mut tab_rect = Rect::NOTHING;
 

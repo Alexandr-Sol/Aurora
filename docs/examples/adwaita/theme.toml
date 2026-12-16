@@ -1,13 +1,14 @@
 [meta]
 id = "adwaita"
 name = "Adwaita"
-version = "1.3.6"
+version = "1.3.8"
 author = "Aurora; inspired by tkashkin's Adwaita for Steam"
 description = "AdwSteamGtk-inspired header and footer around Aurora's default library, with native GTK4/libadwaita styling and system appearance preferences."
 
 [fonts]
 regular = "assets/fonts/AdwaitaSans-Regular.ttf"
 bold = "assets/fonts/AdwaitaSans-Bold.ttf"
+icons = "assets/fonts/AdwaitaIcons.ttf"
 
 [native]
 provider = "adwaita"

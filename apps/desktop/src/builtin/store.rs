@@ -926,7 +926,7 @@ impl Store {
         if w::nav_tab_icon(&mut tabs_ui, t, Some(icons::SPARKLE), t!("Featured"), self.view == View::Home, 34.0).clicked() {
             self.open(View::Home);
         }
-        let in_browse = matches!(self.view, View::Browse | View::Section(_));
+        let in_browse = matches!(self.view, View::Browse | View::Section(_) | View::Discovery(_) | View::Points);
         let browse_label = format!("{}  {}", t!("Browse|store"), icons::CARET_DOWN);
         let browse_btn = w::nav_tab_icon(&mut tabs_ui, t, Some(icons::SLIDERS), &browse_label, in_browse, 34.0);
         egui::Popup::from_toggle_button_response(&browse_btn).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).width(230.0).show(|ui| {
@@ -948,15 +948,16 @@ impl Store {
                     ui.close();
                 }
             }
+            w::menu_separator(ui, t);
+            if signed_in && w::menu_item(ui, t, icons::STACK, t!("Discovery queue")).clicked() {
+                self.open(View::Discovery(0));
+                ui.close();
+            }
+            if w::menu_item(ui, t, icons::GIFT, t!("Points Shop")).clicked() {
+                self.open(View::Points);
+                ui.close();
+            }
         });
-        if signed_in
-            && w::nav_tab_icon(&mut tabs_ui, t, Some(icons::STACK), t!("Discovery queue"), matches!(self.view, View::Discovery(_)), 34.0).clicked()
-        {
-            self.open(View::Discovery(0));
-        }
-        if w::nav_tab_icon(&mut tabs_ui, t, Some(icons::GIFT), t!("Points Shop"), self.view == View::Points, 34.0).clicked() {
-            self.open(View::Points);
-        }
         if let Some((q, _)) = &self.search {
             let q = q.clone();
             let (label, view) = match q.split_once(':') {
@@ -1411,25 +1412,96 @@ impl Store {
             let total = ui.available_width();
             let right_w = (total * 0.34).clamp(300.0, 420.0);
             let left_w = total - right_w - 24.0;
+            let owned = ctx.state.apps.as_ref().is_some_and(|a| a.contains_key(&id)) || ctx.local.games.iter().any(|g| g.app_id == id);
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 24.0;
                 ui.vertical(|ui| {
                     ui.set_width(left_w);
                     let trailers = self.browse_info(id).map(|b| b.trailers.clone()).unwrap_or_default();
                     self.media(ui, t, &d, &trailers, left_w);
+                    ui.add_space(16.0);
+                    // Purchase box sits directly under the media strip so the left column balances with the right info column.
+                    w::card(t).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        let inner_w = ui.available_width();
+                        ui.horizontal(|ui| {
+                            ui.vertical(|ui| {
+                                ui.set_max_width((inner_w - 280.0).max(160.0));
+                                let title = if d.is_free { t!("Play {name}", name = d.name) } else { t!("Buy {name}", name = d.name) };
+                                ui.add(egui::Label::new(w::text_bold(title, 18.0, t.text)).wrap());
+                                let (win, mac, lin) = d.platforms;
+                                let mut plats = String::new();
+                                for (on, i) in [(win, icons::WINDOWS), (mac, icons::APPLE), (lin, icons::LINUX)] {
+                                    if on {
+                                        plats.push_str(i);
+                                        plats.push_str("  ");
+                                    }
+                                }
+                                if !plats.is_empty() {
+                                    ui.label(w::text(plats, 15.0, t.text_dim));
+                                }
+                            });
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if owned {
+                                    if w::button(ui, t, Some(icons::BOOKS), t!("In your library"), w::Kind::Play, w::Size::Lg).clicked() {
+                                        ctx.navigate("library", Some(id.to_string()));
+                                    }
+                                    // Like Steam: you can still buy copies, as gifts.
+                                    if let Some(pkg) = d.package_id.filter(|_| !d.is_free) {
+                                        ui.add_space(8.0);
+                                        let price = d.price.as_ref().map(|p| (p.label(), p.original_label(), p.discount));
+                                        self.purchase_actions(ui, t, ctx, id, Some(pkg), &d.name, price.clone(), true);
+                                        ui.add_space(8.0);
+                                        if let Some((label, original, discount)) = &price {
+                                            w::price_tag(ui, t, label, original.as_deref(), *discount);
+                                        }
+                                    }
+                                } else if d.is_free {
+                                    // Like Steam's "Play Game": the free license goes on the account.
+                                    let pending = self.free_pending == Some(id);
+                                    let label = if pending { t!("Adding…") } else { t!("Add to library") };
+                                    let r = ui.add_enabled_ui(!pending, |ui| w::button(ui, t, Some(icons::PLUS), label, w::Kind::Play, w::Size::Lg)).inner;
+                                    if r.on_hover_text(t!("Free to play: adds it to your account, then you can install it")).clicked() {
+                                        self.free_pending = Some(id);
+                                        ctx.send(client::Command::RequestFreeLicense { app_id: id });
+                                    }
+                                } else if d.coming_soon {
+                                    w::pill(ui, t!("Coming soon"), t.text, t.raised);
+                                    ui.add_space(8.0);
+                                    self.purchase_actions(ui, t, ctx, id, None, &d.name, None, false);
+                                } else {
+                                    let price = d.price.as_ref().map(|p| (p.label(), p.original_label(), p.discount));
+                                    self.purchase_actions(ui, t, ctx, id, d.package_id, &d.name, price, false);
+                                    ui.add_space(8.0);
+                                    if let Some(p) = &d.price {
+                                        if let Some(c) = p.final_ {
+                                            self.log_price(id, c);
+                                        }
+                                    }
+                                    match &d.price {
+                                        Some(p) => w::price_tag(ui, t, &p.label(), p.original_label().as_deref(), p.discount),
+                                        None => {
+                                            ui.label(w::text_semibold(d.price_text.clone().unwrap_or_default(), 15.0, t.text));
+                                        }
+                                    }
+                                }
+                            });
+                        });
+                    });
                 });
                 ui.vertical(|ui| {
                     ui.set_width(right_w);
+                    ui.set_max_width(right_w);
                     let (r, _) = ui.allocate_exact_size(vec2(right_w, right_w * 215.0 / 460.0), Sense::hover());
                     w::image_or_skeleton(ui, t, r, &d.header, t.corner_small());
                     ui.add_space(8.0);
                     ui.add(egui::Label::new(w::text(&d.short_description, 14.0, t.text_dim)).wrap());
                     ui.add_space(10.0);
                     let info = self.browse_info(id);
-                    egui::Grid::new("app-facts").num_columns(2).spacing(vec2(14.0, 6.0)).show(ui, |ui| {
+                    egui::Grid::new("app-facts").num_columns(2).max_col_width(right_w - 90.0).spacing(vec2(14.0, 6.0)).show(ui, |ui| {
                         if let Some(r) = info.as_ref().and_then(|i| i.reviews.clone()) {
                             ui.label(w::caption_text(&t, t!("REVIEWS")));
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 ui.label(w::text_semibold(i18n::tr_dyn(&r.label), 13.5, review_color(t, r.score)));
                                 ui.label(w::text(t!("({percent}% of {count})", percent = r.percent_positive, count = thousands(r.count)), 12.5, t.text_faint));
                             });
@@ -1491,74 +1563,7 @@ impl Store {
                     });
                 });
             });
-            ui.add_space(28.0);
-
-            // Purchase box.
-            let owned = ctx.state.apps.as_ref().is_some_and(|a| a.contains_key(&id)) || ctx.local.games.iter().any(|g| g.app_id == id);
-            w::card(t).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        let title = if d.is_free { t!("Play {name}", name = d.name) } else { t!("Buy {name}", name = d.name) };
-                        ui.label(w::text_bold(title, 18.0, t.text));
-                        let (win, mac, lin) = d.platforms;
-                        let mut plats = String::new();
-                        for (on, i) in [(win, icons::WINDOWS), (mac, icons::APPLE), (lin, icons::LINUX)] {
-                            if on {
-                                plats.push_str(i);
-                                plats.push_str("  ");
-                            }
-                        }
-                        ui.label(w::text(plats, 15.0, t.text_dim));
-                    });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if owned {
-                            if w::button(ui, t, Some(icons::BOOKS), t!("In your library"), w::Kind::Play, w::Size::Lg).clicked() {
-                                ctx.navigate("library", Some(id.to_string()));
-                            }
-                            // Like Steam: you can still buy copies, as gifts.
-                            if let Some(pkg) = d.package_id.filter(|_| !d.is_free) {
-                                ui.add_space(8.0);
-                                let price = d.price.as_ref().map(|p| (p.label(), p.original_label(), p.discount));
-                                self.purchase_actions(ui, t, ctx, id, Some(pkg), &d.name, price.clone(), true);
-                                ui.add_space(8.0);
-                                if let Some((label, original, discount)) = &price {
-                                    w::price_tag(ui, t, label, original.as_deref(), *discount);
-                                }
-                            }
-                        } else if d.is_free {
-                            // Like Steam's "Play Game": the free license goes on the account.
-                            let pending = self.free_pending == Some(id);
-                            let label = if pending { t!("Adding…") } else { t!("Add to library") };
-                            let r = ui.add_enabled_ui(!pending, |ui| w::button(ui, t, Some(icons::PLUS), label, w::Kind::Play, w::Size::Lg)).inner;
-                            if r.on_hover_text(t!("Free to play: adds it to your account, then you can install it")).clicked() {
-                                self.free_pending = Some(id);
-                                ctx.send(client::Command::RequestFreeLicense { app_id: id });
-                            }
-                        } else if d.coming_soon {
-                            w::pill(ui, t!("Coming soon"), t.text, t.raised);
-                            ui.add_space(8.0);
-                            self.purchase_actions(ui, t, ctx, id, None, &d.name, None, false);
-                        } else {
-                            let price = d.price.as_ref().map(|p| (p.label(), p.original_label(), p.discount));
-                            self.purchase_actions(ui, t, ctx, id, d.package_id, &d.name, price, false);
-                            ui.add_space(8.0);
-                            if let Some(p) = &d.price {
-                                if let Some(c) = p.final_ {
-                                    self.log_price(id, c);
-                                }
-                            }
-                            match &d.price {
-                                Some(p) => w::price_tag(ui, t, &p.label(), p.original_label().as_deref(), p.discount),
-                                None => {
-                                    ui.label(w::text_semibold(d.price_text.clone().unwrap_or_default(), 15.0, t.text));
-                                }
-                            }
-                        }
-                    });
-                });
-            });
-            ui.add_space(12.0);
+            ui.add_space(20.0);
             self.reviews_card(ui, t, id, &d.name, owned);
             ui.add_space(28.0);
 
@@ -1695,7 +1700,7 @@ impl Store {
         let arrow_w = 28.0;
         let center_now = self.shot_centered != Some(self.shot);
         let mut pick = None;
-        ui.horizontal(|ui| {
+        ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             let arrow = |ui: &mut Ui, icon: &str| -> bool {
                 let (r, b) = ui.allocate_exact_size(vec2(arrow_w, 72.0), Sense::click());
@@ -1708,7 +1713,7 @@ impl Store {
                 pick = Some((self.shot + total - 1) % total);
             }
             let inner = (width - 2.0 * (arrow_w + 6.0)).max(100.0);
-            ui.allocate_ui(vec2(inner, 80.0), |ui| {
+            ui.allocate_ui(vec2(inner, 72.0), |ui| {
                 egui::ScrollArea::horizontal().id_salt("shots").max_width(inner).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
@@ -2168,7 +2173,7 @@ mod tests {
         theme.apply(&ctx);
         let mut store = super::Store::new(rt.handle().clone(), ctx.clone());
 
-        for width in [1200.0_f32, 960.0, 680.0] {
+        for width in [1200.0_f32, 960.0, 680.0, 520.0] {
             let mut search_rect = egui::Rect::NOTHING;
             let mut out = ctx.run_ui(
                 egui::RawInput {
@@ -2190,7 +2195,7 @@ mod tests {
             let hint_x = hint_pos.expect("expected store search box to remain visible").x;
             assert!(hint_x < 80.0, "expected search box pinned at left edge at width {width}, got hint_x={hint_x}");
             assert!(search_rect.height() <= 40.0, "expected single-row subnav at width {width}, got height={}", search_rect.height());
-            if width <= 680.0 {
+            if width <= 520.0 {
                 let has_fade = out.shapes.iter().any(|s| {
                     matches!(
                         &s.shape,

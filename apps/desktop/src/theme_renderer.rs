@@ -941,7 +941,7 @@ fn render_nav_tabs(
             let tab = if profile_avatar && p.id == "profile" {
                 let me = rctx.app.state.me().cloned().unwrap_or_default();
                 let av_url = art::avatar(me.avatar_hash.as_deref());
-                let status = crate::shell::status_color(&t, &me);
+                let status = crate::shell::steam_status_color(&me);
                 draw_tab(ui, None, Some((av_url.as_str(), status)), &title, current == p.id, vertical)
             } else {
                 draw_tab(ui, icon, None, &title, current == p.id, vertical)
@@ -954,8 +954,8 @@ fn render_nav_tabs(
             }
         }
         if let Some(menu) = hover_menu {
-            if let Some((page, arg)) = menu.show(ui, &t) {
-                rctx.actions.push(Action::Navigate { page, arg });
+            if let Some(pick) = menu.show(ui, &t) {
+                crate::shell::apply_hover_pick(rctx.app, rctx.actions, pick);
             }
         }
         let plugin_pages: Vec<_> = pages.iter().filter(|p| p.placement == Placement::Apps).collect();
