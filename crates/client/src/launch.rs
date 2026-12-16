@@ -1864,20 +1864,30 @@ fn apply_hotkey_env(cmd: &mut Command) {
 }
 
 #[cfg(target_os = "linux")]
-fn vk_overlay_lib() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("STEAMINRUST_VK_OVERLAY_LIB").filter(|s| !s.is_empty()).map(PathBuf::from).filter(|p| p.is_file()) {
+fn find_runtime_lib(env_var: &str, filename: &str) -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os(env_var).filter(|s| !s.is_empty()).map(PathBuf::from).filter(|p| p.is_file()) {
         return Some(std::fs::canonicalize(&p).unwrap_or(p));
     }
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;
     for candidate_dir in [Some(dir), dir.parent()] {
         let Some(d) = candidate_dir else { continue };
-        let lib = d.join("libVkLayer_aurora_overlay.so");
+        let lib = d.join(filename);
         if lib.is_file() {
             return Some(std::fs::canonicalize(&lib).unwrap_or(lib));
         }
     }
     None
+}
+
+#[cfg(target_os = "linux")]
+fn vk_overlay_lib() -> Option<PathBuf> {
+    find_runtime_lib("STEAMINRUST_VK_OVERLAY_LIB", "libVkLayer_aurora_overlay.so")
+}
+
+#[cfg(target_os = "linux")]
+fn gl_overlay_lib() -> Option<PathBuf> {
+    find_runtime_lib("STEAMINRUST_GL_OVERLAY_LIB", "libaurora_gl_overlay.so")
 }
 
 /// Does the game executable request Steam's `ISteamHTMLSurface` interface?
@@ -1937,23 +1947,11 @@ fn contains_subslice(hay: &[u8], needle: &[u8]) -> bool {
 
 #[cfg(target_os = "linux")]
 fn html_shim_lib() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("AURORA_HTML_SHIM_LIB").filter(|s| !s.is_empty()).map(PathBuf::from).filter(|p| p.is_file()) {
-        return Some(std::fs::canonicalize(&p).unwrap_or(p));
-    }
-    let exe = std::env::current_exe().ok()?;
-    let dir = exe.parent()?;
-    for candidate_dir in [Some(dir), dir.parent()] {
-        let Some(d) = candidate_dir else { continue };
-        let lib = d.join("libaurora_htmlsurface.so");
-        if lib.is_file() {
-            return Some(std::fs::canonicalize(&lib).unwrap_or(lib));
-        }
-    }
-    None
+    find_runtime_lib("AURORA_HTML_SHIM_LIB", "libaurora_htmlsurface.so")
 }
 
 #[cfg(target_os = "linux")]
-fn apply_html_shim_env_with(cmd: &mut Command, lib: &Path) {
+fn apply_ld_preload_lib(cmd: &mut Command, lib: &Path) -> PathBuf {
     let canon_lib = std::fs::canonicalize(lib).unwrap_or_else(|_| lib.to_path_buf());
     let preload = append_colon_paths(existing_cmd_env(cmd, "LD_PRELOAD").as_deref(), &[&canon_lib]);
     cmd.env("LD_PRELOAD", preload);
@@ -1963,6 +1961,12 @@ fn apply_html_shim_env_with(cmd: &mut Command, lib: &Path) {
             cmd.env("PRESSURE_VESSEL_FILESYSTEMS_RO", pv_ro);
         }
     }
+    canon_lib
+}
+
+#[cfg(target_os = "linux")]
+fn apply_html_shim_env_with(cmd: &mut Command, lib: &Path) {
+    let canon_lib = apply_ld_preload_lib(cmd, lib);
     tracing::info!("enabling headless ISteamHTMLSurface shim ({})", canon_lib.display());
 }
 
@@ -2113,6 +2117,10 @@ fn apply_vk_overlay_env(cmd: &mut Command, overlay: Option<(u16, &str)>, enabled
         return;
     };
     apply_vk_overlay_env_with(cmd, port, token, &lib, &manifest_dir);
+    if let Some(gl_lib) = gl_overlay_lib() {
+        let canon_gl = apply_ld_preload_lib(cmd, &gl_lib);
+        tracing::info!("enabling Linux OpenGL/EGL overlay ({})", canon_gl.display());
+    }
 }
 
 /// `~/.steam/steam.pid` naming the headless host while it runs; what was

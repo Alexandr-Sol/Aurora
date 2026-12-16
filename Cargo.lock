@@ -2217,6 +2217,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "gl_overlay"
+version = "1.0.0-rc7"
+dependencies = [
+ "vk_overlay",
+]
+
+[[package]]
 name = "glib"
 version = "0.18.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

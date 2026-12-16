@@ -13,9 +13,9 @@
 pub mod wire;
 
 #[cfg(target_os = "linux")]
-mod input;
+pub mod input;
 #[cfg(target_os = "linux")]
-mod net;
+pub mod net;
 #[cfg(target_os = "linux")]
 mod renderer;
 #[cfg(target_os = "linux")]

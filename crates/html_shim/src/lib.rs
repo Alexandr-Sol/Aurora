@@ -1009,12 +1009,11 @@ mod interpose {
         if p.is_null() { None } else { Some(unsafe { std::mem::transmute(p) }) }
     }
 
+    static GL_OVERLAY_FILTER: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+    type FilterSymFn = unsafe extern "C" fn(*const c_char, *mut c_void) -> *mut c_void;
+
     #[unsafe(no_mangle)]
-    pub unsafe extern "C" fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void {
-        let Some(next) = real_dlsym() else {
-            return std::ptr::null_mut();
-        };
-        let res = unsafe { next(handle, symbol) };
+    pub unsafe extern "C" fn aurora_html_shim_filter_sym(symbol: *const c_char, res: *mut c_void) -> *mut c_void {
         if res.is_null() || symbol.is_null() {
             return res;
         }
@@ -1044,6 +1043,33 @@ mod interpose {
             }
             _ => res,
         }
+    }
+
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void {
+        let Some(next) = real_dlsym() else {
+            return std::ptr::null_mut();
+        };
+        let res = unsafe { next(handle, symbol) };
+        if res.is_null() || symbol.is_null() {
+            return res;
+        }
+        let out = unsafe { aurora_html_shim_filter_sym(symbol, res) };
+        if out != res {
+            return out;
+        }
+        let mut gl_filter = GL_OVERLAY_FILTER.load(Ordering::Acquire);
+        if gl_filter.is_null() {
+            gl_filter = unsafe { next(std::ptr::null_mut(), c"aurora_gl_overlay_filter_sym".as_ptr()) };
+            if !gl_filter.is_null() {
+                GL_OVERLAY_FILTER.store(gl_filter, Ordering::Release);
+            }
+        }
+        if !gl_filter.is_null() {
+            let filter: FilterSymFn = unsafe { std::mem::transmute(gl_filter) };
+            return unsafe { filter(symbol, res) };
+        }
+        res
     }
 }
 

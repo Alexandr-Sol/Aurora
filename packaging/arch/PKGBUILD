@@ -33,6 +33,7 @@ package() {
   install -Dm755 aurora "$pkgdir/opt/aurora/aurora"
   install -Dm755 steamhost "$pkgdir/opt/aurora/steamhost"
   install -Dm755 libVkLayer_aurora_overlay.so "$pkgdir/opt/aurora/libVkLayer_aurora_overlay.so"
+  install -Dm755 libaurora_gl_overlay.so "$pkgdir/opt/aurora/libaurora_gl_overlay.so"
   install -Dm755 libaurora_htmlsurface.so "$pkgdir/opt/aurora/libaurora_htmlsurface.so"
   install -Dm755 aurora-html-helper "$pkgdir/opt/aurora/aurora-html-helper"
   if [ -f libSDL3.so.0 ]; then
