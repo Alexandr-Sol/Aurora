@@ -59,11 +59,14 @@ pub fn ensure_started() {
 // ---- Minimal libdl + X11 + XInput2 ABI -------------------------------------
 
 const RTLD_LAZY: c_int = 1;
+const RTLD_NOW: c_int = 2;
 const RTLD_LOCAL: c_int = 0;
+const RTLD_NOLOAD: c_int = 4;
 
 unsafe extern "C" {
     fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_void;
     fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+    fn dlclose(handle: *mut c_void) -> c_int;
 }
 
 type Display = c_void;
@@ -997,13 +1000,509 @@ unsafe fn handle_xkey_event(
     }
 }
 
+const WINE_WAYLAND_EXT_INPUT_VERSION: u32 = 1;
+const WINE_WAYLAND_EXT_EVENT_MOTION: u32 = 0;
+const WINE_WAYLAND_EXT_EVENT_BUTTON: u32 = 1;
+const WINE_WAYLAND_EXT_EVENT_AXIS: u32 = 2;
+const WINE_WAYLAND_EXT_EVENT_KEY: u32 = 3;
+const WINE_WAYLAND_EXT_EVENT_FOCUS: u32 = 4;
+const WINE_WAYLAND_EXT_FLAG_ABS: u32 = 1;
+const WINE_WAYLAND_EXT_FLAG_REL: u32 = 2;
+
+#[repr(C)]
+struct WineWaylandExternalInputV1 {
+    size: u32,
+    version: u32,
+    set_handler: Option<unsafe extern "C" fn(*const WineWaylandExternalInputHandlerV1) -> c_int>,
+    set_active: Option<unsafe extern "C" fn(c_int) -> c_int>,
+}
+
+#[repr(C)]
+struct WineWaylandExternalInputHandlerV1 {
+    size: u32,
+    version: u32,
+    user_data: *mut c_void,
+    on_event: Option<unsafe extern "C" fn(*mut c_void, *const WineWaylandExternalInputEventV1) -> c_int>,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct WineWaylandExternalInputEventV1 {
+    size: u32,
+    kind: u32,
+    time: u32,
+    flags: u32,
+    x: i32,
+    y: i32,
+    dx: i32,
+    dy: i32,
+    width: i32,
+    height: i32,
+    delta: i32,
+    code: u32,
+    state: u32,
+}
+
+fn map_linux_button(code: u32, down: bool, x: f32, y: f32) -> Option<Input> {
+    let button = match code {
+        0x110 => 0, // BTN_LEFT
+        0x111 => 1, // BTN_RIGHT
+        0x112 => 2, // BTN_MIDDLE
+        0x113 => 3, // BTN_SIDE
+        0x114 => 4, // BTN_EXTRA
+        _ => return None,
+    };
+    Some(Input::Button { button, down, x, y })
+}
+
+fn evdev_to_vk(code: u32) -> Option<u32> {
+    Some(match code {
+        1 => 0x1B,        // Esc
+        2..=10 => (b'1' as u32) + (code - 2),
+        11 => b'0' as u32,
+        12 => 0xBD,       // VK_OEM_MINUS
+        13 => 0xBB,       // VK_OEM_PLUS
+        14 => 0x08,       // BackSpace
+        15 => 0x09,       // Tab
+        16 => b'Q' as u32,
+        17 => b'W' as u32,
+        18 => b'E' as u32,
+        19 => b'R' as u32,
+        20 => b'T' as u32,
+        21 => b'Y' as u32,
+        22 => b'U' as u32,
+        23 => b'I' as u32,
+        24 => b'O' as u32,
+        25 => b'P' as u32,
+        26 => 0xDB,       // VK_OEM_4 '['
+        27 => 0xDD,       // VK_OEM_6 ']'
+        28 | 96 => 0x0D,  // Return / KP_Enter
+        30 => b'A' as u32,
+        31 => b'S' as u32,
+        32 => b'D' as u32,
+        33 => b'F' as u32,
+        34 => b'G' as u32,
+        35 => b'H' as u32,
+        36 => b'J' as u32,
+        37 => b'K' as u32,
+        38 => b'L' as u32,
+        39 => 0xBA,       // VK_OEM_1 ';'
+        40 => 0xDE,       // VK_OEM_7 '\''
+        41 => 0xC0,       // VK_OEM_3 '`'
+        43 => 0xDC,       // VK_OEM_5 '\\'
+        44 => b'Z' as u32,
+        45 => b'X' as u32,
+        46 => b'C' as u32,
+        47 => b'V' as u32,
+        48 => b'B' as u32,
+        49 => b'N' as u32,
+        50 => b'M' as u32,
+        51 => 0xBC,       // VK_OEM_COMMA
+        52 => 0xBE,       // VK_OEM_PERIOD
+        53 => 0xBF,       // VK_OEM_2 '/'
+        57 => 0x20,       // Space
+        59..=68 => 0x70 + (code - 59), // F1..F10
+        87 => 0x7A,       // F11
+        88 => 0x7B,       // F12
+        102 => 0x24,      // Home
+        103 => 0x26,      // Up
+        104 => 0x21,      // PageUp
+        105 => 0x25,      // Left
+        106 => 0x27,      // Right
+        107 => 0x23,      // End
+        108 => 0x28,      // Down
+        109 => 0x22,      // PageDown
+        110 => 0x2D,      // Insert
+        111 => 0x2E,      // Delete
+        _ => return None,
+    })
+}
+
+fn evdev_to_char(code: u32, shift: bool, caps: bool) -> Option<char> {
+    // shortcut: US QWERTY evdev->char mapping for Wineland Wayland input; upgrade to dlopen(libxkbcommon) if non-Latin layouts are needed in overlay text fields.
+    let upper = shift ^ caps;
+    let letter = match code {
+        16 => 'q', 17 => 'w', 18 => 'e', 19 => 'r', 20 => 't',
+        21 => 'y', 22 => 'u', 23 => 'i', 24 => 'o', 25 => 'p',
+        30 => 'a', 31 => 's', 32 => 'd', 33 => 'f', 34 => 'g',
+        35 => 'h', 36 => 'j', 37 => 'k', 38 => 'l',
+        44 => 'z', 45 => 'x', 46 => 'c', 47 => 'v', 48 => 'b',
+        49 => 'n', 50 => 'm',
+        _ => '\0',
+    };
+    if letter != '\0' {
+        return Some(if upper { letter.to_ascii_uppercase() } else { letter });
+    }
+    Some(match (code, shift) {
+        (2, false) => '1', (2, true) => '!',
+        (3, false) => '2', (3, true) => '@',
+        (4, false) => '3', (4, true) => '#',
+        (5, false) => '4', (5, true) => '$',
+        (6, false) => '5', (6, true) => '%',
+        (7, false) => '6', (7, true) => '^',
+        (8, false) => '7', (8, true) => '&',
+        (9, false) => '8', (9, true) => '*',
+        (10, false) => '9', (10, true) => '(',
+        (11, false) => '0', (11, true) => ')',
+        (12, false) => '-', (12, true) => '_',
+        (13, false) => '=', (13, true) => '+',
+        (26, false) => '[', (26, true) => '{',
+        (27, false) => ']', (27, true) => '}',
+        (39, false) => ';', (39, true) => ':',
+        (40, false) => '\'', (40, true) => '"',
+        (41, false) => '`', (41, true) => '~',
+        (43, false) => '\\', (43, true) => '|',
+        (51, false) => ',', (51, true) => '<',
+        (52, false) => '.', (52, true) => '>',
+        (53, false) => '/', (53, true) => '?',
+        (57, _) => ' ',
+        _ => return None,
+    })
+}
+
+struct WinelandAction {
+    consumed: bool,
+    events: Vec<Input>,
+    mods: u8,
+    toggle_open: Option<bool>,
+    screenshot: bool,
+    soft_cursor: Option<bool>,
+}
+
+struct WinelandInputState {
+    focused: bool,
+    win_w: u32,
+    win_h: u32,
+    cursor: VirtualCursor,
+    soft_cursor: bool,
+    mod_sides: [bool; 6],
+    caps_lock: bool,
+    held: HeldInputs,
+    consumed_keys: Vec<u32>,
+}
+
+impl WinelandInputState {
+    fn new(w: u32, h: u32) -> Self {
+        let win_w = w.max(1);
+        let win_h = h.max(1);
+        Self {
+            focused: false,
+            win_w,
+            win_h,
+            cursor: VirtualCursor::centered(win_w, win_h),
+            soft_cursor: false,
+            mod_sides: [false; 6],
+            caps_lock: false,
+            held: HeldInputs::default(),
+            consumed_keys: Vec::new(),
+        }
+    }
+
+    fn mods(&self) -> u8 {
+        let mut m = 0u8;
+        if self.mod_sides[0] || self.mod_sides[1] {
+            m |= MOD_SHIFT;
+        }
+        if self.mod_sides[2] || self.mod_sides[3] {
+            m |= MOD_CTRL;
+        }
+        if self.mod_sides[4] || self.mod_sides[5] {
+            m |= MOD_ALT;
+        }
+        m
+    }
+
+    fn update_geometry(&mut self, width: i32, height: i32) {
+        if width > 0 && height > 0 {
+            self.win_w = width as u32;
+            self.win_h = height as u32;
+        }
+    }
+
+    fn record_consumed_key(&mut self, code: u32) {
+        if !self.consumed_keys.contains(&code) {
+            self.consumed_keys.push(code);
+        }
+    }
+
+    fn scaled_cursor(&self) -> (f32, f32) {
+        scale_point_f32(self.cursor.x, self.cursor.y, self.win_w, self.win_h)
+    }
+
+    fn handle_event(
+        &mut self,
+        ev: &WineWaylandExternalInputEventV1,
+        is_open: bool,
+        ov_hotkey: (u8, u32),
+        sh_hotkey: (u8, u32),
+    ) -> WinelandAction {
+        let mut events = Vec::new();
+        let mut toggle_open = None;
+        let mut screenshot = false;
+        let mut soft_cursor = None;
+        let mut consumed = false;
+
+        match ev.kind {
+            WINE_WAYLAND_EXT_EVENT_FOCUS => {
+                self.focused = ev.state != 0;
+                if !self.focused {
+                    self.mod_sides = [false; 6];
+                    self.consumed_keys.clear();
+                    if is_open {
+                        let (sx, sy) = self.scaled_cursor();
+                        events.extend(self.held.release_all(sx, sy));
+                        toggle_open = Some(false);
+                    }
+                }
+            }
+            WINE_WAYLAND_EXT_EVENT_MOTION => {
+                self.update_geometry(ev.width, ev.height);
+                if ev.flags & WINE_WAYLAND_EXT_FLAG_ABS != 0 {
+                    self.cursor.set_clamped(ev.x as f32, ev.y as f32, self.win_w, self.win_h);
+                    if self.soft_cursor {
+                        self.soft_cursor = false;
+                        soft_cursor = Some(false);
+                    }
+                } else if ev.flags & WINE_WAYLAND_EXT_FLAG_REL != 0 {
+                    self.cursor.apply_delta(ev.dx as f64, ev.dy as f64, self.win_w, self.win_h);
+                    if is_open && !self.soft_cursor {
+                        self.soft_cursor = true;
+                        soft_cursor = Some(true);
+                    }
+                }
+                if is_open {
+                    let (sx, sy) = self.scaled_cursor();
+                    push_event(&mut events, &mut self.held, Input::Move { x: sx, y: sy });
+                    consumed = true;
+                }
+            }
+            WINE_WAYLAND_EXT_EVENT_BUTTON => {
+                self.update_geometry(ev.width, ev.height);
+                if ev.flags & WINE_WAYLAND_EXT_FLAG_ABS != 0 {
+                    self.cursor.set_clamped(ev.x as f32, ev.y as f32, self.win_w, self.win_h);
+                }
+                if is_open {
+                    let (sx, sy) = self.scaled_cursor();
+                    if let Some(inp) = map_linux_button(ev.code, ev.state != 0, sx, sy) {
+                        push_event(&mut events, &mut self.held, inp);
+                    }
+                    consumed = true;
+                }
+            }
+            WINE_WAYLAND_EXT_EVENT_AXIS => {
+                if is_open && ev.delta != 0 {
+                    let step = ev.delta as f32 / 120.0;
+                    match ev.code {
+                        0 => push_event(&mut events, &mut self.held, Input::Wheel { x: 0.0, y: step }),
+                        1 => push_event(&mut events, &mut self.held, Input::Wheel { x: step, y: 0.0 }),
+                        _ => {}
+                    }
+                    consumed = true;
+                }
+            }
+            WINE_WAYLAND_EXT_EVENT_KEY => {
+                let down = ev.state != 0;
+                match ev.code {
+                    42 => self.mod_sides[0] = down,
+                    54 => self.mod_sides[1] = down,
+                    29 => self.mod_sides[2] = down,
+                    97 => self.mod_sides[3] = down,
+                    56 => self.mod_sides[4] = down,
+                    100 => self.mod_sides[5] = down,
+                    58 if down => self.caps_lock = !self.caps_lock,
+                    _ => {}
+                }
+                let mods = self.mods();
+                let vk = evdev_to_vk(ev.code);
+
+                if down && self.focused && vk == Some(sh_hotkey.1) && (mods & 0x07) == sh_hotkey.0 {
+                    screenshot = true;
+                    if is_open {
+                        self.record_consumed_key(ev.code);
+                        consumed = true;
+                    }
+                } else if down && self.focused && vk == Some(ov_hotkey.1) && (mods & 0x07) == ov_hotkey.0 {
+                    toggle_open = Some(!is_open);
+                    self.record_consumed_key(ev.code);
+                    consumed = true;
+                    if is_open {
+                        let (sx, sy) = self.scaled_cursor();
+                        events.extend(self.held.release_all(sx, sy));
+                    }
+                } else if is_open && down && vk == Some(0x1B) {
+                    toggle_open = Some(false);
+                    self.record_consumed_key(ev.code);
+                    consumed = true;
+                    let (sx, sy) = self.scaled_cursor();
+                    events.extend(self.held.release_all(sx, sy));
+                } else if is_open {
+                    if let Some(vk) = vk {
+                        push_event(&mut events, &mut self.held, Input::Key { vk, down, repeat: false });
+                    }
+                    if down && (mods & (MOD_CTRL | MOD_ALT)) == 0 {
+                        if let Some(ch) = evdev_to_char(ev.code, mods & MOD_SHIFT != 0, self.caps_lock) {
+                            push_event(&mut events, &mut self.held, Input::Text(ch.to_string()));
+                        }
+                    }
+                    if down {
+                        self.record_consumed_key(ev.code);
+                    } else {
+                        self.consumed_keys.retain(|&c| c != ev.code);
+                    }
+                    consumed = true;
+                } else if !down {
+                    if let Some(pos) = self.consumed_keys.iter().position(|&c| c == ev.code) {
+                        self.consumed_keys.swap_remove(pos);
+                        consumed = true;
+                    }
+                }
+            }
+            _ => {}
+        }
+
+        WinelandAction {
+            consumed,
+            events,
+            mods: self.mods(),
+            toggle_open,
+            screenshot,
+            soft_cursor,
+        }
+    }
+}
+
+unsafe extern "C" fn wineland_on_event(
+    user_data: *mut c_void,
+    ev: *const WineWaylandExternalInputEventV1,
+) -> c_int {
+    if user_data.is_null() || ev.is_null() {
+        return 0;
+    }
+    let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let ev_ref = unsafe { &*ev };
+        if (ev_ref.size as usize) < std::mem::size_of::<WineWaylandExternalInputEventV1>() {
+            return 0;
+        }
+        let state_mutex = unsafe { &*(user_data as *const std::sync::Mutex<WinelandInputState>) };
+        let is_open = shared().is_open();
+        let ov_hotkey = shared().overlay_hotkey();
+        let sh_hotkey = shared().screenshot_hotkey();
+        let action = {
+            let mut st = state_mutex.lock().unwrap_or_else(|e| e.into_inner());
+            st.handle_event(ev_ref, is_open, ov_hotkey, sh_hotkey)
+        };
+        if action.screenshot {
+            shared().request_screenshot();
+        }
+        if let Some(soft) = action.soft_cursor {
+            shared().send(FromGame::SoftCursor(soft));
+        }
+        if !action.events.is_empty() {
+            shared().send_input(action.mods, action.events);
+        }
+        if let Some(open) = action.toggle_open {
+            shared().notify_opened(open);
+        }
+        c_int::from(action.consumed)
+    }));
+    res.unwrap_or(0)
+}
+
+fn run_wineland_wayland() -> bool {
+    let handle = unsafe { dlopen(c"winewayland.so".as_ptr(), RTLD_NOW | RTLD_NOLOAD) };
+    if handle.is_null() {
+        return false;
+    }
+    let sym = unsafe { dlsym(handle, c"__wine_wayland_external_input_v1".as_ptr()) };
+    if sym.is_null() {
+        unsafe { dlclose(handle) };
+        return false;
+    }
+    let iface = unsafe { &*(sym as *const WineWaylandExternalInputV1) };
+    let (Some(set_handler), Some(set_active)) = (iface.set_handler, iface.set_active) else {
+        unsafe { dlclose(handle) };
+        return false;
+    };
+    if (iface.size as usize) < std::mem::size_of::<WineWaylandExternalInputV1>()
+        || iface.version != WINE_WAYLAND_EXT_INPUT_VERSION
+    {
+        unsafe { dlclose(handle) };
+        return false;
+    }
+
+    let (init_w, init_h) = *shared().size.lock().unwrap_or_else(|e| e.into_inner());
+    let state_ptr = Box::into_raw(Box::new(std::sync::Mutex::new(WinelandInputState::new(init_w, init_h))));
+    let handler = WineWaylandExternalInputHandlerV1 {
+        size: std::mem::size_of::<WineWaylandExternalInputHandlerV1>() as u32,
+        version: WINE_WAYLAND_EXT_INPUT_VERSION,
+        user_data: state_ptr.cast(),
+        on_event: Some(wineland_on_event),
+    };
+    if unsafe { set_handler(&handler) } == 0 {
+        unsafe {
+            drop(Box::from_raw(state_ptr));
+            dlclose(handle);
+        }
+        return false;
+    }
+
+    eprintln!("[aurora-vk-overlay] surface=wayland backend=wineland-external-input");
+    let mut active = false;
+    while !shared().is_shutdown()
+        && (SURFACE_IS_WAYLAND.load(Ordering::Relaxed) || ACTIVE_WINDOW.load(Ordering::Relaxed) == 0)
+    {
+        let open_now = shared().is_open();
+        if open_now != active {
+            active = open_now;
+            let rc = unsafe { set_active(c_int::from(active)) };
+            if active {
+                let (soft, sx, sy) = {
+                    let mut st = unsafe { &*state_ptr }.lock().unwrap_or_else(|e| e.into_inner());
+                    st.soft_cursor = rc == 0;
+                    let (sx, sy) = st.scaled_cursor();
+                    (st.soft_cursor, sx, sy)
+                };
+                shared().send(FromGame::SoftCursor(soft));
+                shared().send_input(0, vec![Input::Move { x: sx, y: sy }]);
+            } else {
+                let released = {
+                    let mut st = unsafe { &*state_ptr }.lock().unwrap_or_else(|e| e.into_inner());
+                    let (sx, sy) = st.scaled_cursor();
+                    st.held.release_all(sx, sy)
+                };
+                if !released.is_empty() {
+                    shared().send_input(0, released);
+                }
+            }
+        }
+        let (lock, cv) = &shared().open_cv;
+        if let Ok(guard) = lock.lock() {
+            if *guard == active && !shared().is_shutdown() {
+                let _ = cv.wait_timeout(guard, Duration::from_millis(50));
+            }
+        } else {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    unsafe {
+        set_active(0);
+        // Passing NULL drains any in-flight callbacks before we drop `state_ptr`.
+        set_handler(std::ptr::null());
+        drop(Box::from_raw(state_ptr));
+        dlclose(handle);
+    }
+    true
+}
+
 /// Wait cleanly when the game presents to a native Wayland Vulkan surface (or
-/// when no X11/XWayland display exists). A Vulkan layer cannot verify Wayland
-/// surface focus without owning the compositor seat, so we intentionally avoid
-/// reading global `/dev/input/event*` devices (which would leak input from
-/// other apps or lock screens) and wait until Aurora closes the overlay or an
-/// X11 surface becomes active.
+/// when no X11/XWayland display exists). Under Proton-Wineland, binds to
+/// `winewayland.so`'s external-input ABI for full Wayland overlay input;
+/// otherwise waits cleanly without reading global `/dev/input/event*` devices.
 fn wait_native_wayland(logged_once: &mut bool) {
+    if run_wineland_wayland() {
+        return;
+    }
     if !*logged_once {
         eprintln!(
             "[aurora-vk-overlay] surface=wayland (X11 input capture unavailable; native Wayland Vulkan surfaces skip global evdev capture for focus safety — unset PROTON_ENABLE_WAYLAND for full overlay input)"
@@ -1679,5 +2178,128 @@ mod tests {
         assert!(!window_has_focus_with(VK_CHILD, 0, OTHER_APP, parent_of));
         assert!(!window_has_focus_with(VK_CHILD, 0, OTHER_FRAME, parent_of));
         assert!(!window_has_focus_with(0, 0, TOP_GAME, parent_of));
+    }
+
+    #[test]
+    fn wineland_evdev_key_and_char_mappings() {
+        assert_eq!(evdev_to_vk(1), Some(0x1B));
+        assert_eq!(evdev_to_vk(15), Some(0x09));
+        assert_eq!(evdev_to_vk(88), Some(0x7B));
+        assert_eq!(evdev_to_vk(30), Some(b'A' as u32));
+        assert_eq!(evdev_to_vk(11), Some(b'0' as u32));
+
+        assert_eq!(evdev_to_char(30, false, false), Some('a'));
+        assert_eq!(evdev_to_char(30, true, false), Some('A'));
+        assert_eq!(evdev_to_char(30, false, true), Some('A'));
+        assert_eq!(evdev_to_char(30, true, true), Some('a'));
+        assert_eq!(evdev_to_char(3, true, false), Some('@'));
+        assert_eq!(evdev_to_char(51, true, false), Some('<'));
+    }
+
+    #[test]
+    fn wineland_input_handles_hotkeys_consumption_pointer_and_focus_loss() {
+        let mut st = WinelandInputState::new(1920, 1080);
+        let ov = (MOD_SHIFT, 0x09);
+        let sh = (0, 0x7B);
+
+        let ev = |kind: u32, flags: u32, code: u32, state: u32| WineWaylandExternalInputEventV1 {
+            size: std::mem::size_of::<WineWaylandExternalInputEventV1>() as u32,
+            kind,
+            flags,
+            code,
+            state,
+            ..Default::default()
+        };
+
+        // Unfocused Shift+Tab must not open overlay or consume input.
+        let r = st.handle_event(&ev(WINE_WAYLAND_EXT_EVENT_KEY, 0, 42, 1), false, ov, sh);
+        assert!(!r.consumed);
+        let r = st.handle_event(&ev(WINE_WAYLAND_EXT_EVENT_KEY, 0, 15, 1), false, ov, sh);
+        assert!(!r.consumed);
+        assert_eq!(r.toggle_open, None);
+        let _ = st.handle_event(&ev(WINE_WAYLAND_EXT_EVENT_KEY, 0, 15, 0), false, ov, sh);
+        let _ = st.handle_event(&ev(WINE_WAYLAND_EXT_EVENT_KEY, 0, 42, 0), false, ov, sh);
+
+        // Gain focus; pointer/button while closed pass through unconsumed.
+        let r = st.handle_event(&ev(WINE_WAYLAND_EXT_EVENT_FOCUS, 0, 0, 1), false, ov, sh);
+        assert!(!r.consumed);
+        let mut motion = ev(WINE_WAYLAND_EXT_EVENT_MOTION, WINE_WAYLAND_EXT_FLAG_ABS, 0, 0);
+        motion.x = 640;
+        motion.y = 360;
+        motion.width = 1280;
+        motion.height = 720;
+        assert!(!st.handle_event(&motion, false, ov, sh).consumed);
+        assert!(!st.handle_event(&ev(WINE_WAYLAND_EXT_EVENT_BUTTON, 0, 0x110, 1), false, ov, sh).consumed);
+
+        // Focused F12 triggers screenshot without opening overlay or consuming key.
+        let r = st.handle_event(&ev(WINE_WAYLAND_EXT_EVENT_KEY, 0, 88, 1), false, ov, sh);
+        assert!(r.screenshot);
+        assert!(!r.consumed);
+
+        // Focused Shift+Tab opens overlay and consumes Tab press; release after close is also consumed.
+        assert!(!st.handle_event(&ev(WINE_WAYLAND_EXT_EVENT_KEY, 0, 42, 1), false, ov, sh).consumed);
+        let r = st.handle_event(&ev(WINE_WAYLAND_EXT_EVENT_KEY, 0, 15, 1), false, ov, sh);
+        assert!(r.consumed);
+        assert_eq!(r.toggle_open, Some(true));
+        let r = st.handle_event(&ev(WINE_WAYLAND_EXT_EVENT_KEY, 0, 15, 0), true, ov, sh);
+        assert!(r.consumed);
+        let _ = st.handle_event(&ev(WINE_WAYLAND_EXT_EVENT_KEY, 0, 42, 0), true, ov, sh);
+
+        // While open: motion, button, wheel, and typing are forwarded and consumed.
+        let mut rel = ev(WINE_WAYLAND_EXT_EVENT_MOTION, WINE_WAYLAND_EXT_FLAG_REL, 0, 0);
+        rel.dx = 10;
+        rel.dy = -20;
+        let r = st.handle_event(&rel, true, ov, sh);
+        assert!(r.consumed);
+        assert_eq!(r.soft_cursor, Some(true));
+        assert_eq!(r.events, vec![Input::Move { x: 650.0, y: 340.0 }]);
+
+        let r = st.handle_event(&ev(WINE_WAYLAND_EXT_EVENT_BUTTON, 0, 0x110, 1), true, ov, sh);
+        assert!(r.consumed);
+        assert_eq!(r.events, vec![Input::Button { button: 0, down: true, x: 650.0, y: 340.0 }]);
+
+        let mut wheel = ev(WINE_WAYLAND_EXT_EVENT_AXIS, 0, 0, 0);
+        wheel.delta = 120;
+        let r = st.handle_event(&wheel, true, ov, sh);
+        assert!(r.consumed);
+        assert_eq!(r.events, vec![Input::Wheel { x: 0.0, y: 1.0 }]);
+
+        let r = st.handle_event(&ev(WINE_WAYLAND_EXT_EVENT_KEY, 0, 30, 1), true, ov, sh);
+        assert!(r.consumed);
+        assert_eq!(
+            r.events,
+            vec![
+                Input::Key { vk: b'A' as u32, down: true, repeat: false },
+                Input::Text("a".into()),
+            ]
+        );
+
+        // Esc closes overlay, releases held button/key, and suppresses Esc key-up once closed.
+        let r = st.handle_event(&ev(WINE_WAYLAND_EXT_EVENT_KEY, 0, 1, 1), true, ov, sh);
+        assert!(r.consumed);
+        assert_eq!(r.toggle_open, Some(false));
+        assert_eq!(
+            r.events,
+            vec![
+                Input::Button { button: 0, down: false, x: 650.0, y: 340.0 },
+                Input::Key { vk: b'A' as u32, down: false, repeat: false },
+                Input::Leave,
+            ]
+        );
+        assert!(st.handle_event(&ev(WINE_WAYLAND_EXT_EVENT_KEY, 0, 1, 0), false, ov, sh).consumed);
+        assert!(!st.handle_event(&ev(WINE_WAYLAND_EXT_EVENT_KEY, 0, 1, 0), false, ov, sh).consumed);
+
+        // Focus loss while open closes overlay and releases held inputs.
+        assert!(st.handle_event(&ev(WINE_WAYLAND_EXT_EVENT_BUTTON, 0, 0x111, 1), true, ov, sh).consumed);
+        let r = st.handle_event(&ev(WINE_WAYLAND_EXT_EVENT_FOCUS, 0, 0, 0), true, ov, sh);
+        assert!(!r.consumed);
+        assert_eq!(r.toggle_open, Some(false));
+        assert_eq!(
+            r.events,
+            vec![
+                Input::Button { button: 1, down: false, x: 650.0, y: 340.0 },
+                Input::Leave,
+            ]
+        );
     }
 }
