@@ -1408,26 +1408,37 @@ unsafe extern "C" fn wineland_on_event(
     res.unwrap_or(0)
 }
 
-fn run_wineland_wayland() -> bool {
+struct WinelandBridge {
+    set_active: unsafe extern "C" fn(c_int) -> c_int,
+    state: *const std::sync::Mutex<WinelandInputState>,
+    active: bool,
+}
+unsafe impl Send for WinelandBridge {}
+
+static WINELAND_BRIDGE: std::sync::OnceLock<Option<std::sync::Mutex<WinelandBridge>>> = std::sync::OnceLock::new();
+static WINELAND_ACTIVE_STATE: AtomicBool = AtomicBool::new(false);
+static WINELAND_PROBED: AtomicBool = AtomicBool::new(false);
+
+fn init_wineland_bridge() -> Option<std::sync::Mutex<WinelandBridge>> {
     let handle = unsafe { dlopen(c"winewayland.so".as_ptr(), RTLD_NOW | RTLD_NOLOAD) };
     if handle.is_null() {
-        return false;
+        return None;
     }
     let sym = unsafe { dlsym(handle, c"__wine_wayland_external_input_v1".as_ptr()) };
     if sym.is_null() {
         unsafe { dlclose(handle) };
-        return false;
+        return None;
     }
     let iface = unsafe { &*(sym as *const WineWaylandExternalInputV1) };
     let (Some(set_handler), Some(set_active)) = (iface.set_handler, iface.set_active) else {
         unsafe { dlclose(handle) };
-        return false;
+        return None;
     };
     if (iface.size as usize) < std::mem::size_of::<WineWaylandExternalInputV1>()
         || iface.version != WINE_WAYLAND_EXT_INPUT_VERSION
     {
         unsafe { dlclose(handle) };
-        return false;
+        return None;
     }
 
     let (init_w, init_h) = *shared().size.lock().unwrap_or_else(|e| e.into_inner());
@@ -1443,75 +1454,85 @@ fn run_wineland_wayland() -> bool {
             drop(Box::from_raw(state_ptr));
             dlclose(handle);
         }
-        return false;
+        return None;
     }
-
+    // Keep `handle` intentionally loaded for process lifetime so `winewayland.so`
+    // callbacks stay valid without calling `set_handler(NULL)` from a non-Wine thread.
     eprintln!("[aurora-vk-overlay] surface=wayland backend=wineland-external-input");
-    let mut active = false;
-    while !shared().is_shutdown()
-        && (SURFACE_IS_WAYLAND.load(Ordering::Relaxed) || ACTIVE_WINDOW.load(Ordering::Relaxed) == 0)
-    {
-        let open_now = shared().is_open();
-        if open_now != active {
-            active = open_now;
-            let rc = unsafe { set_active(c_int::from(active)) };
-            if active {
-                let (soft, sx, sy) = {
-                    let mut st = unsafe { &*state_ptr }.lock().unwrap_or_else(|e| e.into_inner());
-                    st.soft_cursor = rc == 0;
-                    let (sx, sy) = st.scaled_cursor();
-                    (st.soft_cursor, sx, sy)
-                };
-                shared().send(FromGame::SoftCursor(soft));
-                shared().send_input(0, vec![Input::Move { x: sx, y: sy }]);
-            } else {
-                let released = {
-                    let mut st = unsafe { &*state_ptr }.lock().unwrap_or_else(|e| e.into_inner());
-                    let (sx, sy) = st.scaled_cursor();
-                    st.held.release_all(sx, sy)
-                };
-                if !released.is_empty() {
-                    shared().send_input(0, released);
-                }
-            }
-        }
-        let (lock, cv) = &shared().open_cv;
-        if let Ok(guard) = lock.lock() {
-            if *guard == active && !shared().is_shutdown() {
-                let _ = cv.wait_timeout(guard, Duration::from_millis(50));
-            }
-        } else {
-            std::thread::sleep(Duration::from_millis(50));
-        }
-    }
+    Some(std::sync::Mutex::new(WinelandBridge {
+        set_active,
+        state: state_ptr,
+        active: false,
+    }))
+}
 
-    unsafe {
-        set_active(0);
-        // Passing NULL drains any in-flight callbacks before we drop `state_ptr`.
-        set_handler(std::ptr::null());
-        drop(Box::from_raw(state_ptr));
-        dlclose(handle);
+/// Sync Proton-Wineland's external-input bridge from a Wine thread (never from
+/// a plain Rust background thread, because `set_active` invokes `wine_server_call`).
+pub fn sync_wine_thread() {
+    if !SURFACE_IS_WAYLAND.load(Ordering::Relaxed) || ACTIVE_WINDOW.load(Ordering::Relaxed) != 0 {
+        return;
     }
-    true
+    let open_now = shared().is_open();
+    if WINELAND_PROBED.load(Ordering::Acquire) && open_now == WINELAND_ACTIVE_STATE.load(Ordering::Relaxed) {
+        return;
+    }
+    let bridge_opt = WINELAND_BRIDGE.get_or_init(|| {
+        let res = init_wineland_bridge();
+        WINELAND_PROBED.store(true, Ordering::Release);
+        res
+    });
+    let Some(bridge_mutex) = bridge_opt.as_ref() else {
+        return;
+    };
+    let Ok(mut bridge) = bridge_mutex.lock() else {
+        return;
+    };
+    let open_now = shared().is_open();
+    if open_now == bridge.active {
+        WINELAND_ACTIVE_STATE.store(open_now, Ordering::Relaxed);
+        return;
+    }
+    bridge.active = open_now;
+    WINELAND_ACTIVE_STATE.store(open_now, Ordering::Release);
+    let rc = unsafe { (bridge.set_active)(c_int::from(open_now)) };
+    if open_now {
+        let (soft, sx, sy) = {
+            let mut st = unsafe { &*bridge.state }.lock().unwrap_or_else(|e| e.into_inner());
+            st.soft_cursor = rc == 0;
+            let (sx, sy) = st.scaled_cursor();
+            (st.soft_cursor, sx, sy)
+        };
+        shared().send(FromGame::SoftCursor(soft));
+        shared().send_input(0, vec![Input::Move { x: sx, y: sy }]);
+    } else {
+        let released = {
+            let mut st = unsafe { &*bridge.state }.lock().unwrap_or_else(|e| e.into_inner());
+            let (sx, sy) = st.scaled_cursor();
+            st.held.release_all(sx, sy)
+        };
+        if !released.is_empty() {
+            shared().send_input(0, released);
+        }
+    }
 }
 
 /// Wait cleanly when the game presents to a native Wayland Vulkan surface (or
-/// when no X11/XWayland display exists). Under Proton-Wineland, binds to
-/// `winewayland.so`'s external-input ABI for full Wayland overlay input;
+/// when no X11/XWayland display exists). Under Proton-Wineland, `sync_wine_thread`
+/// drives `winewayland.so`'s external-input ABI on the game's Wine thread;
 /// otherwise waits cleanly without reading global `/dev/input/event*` devices.
 fn wait_native_wayland(logged_once: &mut bool) {
-    if run_wineland_wayland() {
-        return;
-    }
-    if !*logged_once {
-        eprintln!(
-            "[aurora-vk-overlay] surface=wayland (X11 input capture unavailable; native Wayland Vulkan surfaces skip global evdev capture for focus safety — unset PROTON_ENABLE_WAYLAND for full overlay input)"
-        );
-        *logged_once = true;
-    }
     while !shared().is_shutdown() {
         if !SURFACE_IS_WAYLAND.load(Ordering::Relaxed) && ACTIVE_WINDOW.load(Ordering::Relaxed) != 0 {
             break;
+        }
+        if !*logged_once
+            && WINELAND_PROBED.load(Ordering::Acquire)
+            && WINELAND_BRIDGE.get().and_then(|o| o.as_ref()).is_none()
+        {
+            eprintln!(
+                "[aurora-vk-overlay] surface=wayland (X11 input capture unavailable; native Wayland Vulkan surfaces skip global evdev capture for focus safety — unset PROTON_ENABLE_WAYLAND for full overlay input)"
+            );
+            *logged_once = true;
         }
         std::thread::sleep(Duration::from_millis(50));
     }

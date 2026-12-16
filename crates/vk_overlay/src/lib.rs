@@ -589,6 +589,7 @@ mod layer {
             }
             input::ensure_started();
             net::shared().update_size(sw.width, sw.height);
+            input::sync_wine_thread();
 
             // Emit FPS once a second for Aurora's FPS counter overlay.
             if let Ok(mut g) = FPS.lock() {

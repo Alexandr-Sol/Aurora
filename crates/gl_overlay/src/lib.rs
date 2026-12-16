@@ -435,6 +435,7 @@ mod linux {
         input::set_surface(surface_kind);
         input::ensure_started();
         net::shared().update_size(size.0, size.1);
+        input::sync_wine_thread();
 
         if let Ok(mut g) = FPS.lock() {
             let st = g.get_or_insert_with(|| FpsTracker { frames: 0, since: Instant::now() });
