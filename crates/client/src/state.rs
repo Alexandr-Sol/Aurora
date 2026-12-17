@@ -69,6 +69,8 @@ pub struct State {
     pub points_balance: Option<u64>,
     /// Games you follow in the store.
     pub followed_apps: std::collections::HashSet<AppId>,
+    /// Games marked as private on Steam.
+    pub private_apps: std::collections::HashSet<AppId>,
     /// Your own review of each game looked up (`None`: none written).
     pub my_reviews: HashMap<AppId, Result<Option<model::UserReview>, String>>,
     /// The store's personal picks for this account (after sign-in).
@@ -826,6 +828,14 @@ impl State {
                 }
             }
             Event::Wishlist(w) => self.wishlist = Some(w.clone()),
+            Event::PrivateApps(list) => self.private_apps = list.iter().copied().collect(),
+            Event::AppPrivacyChanged { app_id, private } => {
+                if *private {
+                    self.private_apps.insert(*app_id);
+                } else {
+                    self.private_apps.remove(app_id);
+                }
+            }
             Event::Cart(c) => self.cart = Some(c.clone()),
             Event::Unhandled { .. } => {}
             Event::LaunchMode { app_id, mode } => {
@@ -1301,5 +1311,22 @@ mod group_tests {
             skip_cloud: false,
         });
         assert_eq!(s.launching, None);
+    }
+
+    #[test]
+    fn private_apps_tracks_full_list_and_toggles() {
+        let mut s = State::default();
+        s.apply(&Event::PrivateApps(vec![730, 570]));
+        assert_eq!(s.private_apps, [730, 570].into_iter().collect());
+
+        s.apply(&Event::AppPrivacyChanged { app_id: 440, private: true });
+        assert!(s.private_apps.contains(&440));
+
+        s.apply(&Event::AppPrivacyChanged { app_id: 570, private: false });
+        assert!(!s.private_apps.contains(&570));
+
+        // Full list replaces any prior set.
+        s.apply(&Event::PrivateApps(vec![620]));
+        assert_eq!(s.private_apps, [620].into_iter().collect());
     }
 }

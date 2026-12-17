@@ -41,7 +41,6 @@ struct GameSettings {
     controller: u8,
     #[serde(default = "yes")]
     overlay_on: bool,
-    private: bool,
     /// Download language ("" = interface language).
     language: String,
     notes: String,
@@ -61,7 +60,6 @@ impl Default for GameSettings {
             background: 0,
             controller: 0,
             overlay_on: true,
-            private: false,
             language: String::new(),
             notes: String::new(),
             cloud_off: false,
@@ -187,6 +185,7 @@ enum MenuAct {
     CancelDownload,
     Favorite,
     Hide,
+    TogglePrivate,
     Shortcut,
     Browse,
     #[cfg(not(windows))]
@@ -1102,8 +1101,10 @@ impl Library {
                 item(ui, icons::DOWNLOAD, t!("Install"), MenuAct::Install);
             }
             w::menu_separator(ui, t);
+            let private = ctx.state.private_apps.contains(&id);
             item(ui, icons::STAR, if fav { t!("Remove from favorites") } else { t!("Add to favorites") }, MenuAct::Favorite);
             item(ui, icons::EYE, if hid { t!("Unhide") } else { t!("Hide this game") }, MenuAct::Hide);
+            item(ui, icons::EYE_SLASH, if private { t!("Unmark as private") } else { t!("Mark as private") }, MenuAct::TogglePrivate);
             if installed {
                 let manage = w::submenu_item(ui, t, icons::GEAR, t!("Manage"));
                 SubMenu::new().show(ui, &manage, |ui| {
@@ -1181,6 +1182,10 @@ impl Library {
                 if !self.hidden.remove(&id) {
                     self.hidden.insert(id);
                 }
+            }
+            MenuAct::TogglePrivate => {
+                let private = !ctx.state.private_apps.contains(&id);
+                ctx.send(Command::SetAppPrivacy { app_id: id, private });
             }
             MenuAct::Shortcut => {
                 if let Some(g) = local {
@@ -1917,12 +1922,19 @@ impl Library {
                         }
                         let setup = setup_state(ctx, e.app_id, e.installed.is_some());
                         let busy = matches!(setup, Setup::Downloading(_) | Setup::Queued);
+                        let playing = ctx.state.playing == Some(e.app_id);
+                        let private = ctx.state.private_apps.contains(&e.app_id);
+                        let right_pad = 44.0 + if playing { 14.0 } else { 0.0 } + if private { 18.0 } else { 0.0 };
                         let color = if busy { t.accent } else if sel { t.text } else if e.installed.is_some() { w::mix(t.text_dim, t.text, hover) } else { t.text_faint };
                         let mut job = egui::text::LayoutJob::simple_singleline(e.name.to_owned(), w::font_medium(13.5), color);
-                        job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 50.0);
+                        job.wrap = egui::text::TextWrapping::truncate_at_width((rect.width() - right_pad).max(20.0));
                         let galley = ui.painter().layout_job(job);
                         ui.painter().galley(pos2(icon.right() + 10.0, rect.center().y - galley.size().y / 2.0), galley, color);
-                        if ctx.state.playing == Some(e.app_id) {
+                        if private {
+                            let c = if sel || hover > 0.0 { t.text_dim } else { t.text_faint };
+                            ui.painter().text(rect.right_center() - vec2(if playing { 24.0 } else { 12.0 }, 0.0), Align2::CENTER_CENTER, icons::EYE_SLASH, w::font(12.5), c);
+                        }
+                        if playing {
                             ui.painter().circle_filled(rect.right_center() - vec2(10.0, 0.0), 4.0, t.in_game);
                         }
                         // Installing: a thin bar along the bottom of the row, like Steam.
@@ -2379,6 +2391,9 @@ impl Library {
                                 let x_rect = Rect::from_min_size(pos2(r.rect.right() - 28.0, r.rect.top() + 6.0), vec2(22.0, 22.0));
                                 let pointer_in_x = ui.ctx().pointer_latest_pos().is_some_and(|p| x_rect.contains(p));
                                 let show_x = self.dragging_game.is_none() && (r.hovered() || pointer_in_x);
+                                if !show_x && ctx.state.private_apps.contains(&e.app_id) {
+                                    paint_private_badge(ui, r.rect);
+                                }
                                 let mut removed_here = false;
                                 if show_x {
                                     let x_resp = ui.interact(x_rect, ui.scope_id().with(("col-rm", i, e.app_id)), Sense::click());
@@ -2600,6 +2615,9 @@ impl Library {
                             ui.vertical(|ui| {
                                 ui.set_width(size.x);
                                 let r = w::game_tile(ui, t, &art::capsule(*id), &art::header(*id), name, installed, size);
+                                if ctx.state.private_apps.contains(id) {
+                                    paint_private_badge(ui, r.rect);
+                                }
                                 self.game_menu(t, ctx, &r, *id, installed, ctx.state.playing == Some(*id));
                                 if r.hovered() {
                                     prefetch_game_page(ui, *id);
@@ -2642,6 +2660,9 @@ impl Library {
                                 ui.set_width(size.x);
                                 ui.spacing_mut().item_spacing.y = 6.0;
                                 let r = w::game_tile(ui, t, &art::capsule(e.app_id), &art::header(e.app_id), e.name, e.installed.is_some(), size);
+                                if ctx.state.private_apps.contains(&e.app_id) {
+                                    paint_private_badge(ui, r.rect);
+                                }
                                 self.game_menu(t, ctx, &r, e.app_id, e.installed.is_some(), ctx.state.playing == Some(e.app_id));
                                 if r.hovered() {
                                     prefetch_game_page(ui, e.app_id);
@@ -2818,6 +2839,11 @@ impl Library {
                         egui::Popup::menu(&more).width(240.0).show(|ui| self.manage_menu(ui, t, ctx, id, installed.as_ref()));
                         ctx.game_actions(id, ui);
                         crate::offline_ui::cloud_pending(ui, t, ctx.state, id);
+                        if ctx.state.private_apps.contains(&id) {
+                            let (rect, resp) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover());
+                            ui.painter().text(rect.center(), Align2::CENTER_CENTER, icons::EYE_SLASH, w::font(16.0), t.text_dim);
+                            resp.on_hover_text(t!("Private game — hidden from friends and your profile"));
+                        }
                     });
                     right_left = right.response.rect.left();
                 });
@@ -2971,6 +2997,10 @@ impl Library {
         }
         #[cfg(not(windows))]
         proton_submenu(ui, t, ctx, id);
+        let private = ctx.state.private_apps.contains(&id);
+        if item(ui, icons::EYE_SLASH, if private { t!("Unmark as private") } else { t!("Mark as private") }, t.text) {
+            ctx.send(Command::SetAppPrivacy { app_id: id, private: !private });
+        }
         if item(ui, icons::INFO, t!("Get help with this game"), t.text) {
             ctx.navigate("support", Some(format!("game:{id}")));
         }
@@ -5432,6 +5462,9 @@ impl crate::theme_renderer::LibraryHost for Library {
             for (id, name, _) in account_recent.iter().skip(skip) {
                 let installed = ctx.local.games.iter().any(|g| g.app_id == *id);
                 let r = themed_game_tile(ui, t, &art::capsule(*id), &art::header(*id), name, installed, fitted_size, card_radius);
+                if ctx.state.private_apps.contains(id) {
+                    paint_private_badge(ui, r.rect);
+                }
                 self.game_menu(t, ctx, &r, *id, installed, ctx.state.playing == Some(*id));
                 if r.clicked() {
                     self.selected = Some(*id);
@@ -5548,6 +5581,13 @@ impl crate::theme_renderer::LibraryHost for Library {
             ui.add_space(gap);
         }
     }
+}
+
+/// Small badge on top-right of a library cover tile when the game is private.
+fn paint_private_badge(ui: &Ui, rect: Rect) {
+    let badge = Rect::from_min_size(pos2(rect.right() - 28.0, rect.top() + 6.0), vec2(22.0, 22.0));
+    ui.painter().rect_filled(badge, CornerRadius::same(6), Color32::from_black_alpha(175));
+    ui.painter().text(badge.center(), Align2::CENTER_CENTER, icons::EYE_SLASH, w::font(12.0), Color32::WHITE);
 }
 
 #[cfg(test)]

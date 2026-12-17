@@ -1755,6 +1755,25 @@ async fn online(
                 Some(Command::WishlistAdd { app_id }) => st.wishlist_change(app_id, true, sink),
                 Some(Command::WishlistRemove { app_id }) => st.wishlist_change(app_id, false, sink),
                 Some(Command::WishlistMove { app_id, to }) => st.wishlist_move(app_id, to, sink),
+                Some(Command::SetAppPrivacy { app_id, private }) => {
+                    let (conn, sink) = (conn.clone(), sink.clone());
+                    tokio::spawn(async move {
+                        let req = proto::webui::CAccountPrivateAppsToggleAppPrivacyRequest {
+                            appids: vec![app_id as i32],
+                            private: Some(private),
+                        };
+                        match conn
+                            .call::<_, proto::webui::CAccountPrivateAppsToggleAppPrivacyResponse>("AccountPrivateApps.ToggleAppPrivacy#1", &req)
+                            .await
+                        {
+                            Ok(_) => sink(Event::AppPrivacyChanged { app_id, private }),
+                            Err(e) => {
+                                tracing::warn!("toggle app privacy for {app_id}: {e}");
+                                sink(Event::Error(format!("Couldn't update game privacy: {e}")));
+                            }
+                        }
+                    });
+                }
                 Some(Command::LoadDiscoveryQueue { country, rebuild }) => st.load_discovery_queue(country, rebuild, sink),
                 Some(Command::LoadPointsBalance) => {
                     let conn = conn.clone();
@@ -2311,6 +2330,9 @@ impl Online {
                     }
                 } else if name.starts_with("ChatRoomClient.") {
                     crate::chat_groups::handle_notification(&self.conn, self.me, &self.active_groups, &name, &p, sink)?;
+                } else if name.starts_with("AccountPrivateAppsClient.NotifyPrivateAppListChanged") {
+                    let n: proto::webui::CAccountPrivateApsClientNotifyPrivateAppListChangedNotification = p.body()?;
+                    sink(Event::PrivateApps(private_app_ids(n.private_apps)));
                 } else {
                     sink(Event::Unhandled { emsg: p.emsg, name });
                 }
@@ -2663,6 +2685,20 @@ impl Online {
             match conn.call::<_, CWishlistGetWishlistResponse>("Wishlist.GetWishlist#1", &CWishlistGetWishlistRequest { steamid: Some(me) }).await {
                 Ok(r) => sink(Event::Wishlist(wishlist_in_order(&r.items))),
                 Err(e) => sink(Event::StoreError(e.to_string())),
+            }
+        });
+    }
+
+    fn load_private_apps(&self, sink: &Sink) {
+        let (conn, sink) = (self.conn.clone(), sink.clone());
+        tokio::spawn(async move {
+            use proto::webui::*;
+            match conn
+                .call::<_, CAccountPrivateAppsGetPrivateAppListResponse>("AccountPrivateApps.GetPrivateAppList#1", &CAccountPrivateAppsGetPrivateAppListRequest {})
+                .await
+            {
+                Ok(r) => sink(Event::PrivateApps(private_app_ids(r.private_apps))),
+                Err(e) => tracing::debug!("loading private apps failed: {e}"),
             }
         });
     }
@@ -4144,6 +4180,7 @@ impl Online {
             }
         });
         self.load_notifications(sink);
+        self.load_private_apps(sink);
         crate::chat_groups::load_my_groups(self.conn.clone(), self.me, self.active_groups.clone(), sink.clone());
     }
 
@@ -4669,6 +4706,17 @@ mod reorder_tests {
         let none = super::build_disconnected_playtime_request(steam_id, &sessions[1..3]);
         assert!(none.is_none());
     }
+
+    #[test]
+    fn private_app_ids_filters_non_positive() {
+        let list = proto::webui::CAccountPrivateAppList { appids: vec![0, -1, 730, 570] };
+        assert_eq!(super::private_app_ids(Some(list)), vec![730, 570]);
+        assert!(super::private_app_ids(None).is_empty());
+    }
+}
+
+fn private_app_ids(list: Option<proto::webui::CAccountPrivateAppList>) -> Vec<AppId> {
+    list.into_iter().flat_map(|l| l.appids).filter(|&id| id > 0).map(|id| id as AppId).collect()
 }
 
 /// The wishlist in its own order ("Your rank"), as (game, date added).

@@ -169,7 +169,7 @@ impl Library {
                         PropTab::Controller => self.tab_controller(ui, t, ctx, app_id),
                         PropTab::Dlc => self.tab_dlc(ui, t, ctx, app_id, installed.as_ref(), owned.as_ref()),
                         PropTab::Workshop => self.tab_workshop(ui, t, ctx, app_id, installed.as_ref()),
-                        PropTab::Privacy => self.tab_privacy(ui, t, app_id),
+                        PropTab::Privacy => self.tab_privacy(ui, t, ctx, app_id),
                         PropTab::Customization => self.tab_custom(ui, t, app_id),
                     }
                 });
@@ -985,7 +985,7 @@ impl Library {
         }
     }
 
-    fn tab_privacy(&mut self, ui: &mut Ui, t: &Theme, app: AppId) {
+    fn tab_privacy(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx, app: AppId) {
         let mut hidden = self.hidden.contains(&app);
         section(ui, t, t!("Hide in library"), t!("Hidden games only show when you turn on “Show hidden games”."), |ui| {
             if ui.add(crate::builtin::settings::toggle(&mut hidden)).changed() {
@@ -996,9 +996,11 @@ impl Library {
                 }
             }
         });
-        let s = self.settings_mut(app);
+        let mut private = ctx.state.private_apps.contains(&app);
         section(ui, t, t!("Mark as private"), t!("Don't show this game as “now playing” in your status while you play."), |ui| {
-            ui.add(crate::builtin::settings::toggle(&mut s.private));
+            if ui.add(crate::builtin::settings::toggle(&mut private)).changed() {
+                ctx.send(Command::SetAppPrivacy { app_id: app, private });
+            }
         });
     }
 
