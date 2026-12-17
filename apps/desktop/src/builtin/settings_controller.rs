@@ -1199,36 +1199,33 @@ fn calibration_ui(ui: &mut Ui, t: &Theme, cal: &mut PadCalibration) {
             .spacing(vec2(24.0, 10.0))
             .show(ui, |ui| {
                 ui.label(w::text_medium(t!("Left stick deadzone"), 13.5, t.text));
-                ui.add(
-                    egui::Slider::new(&mut cal.left_deadzone, 0.0..=0.50)
-                        .step_by(0.01)
-                        .custom_formatter(|v, _| format!("{:.0}%", v * 100.0)),
-                );
+                ui.horizontal(|ui| {
+                    w::slider_ex(ui, t, &mut cal.left_deadzone, 0.0..=0.50, 140.0, Some(0.01), false);
+                    ui.label(w::text_medium(format!("{:.0}%", cal.left_deadzone * 100.0), 13.0, t.text_dim));
+                });
                 ui.end_row();
 
                 ui.label(w::text_medium(t!("Right stick deadzone"), 13.5, t.text));
-                ui.add(
-                    egui::Slider::new(&mut cal.right_deadzone, 0.0..=0.50)
-                        .step_by(0.01)
-                        .custom_formatter(|v, _| format!("{:.0}%", v * 100.0)),
-                );
+                ui.horizontal(|ui| {
+                    w::slider_ex(ui, t, &mut cal.right_deadzone, 0.0..=0.50, 140.0, Some(0.01), false);
+                    ui.label(w::text_medium(format!("{:.0}%", cal.right_deadzone * 100.0), 13.0, t.text_dim));
+                });
                 ui.end_row();
 
                 ui.label(w::text_medium(t!("Trigger threshold"), 13.5, t.text));
-                ui.add(
-                    egui::Slider::new(&mut cal.trigger_threshold, 0.0..=0.50)
-                        .step_by(0.01)
-                        .custom_formatter(|v, _| format!("{:.0}%", v * 100.0)),
-                );
+                ui.horizontal(|ui| {
+                    w::slider_ex(ui, t, &mut cal.trigger_threshold, 0.0..=0.50, 140.0, Some(0.01), false);
+                    ui.label(w::text_medium(format!("{:.0}%", cal.trigger_threshold * 100.0), 13.0, t.text_dim));
+                });
                 ui.end_row();
 
                 ui.label(w::text_medium(t!("Gyro sensitivity"), 13.5, t.text));
-                ui.add_enabled(
-                    cal.gyro_enabled,
-                    egui::Slider::new(&mut cal.gyro_sensitivity, 0.1..=4.0)
-                        .step_by(0.05)
-                        .custom_formatter(|v, _| format!("{v:.2}×")),
-                );
+                ui.add_enabled_ui(cal.gyro_enabled, |ui| {
+                    ui.horizontal(|ui| {
+                        w::slider_ex(ui, t, &mut cal.gyro_sensitivity, 0.1..=4.0, 140.0, Some(0.05), false);
+                        ui.label(w::text_medium(format!("{:.2}×", cal.gyro_sensitivity), 13.0, t.text_dim));
+                    });
+                });
                 ui.end_row();
             });
 

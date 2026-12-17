@@ -224,7 +224,7 @@ impl Extension for Plugins {
                     w::pill(ui, t!("PLUGIN"), t.accent, t.accent.gamma_multiply(0.15));
                     ui.label(w::text(t!("{name} {version} by {author}", name = p.manifest.name, version = p.manifest.version, author = if p.manifest.author.is_empty() { t!("an unknown author") } else { &p.manifest.author }), 12.5, t.text_faint));
                     for perm in &p.manifest.permissions {
-                        w::pill(ui, perm.key(), t.text_dim, t.raised);
+                        w::pill(ui, perm.key(), t.text_dim, w::control_fill(&t));
                     }
                 });
                 if let Some(e) = &p.error {
@@ -287,7 +287,7 @@ impl Extension for Plugins {
                         ui.label(w::text(t!("No permissions"), 12.0, t.text_faint));
                     }
                     for perm in &m.permissions {
-                        let (fg, bg) = if perm.sensitive() { (t.away, t.away.gamma_multiply(0.15)) } else { (t.text_dim, t.raised) };
+                        let (fg, bg) = if perm.sensitive() { (t.away, t.away.gamma_multiply(0.15)) } else { (t.text_dim, w::control_fill(&t)) };
                         w::pill(ui, perm.key(), fg, bg);
                     }
                 });

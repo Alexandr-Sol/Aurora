@@ -148,10 +148,28 @@ impl Library {
                         if tab == PropTab::Workshop && current != PropTab::Workshop && owned.as_ref().is_some_and(|o| !o.workshop) {
                             continue;
                         }
-                        let r = ui.add(egui::Button::selectable(current == tab, w::text_medium(i18n::tr_dyn(label), 14.0, t.text)).min_size(vec2(ui.available_width(), 34.0)));
-                        if r.clicked() {
-                            if let Some(p) = &mut self.props {
-                                p.tab = tab;
+                        if t.widget_style == ui::WidgetStyle::Adwaita {
+                            let on = current == tab;
+                            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
+                            let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+                            let sel = ui.ctx().animate_bool_with_time(resp.id.with("sel"), on, 0.14);
+                            let fill = w::mix(t.text.gamma_multiply(0.05 * hover), w::active_fill(t), sel);
+                            if fill.a() > 0 {
+                                ui.painter().rect_filled(r, t.corner_small(), fill);
+                            }
+                            let c = w::mix(w::mix(t.text_dim, t.text, hover), t.text, sel);
+                            ui.painter().text(egui::pos2(r.left() + 12.0, r.center().y), egui::Align2::LEFT_CENTER, i18n::tr_dyn(label), w::font_medium(14.0), c);
+                            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                                if let Some(p) = &mut self.props {
+                                    p.tab = tab;
+                                }
+                            }
+                        } else {
+                            let r = ui.add(egui::Button::selectable(current == tab, w::text_medium(i18n::tr_dyn(label), 14.0, t.text)).min_size(vec2(ui.available_width(), 34.0)));
+                            if r.clicked() {
+                                if let Some(p) = &mut self.props {
+                                    p.tab = tab;
+                                }
                             }
                         }
                     }
@@ -234,7 +252,7 @@ impl Library {
         let quota = report.as_ref().map(|r| r.quota_bytes).filter(|q| *q > 0).unwrap_or(cfg.quota);
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(w::text_semibold(t!("Available: {size}", size = ui::bytes(quota)), 12.5, t.accent));
+                ui.label(w::text_semibold(t!("Available: {size}", size = ui::bytes(quota)), 12.5, t.accent_text()));
                 ui.label(w::text("/", 12.5, t.text_faint));
                 let used = report.as_ref().map(|r| ui::bytes(r.cloud_bytes)).unwrap_or_else(|| "…".into());
                 ui.label(w::text(t!("Used: {size}", size = used), 12.5, t.text_dim));
@@ -565,7 +583,7 @@ impl Library {
                     ui.set_width(ui.available_width());
                     let pct = d.disk_done as f64 * 100.0 / d.disk_total.max(1) as f64;
                     let label = if d.paused { t!("Download paused at {pct}%", pct = format!("{pct:.0}")) } else { t!("Installing… {pct}%", pct = format!("{pct:.0}")) };
-                    ui.label(w::text_semibold(label, 15.0, t.accent));
+                    ui.label(w::text_semibold(label, 15.0, t.accent_text()));
                     ui.label(w::text(format!("{} / {}", ui::bytes(d.disk_done), ui::bytes(d.disk_total)), 12.5, t.text_dim));
                     w::progress(ui, t, (pct / 100.0) as f32, ui.available_width());
                     if let Some(dir) = &d.install_dir {
@@ -597,7 +615,7 @@ impl Library {
                 return;
             }
             super::Setup::Queued if installed.is_none() => {
-                ui.label(w::text(t!("Waiting in the download queue."), 14.0, t.accent));
+                ui.label(w::text(t!("Waiting in the download queue."), 14.0, t.accent_text()));
                 if w::button(ui, t, Some(icons::X), t!("Remove from download queue"), w::Kind::Secondary, w::Size::Sm).clicked() {
                     ctx.send(Command::CancelDownload { app_id: app });
                 }

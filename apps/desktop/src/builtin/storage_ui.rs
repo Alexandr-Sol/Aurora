@@ -397,7 +397,7 @@ fn transfer_progress_panel(ui: &mut Ui, t: &Theme, label: &str, done: u64, total
     w::panel(t).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
-            ui.label(w::text_semibold(label, 14.0, t.accent));
+            ui.label(w::text_semibold(label, 14.0, t.accent_text()));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if w::button(ui, t, Some(icons::X), t!("Cancel"), w::Kind::Ghost, w::Size::Sm).clicked() {
                     on_cancel();
@@ -414,7 +414,7 @@ pub(super) fn restore_progress_card(ui: &mut Ui, t: &Theme, ctx: &Ctx, p: &clien
     w::card(t).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
-            ui.label(w::text_semibold(t!("Restoring {name}… {pct}%", name = p.name, pct = pct), 14.5, t.accent));
+            ui.label(w::text_semibold(t!("Restoring {name}… {pct}%", name = p.name, pct = pct), 14.5, t.accent_text()));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if w::button(ui, t, Some(icons::X), t!("Cancel"), w::Kind::Ghost, w::Size::Sm).clicked() {
                     ctx.send(Command::CancelRestore);

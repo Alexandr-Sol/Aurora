@@ -75,7 +75,7 @@ pub(super) fn forum(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, app: 
                     if current || resp.hovered() {
                         ui.painter().rect_filled(r, t.corner_small(), if current { t.accent.gamma_multiply(0.16) } else { t.surface_hover });
                     }
-                    let name = ui.painter().layout(f.name.clone(), w::font_medium(13.0), if current { t.accent } else { t.text }, r.width() - 70.0);
+                    let name = ui.painter().layout(f.name.clone(), w::font_medium(13.0), if current { t.accent_text() } else { t.text }, r.width() - 70.0);
                     ui.painter().galley(egui::pos2(r.left() + 8.0, r.center().y - name.size().y / 2.0), name, t.text);
                     ui.painter().text(egui::pos2(r.right() - 8.0, r.center().y), Align2::RIGHT_CENTER, super::files::group(f.threads), w::font(12.0), t.text_faint);
                     if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && !current {
@@ -96,7 +96,7 @@ fn topic_row(ui: &mut Ui, t: &Theme, topic: &hub::Topic) -> bool {
     let hover = resp.hovered();
     ui.painter().rect_filled(r, CornerRadius::same(3), if hover { t.surface_hover } else if topic.pinned { t.surface } else { t.bg });
     let icon = if topic.locked { icons::LOCK_SIMPLE } else if topic.pinned { icons::PUSH_PIN } else { icons::CHAT };
-    ui.painter().text(egui::pos2(r.left() + 18.0, r.center().y), Align2::CENTER_CENTER, icon, w::font(16.0), if topic.pinned { t.accent } else { t.text_faint });
+    ui.painter().text(egui::pos2(r.left() + 18.0, r.center().y), Align2::CENTER_CENTER, icon, w::font(16.0), if topic.pinned { t.accent_text() } else { t.text_faint });
     let right_w = 190.0;
     let text_w = (width - 40.0 - right_w).max(80.0);
     let mut title = topic.title.clone();
@@ -138,7 +138,7 @@ pub(super) fn thread(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, url:
     };
     // Breadcrumb back to the forum.
     ui.horizontal(|ui| {
-        if !data.forum.is_empty() && ui.link(w::text(format!("{}  {}", icons::CARET_LEFT, data.forum), 13.0, t.accent)).clicked() {
+        if !data.forum.is_empty() && ui.link(w::text(format!("{}  {}", icons::CARET_LEFT, data.forum), 13.0, t.accent_text())).clicked() {
             match super::route(&data.forum_url) {
                 Some(v) => io.go(v),
                 None => {
@@ -206,7 +206,7 @@ fn post(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, p: &hub::Post, nu
         ui.horizontal(|ui| {
             let avatar = p.avatar.clone().unwrap_or_else(|| model::art::avatar(None));
             let r = w::avatar(ui, t, &avatar, if op { 40.0 } else { 32.0 }, None);
-            let name = ui.add(egui::Label::new(w::text_semibold(&p.name, 14.0, if op { t.accent } else { t.text })).sense(Sense::click()));
+            let name = ui.add(egui::Label::new(w::text_semibold(&p.name, 14.0, if op { t.accent_text() } else { t.text })).sense(Sense::click()));
             if (r.clicked() || name.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()) && p.author != 0 {
                 io.go(View::Page("profile".into(), Some(p.author.to_string())));
             }

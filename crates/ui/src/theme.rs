@@ -434,7 +434,8 @@ impl Theme {
         w.open.weak_bg_fill = self.surface_hover;
         w.open.bg_stroke = Stroke::new(1.0, self.border);
         if self.widget_style == WidgetStyle::Adwaita {
-            v.window_stroke = Stroke::NONE;
+            v.menu_corner_radius = self.corner();
+            v.window_stroke = Stroke::new(1.0, if self.dark { Color32::from_white_alpha(18) } else { Color32::from_black_alpha(18) });
             w.inactive.bg_fill = self.chrome;
             w.inactive.weak_bg_fill = self.chrome;
             w.inactive.bg_stroke = Stroke::NONE;

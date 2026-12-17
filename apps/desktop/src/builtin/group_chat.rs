@@ -100,7 +100,7 @@ pub fn group_avatar(ui: &mut Ui, t: &Theme, g: &ChatGroup, name: &str, size: f32
         .collect::<String>()
         .to_uppercase();
     let label = if initials.is_empty() { icons::USERS_THREE.to_string() } else { initials };
-    ui.painter().text(rect.center(), Align2::CENTER_CENTER, label, w::font_bold((size * 0.4).max(11.0)), t.accent);
+    ui.painter().text(rect.center(), Align2::CENTER_CENTER, label, w::font_bold((size * 0.4).max(11.0)), t.accent_text());
 }
 
 /// Group chats list section shared across Community, Friends & Chat window, and the overlay.
@@ -487,7 +487,7 @@ fn message_feed(
                 if state.group_more_history.get(&(g.id, chat_id)) == Some(&true) {
                     if let Some(oldest) = msgs.first() {
                         ui.horizontal(|ui| {
-                            if ui.link(w::text(t!("Load older messages"), 12.5, t.accent)).clicked() {
+                            if ui.link(w::text(t!("Load older messages"), 12.5, t.accent_text())).clicked() {
                                 client.send(Command::LoadGroupHistory {
                                     group_id: g.id,
                                     chat_id,

@@ -674,7 +674,7 @@ mod tests {
         let resolved = manager.resolved.as_ref().unwrap();
         assert!(!resolved.theme.dark);
         assert!(resolved.custom_fonts.is_some());
-        assert!(resolved.layout.shell.iter().any(|node| matches!(node, Node::Panel { side: PanelSide::Top, size: Some(44.0), .. })), "Adwaita should provide its compact header");
+        assert!(resolved.layout.shell.iter().any(|node| matches!(node, Node::Panel { side: PanelSide::Top, size: Some(46.0), .. })), "Adwaita should provide its compact header");
         assert!(!resolved.layout.shell.iter().any(|node| matches!(node, Node::Panel { side: PanelSide::Bottom, .. })), "Adwaita should omit the Steam bottom footer");
         assert!(resolved.layout.library.is_empty(), "Adwaita should retain Aurora's default library");
         assert!(manager.set_native_appearance(native::NativeAppearance { dark: Some(true), ..Default::default() }));

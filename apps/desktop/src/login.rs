@@ -189,6 +189,10 @@ fn language(app: &mut SteamApp, ui: &mut Ui, t: &Theme) {
 /// A simple top-to-bottom gradient: a hint of the accent color fading into
 /// the background.
 fn background(ui: &Ui, t: &Theme, rect: Rect, rounding: CornerRadius) {
+    if t.widget_style == ui::WidgetStyle::Adwaita {
+        ui.painter().rect_filled(rect, rounding, t.bg);
+        return;
+    }
     let top = w::mix(t.bg, t.accent, 0.16);
     if rounding == CornerRadius::ZERO || !rect.is_positive() {
         w::gradient(ui.painter(), rect, top, t.bg, false);
@@ -310,8 +314,8 @@ fn saved(app: &mut SteamApp, ui: &mut Ui, t: &Theme) {
                         let x = Rect::from_center_size(pic.right_top() + vec2(-2.0, 2.0), vec2(22.0, 22.0));
                         let xr = ui.interact(x, egui::Id::unique(("forget", i)), Sense::click());
                         if hover > 0.5 || xr.hovered() {
-                            ui.painter().circle_filled(x.center(), 11.0, if xr.hovered() { t.danger } else { t.surface_hover });
-                            ui.painter().text(x.center(), Align2::CENTER_CENTER, icons::X, w::font(11.0), t.text);
+                            ui.painter().circle_filled(x.center(), 11.0, if xr.hovered() { t.danger_fill() } else { t.surface_hover });
+                            ui.painter().text(x.center(), Align2::CENTER_CENTER, icons::X, w::font(11.0), if xr.hovered() { Color32::WHITE } else { t.text });
                         }
                         if xr.on_hover_text(t!("Remove from this PC")).clicked() {
                             forget = Some(acc.account_name.clone());

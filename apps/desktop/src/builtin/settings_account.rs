@@ -3,7 +3,7 @@
 //! account changes (password, email, phone, Steam Guard) stay on Steam's
 //! site; Steam Family management runs natively through `FamilyGroups`.
 
-use super::settings::{info_row, web};
+use super::settings::{boxed_group, info_row, web};
 use client::Command;
 use egui::{Color32, Margin, Rect, Sense, Ui, vec2};
 use extensions::Ctx;
@@ -167,71 +167,91 @@ impl AccountPages {
         let security = ctx.state.account_security.clone();
 
         section(ui, t, t!("Contact"));
-        let email = ctx.state.email.as_ref().map(|(e, ok)| if *ok { format!("{e}  ·  {}", t!("verified")) } else { format!("{e}  ·  {}", t!("not verified")) }).unwrap_or_else(|| "—".into());
-        if info_row(ui, t, t!("Email address"), &email, Some(t!("Change email address"))) {
-            web("https://help.steampowered.com/wizard/HelpChangeEmail");
+        let mut open_url: Option<&'static str> = None;
+        boxed_group(ui, t, |ui| {
+            let email = ctx.state.email.as_ref().map(|(e, ok)| if *ok { format!("{e}  ·  {}", t!("verified")) } else { format!("{e}  ·  {}", t!("not verified")) }).unwrap_or_else(|| "—".into());
+            if info_row(ui, t, t!("Email address"), &email, Some(t!("Change email address"))) {
+                open_url = Some("https://help.steampowered.com/wizard/HelpChangeEmail");
+            }
+            let phone = match &security {
+                Some(Ok(s)) if s.phone_verified => t!("A verified phone number is on your account").to_string(),
+                Some(Ok(_)) => t!("No phone number").to_string(),
+                _ => "…".into(),
+            };
+            if info_row(ui, t, t!("Phone number"), &phone, Some(t!("Manage phone number"))) {
+                open_url = Some("https://store.steampowered.com/phone/manage");
+            }
+            // The store country follows the wallet's currency, like Steam's page.
+            let country = model::store_country(ctx.state.wallet.map(|(_, c)| c), &ctx.state.country).map(|c| c.to_uppercase()).unwrap_or_else(|| "—".into());
+            info_row(ui, t, t!("Store country"), &country, None);
+        });
+        if let Some(u) = open_url {
+            web(u);
         }
-        let phone = match &security {
-            Some(Ok(s)) if s.phone_verified => t!("A verified phone number is on your account").to_string(),
-            Some(Ok(_)) => t!("No phone number").to_string(),
-            _ => "…".into(),
-        };
-        if info_row(ui, t, t!("Phone number"), &phone, Some(t!("Manage phone number"))) {
-            web("https://store.steampowered.com/phone/manage");
-        }
-        // The store country follows the wallet's currency, like Steam's page.
-        let country = model::store_country(ctx.state.wallet.map(|(_, c)| c), &ctx.state.country).map(|c| c.to_uppercase()).unwrap_or_else(|| "—".into());
-        info_row(ui, t, t!("Store country"), &country, None);
 
         section(ui, t, t!("Security"));
         if not_ready(ui, t, security.as_ref()) {
             self.asked[0] = false;
         }
         if let Some(Ok(s)) = &security {
-            let guard = if s.authenticator {
-                t!("Steam Guard Mobile Authenticator, since {date}", date = date(s.authenticator_since)).to_string()
-            } else if s.steam_guard {
-                t!("Codes by email, since {date}", date = date(s.steam_guard_since)).to_string()
-            } else {
-                t!("Off: your account isn't protected").to_string()
-            };
-            if info_row(ui, t, t!("Steam Guard"), &guard, Some(t!("Manage Steam Guard"))) {
-                web("https://store.steampowered.com/twofactor/manage");
-            }
-            let password = match (s.password_changed, s.password_reset) {
-                (Some(c), _) => t!("Last changed: {date}", date = date(Some(c))).to_string(),
-                (None, Some(r)) => t!("Last reset: {date}", date = date(Some(r))).to_string(),
-                _ => "—".to_string(),
-            };
-            if info_row(ui, t, t!("Password"), &password, Some(t!("Change password"))) {
-                web("https://help.steampowered.com/wizard/HelpChangePassword");
-            }
-            if s.email_changed.is_some() {
-                info_row(ui, t, t!("Email address last changed"), &date(s.email_changed), None);
+            let mut sec_url: Option<&'static str> = None;
+            boxed_group(ui, t, |ui| {
+                let guard = if s.authenticator {
+                    t!("Steam Guard Mobile Authenticator, since {date}", date = date(s.authenticator_since)).to_string()
+                } else if s.steam_guard {
+                    t!("Codes by email, since {date}", date = date(s.steam_guard_since)).to_string()
+                } else {
+                    t!("Off: your account isn't protected").to_string()
+                };
+                if info_row(ui, t, t!("Steam Guard"), &guard, Some(t!("Manage Steam Guard"))) {
+                    sec_url = Some("https://store.steampowered.com/twofactor/manage");
+                }
+                let password = match (s.password_changed, s.password_reset) {
+                    (Some(c), _) => t!("Last changed: {date}", date = date(Some(c))).to_string(),
+                    (None, Some(r)) => t!("Last reset: {date}", date = date(Some(r))).to_string(),
+                    _ => "—".to_string(),
+                };
+                if info_row(ui, t, t!("Password"), &password, Some(t!("Change password"))) {
+                    sec_url = Some("https://help.steampowered.com/wizard/HelpChangePassword");
+                }
+                if s.email_changed.is_some() {
+                    info_row(ui, t, t!("Email address last changed"), &date(s.email_changed), None);
+                }
+            });
+            if let Some(u) = sec_url {
+                web(u);
             }
             if !s.devices.is_empty() {
                 section(ui, t, t!("Computers Steam Guard remembers"));
-                for d in &s.devices {
-                    let name = if d.name.is_empty() { t!("Unnamed computer").to_string() } else { d.name.clone() };
-                    let value = [date(d.since), d.ip.clone()].into_iter().filter(|s| !s.is_empty() && s != "—").collect::<Vec<_>>().join("  ·  ");
-                    info_row(ui, t, &name, &value, None);
-                }
+                boxed_group(ui, t, |ui| {
+                    for d in &s.devices {
+                        let name = if d.name.is_empty() { t!("Unnamed computer").to_string() } else { d.name.clone() };
+                        let value = [date(d.since), d.ip.clone()].into_iter().filter(|s| !s.is_empty() && s != "—").collect::<Vec<_>>().join("  ·  ");
+                        info_row(ui, t, &name, &value, None);
+                    }
+                });
             }
         }
 
         section(ui, t, t!("Steam account"));
-        info_row(ui, t, t!("Account name"), &ctx.state.account, None);
-        info_row(ui, t, t!("Steam ID"), &ctx.state.steam_id.to_string(), None);
-        let balance = ctx.state.wallet.map(|(b, c)| model::format_money(b, c)).unwrap_or_else(|| "—".into());
-        if info_row(ui, t, t!("Steam Wallet"), &balance, Some(t!("Purchase history"))) {
+        let mut open_purchases = false;
+        boxed_group(ui, t, |ui| {
+            info_row(ui, t, t!("Account name"), &ctx.state.account, None);
+            info_row(ui, t, t!("Steam ID"), &ctx.state.steam_id.to_string(), None);
+            let balance = ctx.state.wallet.map(|(b, c)| model::format_money(b, c)).unwrap_or_else(|| "—".into());
+            if info_row(ui, t, t!("Steam Wallet"), &balance, Some(t!("Purchase history"))) {
+                open_purchases = true;
+            }
+            let vac = match ctx.state.profiles.get(&ctx.state.steam_id) {
+                Some(p) if p.vac_banned => t!("VAC bans on record").to_string(),
+                Some(_) => t!("No VAC bans").to_string(),
+                None => "…".into(),
+            };
+            info_row(ui, t, t!("VAC status"), &vac, None);
+        });
+        if open_purchases {
             self.open(AccountView::Purchases);
         }
-        let vac = match ctx.state.profiles.get(&ctx.state.steam_id) {
-            Some(p) if p.vac_banned => t!("VAC bans on record").to_string(),
-            Some(_) => t!("No VAC bans").to_string(),
-            None => "…".into(),
-        };
-        info_row(ui, t, t!("VAC status"), &vac, None);
     }
 
     fn purchases(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx) {

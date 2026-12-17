@@ -477,7 +477,7 @@ impl HubView {
         let full = ui.available_width();
         let h = if io.overlay { 92.0 } else { 150.0 };
         let (banner, _) = ui.allocate_exact_size(vec2(full, h), Sense::hover());
-        if !w::paint_cover(ui, banner, &art::hero(app), CornerRadius::ZERO) {
+        if !w::paint_cover(ui, banner, &art::hero(app), CornerRadius::ZERO) && t.widget_style != ui::WidgetStyle::Adwaita {
             w::gradient(ui.painter(), banner, t.accent.gamma_multiply(0.3), t.accent_2.gamma_multiply(0.2), true);
         }
         w::fade_down(ui, banner, t.bg, 0.0);

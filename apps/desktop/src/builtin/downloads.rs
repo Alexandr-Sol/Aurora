@@ -286,7 +286,7 @@ impl Downloads {
                     ui.vertical(|ui| {
                         ui.label(w::text_bold(&name, 17.0, t.text));
                         // Downloading / Writing to disk / Checking existing files…
-                        ui.label(w::text_semibold(i18n::tr_dyn(d.activity()), 13.5, t.accent));
+                        ui.label(w::text_semibold(i18n::tr_dyn(d.activity()), 13.5, t.accent_text()));
                         let width = (ui.available_width() - 120.0).max(80.0);
                         // Like Steam: an update shows only its own size (0 / 6 GB),
                         // a verification how much of the game it has checked.
@@ -468,7 +468,7 @@ impl Downloads {
             // Network speed over the last two minutes (disk speed as a fainter line).
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 70.0), Sense::hover());
             let p = ui.painter_at(rect);
-            p.rect_filled(rect, t.corner_small(), t.raised);
+            p.rect_filled(rect, t.corner_small(), w::control_fill(t));
             let message = if active.is_empty() {
                 Some(t!("No active downloads").to_string())
             } else if active.iter().all(|d| d.paused) {
@@ -515,44 +515,120 @@ impl Downloads {
         ui.add_space(10.0);
         self.region_card(ui, t, ctx);
         ui.add_space(10.0);
-        let s = &mut self.settings;
-        w::card(t).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            egui::Grid::new("dl-settings").num_columns(2).spacing(vec2(32.0, 14.0)).show(ui, |ui| {
-
-                ui.label(w::text_medium(t!("Limit bandwidth"), 14.0, t.text));
-                ui.horizontal(|ui| {
-                    ui.add(super::settings::toggle(&mut s.limit_bandwidth));
-                    ui.add_enabled(s.limit_bandwidth, egui::Slider::new(&mut s.limit_kbps, 256..=100_000).logarithmic(true).suffix(" KB/s"));
-                });
-                ui.end_row();
-
-                ui.label(w::text_medium(t!("Allow downloads while playing"), 14.0, t.text));
-                ui.add(super::settings::toggle(&mut s.while_playing));
-                ui.end_row();
-
-                ui.label(w::text_medium(t!("Only auto-update games between"), 14.0, t.text));
-                ui.horizontal(|ui| {
-                    ui.add(super::settings::toggle(&mut s.schedule));
-                    ui.add_enabled_ui(s.schedule, |ui| {
-                        ui.add(egui::DragValue::new(&mut s.schedule_from).range(0..=23).suffix(":00"));
-                        ui.label("—");
-                        ui.add(egui::DragValue::new(&mut s.schedule_to).range(0..=23).suffix(":00"));
+        if t.widget_style == ui::WidgetStyle::Adwaita {
+            let s = &mut self.settings;
+            super::settings::boxed_group(ui, t, |ui| {
+                super::settings::boxed_row(ui, t, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(w::text_medium(t!("Limit bandwidth"), 14.0, t.text));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.add_enabled_ui(s.limit_bandwidth, |ui| {
+                                ui.label(w::text_medium(format!("{} KB/s", s.limit_kbps), 13.0, t.text_dim));
+                                let mut kbps = s.limit_kbps as f32;
+                                if w::slider_ex(ui, t, &mut kbps, 256.0..=100_000.0, 140.0, None, true).changed() {
+                                    s.limit_kbps = (kbps.round() as u32).clamp(256, 100_000);
+                                }
+                            });
+                            ui.add(super::settings::toggle(&mut s.limit_bandwidth));
+                        });
                     });
                 });
-                ui.end_row();
-
-                ui.label(w::text_medium(t!("Show speeds in bits per second"), 14.0, t.text));
-                ui.add(super::settings::toggle(&mut s.show_bits));
-                ui.end_row();
-
-                ui.label(w::text_medium(t!("Parallel connections"), 14.0, t.text));
-                ui.add(egui::Slider::new(&mut s.connections, 4..=48));
-                ui.end_row();
+                super::settings::boxed_row(ui, t, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(w::text_medium(t!("Allow downloads while playing"), 14.0, t.text));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.add(super::settings::toggle(&mut s.while_playing));
+                        });
+                    });
+                });
+                super::settings::boxed_row(ui, t, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(w::text_medium(t!("Only auto-update games between"), 14.0, t.text));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.add_enabled_ui(s.schedule, |ui| {
+                                ui.add(egui::DragValue::new(&mut s.schedule_to).range(0..=23).suffix(":00"));
+                                ui.label("—");
+                                ui.add(egui::DragValue::new(&mut s.schedule_from).range(0..=23).suffix(":00"));
+                            });
+                            ui.add(super::settings::toggle(&mut s.schedule));
+                        });
+                    });
+                });
+                super::settings::boxed_row(ui, t, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(w::text_medium(t!("Show speeds in bits per second"), 14.0, t.text));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.add(super::settings::toggle(&mut s.show_bits));
+                        });
+                    });
+                });
+                super::settings::boxed_row(ui, t, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(w::text_medium(t!("Parallel connections"), 14.0, t.text));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.label(w::text_medium(s.connections.to_string(), 13.0, t.text_dim));
+                            let mut conn = s.connections as f32;
+                            if w::slider_ex(ui, t, &mut conn, 4.0..=48.0, 140.0, Some(1.0), false).changed() {
+                                s.connections = (conn.round() as u32).clamp(4, 48);
+                            }
+                        });
+                    });
+                });
             });
-            ui.add_space(6.0);
-            ui.label(w::text(t!("Aurora measures Steam's content servers and uses the fastest one, reuses unchanged parts of games when updating, and checks every piece as it arrives."), 12.5, t.text_faint));
-        });
+            ui.add_space(8.0);
+            ui.add(egui::Label::new(w::text(t!("Aurora measures Steam's content servers and uses the fastest one, reuses unchanged parts of games when updating, and checks every piece as it arrives."), 12.5, t.text_faint)).wrap());
+        } else {
+            let s = &mut self.settings;
+            w::card(t).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                egui::Grid::new("dl-settings").num_columns(2).spacing(vec2(32.0, 14.0)).show(ui, |ui| {
+
+                    ui.label(w::text_medium(t!("Limit bandwidth"), 14.0, t.text));
+                    ui.horizontal(|ui| {
+                        ui.add(super::settings::toggle(&mut s.limit_bandwidth));
+                        ui.add_enabled_ui(s.limit_bandwidth, |ui| {
+                            let mut kbps = s.limit_kbps as f32;
+                            if w::slider_ex(ui, t, &mut kbps, 256.0..=100_000.0, 140.0, None, true).changed() {
+                                s.limit_kbps = (kbps.round() as u32).clamp(256, 100_000);
+                            }
+                            ui.label(w::text_medium(format!("{} KB/s", s.limit_kbps), 13.0, t.text_dim));
+                        });
+                    });
+                    ui.end_row();
+
+                    ui.label(w::text_medium(t!("Allow downloads while playing"), 14.0, t.text));
+                    ui.add(super::settings::toggle(&mut s.while_playing));
+                    ui.end_row();
+
+                    ui.label(w::text_medium(t!("Only auto-update games between"), 14.0, t.text));
+                    ui.horizontal(|ui| {
+                        ui.add(super::settings::toggle(&mut s.schedule));
+                        ui.add_enabled_ui(s.schedule, |ui| {
+                            ui.add(egui::DragValue::new(&mut s.schedule_from).range(0..=23).suffix(":00"));
+                            ui.label("—");
+                            ui.add(egui::DragValue::new(&mut s.schedule_to).range(0..=23).suffix(":00"));
+                        });
+                    });
+                    ui.end_row();
+
+                    ui.label(w::text_medium(t!("Show speeds in bits per second"), 14.0, t.text));
+                    ui.add(super::settings::toggle(&mut s.show_bits));
+                    ui.end_row();
+
+                    ui.label(w::text_medium(t!("Parallel connections"), 14.0, t.text));
+                    ui.horizontal(|ui| {
+                        let mut conn = s.connections as f32;
+                        if w::slider_ex(ui, t, &mut conn, 4.0..=48.0, 140.0, Some(1.0), false).changed() {
+                            s.connections = (conn.round() as u32).clamp(4, 48);
+                        }
+                        ui.label(w::text_medium(s.connections.to_string(), 13.0, t.text_dim));
+                    });
+                    ui.end_row();
+                });
+                ui.add_space(6.0);
+                ui.label(w::text(t!("Aurora measures Steam's content servers and uses the fastest one, reuses unchanged parts of games when updating, and checks every piece as it arrives."), 12.5, t.text_faint));
+            });
+        }
     }
 }
 
@@ -601,7 +677,7 @@ impl Downloads {
                     let x = r.right() - 200.0;
                     for i in 0..4u8 {
                         let bar = Rect::from_min_size(egui::pos2(x + i as f32 * 6.0, r.center().y + 5.0 - (i as f32 + 1.0) * 3.0), vec2(4.0, (i as f32 + 1.0) * 3.0));
-                        ui.painter().rect_filled(bar, 1.0, if i <= tier { color } else { t.raised });
+                        ui.painter().rect_filled(bar, 1.0, if i <= tier { color } else { w::control_fill(t) });
                     }
                     ui.painter().text(egui::pos2(x + 30.0, r.center().y), egui::Align2::LEFT_CENTER, label, w::font(12.5), color);
                 }

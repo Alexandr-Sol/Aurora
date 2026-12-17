@@ -939,14 +939,18 @@ pub fn modal(ctx: &egui::Context, id: egui::Id) -> egui::Modal {
 
 
 pub fn card(t: &Theme) -> Frame {
-    Frame::new()
+    let mut f = Frame::new()
         .fill(t.surface)
         .corner_radius(t.corner())
-        .inner_margin(Margin::same(18))
+        .inner_margin(Margin::same(18));
+    if t.widget_style == WidgetStyle::Adwaita && !t.dark {
+        f = f.stroke(Stroke::new(1.0, t.border));
+    }
+    f
 }
 
 pub fn panel(t: &Theme) -> Frame {
-    Frame::new().fill(t.raised).corner_radius(t.corner_small()).inner_margin(Margin::same(12))
+    Frame::new().fill(control_fill(t)).corner_radius(t.corner_small()).inner_margin(Margin::same(12))
 }
 
 // ---------- buttons ----------
@@ -972,7 +976,23 @@ fn control_height(t: &Theme, height: f32) -> f32 {
     if t.widget_style == WidgetStyle::Adwaita { height.max(t.native_metrics.map(|m| m.min_height).unwrap_or(34.0)) } else { height }
 }
 
-fn focus_ring(_ui: &Ui, _t: &Theme, _response: &Response, _rect: Rect) {}
+pub fn control_fill(t: &Theme) -> Color32 {
+    if t.widget_style == WidgetStyle::Adwaita {
+        if t.dark {
+            mix(t.surface, Color32::WHITE, 0.04)
+        } else {
+            mix(t.surface, Color32::BLACK, 0.055)
+        }
+    } else {
+        t.raised
+    }
+}
+
+fn focus_ring(ui: &Ui, t: &Theme, response: &Response, rect: Rect) {
+    if t.widget_style == WidgetStyle::Adwaita && response.has_focus() && !response.is_pointer_button_down_on() {
+        ui.painter().rect_stroke(rect, t.corner_small(), Stroke::new(2.0, t.accent.gamma_multiply(0.55)), StrokeKind::Inside);
+    }
+}
 
 /// The one button. `icon` is a glyph from [`crate::icons`].
 pub fn button(ui: &mut Ui, t: &Theme, icon: Option<&str>, label: &str, kind: Kind, size: Size) -> Response {
@@ -991,8 +1011,12 @@ pub fn button(ui: &mut Ui, t: &Theme, icon: Option<&str>, label: &str, kind: Kin
     let (bg, fg, border) = match kind {
         Kind::Primary => (t.accent, t.on_accent, Color32::TRANSPARENT),
         Kind::Play => (t.play, Color32::WHITE, Color32::TRANSPARENT),
-        Kind::Danger => (t.danger.gamma_multiply(0.16), t.danger, Color32::TRANSPARENT),
-        Kind::Secondary => (if t.widget_style == WidgetStyle::Adwaita { t.chrome } else { t.raised }, t.text, Color32::TRANSPARENT),
+        Kind::Danger => if t.widget_style == WidgetStyle::Adwaita {
+            (t.danger_fill(), Color32::WHITE, Color32::TRANSPARENT)
+        } else {
+            (t.danger.gamma_multiply(0.16), t.danger, Color32::TRANSPARENT)
+        },
+        Kind::Secondary => (if t.widget_style == WidgetStyle::Adwaita { control_fill(t) } else { t.raised }, t.text, Color32::TRANSPARENT),
         Kind::Ghost => (Color32::TRANSPARENT, t.text_dim, Color32::TRANSPARENT),
     };
     let galley = ui.painter().layout_no_wrap(text, font_medium(fs), fg);
@@ -1046,7 +1070,7 @@ pub fn dropdown(
     let native = t.widget_style == WidgetStyle::Adwaita
         && crate::native_style::paint_button(ui, t.dark, rect, resp.hovered(), pressed, enabled);
     if !native {
-        let base = if t.widget_style == WidgetStyle::Adwaita { t.chrome } else { t.raised };
+        let base = if t.widget_style == WidgetStyle::Adwaita { control_fill(t) } else { t.raised };
         ui.painter().rect_filled(rect, r, mix(base, t.surface_hover, hover));
     }
     let fg = if enabled { t.text } else { t.text_faint };
@@ -1085,13 +1109,15 @@ pub fn icon_button_sized(ui: &mut Ui, t: &Theme, icon: &str, tooltip: &str, acti
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
     let enabled = ui.is_enabled();
     let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered() && enabled, 0.12);
+    let sel = ui.ctx().animate_bool_with_time(resp.id.with("sel"), active, 0.14);
     let p = ui.painter();
     let base = if t.widget_style == WidgetStyle::Adwaita { Color32::TRANSPARENT } else { t.raised };
-    let bg = if active { active_fill(t) } else { mix(base, t.surface_hover, hover) };
-    let native = t.widget_style == WidgetStyle::Adwaita && !active && resp.hovered()
+    let bg = mix(mix(base, t.surface_hover, hover), active_fill(t), sel);
+    let native = t.widget_style == WidgetStyle::Adwaita && sel < 0.01 && resp.hovered()
         && crate::native_style::paint_button(ui, t.dark, rect, true, resp.is_pointer_button_down_on(), enabled);
     if !native { p.rect_filled(rect, t.corner_small(), if enabled { bg } else { bg.gamma_multiply(0.5) }); }
-    let color = if active { if t.widget_style == WidgetStyle::Adwaita { t.text } else { t.accent_text() } } else { mix(t.text_dim, t.text, hover) };
+    let active_fg = if t.widget_style == WidgetStyle::Adwaita { t.text } else { t.accent_text() };
+    let color = mix(mix(t.text_dim, t.text, hover), active_fg, sel);
     let color = if enabled { color } else { color.gamma_multiply(0.45) };
     p.text(rect.center(), Align2::CENTER_CENTER, icon, font(size / 2.0), color);
     if badge > 0 {
@@ -1162,7 +1188,7 @@ fn menu_row_impl(ui: &mut Ui, t: &Theme, icon: &str, label: &str, tint: Option<C
         let y = rect.center().y;
         let (icon_c, text_c) = match tint {
             Some(c) => (c, c),
-            None if selected => (t.accent, t.text),
+            None if selected => (t.accent_text(), t.text),
             None => (mix(t.text_dim, t.text, hover), mix(t.text_dim, t.text, 0.6 + 0.4 * hover)),
         };
         if !icon.is_empty() {
@@ -1355,18 +1381,18 @@ fn chip_impl(
     let natural = content_w + 24.0 + dot;
     let (rect, resp) = ui.allocate_exact_size(vec2(width.map_or(natural, |w| w.max(natural)), control_height(t, 28.0)), Sense::click());
     let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
+    let sel = ui.ctx().animate_bool_with_time(resp.id.with("sel"), selected, 0.14);
     let p = ui.painter();
     let r = t.corner_small();
     let accent = tint.unwrap_or(t.accent);
-    if selected {
-        p.rect_filled(rect, r, if t.widget_style == WidgetStyle::Adwaita && tint.is_none() { active_fill(t) } else { mix(t.chrome, accent, 0.18) });
-    } else {
-        p.rect_filled(rect, r, mix(t.raised, t.surface_hover, hover));
-    }
-    let color = match (tint, selected) {
-        (Some(c), _) => mix(c, t.text, if selected { 0.25 } else { 0.1 + hover * 0.2 }),
-        (None, true) => if t.widget_style == WidgetStyle::Adwaita { t.text } else { t.accent_text() },
-        (None, false) => mix(t.text_dim, t.text, hover),
+    let sel_fill = if t.widget_style == WidgetStyle::Adwaita && tint.is_none() { active_fill(t) } else { mix(t.chrome, accent, 0.18) };
+    p.rect_filled(rect, r, mix(mix(control_fill(t), t.surface_hover, hover), sel_fill, sel));
+    let color = match tint {
+        Some(c) => mix(c, t.text, (0.1 + hover * 0.2) * (1.0 - sel) + 0.25 * sel),
+        None => {
+            let sel_fg = if t.widget_style == WidgetStyle::Adwaita { t.text } else { t.accent_text() };
+            mix(mix(t.text_dim, t.text, hover), sel_fg, sel)
+        }
     };
     if let Some(c) = tint {
         p.circle_filled(egui::pos2(rect.left() + 16.0, rect.center().y), 4.0, c);
@@ -1413,7 +1439,7 @@ pub fn pill(ui: &mut Ui, text_: &str, fg: Color32, bg: Color32) {
 
 /// Muted count pill for section headers and titles.
 pub fn count_pill(ui: &mut Ui, t: &Theme, count: usize) {
-    pill(ui, &count.to_string(), t.text_dim, t.raised);
+    pill(ui, &count.to_string(), t.text_dim, control_fill(t));
 }
 
 /// Segmented control: side-by-side buttons, the chosen one accent-tinted
@@ -1421,33 +1447,51 @@ pub fn count_pill(ui: &mut Ui, t: &Theme, count: usize) {
 pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, t: &Theme, value: &mut T, options: &[(T, &str)]) -> bool {
     let mut changed = false;
     let adwaita = t.widget_style == WidgetStyle::Adwaita;
+    let r = if adwaita { CornerRadius::same(t.corner_small().nw.saturating_sub(1).max(4)) } else { t.corner_small() };
     let draw = |ui: &mut Ui| {
         ui.spacing_mut().item_spacing.x = if adwaita { 2.0 } else { 4.0 };
+        let h = if adwaita { control_height(t, 30.0) - 4.0 } else { control_height(t, 30.0) };
+        let mut items = Vec::with_capacity(options.len());
         for (opt, label) in options {
-            let on = *value == *opt;
             let galley = ui.painter().layout_no_wrap(label.to_string(), font_medium(13.0), Color32::PLACEHOLDER);
-            let h = if adwaita { control_height(t, 30.0) - 4.0 } else { control_height(t, 30.0) };
             let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 24.0, h), Sense::click());
-            let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
-            let fill = if adwaita {
-                if on { active_fill(t) } else { mix(Color32::TRANSPARENT, t.text.gamma_multiply(0.05), hover) }
-            } else if on {
-                active_fill(t)
+            let on = *value == *opt;
+            items.push((rect, resp, galley, *opt, on));
+        }
+        let p = ui.painter();
+        for (rect, resp, _, _, on) in &items {
+            let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered() && !*on, 0.1);
+            let base = if adwaita {
+                mix(Color32::TRANSPARENT, t.text.gamma_multiply(0.05), hover)
             } else {
                 mix(t.raised, t.surface_hover, hover)
             };
-            let r = if adwaita { CornerRadius::same(t.corner_small().nw.saturating_sub(1).max(4)) } else { t.corner_small() };
-            ui.painter().rect_filled(rect, r, fill);
-            let c = if on { if adwaita { t.text } else { t.accent_text() } } else { mix(t.text_dim, t.text, hover) };
-            ui.painter().galley(rect.center() - galley.size() / 2.0, galley, c);
+            p.rect_filled(*rect, r, base);
+        }
+        if let Some((first_rect, first_resp, _, _, _)) = items.first() {
+            let base_left = first_rect.left();
+            if let Some((sel_rect, _, _, _, _)) = items.iter().find(|(_, _, _, _, on)| *on) {
+                let pill_id = first_resp.id.with("seg-pill");
+                let dx = ui.ctx().animate_value_with_time(pill_id.with("dx"), sel_rect.left() - base_left, 0.15);
+                let pw = ui.ctx().animate_value_with_time(pill_id.with("w"), sel_rect.width(), 0.15);
+                let pill = Rect::from_min_size(pos2(base_left + dx, sel_rect.top()), vec2(pw, sel_rect.height()));
+                p.rect_filled(pill, r, active_fill(t));
+            }
+        }
+        let sel_fg = if adwaita { t.text } else { t.accent_text() };
+        for (rect, resp, galley, opt, on) in items {
+            let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+            let sel = ui.ctx().animate_bool_with_time(resp.id.with("sel"), on, 0.14);
+            let c = mix(mix(t.text_dim, t.text, hover), sel_fg, sel);
+            p.galley(rect.center() - galley.size() / 2.0, galley, c);
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && !on {
-                *value = *opt;
+                *value = opt;
                 changed = true;
             }
         }
     };
     if adwaita {
-        Frame::new().fill(t.raised).corner_radius(t.corner_small()).inner_margin(Margin::same(2)).show(ui, |ui| {
+        Frame::new().fill(control_fill(t)).corner_radius(t.corner_small()).inner_margin(Margin::same(2)).show(ui, |ui| {
             ui.horizontal(draw);
         });
     } else {
@@ -1458,48 +1502,98 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, t: &Theme, value: &mut T, opt
 
 /// Compact horizontal slider without a harsh outline around the thumb.
 pub fn slider(ui: &mut Ui, t: &Theme, value: &mut f32, range: std::ops::RangeInclusive<f32>) -> Response {
+    slider_ex(ui, t, value, range, 116.0, None, false)
+}
+
+/// Configurable horizontal slider matching Aurora / Adwaita styling.
+pub fn slider_ex(
+    ui: &mut Ui,
+    t: &Theme,
+    value: &mut f32,
+    range: std::ops::RangeInclusive<f32>,
+    width: f32,
+    step: Option<f32>,
+    logarithmic: bool,
+) -> Response {
     let min = *range.start();
     let max = *range.end();
     let span = (max - min).max(f32::EPSILON);
+    let log = logarithmic && min > 0.0 && max > min;
+    let step = step.filter(|s| s.is_finite() && *s > 0.0);
     let h = control_height(t, 28.0);
-    let (rect, mut resp) = ui.allocate_exact_size(vec2(116.0, h), Sense::click_and_drag());
-    let pad = 9.0;
+    let (rect, mut resp) = ui.allocate_exact_size(vec2(width.max(40.0), h), Sense::click_and_drag());
+    let enabled = ui.is_enabled();
+    let pad = 10.0;
     let rail = Rect::from_min_max(pos2(rect.left() + pad, rect.center().y - 2.0), pos2(rect.right() - pad, rect.center().y + 2.0));
-    if (resp.clicked() || resp.dragged()) && let Some(pos) = resp.interact_pointer_pos() {
+    let to_frac = |v: f32| -> f32 {
+        if log {
+            ((v.clamp(min, max).ln() - min.ln()) / (max.ln() - min.ln())).clamp(0.0, 1.0)
+        } else {
+            ((v - min) / span).clamp(0.0, 1.0)
+        }
+    };
+    let from_frac = |f: f32| -> f32 {
+        let f = f.clamp(0.0, 1.0);
+        let mut next = if log {
+            (min.ln() + (max.ln() - min.ln()) * f).exp()
+        } else {
+            min + span * f
+        };
+        if let Some(s) = step {
+            next = min + ((next - min) / s).round() * s;
+        }
+        next.clamp(min, max)
+    };
+    if enabled && (resp.clicked() || resp.dragged()) && let Some(pos) = resp.interact_pointer_pos() {
         let frac = ((pos.x - rail.left()) / rail.width()).clamp(0.0, 1.0);
-        *value = min + span * frac;
+        *value = from_frac(frac);
         resp.mark_changed();
     }
-    if resp.has_focus() {
-        let step = span * 0.05;
-        if ui.input(|i| i.key_pressed(egui::Key::ArrowLeft) || i.key_pressed(egui::Key::ArrowDown)) {
-            *value = (*value - step).clamp(min, max);
-            resp.mark_changed();
-        }
-        if ui.input(|i| i.key_pressed(egui::Key::ArrowRight) || i.key_pressed(egui::Key::ArrowUp)) {
-            *value = (*value + step).clamp(min, max);
+    if enabled && resp.has_focus() {
+        let dec = ui.input(|i| i.key_pressed(egui::Key::ArrowLeft) || i.key_pressed(egui::Key::ArrowDown));
+        let inc = ui.input(|i| i.key_pressed(egui::Key::ArrowRight) || i.key_pressed(egui::Key::ArrowUp));
+        if dec || inc {
+            let dir = if inc { 1.0 } else { -1.0 };
+            *value = match (step, log) {
+                (Some(s), _) => (*value + dir * s).clamp(min, max),
+                (None, true) => from_frac(to_frac(*value) + dir * 0.05),
+                (None, false) => (*value + dir * span * 0.05).clamp(min, max),
+            };
             resp.mark_changed();
         }
     }
-    let frac = ((*value - min) / span).clamp(0.0, 1.0);
+    let frac = to_frac(*value);
     let cx = rail.left() + rail.width() * frac;
-    let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered() || resp.dragged(), 0.12);
+    let hover = ui.ctx().animate_bool_with_time(resp.id, enabled && (resp.hovered() || resp.dragged()), 0.12);
     let p = ui.painter();
-    let track_bg = mix(t.bg, t.text, if t.dark { 0.16 } else { 0.14 });
+    let track_bg = mix(
+        t.surface,
+        if t.dark { Color32::WHITE } else { Color32::BLACK },
+        if t.dark { 0.16 } else { 0.18 },
+    );
     p.rect_filled(rail, CornerRadius::same(2), track_bg);
     if frac > 0.0 {
         let filled = Rect::from_min_max(rail.min, pos2(cx, rail.bottom()));
-        p.rect_filled(filled, CornerRadius::same(2), t.accent);
+        let fill = if enabled { t.accent } else { t.accent.gamma_multiply(0.45) };
+        p.rect_filled(filled, CornerRadius::same(2), fill);
     }
     let center = pos2(cx, rail.center().y);
-    let radius = 7.0 + hover * 1.2;
-    p.circle_filled(center + vec2(0.0, 1.0), radius + 0.5, Color32::from_black_alpha(48));
-    p.circle_filled(center, radius, Color32::WHITE);
+    let adwaita = t.widget_style == WidgetStyle::Adwaita;
+    let radius = if adwaita { 8.5 + hover * 1.0 } else { 7.0 + hover * 1.2 };
+    p.circle_filled(center + vec2(0.0, 1.0), radius + 0.5, Color32::from_black_alpha(if enabled { 48 } else { 22 }));
+    let knob = if enabled { Color32::WHITE } else { Color32::WHITE.gamma_multiply(0.6) };
+    p.circle_filled(center, radius, knob);
     if !t.dark {
         p.circle_stroke(center, radius, Stroke::new(1.0, Color32::from_black_alpha(40)));
     }
-    focus_ring(ui, t, &resp, Rect::from_center_size(center, Vec2::splat(radius * 2.0 + 4.0)));
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    if adwaita && enabled && resp.has_focus() && !resp.is_pointer_button_down_on() {
+        p.circle_stroke(center, radius + 3.0, Stroke::new(2.0, t.accent.gamma_multiply(0.55)));
+    }
+    if enabled {
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        resp
+    }
 }
 
 /// Height of the header's controls (tabs, search, icon buttons).
@@ -1515,7 +1609,7 @@ pub fn search_sized(ui: &mut Ui, t: &Theme, value: &mut String, hint: &str, widt
     let height = control_height(t, height);
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let r = t.corner_small();
-    let fill = t.raised;
+    let fill = control_fill(t);
     ui.painter().rect_filled(rect, r, fill);
     ui.painter().text(rect.left_center() + vec2(15.0, 0.0), Align2::CENTER_CENTER, crate::icons::SEARCH, font(14.0), t.text_faint);
     let clear_w = if value.is_empty() { 0.0 } else { 26.0 };
@@ -1629,9 +1723,9 @@ pub fn price_tag(ui: &mut Ui, t: &Theme, label: &str, original: Option<&str>, di
         ui.label(text_semibold(label, 14.0, t.text));
         return;
     }
-    // Like Steam: a green "-10%" block joined to a dark block with the old
-    // price struck through above the new one.
-    let pct = ui.painter().layout_no_wrap(format!("-{discount}%"), font_bold(17.0), Color32::from_rgb(0xBE, 0xEE, 0x11));
+    let adwaita = t.widget_style == WidgetStyle::Adwaita;
+    let pct_fg = if adwaita { Color32::WHITE } else { Color32::from_rgb(0xBE, 0xEE, 0x11) };
+    let pct = ui.painter().layout_no_wrap(format!("-{discount}%"), font_bold(17.0), pct_fg);
     let new = ui.painter().layout_no_wrap(label.to_string(), font_semibold(14.0), t.text);
     let old = original.map(|o| ui.painter().layout_no_wrap(o.to_string(), font(11.0), t.text_faint));
     let h = 36.0;
@@ -1644,10 +1738,11 @@ pub fn price_tag(ui: &mut Ui, t: &Theme, label: &str, original: Option<&str>, di
     let p = ui.painter();
     let left = Rect::from_min_size(rect.min, vec2(pct_w, h));
     let right = Rect::from_min_max(egui::pos2(left.right(), rect.top()), rect.max);
-    let r = CornerRadius::same(3);
+    let r = if adwaita { t.corner_small() } else { CornerRadius::same(3) };
+    let right_bg = if adwaita { control_fill(t) } else { Color32::from_black_alpha(140) };
     p.rect_filled(left, CornerRadius { nw: r.nw, sw: r.sw, ne: 0, se: 0 }, t.discount);
-    p.rect_filled(right, CornerRadius { nw: 0, sw: 0, ne: r.ne, se: r.se }, Color32::from_black_alpha(140));
-    p.galley(left.center() - pct.size() / 2.0, pct, Color32::from_rgb(0xBE, 0xEE, 0x11));
+    p.rect_filled(right, CornerRadius { nw: 0, sw: 0, ne: r.ne, se: r.se }, right_bg);
+    p.galley(left.center() - pct.size() / 2.0, pct, pct_fg);
     match old {
         Some(old) => {
             let x = right.right() - 8.0;
@@ -1783,10 +1878,13 @@ pub fn empty(ui: &mut Ui, t: &Theme, icon: &str, title: &str, body: &str) {
 pub fn progress(ui: &mut Ui, t: &Theme, value: f32, width: f32) {
     // Never negative: egui aborts the whole app on a negative size.
     let width = width.max(0.0);
-    let (rect, _) = ui.allocate_exact_size(vec2(width, 6.0), Sense::hover());
-    ui.painter().rect_filled(rect, CornerRadius::same(3), t.raised);
-    let fill = Rect::from_min_size(rect.min, vec2(rect.width() * value.clamp(0.0, 1.0), rect.height()));
-    ui.painter().rect_filled(fill, CornerRadius::same(3), t.accent);
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, 6.0), Sense::hover());
+    let shown = ui.ctx().animate_value_with_time(resp.id, value.clamp(0.0, 1.0), 0.18);
+    ui.painter().rect_filled(rect, CornerRadius::same(3), control_fill(t));
+    if shown > 0.0 {
+        let fill = Rect::from_min_size(rect.min, vec2(rect.width() * shown, rect.height()));
+        ui.painter().rect_filled(fill, CornerRadius::same(3), t.accent);
+    }
 }
 
 /// The Aurora mark, tinted with the theme's text color.
@@ -1799,13 +1897,14 @@ pub fn logo(ui: &mut Ui, t: &Theme, size: f32) -> Response {
 // ---------- choices ----------
 
 /// Indicator + label row shared by [`radio`] and [`check`].
-fn choice_row(ui: &mut Ui, label: impl Into<egui::WidgetText>, paint: impl FnOnce(&egui::Painter, Rect, f32)) -> Response {
+fn choice_row(ui: &mut Ui, selected: bool, label: impl Into<egui::WidgetText>, paint: impl FnOnce(&egui::Painter, Rect, f32, f32)) -> Response {
     let galley = label.into().into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body);
     let size = vec2(18.0 + 10.0 + galley.size().x, galley.size().y.max(18.0) + 6.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+    let sel = ui.ctx().animate_bool_with_time(resp.id.with("sel"), selected, 0.12);
     let mark = Rect::from_center_size(egui::pos2(rect.left() + 9.0, rect.center().y), Vec2::splat(18.0));
-    paint(ui.painter(), mark, hover);
+    paint(ui.painter(), mark, hover, sel);
     let color = ui.visuals().text_color();
     ui.painter().galley(egui::pos2(mark.right() + 10.0, rect.center().y - galley.size().y / 2.0), galley, color);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -1813,21 +1912,23 @@ fn choice_row(ui: &mut Ui, label: impl Into<egui::WidgetText>, paint: impl FnOnc
 
 /// A clearly visible radio button.
 pub fn radio(ui: &mut Ui, t: &Theme, selected: bool, label: impl Into<egui::WidgetText>) -> Response {
-    choice_row(ui, label, |p, r, hover| {
+    choice_row(ui, selected, label, |p, r, hover, sel| {
         if t.widget_style == WidgetStyle::Adwaita {
-            if selected {
-                p.circle_filled(r.center(), 9.0, t.accent);
-                p.circle_filled(r.center(), 3.5, t.on_accent);
-            } else {
-                p.circle_filled(r.center(), 9.0, mix(t.chrome, t.surface_hover, hover));
-                p.circle_stroke(r.center(), 8.5, Stroke::new(1.0, mix(t.border, t.text_dim, hover)));
+            let off_bg = mix(t.chrome, t.surface_hover, hover);
+            p.circle_filled(r.center(), 9.0, mix(off_bg, t.accent, sel));
+            if sel < 0.99 {
+                let border = mix(t.border, t.text_dim, hover).gamma_multiply(1.0 - sel);
+                p.circle_stroke(r.center(), 8.5, Stroke::new(1.0, border));
+            }
+            if sel > 0.01 {
+                p.circle_filled(r.center(), 3.5 * sel, t.on_accent);
             }
         } else {
-            let ring = if selected { t.accent } else { mix(t.text_faint, t.text_dim, hover) };
+            let ring = mix(mix(t.text_faint, t.text_dim, hover), t.accent, sel);
             p.circle_filled(r.center(), 9.0, t.raised);
             p.circle_stroke(r.center(), 8.5, Stroke::new(1.6, ring));
-            if selected {
-                p.circle_filled(r.center(), 4.5, t.accent);
+            if sel > 0.01 {
+                p.circle_filled(r.center(), 4.5 * sel, t.accent);
             }
         }
     })
@@ -1847,22 +1948,25 @@ pub fn radio_value<V: PartialEq>(ui: &mut Ui, t: &Theme, current: &mut V, value:
 pub fn check(ui: &mut Ui, t: &Theme, on: &mut bool, label: impl Into<egui::WidgetText>) -> Response {
     let state = *on;
     let adwaita = t.widget_style == WidgetStyle::Adwaita;
-    let mut r = choice_row(ui, label, |p, r, hover| {
+    let mut r = choice_row(ui, state, label, |p, r, hover, sel| {
         let rr = CornerRadius::same(if adwaita { 5 } else { 4 });
-        if state {
-            p.rect_filled(r, rr, t.accent);
-            let s = Stroke::new(2.0, t.on_accent);
+        let off_bg = if adwaita { mix(t.chrome, t.surface_hover, hover) } else { t.raised };
+        p.rect_filled(r, rr, mix(off_bg, t.accent, sel));
+        if sel < 0.99 {
+            let off_border = if adwaita {
+                Stroke::new(1.0, mix(t.border, t.text_dim, hover).gamma_multiply(1.0 - sel))
+            } else {
+                Stroke::new(1.6, mix(t.text_faint, t.text_dim, hover).gamma_multiply(1.0 - sel))
+            };
+            p.rect_stroke(r, rr, off_border, StrokeKind::Inside);
+        }
+        if sel > 0.01 {
+            let s = Stroke::new(2.0, t.on_accent.gamma_multiply(sel));
             let a = egui::pos2(r.left() + 4.5, r.center().y + 0.5);
             let b = egui::pos2(r.left() + 7.8, r.bottom() - 5.0);
             let c = egui::pos2(r.right() - 4.0, r.top() + 5.0);
             p.line_segment([a, b], s);
             p.line_segment([b, c], s);
-        } else if adwaita {
-            p.rect_filled(r, rr, mix(t.chrome, t.surface_hover, hover));
-            p.rect_stroke(r, rr, Stroke::new(1.0, mix(t.border, t.text_dim, hover)), StrokeKind::Inside);
-        } else {
-            p.rect_filled(r, rr, t.raised);
-            p.rect_stroke(r, rr, Stroke::new(1.6, mix(t.text_faint, t.text_dim, hover)), StrokeKind::Inside);
         }
     });
     if r.clicked() {
@@ -1880,9 +1984,10 @@ pub fn image_chip(ui: &mut Ui, t: &Theme, image: Option<&str>, label: &str, sele
     let lead = if image.is_some() { 5.0 + pic + 10.0 } else { 14.0 };
     let (rect, resp) = ui.allocate_exact_size(vec2(lead + galley.size().x + 14.0, h), Sense::click());
     let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
+    let sel = ui.ctx().animate_bool_with_time(resp.id.with("sel"), selected, 0.14);
     let r = t.corner_small();
     let p = ui.painter();
-    let fill = if selected { active_fill(t) } else { mix(t.raised, t.surface_hover, hover) };
+    let fill = mix(mix(control_fill(t), t.surface_hover, hover), active_fill(t), sel);
     p.rect_filled(rect, r, fill);
     if let Some(url) = image {
         let img = Rect::from_min_size(egui::pos2(rect.left() + 5.0, rect.center().y - pic / 2.0), Vec2::splat(pic));
@@ -1891,7 +1996,8 @@ pub fn image_chip(ui: &mut Ui, t: &Theme, image: Option<&str>, label: &str, sele
             skeleton(ui, t, img, ir);
         }
     }
-    let color = if selected { if t.widget_style == WidgetStyle::Adwaita { t.text } else { t.accent_text() } } else { mix(t.text_dim, t.text, hover) };
+    let sel_fg = if t.widget_style == WidgetStyle::Adwaita { t.text } else { t.accent_text() };
+    let color = mix(mix(t.text_dim, t.text, hover), sel_fg, sel);
     ui.painter().galley(egui::pos2(rect.left() + lead, rect.center().y - galley.size().y / 2.0), galley, color);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -2194,6 +2300,54 @@ mod markup_tests {
     }
 
     #[test]
+    fn slider_ex_snaps_to_step_and_supports_logarithmic_scale() {
+        let ctx = egui::Context::default();
+        let theme = crate::Theme::adwaita(false);
+        let mut stepped = 0.0_f32;
+        let mut log_val = 256.0_f32;
+        let mut slider_rect = egui::Rect::NOTHING;
+        let mut log_rect = egui::Rect::NOTHING;
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            slider_rect = super::slider_ex(ui, &theme, &mut stepped, 0.0..=1.0, 120.0, Some(0.25), false).rect;
+            log_rect = super::slider_ex(ui, &theme, &mut log_val, 256.0..=100_000.0, 120.0, None, true).rect;
+        });
+        out.textures_delta.clear();
+
+        let click = |rect: egui::Rect, frac: f32| egui::RawInput {
+            events: vec![
+                egui::Event::PointerMoved(egui::pos2(rect.left() + 10.0 + (rect.width() - 20.0) * frac, rect.center().y)),
+                egui::Event::PointerButton {
+                    pos: egui::pos2(rect.left() + 10.0 + (rect.width() - 20.0) * frac, rect.center().y),
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+                egui::Event::PointerButton {
+                    pos: egui::pos2(rect.left() + 10.0 + (rect.width() - 20.0) * frac, rect.center().y),
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(click(slider_rect, 0.37), |ui| {
+            super::slider_ex(ui, &theme, &mut stepped, 0.0..=1.0, 120.0, Some(0.25), false);
+            super::slider_ex(ui, &theme, &mut log_val, 256.0..=100_000.0, 120.0, None, true);
+        });
+        out.textures_delta.clear();
+        assert!((stepped - 0.25).abs() < 1e-4, "expected snapped 0.25, got {stepped}");
+
+        let mut out = ctx.run_ui(click(log_rect, 0.5), |ui| {
+            super::slider_ex(ui, &theme, &mut stepped, 0.0..=1.0, 120.0, Some(0.25), false);
+            super::slider_ex(ui, &theme, &mut log_val, 256.0..=100_000.0, 120.0, None, true);
+        });
+        out.textures_delta.clear();
+        let geometric_mid = (256.0_f32 * 100_000.0_f32).sqrt();
+        assert!((log_val - geometric_mid).abs() < 100.0, "expected ~{geometric_mid}, got {log_val}");
+    }
+
+    #[test]
     fn adwaita_search_focus_ring_stays_inside_field_bounds() {
         let ctx = egui::Context::default();
         let theme = crate::Theme::adwaita(true);
@@ -2349,5 +2503,17 @@ mod near_screen_tests {
         assert!(!super::near_screen(clip, tile(0.0, 1200.0)));
         assert!(!super::near_screen(clip, tile(0.0, -500.0)));
         assert!(!super::near_screen(clip, tile(1500.0, 0.0)));
+    }
+
+    #[test]
+    fn adwaita_control_fill_is_opaque_and_distinct_from_surfaces() {
+        for dark in [false, true] {
+            let t = crate::Theme::adwaita(dark);
+            let fill = super::control_fill(&t);
+            assert_eq!(fill.a(), 255);
+            assert_ne!(fill, t.bg);
+            assert_ne!(fill, t.surface);
+            assert_ne!(fill, t.surface_hover);
+        }
     }
 }

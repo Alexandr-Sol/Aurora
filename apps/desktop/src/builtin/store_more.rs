@@ -377,7 +377,7 @@ impl Store {
                 ui.label(w::text(systems, 13.5, t.text_faint));
             }
             if it.coming_soon {
-                ui.add(egui::Label::new(w::text(format!("{}  {}", icons::CALENDAR, i18n::tr_dyn(&it.release_text)), 12.5, t.accent)).truncate().selectable(false));
+                ui.add(egui::Label::new(w::text(format!("{}  {}", icons::CALENDAR, i18n::tr_dyn(&it.release_text)), 12.5, t.accent_text())).truncate().selectable(false));
             } else if it.released > 0 {
                 ui.add(egui::Label::new(w::text(ui::date(it.released), 12.5, t.text_faint)).truncate().selectable(false));
             }
@@ -1039,7 +1039,7 @@ impl Store {
                     }
                     ui.horizontal(|ui| {
                         ui.label(w::text(t!("Price data:"), 12.0, t.text_faint));
-                        if ui.link(w::text("IsThereAnyDeal", 12.0, t.accent)).clicked() {
+                        if ui.link(w::text("IsThereAnyDeal", 12.0, t.accent_text())).clicked() {
                             crate::links::open_http(h.url.as_deref().unwrap_or("https://isthereanydeal.com"));
                         }
                     });
@@ -1168,13 +1168,13 @@ fn cart_row(ui: &mut Ui, t: &Theme, ctx: &Ctx, l: &model::CartLine, same: &[mode
                     ui.horizontal(|ui| {
                         match to {
                             Some(id) => {
-                                ui.label(w::text(format!("{}  {}", icons::USER, t!("For {name}", name = ctx.state.persona(id).name)), 12.5, t.accent));
+                                ui.label(w::text(format!("{}  {}", icons::USER, t!("For {name}", name = ctx.state.persona(id).name)), 12.5, t.accent_text()));
                                 if ui.link(w::text(t!("Change"), 12.5, t.text_dim)).clicked() {
                                     act = Some(CartAct::ChooseFriend(l.line_item_id, to));
                                 }
                             }
                             None => {
-                                if ui.link(w::text(format!("{}  {}", icons::USER, t!("Choose a friend…")), 12.5, t.accent)).on_hover_text(t!("Or pick who gets it on Steam's checkout page")).clicked() {
+                                if ui.link(w::text(format!("{}  {}", icons::USER, t!("Choose a friend…")), 12.5, t.accent_text())).on_hover_text(t!("Or pick who gets it on Steam's checkout page")).clicked() {
                                     act = Some(CartAct::ChooseFriend(l.line_item_id, None));
                                 }
                             }

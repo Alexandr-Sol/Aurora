@@ -427,7 +427,7 @@ impl CommunityHome {
             .show(ui.ctx(), |ui| {
                 egui::Frame::new()
                     .fill(t.chrome)
-                    .stroke(Stroke::new(1.0, t.border))
+                    .stroke(if t.widget_style == ui::WidgetStyle::Adwaita { Stroke::NONE } else { Stroke::new(1.0, t.border) })
                     .corner_radius(t.corner())
                     .inner_margin(Margin::same(16))
                     .show(ui, |ui| {
@@ -438,7 +438,7 @@ impl CommunityHome {
                             BroadcastState::Playing { player, .. } => player.is_live(),
                             _ => true,
                         };
-                        let pill_bg = if is_live { t.danger } else { t.surface };
+                        let pill_bg = if is_live { t.danger_fill() } else { t.surface };
                         let pill_fg = if is_live { Color32::WHITE } else { t.text_dim };
                         let pill_label = match &modal.state {
                             BroadcastState::Playing { player, .. } if player.is_paused() => t!("Paused").to_string(),
@@ -547,16 +547,14 @@ impl CommunityHome {
                                 if w::icon_button(ui, t, vol_icon, vol_tip, muted, 0).clicked() {
                                     player.toggle_mute();
                                 }
-                                ui.spacing_mut().slider_width = 84.0;
-                                if ui.add(egui::Slider::new(&mut vol, 0.0..=1.0).show_value(false)).changed() {
+                                if w::slider_ex(ui, t, &mut vol, 0.0..=1.0, 84.0, None, false).changed() {
                                     player.set_volume(vol);
                                 }
                                 // DVR timeline scrubber fills remaining space before Back to Live button.
                                 let max_buf = buffered.max(1.0);
                                 let mut pos = (max_buf - behind).clamp(0.0, max_buf);
                                 let scrub_w = (ui.available_width() - 120.0).max(80.0);
-                                ui.spacing_mut().slider_width = scrub_w;
-                                if ui.add_enabled(buffered >= 1.0, egui::Slider::new(&mut pos, 0.0..=max_buf).show_value(false)).changed() {
+                                if ui.add_enabled_ui(buffered >= 1.0, |ui| w::slider_ex(ui, t, &mut pos, 0.0..=max_buf, scrub_w, None, false)).inner.changed() {
                                     player.seek_behind((max_buf - pos).max(0.0));
                                 }
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

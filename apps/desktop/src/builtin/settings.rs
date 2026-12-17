@@ -204,23 +204,15 @@ impl Extension for Settings {
                             };
                             let on = self.section == s;
                             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
-                            if on || resp.hovered() {
-                                let fill = if adwaita {
-                                    if on { w::active_fill(&t) } else { t.text.gamma_multiply(0.05) }
-                                } else if on {
-                                    w::active_fill(&t)
-                                } else {
-                                    t.raised
-                                };
+                            let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+                            let sel = ui.ctx().animate_bool_with_time(resp.id.with("sel"), on, 0.14);
+                            let hover_bg = if adwaita { t.text.gamma_multiply(0.05) } else { t.raised };
+                            let fill = w::mix(hover_bg.gamma_multiply(hover), w::active_fill(&t), sel);
+                            if fill.a() > 0 {
                                 ui.painter().rect_filled(r, t.corner_small(), fill);
                             }
-                            let c = if on {
-                                if adwaita { t.text } else { t.accent }
-                            } else if resp.hovered() {
-                                t.text
-                            } else {
-                                t.text_dim
-                            };
+                            let sel_c = if adwaita { t.text } else { t.accent_text() };
+                            let c = w::mix(w::mix(t.text_dim, t.text, hover), sel_c, sel);
                             ui.painter().text(egui::pos2(r.left() + 18.0, r.center().y), egui::Align2::CENTER_CENTER, icon, w::font(16.0), c);
                             ui.painter().text(egui::pos2(r.left() + 40.0, r.center().y), egui::Align2::LEFT_CENTER, i18n::tr_dyn(label), w::font_medium(13.5), c);
                             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -275,11 +267,76 @@ impl Extension for Settings {
     }
 }
 
+thread_local! {
+    static BOXED_ROWS: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+struct BoxedGuard(Option<usize>);
+
+impl Drop for BoxedGuard {
+    fn drop(&mut self) {
+        BOXED_ROWS.set(self.0);
+    }
+}
+
+pub(super) fn boxed_group(ui: &mut Ui, t: &Theme, add: impl FnOnce(&mut Ui)) {
+    if t.widget_style != ui::WidgetStyle::Adwaita {
+        add(ui);
+        return;
+    }
+    let _guard = BoxedGuard(BOXED_ROWS.replace(Some(0)));
+    let mut frame = egui::Frame::new()
+        .fill(t.surface)
+        .corner_radius(t.corner())
+        .inner_margin(Margin::ZERO);
+    if !t.dark {
+        frame = frame.stroke(egui::Stroke::new(1.0, t.border));
+    }
+    frame.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 0.0;
+        add(ui);
+    });
+}
+
+pub(super) fn boxed_row<R>(ui: &mut Ui, t: &Theme, add: impl FnOnce(&mut Ui) -> R) -> R {
+    if let Some(n) = BOXED_ROWS.get() {
+        if n > 0 {
+            let (sep, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+            ui.painter().hline(sep.x_range(), sep.center().y, egui::Stroke::new(1.0, t.border));
+        }
+        BOXED_ROWS.set(Some(n + 1));
+        egui::Frame::new()
+            .inner_margin(Margin::symmetric(16, 12))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = 4.0;
+                add(ui)
+            })
+            .inner
+    } else {
+        let mut frame = egui::Frame::new()
+            .fill(t.surface)
+            .corner_radius(t.corner_small())
+            .inner_margin(Margin::symmetric(14, 12));
+        if t.widget_style == ui::WidgetStyle::Adwaita && !t.dark {
+            frame = frame.stroke(egui::Stroke::new(1.0, t.border));
+        }
+        let out = frame
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                add(ui)
+            })
+            .inner;
+        ui.add_space(6.0);
+        out
+    }
+}
+
 /// A row like Steam's settings: label, value, and a button on the right.
 pub(super) fn info_row(ui: &mut Ui, t: &Theme, label: &str, value: &str, button: Option<&str>) -> bool {
-    let mut clicked = false;
-    egui::Frame::new().fill(t.surface).corner_radius(t.corner_small()).inner_margin(Margin::symmetric(14, 12)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
+    boxed_row(ui, t, |ui| {
+        let mut clicked = false;
         ui.horizontal(|ui| {
             ui.label(w::text_medium(label, 14.0, t.text));
             ui.add_space(8.0);
@@ -290,9 +347,8 @@ pub(super) fn info_row(ui: &mut Ui, t: &Theme, label: &str, value: &str, button:
                 });
             }
         });
-    });
-    ui.add_space(6.0);
-    clicked
+        clicked
+    })
 }
 
 /// A big square shortcut tile (icon, title, line under it).
@@ -321,7 +377,7 @@ fn account(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, pages: &mut super::settings_ac
         w::avatar(ui, t, &model::art::avatar_full(me.avatar_hash.as_deref()), 60.0, None);
         ui.vertical(|ui| {
             ui.add_space(8.0);
-            ui.label(w::text_semibold(&name, 16.0, t.accent));
+            ui.label(w::text_semibold(&name, 16.0, t.accent_text()));
             ui.label(w::text(i18n::tr_dyn(me.state.label()), 13.0, crate::shell::status_color(t, &me)));
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -346,27 +402,41 @@ fn account(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, pages: &mut super::settings_ac
         }
     });
     ui.add_space(10.0);
-    if info_row(ui, t, t!("Purchase history"), t!("Purchases, gifts, refunds, wallet and Market"), Some(t!("View"))) {
-        pages.open(AccountView::Purchases);
+    let mut nav: Option<AccountView> = None;
+    let mut url: Option<&'static str> = None;
+    let mut to_community = false;
+    boxed_group(ui, t, |ui| {
+        if info_row(ui, t, t!("Purchase history"), t!("Purchases, gifts, refunds, wallet and Market"), Some(t!("View"))) {
+            nav = Some(AccountView::Purchases);
+        }
+        if info_row(ui, t, t!("Licenses and product key activations"), t!("Everything on your account and how you got it"), Some(t!("View"))) {
+            nav = Some(AccountView::Licenses);
+        }
+        let code = (ctx.state.steam_id & 0xFFFF_FFFF).to_string();
+        if info_row(ui, t, t!("Your friend code"), &code, Some(t!("Add friends"))) {
+            to_community = true;
+        }
+        let email = ctx.state.email.as_ref().map(|(e, ok)| if *ok { e.clone() } else { format!("{e} ({})", t!("not verified")) }).unwrap_or_else(|| "—".into());
+        if info_row(ui, t, t!("Email address"), &email, Some(t!("Change email address"))) {
+            url = Some("https://help.steampowered.com/wizard/HelpChangeEmail");
+        }
+        let vac = match ctx.state.profiles.get(&ctx.state.steam_id) {
+            Some(p) if p.vac_banned => t!("VAC bans on record").to_string(),
+            Some(_) => t!("No VAC bans").to_string(),
+            None => "…".into(),
+        };
+        if info_row(ui, t, t!("VAC status"), &vac, Some(t!("Learn more"))) {
+            url = Some("https://help.steampowered.com/faqs/view/647C-5CC1-7EA9-3C29");
+        }
+    });
+    if let Some(v) = nav {
+        pages.open(v);
     }
-    if info_row(ui, t, t!("Licenses and product key activations"), t!("Everything on your account and how you got it"), Some(t!("View"))) {
-        pages.open(AccountView::Licenses);
-    }
-    let code = (ctx.state.steam_id & 0xFFFF_FFFF).to_string();
-    if info_row(ui, t, t!("Your friend code"), &code, Some(t!("Add friends"))) {
+    if to_community {
         ctx.navigate("community", None);
     }
-    let email = ctx.state.email.as_ref().map(|(e, ok)| if *ok { e.clone() } else { format!("{e} ({})", t!("not verified")) }).unwrap_or_else(|| "—".into());
-    if info_row(ui, t, t!("Email address"), &email, Some(t!("Change email address"))) {
-        web("https://help.steampowered.com/wizard/HelpChangeEmail");
-    }
-    let vac = match ctx.state.profiles.get(&ctx.state.steam_id) {
-        Some(p) if p.vac_banned => t!("VAC bans on record").to_string(),
-        Some(_) => t!("No VAC bans").to_string(),
-        None => "…".into(),
-    };
-    if info_row(ui, t, t!("VAC status"), &vac, Some(t!("Learn more"))) {
-        web("https://help.steampowered.com/faqs/view/647C-5CC1-7EA9-3C29");
+    if let Some(u) = url {
+        web(u);
     }
     ui.add_space(8.0);
     ui.horizontal(|ui| {
@@ -382,15 +452,25 @@ fn account(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, pages: &mut super::settings_ac
 fn friends_chat(ui: &mut Ui, t: &Theme, ctx: &mut Ctx) {
     w::page_title(ui, t, t!("Friends & Chat"), None);
     let code = (ctx.state.steam_id & 0xFFFF_FFFF).to_string();
-    if info_row(ui, t, t!("Your friend code"), &code, Some(t!("Copy"))) {
+    let mut copy_code = false;
+    let mut nav = None;
+    boxed_group(ui, t, |ui| {
+        if info_row(ui, t, t!("Your friend code"), &code, Some(t!("Copy"))) {
+            copy_code = true;
+        }
+        if info_row(ui, t, t!("Friends"), &ctx.state.friend_count().to_string(), Some(t!("Open friends list"))) {
+            nav = Some(("community", None));
+        }
+        if info_row(ui, t, t!("Who can see your status and send invites"), "", Some(t!("Privacy settings"))) {
+            nav = Some(("profile", Some("edit/privacy".into())));
+        }
+    });
+    if copy_code {
         ui.ctx().copy_text(code);
         ctx.toast(t!("Friend code copied"));
     }
-    if info_row(ui, t, t!("Friends"), &ctx.state.friend_count().to_string(), Some(t!("Open friends list"))) {
-        ctx.navigate("community", None);
-    }
-    if info_row(ui, t, t!("Who can see your status and send invites"), "", Some(t!("Privacy settings"))) {
-        ctx.navigate("profile", Some("edit/privacy".into()));
+    if let Some((page, arg)) = nav {
+        ctx.navigate(page, arg);
     }
 }
 
@@ -415,23 +495,24 @@ fn security(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, pages: &mut super::settings_a
         ),
         _ => (t!("Protects your account with codes from the Steam Mobile app").to_string(), String::new()),
     };
-    if info_row(ui, t, t!("Steam Guard"), &guard, Some(t!("Manage Steam Guard"))) {
-        web("https://store.steampowered.com/twofactor/manage");
-    }
-    if info_row(ui, t, t!("Authorized devices"), t!("See and remove devices signed in to your account"), Some(t!("Manage devices"))) {
-        web("https://store.steampowered.com/account/authorizeddevices");
-    }
-    if info_row(ui, t, t!("Password"), &password, Some(t!("Change password"))) {
-        web("https://help.steampowered.com/wizard/HelpChangePassword");
-    }
-    if info_row(ui, t, t!("This PC"), t!("Saved sign-in for this account is stored on this PC"), Some(t!("Sign out"))) {
-        ctx.send(Command::LogOut);
-    }
+    boxed_group(ui, t, |ui| {
+        if info_row(ui, t, t!("Steam Guard"), &guard, Some(t!("Manage Steam Guard"))) {
+            web("https://store.steampowered.com/twofactor/manage");
+        }
+        if info_row(ui, t, t!("Authorized devices"), t!("See and remove devices signed in to your account"), Some(t!("Manage devices"))) {
+            web("https://store.steampowered.com/account/authorizeddevices");
+        }
+        if info_row(ui, t, t!("Password"), &password, Some(t!("Change password"))) {
+            web("https://help.steampowered.com/wizard/HelpChangePassword");
+        }
+        if info_row(ui, t, t!("This PC"), t!("Saved sign-in for this account is stored on this PC"), Some(t!("Sign out"))) {
+            ctx.send(Command::LogOut);
+        }
+    });
 }
 
 pub(crate) fn switch(ui: &mut Ui, t: &Theme, title: &str, body: &str, value: &mut bool) {
-    egui::Frame::new().fill(t.surface).corner_radius(t.corner_small()).inner_margin(Margin::symmetric(14, 12)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
+    boxed_row(ui, t, |ui| {
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
                 ui.label(w::text_medium(title, 14.0, t.text));
@@ -444,35 +525,49 @@ pub(crate) fn switch(ui: &mut Ui, t: &Theme, title: &str, body: &str, value: &mu
             });
         });
     });
-    ui.add_space(6.0);
 }
 
 fn notifications(ui: &mut Ui, t: &Theme, flags: &SharedFlags) {
     w::page_title(ui, t, t!("Notifications"), None);
     let mut f = *flags.lock().unwrap();
-    switch(ui, t, t!("New chat messages"), t!("Show a pop-up when a friend messages you."), &mut f.toast_messages);
-    switch(ui, t, t!("Steam notifications"), t!("Show a pop-up for gifts, items, friend requests, sales and more."), &mut f.toast_notifications);
-    switch(ui, t, t!("Friend activity"), t!("Show a pop-up when a friend starts playing a game."), &mut f.toast_friend_activity);
+    boxed_group(ui, t, |ui| {
+        switch(ui, t, t!("New chat messages"), t!("Show a pop-up when a friend messages you."), &mut f.toast_messages);
+        switch(ui, t, t!("Steam notifications"), t!("Show a pop-up for gifts, items, friend requests, sales and more."), &mut f.toast_notifications);
+        switch(ui, t, t!("Friend activity"), t!("Show a pop-up when a friend starts playing a game."), &mut f.toast_friend_activity);
+    });
     *flags.lock().unwrap() = f;
 }
 
 fn library(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, flags: &SharedFlags) {
     w::page_title(ui, t, t!("Library"), None);
-    let mut steam_profile_ui = flags.lock().unwrap().steam_profile_ui;
-    switch(
-        ui,
-        t,
-        t!("Steam-style profile page"),
-        t!("Use the new Steam-style profile layout instead of Aurora's classic profile view."),
-        &mut steam_profile_ui,
-    );
-    flags.lock().unwrap().steam_profile_ui = steam_profile_ui;
-    ctx.settings_for("library", ui);
-    if info_row(ui, t, t!("Add a non-Steam game"), "", Some(t!("Open library"))) {
+    boxed_group(ui, t, |ui| {
+        let mut steam_profile_ui = flags.lock().unwrap().steam_profile_ui;
+        switch(
+            ui,
+            t,
+            t!("Steam-style profile page"),
+            t!("Use the new Steam-style profile layout instead of Aurora's classic profile view."),
+            &mut steam_profile_ui,
+        );
+        flags.lock().unwrap().steam_profile_ui = steam_profile_ui;
+        ctx.settings_for("library", ui);
+    });
+    ui.add_space(12.0);
+    let mut open_library = false;
+    let mut add_folder = false;
+    let n = ctx.local.libraries.len();
+    boxed_group(ui, t, |ui| {
+        if info_row(ui, t, t!("Add a non-Steam game"), "", Some(t!("Open library"))) {
+            open_library = true;
+        }
+        if info_row(ui, t, t!("Library folders"), &t!("{n} folders", n = n), Some(t!("Add library folder…"))) {
+            add_folder = true;
+        }
+    });
+    if open_library {
         ctx.navigate("library", None);
     }
-    let n = ctx.local.libraries.len();
-    if info_row(ui, t, t!("Library folders"), &t!("{n} folders", n = n), Some(t!("Add library folder…"))) {
+    if add_folder {
         add_library_folder(ctx);
     }
     #[cfg(not(windows))]
@@ -509,7 +604,9 @@ fn proton_version(ui: &mut Ui, t: &Theme) {
 fn downloads(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, flags: &SharedFlags) {
     w::page_title(ui, t, t!("Downloads"), None);
     let mut f = *flags.lock().unwrap();
-    switch(ui, t, t!("Automatic updates"), t!("Keep installed games up to date. Turn off to update only when you choose (or when you launch a game)."), &mut f.auto_updates);
+    boxed_group(ui, t, |ui| {
+        switch(ui, t, t!("Automatic updates"), t!("Keep installed games up to date. Turn off to update only when you choose (or when you launch a game)."), &mut f.auto_updates);
+    });
     *flags.lock().unwrap() = f;
     // Region, bandwidth limit, schedule… (kept by the Downloads component).
     ctx.settings_for("downloads", ui);
@@ -537,13 +634,15 @@ fn steam_download_settings(ui: &mut Ui, t: &Theme) {
     };
     // Aurora's choice, put into Steam's settings before every game.
     let mut dl = client::gameplay_downloads();
-    switch(
-        ui,
-        t,
-        t!("Allow downloads during gameplay"),
-        t!("Let Steam update other games and download shaders while you play. Off uses less memory while a game runs. Aurora sets this in Steam before every game."),
-        &mut dl,
-    );
+    boxed_group(ui, t, |ui| {
+        switch(
+            ui,
+            t,
+            t!("Allow downloads during gameplay"),
+            t!("Let Steam update other games and download shaders while you play. Off uses less memory while a game runs. Aurora sets this in Steam before every game."),
+            &mut dl,
+        );
+    });
     if dl != client::gameplay_downloads() {
         client::set_gameplay_downloads(dl);
         client::apply_steam_prefs();
@@ -551,34 +650,36 @@ fn steam_download_settings(ui: &mut Ui, t: &Theme) {
     ui.add_space(12.0);
     ui.label(w::text_semibold(t!("Shader pre-caching"), 15.0, t.text));
     ui.add_space(6.0);
-    steam_switch(
-        ui,
-        S::ShaderPreCaching,
-        t!("Enable shader pre-caching"),
-        t!("Download shaders already compiled for your GPU and driver, so games stutter less the first time you play."),
-    );
-    // Linux: Aurora compiles before launch instead, and turns Steam's
-    // background processing off before every game while it does.
-    #[cfg(not(windows))]
-    {
-        let mut on = client::shaders::precompile();
-        switch(
+    boxed_group(ui, t, |ui| {
+        steam_switch(
             ui,
-            t,
-            t!("Compile shaders before a game starts"),
-            t!("Like Steam’s “Processing Vulkan shaders”: shaders not compiled yet are compiled when you press Play (you can skip it). While this is on, Steam's own background processing of Vulkan shaders is turned off before every game, so it doesn't do the same work while you play."),
-            &mut on,
+            S::ShaderPreCaching,
+            t!("Enable shader pre-caching"),
+            t!("Download shaders already compiled for your GPU and driver, so games stutter less the first time you play."),
         );
-        if on != client::shaders::precompile() {
-            client::shaders::set_precompile(on);
-            client::apply_steam_prefs();
+        // Linux: Aurora compiles before launch instead, and turns Steam's
+        // background processing off before every game while it does.
+        #[cfg(not(windows))]
+        {
+            let mut on = client::shaders::precompile();
+            switch(
+                ui,
+                t,
+                t!("Compile shaders before a game starts"),
+                t!("Like Steam’s “Processing Vulkan shaders”: shaders not compiled yet are compiled when you press Play (you can skip it). While this is on, Steam's own background processing of Vulkan shaders is turned off before every game, so it doesn't do the same work while you play."),
+                &mut on,
+            );
+            if on != client::shaders::precompile() {
+                client::shaders::set_precompile(on);
+                client::apply_steam_prefs();
+            }
+            if !on {
+                steam_switch(ui, S::ShaderBackgroundProcessing, t!("Allow background processing of Vulkan shaders"), t!("Steam compiles downloaded shaders while it's open and idle."));
+            }
         }
-        if !on {
-            steam_switch(ui, S::ShaderBackgroundProcessing, t!("Allow background processing of Vulkan shaders"), t!("Steam compiles downloaded shaders while it's open and idle."));
-        }
-    }
-    #[cfg(windows)]
-    steam_switch(ui, S::ShaderBackgroundProcessing, t!("Allow background processing of Vulkan shaders"), t!("Steam compiles downloaded shaders while it's open and idle."));
+        #[cfg(windows)]
+        steam_switch(ui, S::ShaderBackgroundProcessing, t!("Allow background processing of Vulkan shaders"), t!("Steam compiles downloaded shaders while it's open and idle."));
+    });
     if let Some(why) = locked {
         ui.add(egui::Label::new(w::text(i18n::tr_dyn(why), 12.5, t.text_dim)).wrap());
     }
@@ -587,15 +688,16 @@ fn steam_download_settings(ui: &mut Ui, t: &Theme) {
 fn cloud(ui: &mut Ui, t: &Theme, flags: &SharedFlags) {
     w::page_title(ui, t, t!("Cloud"), Some(t!("Steam Cloud keeps your game data the same on every PC.")));
     let mut f = *flags.lock().unwrap();
-    switch(ui, t, t!("Enable Steam Cloud for games that support it"), t!("Each game can also be turned off in its Properties."), &mut f.cloud);
+    boxed_group(ui, t, |ui| {
+        switch(ui, t, t!("Enable Steam Cloud for games that support it"), t!("Each game can also be turned off in its Properties."), &mut f.cloud);
+    });
     *flags.lock().unwrap() = f;
 }
 
 fn accessibility(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, flags: &SharedFlags) {
     w::page_title(ui, t, t!("Accessibility"), None);
     let row = |ui: &mut Ui, title: &str, body: &str, control: &mut dyn FnMut(&mut Ui)| {
-        egui::Frame::new().fill(t.surface).corner_radius(t.corner_small()).inner_margin(Margin::symmetric(14, 12)).show(ui, |ui| {
-            ui.set_width(ui.available_width());
+        boxed_row(ui, t, |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.label(w::text_medium(title, 14.0, t.text));
@@ -605,19 +707,19 @@ fn accessibility(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, flags: &SharedFlags) {
             });
         });
     };
-    row(ui, t!("Interface size"), t!("Makes text and everything else bigger or smaller."), &mut |ui| zoom_slider(ui, ctx));
-    ui.add_space(8.0);
     let mut f = *flags.lock().unwrap();
-    row(ui, t!("Scroll speed"), t!("How far the mouse wheel and touchpad scroll."), &mut |ui| {
-        ui.add(egui::Slider::new(&mut f.scroll_speed, 0.5..=5.0).step_by(0.25).custom_formatter(|v, _| format!("{v:.2}×")));
-    });
-    ui.add_space(8.0);
-    row(ui, t!("Smooth scrolling"), t!("Glide each mouse wheel step over a few frames. Off: the page jumps the whole step at once."), &mut |ui| {
-        ui.add(toggle(&mut f.smooth_scroll));
-    });
-    ui.add_space(8.0);
-    row(ui, t!("Limit to 60 fps"), t!("Draw the window at most 60 times a second, even on faster monitors. Uses less CPU and GPU while scrolling or animating."), &mut |ui| {
-        ui.add(toggle(&mut f.cap_fps));
+    boxed_group(ui, t, |ui| {
+        row(ui, t!("Interface size"), t!("Makes text and everything else bigger or smaller."), &mut |ui| zoom_slider(ui, t, ctx));
+        row(ui, t!("Scroll speed"), t!("How far the mouse wheel and touchpad scroll."), &mut |ui| {
+            ui.label(w::text_medium(format!("{:.2}×", f.scroll_speed), 13.0, t.text_dim));
+            w::slider_ex(ui, t, &mut f.scroll_speed, 0.5..=5.0, 150.0, Some(0.25), false);
+        });
+        row(ui, t!("Smooth scrolling"), t!("Glide each mouse wheel step over a few frames. Off: the page jumps the whole step at once."), &mut |ui| {
+            ui.add(toggle(&mut f.smooth_scroll));
+        });
+        row(ui, t!("Limit to 60 fps"), t!("Draw the window at most 60 times a second, even on faster monitors. Uses less CPU and GPU while scrolling or animating."), &mut |ui| {
+            ui.add(toggle(&mut f.cap_fps));
+        });
     });
     let mut stored = flags.lock().unwrap();
     stored.scroll_speed = f.scroll_speed;
@@ -629,10 +731,11 @@ fn accessibility(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, flags: &SharedFlags) {
 /// live zoom while dragging moves the handle away from the pointer and the
 /// value runs off to an end. While dragging it shows a draft value and
 /// applies it on release; a click or the arrow keys apply at once.
-fn zoom_slider(ui: &mut Ui, ctx: &mut Ctx) {
+fn zoom_slider(ui: &mut Ui, t: &Theme, ctx: &mut Ctx) {
     let id = egui::Id::unique("zoom-slider-draft");
     let mut zoom: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(ctx.zoom);
-    let r = ui.add(egui::Slider::new(&mut zoom, 0.8..=1.6).step_by(0.05).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)));
+    ui.label(w::text_medium(format!("{:.0}%", zoom * 100.0), 13.0, t.text_dim));
+    let r = w::slider_ex(ui, t, &mut zoom, 0.8..=1.6, 150.0, Some(0.05), false);
     if r.dragged() {
         ui.data_mut(|d| d.insert_temp(id, zoom));
     } else {
@@ -833,7 +936,7 @@ fn appearance(
                                     ui.label(w::text("layout", 11.5, t.text_faint));
                                 }
                                 if item.has_script {
-                                    ui.label(w::text(format!("{} rhai", icons::SPARKLE), 11.5, t.accent));
+                                    ui.label(w::text(format!("{} rhai", icons::SPARKLE), 11.5, t.accent_text()));
                                 }
                                 if is_active {
                                     ui.label(w::text_semibold(format!("{} Active", icons::CHECK), 12.0, t.play));
@@ -960,7 +1063,14 @@ fn appearance(
             ui.set_width(ui.available_width());
             for (idx, (key, opt)) in options.iter().enumerate() {
                 if idx > 0 {
-                    ui.add_space(10.0);
+                    if t.widget_style == ui::WidgetStyle::Adwaita {
+                        ui.add_space(6.0);
+                        let (sep, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+                        ui.painter().hline(sep.x_range(), sep.center().y, egui::Stroke::new(1.0, t.border));
+                        ui.add_space(6.0);
+                    } else {
+                        ui.add_space(10.0);
+                    }
                 }
                 let current = values.get(key).unwrap_or(&opt.default);
                 if opt.kind == OptionKind::Select && opt.choices.len() > 4 {
@@ -1057,11 +1167,14 @@ fn appearance(
                             let max = opt.max.filter(|v| v.is_finite()).unwrap_or(100.0).max(min);
                             let raw_val = current.as_f32().filter(|v| v.is_finite()).unwrap_or(min);
                             let mut val = raw_val.clamp(min, max);
-                            let mut slider = egui::Slider::new(&mut val, min..=max);
-                            if let Some(step) = opt.step.filter(|s| s.is_finite() && *s > 0.0) {
-                                slider = slider.step_by(step as f64);
-                            }
-                            if ui.add(slider).changed() {
+                            let step = opt.step.filter(|s| s.is_finite() && *s > 0.0);
+                            let label = if step.is_some_and(|s| s < 1.0) {
+                                format!("{val:.2}")
+                            } else {
+                                format!("{}", val.round())
+                            };
+                            ui.label(w::text_medium(label, 13.0, t.text_dim));
+                            if w::slider_ex(ui, t, &mut val, min..=max, 140.0, step, false).changed() {
                                 ctx.act(Action::SetThemeOption {
                                     theme_id: theme_id.clone(),
                                     key: key.clone(),
@@ -1163,7 +1276,12 @@ fn overlay(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, flags: &SharedFlags) {
             t.text_dim,
         )).wrap());
         ui.add_space(10.0);
-        ui.checkbox(&mut f.overlay_enabled, t!("Enable the in-game overlay"));
+        ui.horizontal(|ui| {
+            ui.label(w::text_medium(t!("Enable the in-game overlay"), 14.0, t.text));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add(toggle(&mut f.overlay_enabled));
+            });
+        });
         ui.add_space(10.0);
         if w::button(ui, t, Some(icons::EYE), t!("Preview overlay"), w::Kind::Secondary, w::Size::Md).clicked() {
             ctx.act(Action::ToggleOverlay);
@@ -1183,7 +1301,12 @@ fn overlay(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, flags: &SharedFlags) {
         });
         if f.fps_counter != FpsCorner::Off {
             ui.add_space(8.0);
-            ui.checkbox(&mut f.fps_high_contrast, t!("High contrast color"));
+            ui.horizontal(|ui| {
+                ui.label(w::text_medium(t!("High contrast color"), 14.0, t.text));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add(toggle(&mut f.fps_high_contrast));
+                });
+            });
         }
     });
 }
@@ -1300,7 +1423,7 @@ fn about(ui: &mut Ui, t: &Theme) {
 /// iOS-style switch.
 pub fn toggle(on: &mut bool) -> impl egui::Widget + '_ {
     move |ui: &mut Ui| {
-        let size = vec2(40.0, 22.0);
+        let size = vec2(48.0, 26.0);
         let (rect, mut resp) = ui.allocate_exact_size(size, Sense::click());
         if resp.clicked() {
             *on = !*on;
@@ -1308,13 +1431,62 @@ pub fn toggle(on: &mut bool) -> impl egui::Widget + '_ {
         }
         let k = ui.ctx().animate_bool_with_time(resp.id, *on, 0.15);
         let v = ui.visuals();
-        let accent = v.selection.stroke.color;
-        let off = v.widgets.inactive.bg_fill;
+        let accent = v.text_cursor.stroke.color;
+        let off = w::mix(
+            v.panel_fill,
+            if v.dark_mode { egui::Color32::WHITE } else { egui::Color32::BLACK },
+            if v.dark_mode { 0.18 } else { 0.22 },
+        );
         let fill = w::mix(off, accent, k);
         let fill = if ui.is_enabled() { fill } else { fill.gamma_multiply(0.5) };
-        ui.painter().rect_filled(rect, egui::CornerRadius::same(11), fill);
-        let x = egui::lerp(rect.left() + 11.0..=rect.right() - 11.0, k);
-        ui.painter().circle_filled(egui::pos2(x, rect.center().y), 8.0, egui::Color32::WHITE);
+        ui.painter().rect_filled(rect, egui::CornerRadius::same(13), fill);
+        let x = egui::lerp(rect.left() + 13.0..=rect.right() - 13.0, k);
+        ui.painter().circle_filled(egui::pos2(x, rect.center().y), 10.0, egui::Color32::WHITE);
+        if !v.dark_mode {
+            ui.painter().circle_stroke(
+                egui::pos2(x, rect.center().y),
+                10.0,
+                egui::Stroke::new(1.0, egui::Color32::from_black_alpha(36)),
+            );
+        }
         resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn count_boxed_dividers(t: &Theme) -> usize {
+        let ctx = egui::Context::default();
+        t.apply(&ctx);
+        let mut a = true;
+        let mut b = false;
+        let mut c = true;
+        let mut out = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(480.0, 320.0))),
+                ..Default::default()
+            },
+            |ui| {
+                boxed_group(ui, t, |ui| {
+                    switch(ui, t, "One", "", &mut a);
+                    switch(ui, t, "Two", "", &mut b);
+                    switch(ui, t, "Three", "", &mut c);
+                });
+            },
+        );
+        out.textures_delta.clear();
+        assert!(BOXED_ROWS.get().is_none());
+        out.shapes
+            .iter()
+            .filter(|s| matches!(s.shape, egui::Shape::LineSegment { .. }))
+            .count()
+    }
+
+    #[test]
+    fn boxed_group_draws_dividers_for_adwaita_only() {
+        assert_eq!(count_boxed_dividers(&Theme::adwaita(true)), 2);
+        assert_eq!(count_boxed_dividers(&Theme::nevko()), 0);
     }
 }

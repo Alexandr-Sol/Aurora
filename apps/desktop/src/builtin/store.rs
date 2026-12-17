@@ -814,7 +814,7 @@ impl Extension for Store {
             if r.changed() {
                 self.history.clear();
             }
-            if ui.link(w::text(t!("Get a key"), 12.5, t.accent)).clicked() {
+            if ui.link(w::text(t!("Get a key"), 12.5, t.accent_text())).clicked() {
                 crate::links::open_http("https://isthereanydeal.com/apps/my/");
             }
         });
@@ -1559,7 +1559,7 @@ impl Store {
                         }
                         if let Some(m) = d.metacritic {
                             ui.label(w::caption_text(&t, t!("METACRITIC")));
-                            let col = if m >= 75 { Color32::from_rgb(0x66, 0xCC, 0x33) } else if m >= 50 { t.away } else { t.danger };
+                            let col = if m >= 75 { t.play } else if m >= 50 { t.away } else { t.danger };
                             w::pill(ui, &m.to_string(), Color32::BLACK, col);
                             ui.end_row();
                         }
@@ -1587,7 +1587,7 @@ impl Store {
                                     if i > 0 {
                                         ui.label(w::text(", ", 13.0, t.text_dim));
                                     }
-                                    if link(ui, t, name, 13.0, t.accent).on_hover_text(t!("All games by {name}", name = name)).clicked() {
+                                    if link(ui, t, name, 13.0, t.accent_text()).on_hover_text(t!("All games by {name}", name = name)).clicked() {
                                         self.open_creator(kind, name);
                                     }
                                 }
@@ -1644,7 +1644,7 @@ impl Store {
                             ui.add_space(4.0);
                             for c in &d.categories {
                                 ui.horizontal(|ui| {
-                                    ui.label(w::text(feature_icon(c), 15.0, t.accent));
+                                    ui.label(w::text(feature_icon(c), 15.0, t.accent_text()));
                                     ui.label(w::text(c, 13.5, t.text_dim));
                                 });
                             }
@@ -1657,7 +1657,7 @@ impl Store {
                         ui.add(egui::Label::new(w::text(d.languages.replace("*languages with full audio support", ""), 12.5, t.text_dim)).wrap());
                         if let Some(site) = &d.website {
                             ui.add_space(8.0);
-                            if ui.link(w::text(format!("{}  {}", icons::GLOBE, t!("Official website")), 13.0, t.accent)).clicked() {
+                            if ui.link(w::text(format!("{}  {}", icons::GLOBE, t!("Official website")), 13.0, t.accent_text())).clicked() {
                                 crate::links::open_http(site);
                             }
                         }

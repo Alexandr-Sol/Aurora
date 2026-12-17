@@ -145,7 +145,7 @@ pub(crate) fn suggestion_popup(ctx: &egui::Context, t: &Theme, anchor: Rect, que
         .show(ctx, |ui| {
             egui::Frame::new()
                 .fill(t.surface)
-                .stroke(Stroke::new(1.0, t.border))
+                .stroke(if t.widget_style == ui::WidgetStyle::Adwaita { Stroke::NONE } else { Stroke::new(1.0, t.border) })
                 .corner_radius(t.corner())
                 .inner_margin(Margin::same(6))
                 .shadow(egui::Shadow { offset: [0, 6], blur: 16, spread: 0, color: egui::Color32::from_black_alpha(90) })

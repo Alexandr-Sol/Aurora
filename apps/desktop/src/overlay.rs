@@ -1300,10 +1300,15 @@ pub fn show(app: &mut SteamApp, ctx: &egui::Context, actions: &mut Vec<Action>) 
 fn content(app: &mut SteamApp, ui: &mut Ui, t: &Theme, actions: &mut Vec<Action>, active: bool) -> bool {
     let first_action = actions.len();
     // Dim the game, like Steam does (nothing but pinned windows when closed).
-    let fill = if active { Color32::from_black_alpha(150) } else { Color32::TRANSPARENT };
+    let open_t = ui.ctx().animate_bool_with_time(egui::Id::unique("ov-open"), active, 0.14);
+    let fill = if open_t > 0.0 {
+        Color32::from_black_alpha((150.0 * open_t).round() as u8)
+    } else {
+        Color32::TRANSPARENT
+    };
     egui::CentralPanel::default().frame(egui::Frame::new().fill(fill)).show(ui, |ui| {
         if active {
-            top_strip(app, ui, t);
+            top_strip(app, ui, t, open_t);
         }
     });
     let ctx = ui.ctx().clone();
@@ -1374,9 +1379,10 @@ fn clock() -> String {
 const STRIP: f32 = 76.0;
 
 
-fn top_strip(app: &mut SteamApp, ui: &mut Ui, t: &Theme) {
+fn top_strip(app: &mut SteamApp, ui: &mut Ui, t: &Theme, open_t: f32) {
     let full = ui.max_rect();
-    let strip = Rect::from_min_size(full.min, vec2(full.width(), STRIP));
+    ui.multiply_opacity(open_t);
+    let strip = Rect::from_min_size(full.min + vec2(0.0, -(1.0 - open_t) * 16.0), vec2(full.width(), STRIP));
     ui.painter().rect_filled(strip, CornerRadius::ZERO, t.chrome);
     ui.painter().hline(strip.x_range(), strip.bottom() - 0.5, Stroke::new(1.0, t.border));
     let mut c = ui.new_child(egui::UiBuilder::new().max_rect(strip.shrink2(vec2(24.0, 0.0))).layout(Layout::left_to_right(Align::Center)));
@@ -1454,6 +1460,39 @@ fn top_strip(app: &mut SteamApp, ui: &mut Ui, t: &Theme) {
     if w::icon_button(&mut r, t, icons::X, t!("Close (Shift+Tab)"), false, 0).clicked() {
         app.overlay.close();
     }
+    let fps_on = app.prefs.fps_counter != crate::builtin::settings::FpsCorner::Off;
+    let fps_btn = w::icon_button(&mut r, t, icons::CHART_BAR, t!("In-game FPS counter"), fps_on, 0);
+    egui::Popup::from_toggle_button_response(&fps_btn)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .width(260.0)
+        .show(|ui| {
+            use crate::builtin::settings::{FpsCorner, toggle};
+            let mut f = *app.flags.lock().unwrap();
+            ui.label(w::text_semibold(t!("In-game FPS counter"), 14.0, t.text));
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                for corner in FpsCorner::ALL {
+                    if w::chip(ui, t, corner.label(), f.fps_counter == corner).clicked() {
+                        f.fps_counter = corner;
+                    }
+                }
+            });
+            if f.fps_counter != FpsCorner::Off {
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    ui.label(w::text_medium(t!("High contrast color"), 13.5, t.text));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.add(toggle(&mut f.fps_high_contrast));
+                    });
+                });
+            }
+            let mut stored = app.flags.lock().unwrap();
+            stored.fps_counter = f.fps_counter;
+            stored.fps_high_contrast = f.fps_high_contrast;
+            drop(stored);
+            app.prefs.fps_counter = f.fps_counter;
+            app.prefs.fps_high_contrast = f.fps_high_contrast;
+        });
     r.add_space(10.0);
     r.vertical(|ui| {
         ui.with_layout(Layout::top_down(Align::Max), |ui| {
@@ -1475,12 +1514,16 @@ fn strip_button(ui: &mut Ui, t: &Theme, icon: &str, label: &str, on: bool, badge
     if on || hover > 0.0 {
         p.rect_filled(rect, t.corner_small(), if on { w::active_fill(t) } else { t.surface_hover.gamma_multiply(hover) });
     }
-    let color = if on { t.accent } else { w::mix(t.text_dim, t.text, hover) };
+    let color = if on {
+        if t.widget_style == ui::WidgetStyle::Adwaita { t.text } else { t.accent_text() }
+    } else {
+        w::mix(t.text_dim, t.text, hover)
+    };
     p.text(pos2(rect.center().x, rect.top() + 21.0), Align2::CENTER_CENTER, icon, w::font(20.0), color);
     p.galley(pos2(rect.center().x - galley.size().x / 2.0, rect.top() + 36.0), galley, color);
     if badge > 0 {
         let c = pos2(rect.center().x + 13.0, rect.top() + 11.0);
-        p.circle_filled(c, 8.0, t.danger);
+        p.circle_filled(c, 8.0, t.danger_fill());
         p.text(c, Align2::CENTER_CENTER, badge.min(99).to_string(), w::font_bold(10.0), Color32::WHITE);
     }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -1504,15 +1547,16 @@ fn steam_pages_tabs(app: &mut SteamApp, ui: &mut Ui, t: &Theme, actions: &mut Ve
     let specs = app.registry.pages();
     egui::Frame::new()
         .fill(t.chrome)
-        .stroke(Stroke::new(1.0, t.border))
+        .stroke(if t.widget_style == ui::WidgetStyle::Adwaita { Stroke::NONE } else { Stroke::new(1.0, t.border) })
         .corner_radius(t.corner_small())
         .inner_margin(Margin::same(6))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.menu_button(format!("{} {}", icons::PLUS, icons::CARET_DOWN), |ui| {
+                    w::menu_spacing(ui);
                     egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
                         for page in &specs {
-                            if ui.button(i18n::tr_dyn(&page.title)).clicked() {
+                            if w::menu_item(ui, t, "", &i18n::tr_dyn(&page.title)).clicked() {
                                 app.overlay.show_page(page.id.clone(), None);
                                 ui.close();
                             }
@@ -1602,9 +1646,16 @@ fn hours(minutes: u64) -> String {
 
 /// Solid window look shared by the overlay's windows.
 fn window_frame(t: &Theme, opacity: f32) -> egui::Frame {
+    let adwaita = t.widget_style == ui::WidgetStyle::Adwaita;
+    let fill = if adwaita { t.bg } else { t.chrome }.gamma_multiply(opacity);
+    let border = if adwaita {
+        if t.dark { Color32::from_white_alpha(18) } else { Color32::from_black_alpha(18) }
+    } else {
+        t.border
+    };
     egui::Frame::new()
-        .fill(t.chrome.gamma_multiply(opacity))
-        .stroke(Stroke::new(1.0, t.border.gamma_multiply(opacity)))
+        .fill(fill)
+        .stroke(Stroke::new(1.0, border.gamma_multiply(opacity)))
         .corner_radius(t.corner())
         .shadow(if opacity < 1.0 { egui::Shadow::NONE } else { egui::Shadow { offset: [0, 12], blur: 40, spread: 0, color: Color32::from_black_alpha(160) } })
         .inner_margin(Margin::same(14))
@@ -1644,7 +1695,7 @@ fn ov_window(app: &mut SteamApp, ctx: &egui::Context, t: &Theme, win: Win, title
                             pin = w::icon_button(ui, t, if s.pinned { icons::PUSH_PIN_SLASH } else { icons::PUSH_PIN }, tip, s.pinned, 0).clicked();
                         }
                         if s.pinned {
-                            ui.add(egui::Slider::new(&mut level, 0.2..=1.0).show_value(false)).on_hover_text(t!("Opacity over the game"));
+                            w::slider(ui, t, &mut level, 0.2..=1.0).on_hover_text(t!("Opacity over the game"));
                         }
                     });
                 });
@@ -1905,12 +1956,13 @@ fn friend_row(app: &mut SteamApp, ui: &mut Ui, t: &Theme, id: model::SteamId, ac
         ui.painter().rect_filled(rect, t.corner_small(), t.surface_hover);
     }
     let av = Rect::from_min_size(rect.min + vec2(4.0, 7.0), vec2(32.0, 32.0));
+    let av_r = if t.widget_style == ui::WidgetStyle::Adwaita { CornerRadius::same(16) } else { CornerRadius::same(4) };
     let offline = p.state == PersonaState::Offline;
-    if !w::paint_cover(ui, av, &art::avatar(p.avatar_hash.as_deref()), CornerRadius::same(4)) {
-        w::skeleton(ui, t, av, CornerRadius::same(4));
+    if !w::paint_cover(ui, av, &art::avatar(p.avatar_hash.as_deref()), av_r) {
+        w::skeleton(ui, t, av, av_r);
     }
     if offline {
-        ui.painter().rect_filled(av, CornerRadius::same(4), Color32::from_black_alpha(110));
+        ui.painter().rect_filled(av, av_r, Color32::from_black_alpha(110));
     }
     let color = crate::shell::status_color(t, p);
     let name_color = if p.in_game() { t.in_game } else if offline { t.text_dim } else { t.text };
@@ -1920,7 +1972,7 @@ fn friend_row(app: &mut SteamApp, ui: &mut Ui, t: &Theme, id: model::SteamId, ac
     if unread > 0 {
         let c = pos2(rect.right() - 14.0, rect.center().y);
         ui.painter().circle_filled(c, 9.0, t.accent);
-        ui.painter().text(c, Align2::CENTER_CENTER, unread.to_string(), w::font_bold(10.5), Color32::WHITE);
+        ui.painter().text(c, Align2::CENTER_CENTER, unread.to_string(), w::font_bold(10.5), t.on_accent);
     }
     // Quick actions on hover, like Steam's overlay. The invite matches what
     // the game reports: its lobby, its match (join string), or just the game.
@@ -1932,7 +1984,7 @@ fn friend_row(app: &mut SteamApp, ui: &mut Ui, t: &Theme, id: model::SteamId, ac
             let r = Rect::from_center_size(pos2(x - 14.0, rect.center().y), vec2(28.0, 28.0));
             x -= 32.0;
             let b = ui.interact(r, egui::Id::unique(("ov-act", p.steam_id, icon)), Sense::click());
-            ui.painter().rect_filled(r, CornerRadius::same(6), if b.hovered() { t.accent } else { t.raised });
+            ui.painter().rect_filled(r, CornerRadius::same(6), if b.hovered() { t.accent } else { w::control_fill(t) });
             ui.painter().text(r.center(), Align2::CENTER_CENTER, icon, w::font(14.0), if b.hovered() { t.on_accent } else { t.text });
             b.on_hover_text(tip).clicked()
         };
@@ -1950,17 +2002,18 @@ fn friend_row(app: &mut SteamApp, ui: &mut Ui, t: &Theme, id: model::SteamId, ac
         open_chat(app, p.steam_id, actions);
     }
     resp.context_menu(|ui| {
-        if ui.button(format!("{}  {}", icons::CHAT, t!("Send a message"))).clicked() {
+        w::menu_spacing(ui);
+        if w::menu_item(ui, t, icons::CHAT, t!("Send a message")).clicked() {
             open_chat(app, p.steam_id, actions);
             ui.close();
         }
         for (option, label) in &options {
-            if ui.button(format!("{}  {}", icons::USER_PLUS, label)).clicked() {
+            if w::menu_item(ui, t, icons::USER_PLUS, label).clicked() {
                 invite = Some(option.clone());
                 ui.close();
             }
         }
-        if ui.button(format!("{}  {}", icons::USER_CIRCLE, t!("View profile"))).clicked() {
+        if w::menu_item(ui, t, icons::USER_CIRCLE, t!("View profile")).clicked() {
             actions.push(Action::Navigate { page: "profile".into(), arg: Some(p.steam_id.to_string()) });
             ui.close();
         }
@@ -2115,7 +2168,7 @@ fn screenshots_window(app: &mut SteamApp, ctx: &egui::Context, t: &Theme) {
             for shot in &app.overlay.screenshots {
                 egui::Frame::new()
                     .fill(t.surface)
-                    .stroke(Stroke::new(1.0, t.border))
+                    .stroke(if t.widget_style == ui::WidgetStyle::Adwaita && t.dark { Stroke::NONE } else { Stroke::new(1.0, t.border) })
                     .corner_radius(t.corner_small())
                     .inner_margin(Margin::same(8))
                     .show(ui, |ui| {
@@ -2175,7 +2228,7 @@ fn controller_window(app: &mut SteamApp, ctx: &egui::Context, t: &Theme, actions
                         w::pill(ui, t!("Live apply unavailable for this launch"), t.away, t.away.gamma_multiply(0.14));
                     }
                     None => {
-                        w::pill(ui, t!("Saved for next launch"), t.text_dim, t.raised);
+                        w::pill(ui, t!("Saved for next launch"), t.text_dim, w::control_fill(t));
                     }
                 }
                 if let Some(src) = applied_source.as_deref().filter(|s| !s.is_empty()) {
@@ -2219,7 +2272,11 @@ fn controller_window(app: &mut SteamApp, ctx: &egui::Context, t: &Theme, actions
                 for opt in &options {
                     let active = current == opt.choice;
                     let fill = if active { w::active_fill(t) } else { t.surface };
-                    let stroke = Stroke::new(1.0, if active { t.accent } else { t.border });
+                    let stroke = if t.widget_style == ui::WidgetStyle::Adwaita {
+                        if !t.dark && !active { Stroke::new(1.0, t.border) } else { Stroke::NONE }
+                    } else {
+                        Stroke::new(1.0, if active { t.accent } else { t.border })
+                    };
                     egui::Frame::new()
                         .fill(fill)
                         .stroke(stroke)
@@ -2270,7 +2327,7 @@ fn controller_window(app: &mut SteamApp, ctx: &egui::Context, t: &Theme, actions
     }
 }
 
-fn fps_hud(app: &SteamApp, ctx: &egui::Context, t: &Theme) {
+fn fps_hud(app: &SteamApp, ctx: &egui::Context, _t: &Theme) {
     use crate::builtin::settings::FpsCorner;
     let corner = app.prefs.fps_counter;
     if corner == FpsCorner::Off {
@@ -2284,8 +2341,8 @@ fn fps_hud(app: &SteamApp, ctx: &egui::Context, t: &Theme) {
         FpsCorner::BottomLeft => (Align2::LEFT_BOTTOM, vec2(12.0, -10.0)),
         FpsCorner::BottomRight => (Align2::RIGHT_BOTTOM, vec2(-12.0, -10.0)),
     };
-    let fg = if app.prefs.fps_high_contrast { Color32::from_rgb(0x4A, 0xFF, 0x4A) } else { t.text_dim };
-    let bg = if app.prefs.fps_high_contrast { Color32::from_black_alpha(190) } else { Color32::from_black_alpha(130) };
+    let fg = if app.prefs.fps_high_contrast { Color32::from_rgb(0x4A, 0xFF, 0x4A) } else { Color32::from_white_alpha(220) };
+    let bg = if app.prefs.fps_high_contrast { Color32::from_black_alpha(190) } else { Color32::from_black_alpha(140) };
     egui::Area::new(egui::Id::unique("ov-fps-hud"))
         .anchor(align, offset)
         .interactable(false)
@@ -2335,17 +2392,28 @@ fn toasts_hud(app: &SteamApp, ctx: &egui::Context, t: &Theme) {
         .show(ctx, |ui| {
             ui.set_max_width(320.0);
             for toast in app.toasts.iter().rev().take(3) {
-                egui::Frame::new()
-                    .fill(t.chrome.gamma_multiply(0.94))
-                    .stroke(Stroke::new(1.0, t.border))
-                    .corner_radius(t.corner_small())
-                    .inner_margin(Margin::symmetric(12, 8))
-                    .show(ui, |ui| {
-                        ui.label(w::text_semibold(&toast.title, 13.0, t.text));
-                        if !toast.body.is_empty() {
-                            ui.label(w::text(&toast.body, 12.0, t.text_dim));
-                        }
-                    });
+                let alpha = ui.ctx().animate_bool_with_time(egui::Id::unique(("ov-toast", &toast.title, &toast.body)), true, 0.15);
+                let adwaita = t.widget_style == ui::WidgetStyle::Adwaita;
+                let fill = if adwaita { t.raised.gamma_multiply(0.96) } else { t.chrome.gamma_multiply(0.94) };
+                let border = if adwaita {
+                    if t.dark { Color32::from_white_alpha(18) } else { Color32::from_black_alpha(18) }
+                } else {
+                    t.border
+                };
+                ui.scope(|ui| {
+                    ui.multiply_opacity(alpha);
+                    egui::Frame::new()
+                        .fill(fill)
+                        .stroke(Stroke::new(1.0, border))
+                        .corner_radius(if adwaita { t.corner() } else { t.corner_small() })
+                        .inner_margin(Margin::symmetric(12, 8))
+                        .show(ui, |ui| {
+                            ui.label(w::text_semibold(&toast.title, 13.0, t.text));
+                            if !toast.body.is_empty() {
+                                ui.label(w::text(&toast.body, 12.0, t.text_dim));
+                            }
+                        });
+                });
                 ui.add_space(6.0);
             }
         });

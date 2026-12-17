@@ -4,39 +4,58 @@
 [[shell]]
 type = "panel"
 side = "top"
-size = 44
+size = 46
 drag_window = true
-style = { bg = "$header" }
+style = { bg = "$bg", border_bottom = { width = 1, color = "$border" } }
 
 [[shell.children]]
 type = "row"
 align = "center"
-style = { height = 36, padding = [4, 8], gap = 6 }
+style = { height = 38, padding = [4, 8], gap = 6 }
 
 [[shell.children.children]]
 type = "notifications"
-size = 28
-style = { width = 28, radius = 6, bg = "transparent", hover_bg = "$surface_hover", color = "$text", hover_color = "$text", font_size = 16 }
+size = 34
+style = { width = 34, radius = 6, bg = "transparent", hover_bg = "$surface_hover", color = "$text", hover_color = "$text", font_size = 16 }
 
 [[shell.children.children]]
 type = "button"
 label = ""
 icon = "chats"
 action = "open_friends"
-style = { width = 28, height = 28, radius = 6, bg = "transparent", hover_bg = "$surface_hover", color = "$text", hover_color = "$text", font_size = 16 }
+style = { width = 34, height = 34, radius = 6, bg = "transparent", hover_bg = "$surface_hover", color = "$text", hover_color = "$text", font_size = 16 }
 
 [[shell.children.children]]
 type = "button"
 label = ""
 icon = "download"
 action = "navigate:downloads"
-style = { width = 28, height = 28, radius = 6, bg = "transparent", hover_bg = "$surface_hover", color = "$text", hover_color = "$text", font_size = 16 }
+style = { width = 34, height = 34, radius = 6, bg = "transparent", hover_bg = "$surface_hover", color = "$text", hover_color = "$text", font_size = 16 }
+
+[[shell.children.children]]
+type = "spacer"
+flex = true
+
+[[shell.children.children]]
+type = "nav_tabs"
+direction = "horizontal"
+show_icons = true
+uppercase = false
+profile_as_username = true
+profile_avatar = true
+indicator = "pill"
+tab_gap = 2
+style = { height = 32, radius = 6, font_size = 13, font_weight = "bold", color = "$text_dim", hover_color = "$text", active_color = "$text", active_bg = "$text@0.08", hover_bg = "$text@0.05" }
+
+[[shell.children.children]]
+type = "spacer"
+flex = true
 
 [[shell.children.children]]
 type = "menu"
 label = ""
 icon = "menu"
-style = { width = 28, height = 28, radius = 6, bg = "transparent", hover_bg = "$surface_hover", color = "$text", font_size = 16 }
+style = { width = 34, height = 34, radius = 6, bg = "transparent", hover_bg = "$surface_hover", color = "$text", font_size = 16 }
 items = [
     { label = "View", icon = "eye", items = [
         { label = "Library", icon = "books", action = "navigate:library" },
@@ -71,25 +90,6 @@ items = [
     { label = "Switch Account…", action = "logout" },
     { label = "Quit Aurora", icon = "power", action = "exit" },
 ]
-
-[[shell.children.children]]
-type = "spacer"
-flex = true
-
-[[shell.children.children]]
-type = "nav_tabs"
-direction = "horizontal"
-show_icons = true
-uppercase = false
-profile_as_username = true
-profile_avatar = true
-indicator = "pill"
-tab_gap = 2
-style = { height = 32, radius = 6, font_size = 13, font_weight = "bold", color = "$text_dim", hover_color = "$text", active_color = "$text", active_bg = "$text@0.08", hover_bg = "$text@0.05" }
-
-[[shell.children.children]]
-type = "spacer"
-flex = true
 
 [[shell.children.children]]
 type = "window_controls"

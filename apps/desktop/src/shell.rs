@@ -516,7 +516,7 @@ impl HoverMenuBar {
                                         if *active { t.text } else { w::mix(t.text_dim, t.text, 0.6) },
                                     );
                                     if *active {
-                                        child.painter().text(egui::pos2(r.right() - 14.0, r.center().y), Align2::RIGHT_CENTER, icons::CHECK, w::font(13.0), t.accent);
+                                        child.painter().text(egui::pos2(r.right() - 14.0, r.center().y), Align2::RIGHT_CENTER, icons::CHECK, w::font(13.0), t.accent_text());
                                     }
                                     if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && state.is_open {
                                         picked = Some(HoverPick::Status(*s));
@@ -732,7 +732,7 @@ pub(crate) fn friends_hover(app: &mut SteamApp, ui: &mut Ui, t: &Theme, button: 
                     }
                 });
                 ui.separator();
-                if ui.add(egui::Button::new(w::text_medium(format!("{}   {}", icons::USERS, t!("All friends")), 13.0, t.accent)).frame(false)).clicked() {
+                if ui.add(egui::Button::new(w::text_medium(format!("{}   {}", icons::USERS, t!("All friends")), 13.0, t.accent_text())).frame(false)).clicked() {
                     actions.push(Action::Navigate { page: "community".into(), arg: None });
                 }
             });
@@ -1295,7 +1295,7 @@ pub(crate) fn account_menu_popup(app: &mut SteamApp, resp: &egui::Response, t: &
             ui.painter().circle_filled(egui::pos2(r.left() + 18.0, r.center().y), 4.5, status_color(t, &probe));
             ui.painter().text(egui::pos2(r.left() + 36.0, r.center().y), Align2::LEFT_CENTER, i18n::tr_dyn(s.label()), w::font_medium(13.5), if on { t.text } else { w::mix(t.text_dim, t.text, 0.6) });
             if on {
-                ui.painter().text(egui::pos2(r.right() - 14.0, r.center().y), Align2::RIGHT_CENTER, icons::CHECK, w::font(13.0), t.accent);
+                ui.painter().text(egui::pos2(r.right() - 14.0, r.center().y), Align2::RIGHT_CENTER, icons::CHECK, w::font(13.0), t.accent_text());
             }
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 app.set_persona_state(s);

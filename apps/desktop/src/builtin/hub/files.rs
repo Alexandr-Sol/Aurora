@@ -324,7 +324,7 @@ fn news(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, app: AppId) {
             let head = ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.label(w::text_bold(n.feed.to_uppercase(), 10.5, t.accent));
+                    ui.label(w::text_bold(n.feed.to_uppercase(), 10.5, t.accent_text()));
                     ui.add(egui::Label::new(w::text_bold(&n.title, 17.0, t.text)).wrap());
                     let by = if n.author.is_empty() { ui::date(n.time) } else { format!("{} · {}", ui::date(n.time), n.author) };
                     ui.label(w::text(by, 12.0, t.text_faint));
@@ -535,7 +535,7 @@ pub(super) fn item(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, id: u6
     // Breadcrumb: game › section.
     ui.horizontal(|ui| {
         let game = if it.app_name.is_empty() { io.state.app_name(e.app_id).unwrap_or_default().to_string() } else { it.app_name.clone() };
-        if ui.link(w::text(&game, 13.0, t.accent)).clicked() {
+        if ui.link(w::text(&game, 13.0, t.accent_text())).clicked() {
             io.go(View::Hub { app: e.app_id, tab: HubTab::All });
         }
         ui.label(w::text("›", 13.0, t.text_faint));
@@ -546,7 +546,7 @@ pub(super) fn item(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, id: u6
             4 => (t!("Videos").to_string(), View::Hub { app: e.app_id, tab: HubTab::Videos }),
             _ => (t!("Workshop").to_string(), View::Page("workshop".into(), Some(e.app_id.to_string()))),
         };
-        if ui.link(w::text(label, 13.0, t.accent)).clicked() {
+        if ui.link(w::text(label, 13.0, t.accent_text())).clicked() {
             io.go(to);
         }
     });

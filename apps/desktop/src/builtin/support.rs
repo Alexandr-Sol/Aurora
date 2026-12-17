@@ -77,7 +77,8 @@ impl Extension for Support {
 }
 
 fn card(ui: &mut Ui, t: &Theme, add: impl FnOnce(&mut Ui)) {
-    egui::Frame::new().fill(t.surface).stroke(Stroke::new(1.0, t.border)).corner_radius(t.corner()).inner_margin(Margin::same(16)).show(ui, |ui| {
+    let stroke = if t.widget_style == ui::WidgetStyle::Adwaita && t.dark { Stroke::NONE } else { Stroke::new(1.0, t.border) };
+    egui::Frame::new().fill(t.surface).stroke(stroke).corner_radius(t.corner()).inner_margin(Margin::same(16)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         add(ui);
     });
@@ -279,7 +280,7 @@ impl Support {
                 }
             }
             ui.add_space(6.0);
-            if ui.link(w::text(format!("{}  {}", icons::EXTERNAL, t!("All requests on Steam Support")), 12.5, t.accent)).clicked() {
+            if ui.link(w::text(format!("{}  {}", icons::EXTERNAL, t!("All requests on Steam Support")), 12.5, t.accent_text())).clicked() {
                 crate::links::open_http(&format!("{HELP}HelpRequests"));
             }
         });
@@ -337,7 +338,7 @@ impl Support {
                         .show(ui, |ui| {
                             ui.set_width(width - 34.0);
                             let who = if m.from_steam { format!("{}  {}", icons::SHIELD, m.header) } else { m.header.clone() };
-                            ui.label(w::text_semibold(who, 12.5, if m.from_steam { t.accent } else { t.text_dim }));
+                            ui.label(w::text_semibold(who, 12.5, if m.from_steam { t.accent_text() } else { t.text_dim }));
                             ui.add_space(6.0);
                             crate::builtin::store::blocks(ui, t, &store::html::parse(&m.html), width - 40.0);
                         });

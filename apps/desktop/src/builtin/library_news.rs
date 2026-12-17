@@ -161,7 +161,7 @@ impl Library {
                         ui.label(w::caption_text(&t, t!("PUBLISHED")));
                         ui.label(w::text(date(e.time), 12.0, t.text_faint));
                     });
-                    ui.add(egui::Label::new(w::text_bold(&e.title, 24.0, t.accent)).wrap());
+                    ui.add(egui::Label::new(w::text_bold(&e.title, 24.0, t.accent_text())).wrap());
                 });
                 c.add_space(10.0);
                 egui::ScrollArea::vertical().id_salt(("reader", app, index)).auto_shrink([false, false]).show(&mut c, |ui| {

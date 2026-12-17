@@ -673,8 +673,7 @@ impl Extension for Library {
             *flags.lock().unwrap() = f;
         }
         // Non-Steam games added in the official client.
-        egui::Frame::new().fill(t.surface).corner_radius(t.corner_small()).inner_margin(Margin::symmetric(14, 12)).show(ui, |ui| {
-            ui.set_width(ui.available_width());
+        super::settings::boxed_row(ui, &t, |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.label(w::text_medium(t!("Non-Steam games from Steam"), 14.0, t.text));
@@ -1390,7 +1389,7 @@ impl Library {
         ui.horizontal(|ui| {
             ui.label(w::text_bold(t!("Filters"), 15.0, t.text));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if f.count() > 0 && ui.link(w::text(t!("Clear all"), 12.5, t.accent)).clicked() {
+                if f.count() > 0 && ui.link(w::text(t!("Clear all"), 12.5, t.accent_text())).clicked() {
                     *f = AdvFilters::default();
                 }
             });
@@ -1766,7 +1765,7 @@ impl Library {
         if self.hidden_only || self.soundtracks_only {
             let label = if self.hidden_only { t!("Showing: Hidden Games") } else { t!("Showing: Soundtracks") };
             ui.horizontal(|ui| {
-                ui.label(w::text_medium(label, 12.0, t.accent));
+                ui.label(w::text_medium(label, 12.0, t.accent_text()));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if w::icon_button(ui, t, icons::X, t!("Back to Library"), false, 0).clicked() {
                         self.return_home();
@@ -2348,7 +2347,7 @@ impl Library {
                     w::segmented(ui, t, &mut self.sort, &[(Sort::Name, t!("Name")), (Sort::Recent, t!("Recent")), (Sort::Playtime, t!("Hours")), (Sort::Size, t!("Size"))]);
                     if self.dragging_game.is_some() {
                         ui.add_space(12.0);
-                        ui.label(w::text_medium(t!("Drop here to add to {name}", name = name.clone()), 13.0, t.accent));
+                        ui.label(w::text_medium(t!("Drop here to add to {name}", name = name.clone()), 13.0, t.accent_text()));
                     } else if !items.is_empty() && ui.available_width() > 260.0 {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             ui.label(w::text(t!("Drag games from the sidebar to add"), 12.5, t.text_faint));
@@ -2403,7 +2402,7 @@ impl Library {
                                 let mut removed_here = false;
                                 if show_x {
                                     let x_resp = ui.interact(x_rect, ui.scope_id().with(("col-rm", i, e.app_id)), Sense::click());
-                                    let bg = if x_resp.hovered() { t.danger } else { Color32::from_black_alpha(180) };
+                                    let bg = if x_resp.hovered() { t.danger_fill() } else { Color32::from_black_alpha(180) };
                                     ui.painter().rect_filled(x_rect, CornerRadius::same(4), bg);
                                     ui.painter().text(x_rect.center(), Align2::CENTER_CENTER, icons::X, w::font(12.0), Color32::WHITE);
                                     if x_resp.on_hover_text(t!("Remove from collection")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -3397,7 +3396,7 @@ impl Library {
                     c.horizontal(|ui| {
                         ui.label(w::text_bold(i18n::tr_dyn(ev.kind.label()).to_uppercase(), 11.0, news::kind_color(t, ev.kind)));
                         ui.label(w::text("·", 11.0, t.text_faint));
-                        ui.label(w::text_medium(&game_name, 12.0, t.accent));
+                        ui.label(w::text_medium(&game_name, 12.0, t.accent_text()));
                         ui.label(w::text("·", 11.0, t.text_faint));
                         ui.label(w::text(news::date(ev.time), 11.5, t.text_faint));
                     });
@@ -4686,7 +4685,7 @@ impl Library {
                 }
                 if copies > 1 && self.pending_preferred_copy.is_none() {
                     ui.add_space(24.0);
-                    let r = ui.add(egui::Label::new(w::text(t!("Change preferred copy"), 13.5, t.accent)).sense(Sense::click()));
+                    let r = ui.add(egui::Label::new(w::text(t!("Change preferred copy"), 13.5, t.accent_text())).sense(Sense::click()));
                     if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                         open = true;
                     }
@@ -4765,8 +4764,8 @@ impl Library {
                                 });
                                 if current == Some(owner) {
                                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                        ui.label(w::text(icons::STAR, 13.0, t.accent));
-                                        ui.label(w::text_semibold(t!("PREFERRED COPY"), 11.5, t.accent));
+                                        ui.label(w::text(icons::STAR, 13.0, t.accent_text()));
+                                        ui.label(w::text_semibold(t!("PREFERRED COPY"), 11.5, t.accent_text()));
                                     });
                                 }
                             });
@@ -5021,7 +5020,7 @@ impl crate::theme_renderer::LibraryHost for Library {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     for (f, label) in [(Filter::All, t!("All")), (Filter::Installed, t!("Installed")), (Filter::Favorites, icons::STAR)] {
                         let sel = self.filter == f;
-                        let r = ui.add(egui::Label::new(w::text_medium(label, 12.0, if sel { t.accent } else { t.text_dim })).sense(Sense::click()));
+                        let r = ui.add(egui::Label::new(w::text_medium(label, 12.0, if sel { t.accent_text() } else { t.text_dim })).sense(Sense::click()));
                         if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             self.filter = f;
                         }
@@ -5532,23 +5531,14 @@ impl crate::theme_renderer::LibraryHost for Library {
                         Sort::Playtime => t!("Hours Played"),
                         Sort::Size => t!("Size on Disk"),
                     };
-                    let btn = ui.add(
-                        egui::Button::new(w::text(format!("{current_label}  {}", icons::CARET_DOWN), 12.0, t.text))
-                            .fill(t.raised)
-                            .stroke(Stroke::NONE)
-                            .corner_radius(CornerRadius::same(2))
-                            .min_size(vec2(110.0, 24.0)),
-                    );
-                    egui::Popup::menu(&btn).show(|ui| {
-                        ui.set_min_width(140.0);
+                    w::dropdown(ui, t, current_label, Some(140.0), |ui| {
                         for (s, lbl) in [
                             (Sort::Playtime, t!("Hours Played")),
                             (Sort::Recent, t!("Last Played")),
                             (Sort::Name, t!("Alphabetical")),
                             (Sort::Size, t!("Size on Disk")),
                         ] {
-                            let mark = if self.sort == s { icons::CHECK } else { "" };
-                            if w::menu_item(ui, t, mark, lbl).clicked() {
+                            if w::menu_row(ui, t, if self.sort == s { icons::CHECK } else { "" }, lbl, self.sort == s).clicked() {
                                 self.sort = s;
                                 ui.close();
                             }

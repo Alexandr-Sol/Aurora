@@ -152,7 +152,7 @@ impl Extension for Workshop {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let full = ui.available_width();
             let (banner, _) = ui.allocate_exact_size(vec2(full, 180.0), Sense::hover());
-            if !w::paint_cover(ui, banner, &art::hero(app), CornerRadius::ZERO) {
+            if !w::paint_cover(ui, banner, &art::hero(app), CornerRadius::ZERO) && t.widget_style != ui::WidgetStyle::Adwaita {
                 w::gradient(ui.painter(), banner, t.accent.gamma_multiply(0.3), t.accent_2.gamma_multiply(0.2), true);
             }
             w::fade_down(ui, banner, t.bg, 0.0);
@@ -211,7 +211,7 @@ impl Extension for Workshop {
                             self.tags.remove(&tag);
                             changed = true;
                         }
-                        if self.tags.len() + usize::from(!self.submitted.is_empty()) > 1 && ui.link(w::text(t!("Clear all"), 12.5, t.accent)).clicked() {
+                        if self.tags.len() + usize::from(!self.submitted.is_empty()) > 1 && ui.link(w::text(t!("Clear all"), 12.5, t.accent_text())).clicked() {
                             self.tags.clear();
                             self.submitted.clear();
                             self.search.clear();

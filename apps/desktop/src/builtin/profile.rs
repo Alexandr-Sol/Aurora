@@ -587,7 +587,7 @@ impl Profile {
                             ctx.navigate("profile", Some(p.steam_id.to_string()));
                         }
                     }
-                    if friends.len() > 8 && ui.link(w::text(t!("See all {n} friends", n = friends.len()), 12.5, t.accent)).clicked() {
+                    if friends.len() > 8 && ui.link(w::text(t!("See all {n} friends", n = friends.len()), 12.5, t.accent_text())).clicked() {
                         ctx.navigate("community", None);
                     }
                 });
@@ -697,7 +697,7 @@ impl Profile {
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 2.0;
                         ui.horizontal(|ui| {
-                            if ui.add(egui::Label::new(w::text_semibold(&c.name, 13.5, t.accent)).sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                            if ui.add(egui::Label::new(w::text_semibold(&c.name, 13.5, t.accent_text())).sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                 ctx.navigate("profile", Some(c.author.to_string()));
                             }
                             if c.time > 0 {
@@ -794,7 +794,7 @@ impl Profile {
                 game_row(ui, t, ctx, g);
             }
             ui.add_space(6.0);
-            if ui.link(w::text(t!("See all {n} games", n = games.len()), 13.0, t.accent)).clicked() {
+            if ui.link(w::text(t!("See all {n} games", n = games.len()), 13.0, t.accent_text())).clicked() {
                 ctx.navigate("profile", Some(format!("{id}/games")));
             }
         });

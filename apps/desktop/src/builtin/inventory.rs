@@ -480,7 +480,7 @@ impl Inventory {
             ui.horizontal(|ui| {
                 ui.label(w::text_bold(t!("Filters for this game"), 14.0, t.text));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if !self.tags.is_empty() && ui.link(w::text(t!("Clear all"), 12.5, t.accent)).clicked() {
+                    if !self.tags.is_empty() && ui.link(w::text(t!("Clear all"), 12.5, t.accent_text())).clicked() {
                         self.tags.clear();
                     }
                 });

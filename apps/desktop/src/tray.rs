@@ -257,7 +257,9 @@ pub fn show(app: &mut SteamApp, ctx: &egui::Context) {
         // shape inside a see-through window left light edges at the corners.
         egui::CentralPanel::default().frame(egui::Frame::new().fill(t.chrome)).show(ui, |ui| {
             let rect = ui.max_rect();
-            ui.painter().rect_stroke(rect, CornerRadius::ZERO, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+            if t.widget_style != ui::WidgetStyle::Adwaita {
+                ui.painter().rect_stroke(rect, CornerRadius::ZERO, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+            }
             let mut c = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink(8.0)).layout(egui::Layout::top_down(egui::Align::Min)));
             picked = contents(&data, &mut c, &t);
             used = c.min_rect().height() + 20.0;

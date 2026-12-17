@@ -217,7 +217,7 @@ impl Profile {
                     ui.label(w::text_bold(t!("Badges"), 14.0, t.text));
                     ui.label(w::text(b.items.len().to_string(), 13.0, t.text_dim));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.link(w::text(t!("See all"), 12.5, t.accent)).clicked() {
+                        if ui.link(w::text(t!("See all"), 12.5, t.accent_text())).clicked() {
                             ctx.navigate("profile", Some(format!("{id}/{}", Section::Badges.slug())));
                         }
                     });
@@ -252,7 +252,7 @@ impl Profile {
             ui.horizontal(|ui| {
                 ui.label(w::text_bold(t!("Item showcase"), 17.0, t.text));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.link(w::text(t!("Open inventory"), 12.5, t.accent)).clicked() {
+                    if ui.link(w::text(t!("Open inventory"), 12.5, t.accent_text())).clicked() {
                         ctx.navigate("inventory", Some(id.to_string()));
                     }
                 });

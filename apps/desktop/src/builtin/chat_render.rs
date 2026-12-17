@@ -133,8 +133,8 @@ pub fn render_message_text(
     };
     let link_fmt = egui::text::TextFormat {
         font_id: w::font(14.0),
-        color: t.accent,
-        underline: Stroke::new(1.0, t.accent),
+        color: t.accent_text(),
+        underline: Stroke::new(1.0, t.accent_text()),
         ..Default::default()
     };
 
@@ -334,7 +334,7 @@ pub fn render_media(ui: &mut Ui, t: &Theme, text: &str, media: &[ChatMedia]) {
                         ui.add_space(3.0);
                         let chip = ui
                             .add(
-                                egui::Button::new(w::text(format!("{}  {label}", icons::LINK), 12.5, t.accent))
+                                egui::Button::new(w::text(format!("{}  {label}", icons::LINK), 12.5, t.accent_text()))
                                     .fill(t.surface)
                                     .stroke(Stroke::new(1.0, t.border))
                                     .corner_radius(t.corner_small()),

@@ -43,11 +43,12 @@ impl Inventory {
     /// Right-hand panel for the selected item.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn detail(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx, item: &InventoryItem, count: u64, app: AppId, mine: bool) {
-        egui::Frame::new().fill(t.surface).stroke(Stroke::new(1.0, t.border)).corner_radius(t.corner()).inner_margin(Margin::same(16)).show(ui, |ui| {
+        let stroke = if t.widget_style == ui::WidgetStyle::Adwaita && t.dark { Stroke::NONE } else { Stroke::new(1.0, t.border) };
+        egui::Frame::new().fill(t.surface).stroke(stroke).corner_radius(t.corner()).inner_margin(Margin::same(16)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             let wdt = ui.available_width();
             let (r, _) = ui.allocate_exact_size(vec2(wdt, wdt * 0.7), Sense::hover());
-            let bg = hex(item.background.as_deref()).map(|c| w::mix(t.raised, c, 0.3)).unwrap_or(t.raised);
+            let bg = hex(item.background.as_deref()).map(|c| w::mix(w::control_fill(t), c, 0.3)).unwrap_or_else(|| w::control_fill(t));
             ui.painter().rect_filled(r, t.corner_small(), bg);
             let icon = item.icon_large.as_deref().unwrap_or(&item.icon);
             // The full picture, scaled up to fill the panel.
@@ -62,10 +63,11 @@ impl Inventory {
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
                 let (ok, no) = (t.online, t.text_faint);
-                w::pill(ui, if item.tradable { t!("Tradable") } else { t!("Not tradable") }, if item.tradable { ok } else { no }, t.raised);
-                w::pill(ui, if item.marketable { t!("Marketable") } else { t!("Not marketable") }, if item.marketable { ok } else { no }, t.raised);
+                let pill_bg = w::control_fill(t);
+                w::pill(ui, if item.tradable { t!("Tradable") } else { t!("Not tradable") }, if item.tradable { ok } else { no }, pill_bg);
+                w::pill(ui, if item.marketable { t!("Marketable") } else { t!("Not marketable") }, if item.marketable { ok } else { no }, pill_bg);
                 if count > 1 {
-                    w::pill(ui, &t!("You have {n}", n = count), t.text, t.raised);
+                    w::pill(ui, &t!("You have {n}", n = count), t.text, pill_bg);
                 }
             });
             // Holds and owner-only notes ("Tradable After ...").
@@ -174,7 +176,7 @@ impl Inventory {
             }
             Some(Err(e)) => {
                 ui.label(w::text(i18n::tr_dyn(e), 12.5, t.text_faint));
-                if ui.link(w::text(t!("Try again"), 12.5, t.accent)).clicked() {
+                if ui.link(w::text(t!("Try again"), 12.5, t.accent_text())).clicked() {
                     self.full_asked.remove(&key);
                 }
                 market_link(ui, t, app, &item.market_hash_name);
@@ -278,7 +280,7 @@ impl Inventory {
             ui.set_width(420.0);
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(vec2(64.0, 64.0), Sense::hover());
-                ui.painter().rect_filled(r, t.corner_small(), t.raised);
+                ui.painter().rect_filled(r, t.corner_small(), w::control_fill(t));
                 w::paint_contain(ui, r.shrink(4.0), &art::econ(&d.icon, 192), Align2::CENTER_CENTER);
                 ui.vertical(|ui| {
                     ui.label(w::text_bold(t!("Put up for sale"), 18.0, t.text));
@@ -302,7 +304,7 @@ impl Inventory {
             let receive = fees::you_receive(pays, d.game_fee, &rules);
             let (steam_fee, game_fee) = fees::split(receive, d.game_fee, &rules);
             ui.add_space(8.0);
-            egui::Frame::new().fill(t.raised).corner_radius(t.corner_small()).inner_margin(Margin::same(12)).show(ui, |ui| {
+            egui::Frame::new().fill(w::control_fill(t)).corner_radius(t.corner_small()).inner_margin(Margin::same(12)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 let row = |ui: &mut Ui, k: &str, v: String, strong: bool| {
                     ui.horizontal(|ui| {
@@ -439,7 +441,7 @@ fn row(ui: &mut Ui, t: &Theme, icon: &str, name: &str, color: Option<&str>, sub:
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
             let (r, _) = ui.allocate_exact_size(vec2(44.0, 44.0), Sense::hover());
-            ui.painter().rect_filled(r, CornerRadius::same(4), t.raised);
+            ui.painter().rect_filled(r, CornerRadius::same(4), w::control_fill(t));
             if !icon.is_empty() {
                 w::paint_contain(ui, r.shrink(3.0), &art::econ(icon, 192), Align2::CENTER_CENTER);
             }
@@ -455,7 +457,7 @@ fn row(ui: &mut Ui, t: &Theme, icon: &str, name: &str, color: Option<&str>, sub:
 }
 
 fn market_link(ui: &mut Ui, t: &Theme, app: AppId, hash: &str) {
-    if ui.link(w::text(format!("{}  {}", icons::EXTERNAL, t!("Open the market page")), 12.5, t.accent)).on_hover_text(t!("Opens in your browser")).clicked() {
+    if ui.link(w::text(format!("{}  {}", icons::EXTERNAL, t!("Open the market page")), 12.5, t.accent_text())).on_hover_text(t!("Opens in your browser")).clicked() {
         crate::links::open_http(&client::market::listing_url(app, hash));
     }
 }

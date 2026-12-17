@@ -214,7 +214,7 @@ impl Profile {
             ui.horizontal_wrapped(|ui| {
                 ui.label(w::text(t!("Your profile will be available at:"), 12.0, t.text_faint));
                 let link = format!("https://steamcommunity.com/id/{slug}/");
-                if ui.link(w::text(&link, 12.0, t.accent)).clicked() {
+                if ui.link(w::text(&link, 12.0, t.accent_text())).clicked() {
                     crate::links::open_http(&link);
                 }
             });
@@ -778,7 +778,7 @@ fn section_header_more(ui: &mut Ui, t: &Theme, title: &str, body: &str, all: &mu
         ui.label(w::text_bold(title, 17.0, t.text));
         if more {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.link(w::text(if *all { t!("Show less") } else { t!("See all") }, 12.5, t.accent)).clicked() {
+                if ui.link(w::text(if *all { t!("Show less") } else { t!("See all") }, 12.5, t.accent_text())).clicked() {
                     *all = !*all;
                 }
             });
@@ -901,7 +901,7 @@ fn item_grid(
 ) -> Option<u64> {
     if items.is_empty() {
         ui.label(w::text(t!("You don't own any yet. They're in the Points Shop."), 13.0, t.text_faint));
-        if ui.link(w::text(t!("Open the Points Shop"), 12.5, t.accent)).clicked() {
+        if ui.link(w::text(t!("Open the Points Shop"), 12.5, t.accent_text())).clicked() {
             crate::links::open_http("https://store.steampowered.com/points/shop");
         }
         return None;

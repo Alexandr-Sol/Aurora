@@ -138,7 +138,7 @@ impl Profile {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     ui.label(w::text_bold(&b.name, 15.0, t.text));
-                    ui.label(w::text(&b.level, 13.0, t.accent));
+                    ui.label(w::text(&b.level, 13.0, t.accent_text()));
                     ui.label(w::text(&b.unlocked, 12.0, t.text_faint));
                 });
             });

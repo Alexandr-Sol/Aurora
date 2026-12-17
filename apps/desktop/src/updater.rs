@@ -654,7 +654,7 @@ fn window(app: &mut SteamApp, ctx: &egui::Context) {
         }
         // Small links on their own row, so long labels (Russian) never overlap.
         ui.horizontal_wrapped(|ui| {
-            if ui.link(w::text(t!("Release page"), 12.5, t.accent)).clicked() {
+            if ui.link(w::text(t!("Release page"), 12.5, t.accent_text())).clicked() {
                 crate::links::open_http(&release.page);
             }
             if let (None, Status::Available(r)) = (&ready, &status) {
@@ -737,7 +737,7 @@ fn notes(ui: &mut Ui, t: &Theme, text: &str) {
         } else if let Some(b) = l.strip_prefix("- ").or_else(|| l.strip_prefix("* ")) {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                ui.label(w::text("•", 13.0, t.accent));
+                ui.label(w::text("•", 13.0, t.accent_text()));
                 ui.add(egui::Label::new(w::text(plain(b), 13.0, t.text_dim)).wrap());
             });
         } else if !l.is_empty() {

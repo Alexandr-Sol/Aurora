@@ -372,7 +372,7 @@ fn review_box(ui: &mut Ui, t: &Theme, p: &Post) {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
                 let (r, _) = ui.allocate_exact_size(vec2(46.0, 46.0), Sense::hover());
-                ui.painter().rect_filled(r, t.corner_small(), if up { t.accent_2 } else { t.danger });
+                ui.painter().rect_filled(r, t.corner_small(), if up { t.accent_2 } else { t.danger_fill() });
                 ui.painter().text(r.center(), Align2::CENTER_CENTER, if up { icons::THUMBS_UP } else { icons::THUMBS_DOWN }, w::font(26.0), Color32::WHITE);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 3.0;
@@ -485,7 +485,7 @@ fn footer(ui: &mut Ui, t: &Theme, p: &Post) -> Option<Click> {
 }
 
 fn caption_link(ui: &mut Ui, t: &Theme, caption: &str) -> bool {
-    let r = ui.add(egui::Label::new(w::text_medium(caption, 14.0, t.accent)).truncate().sense(Sense::click()));
+    let r = ui.add(egui::Label::new(w::text_medium(caption, 14.0, t.accent_text())).truncate().sense(Sense::click()));
     r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 

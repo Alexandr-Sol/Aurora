@@ -644,7 +644,7 @@ fn job(t: &Theme, spans: &[Span], size: f32, color: Color32, width: f32, reveal:
         };
         let mut c = st.color.unwrap_or(if st.dim { t.text_dim } else { color });
         if st.link.is_some() {
-            c = t.accent;
+            c = t.accent_text();
         }
         let mut f = TextFormat { font_id: if st.bold || st.heading > 0 { w::font_semibold(fs) } else { w::font(fs) }, color: c, italics: st.italic, ..Default::default() };
         if st.underline {

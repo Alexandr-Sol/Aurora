@@ -678,7 +678,7 @@ impl Community {
         let groups = ctx.state.group_list();
         ui.horizontal(|ui| {
             ui.label(w::text_bold(format!("{}  {}", icons::USERS_THREE, w::sentence_case(t!("GROUP CHATS"))), 15.0, t.text));
-            ui.label(w::text_bold(groups.len().to_string(), 13.0, t.accent));
+            ui.label(w::text_bold(groups.len().to_string(), 13.0, t.accent_text()));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if w::button(ui, t, Some(icons::PLUS), t!("Create group chat"), w::Kind::Primary, w::Size::Sm).clicked() {
                     self.group_ui.open_create();
@@ -727,7 +727,7 @@ impl Community {
     fn friends_grid(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx, total: usize) {
         ui.horizontal(|ui| {
             ui.label(w::text_bold(format!("{}  {}", icons::USER, w::sentence_case(t!("YOUR FRIENDS"))), 15.0, t.text));
-            ui.label(w::text_bold(total.to_string(), 13.0, t.accent));
+            ui.label(w::text_bold(total.to_string(), 13.0, t.accent_text()));
         });
         ui.add_space(8.0);
         w::search(ui, t, &mut self.search, &t!("Search friends by name or game"), 420.0);
@@ -949,7 +949,7 @@ impl Community {
                 w::avatar(ui, t, &art::avatar(p.avatar_hash.as_deref()), 32.0, None);
                 let name = if p.name.is_empty() { p.steam_id.to_string() } else { p.name.clone() };
                 ui.label(w::text_semibold(name, 13.5, t.text));
-                if ui.link(w::text(t!("Profile"), 12.5, t.accent)).clicked() {
+                if ui.link(w::text(t!("Profile"), 12.5, t.accent_text())).clicked() {
                     ctx.navigate("profile", Some(p.steam_id.to_string()));
                 }
             });
