@@ -163,6 +163,8 @@ struct Saved {
     collapsed_groups: BTreeSet<String>,
     /// Themed sidebar sorted by recent activity (Steam's clock button).
     recent_order: bool,
+    /// Last selected sort order in the library view.
+    sort: Sort,
     /// Collections as Steam last had them, for the account they belong to:
     /// the base of the three-way merge at sign-in.
     collections_base: Option<(u64, client::collections::Collections)>,
@@ -220,7 +222,7 @@ enum CollectionsView {
     Detail(usize),
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 enum Sort {
     #[default]
     Name,
@@ -708,6 +710,7 @@ impl Extension for Library {
             hide_collections: self.hide_collections,
             collapsed_groups: self.collapsed_groups.clone(),
             recent_order: self.recent_order,
+            sort: self.sort,
             collections_base: self.collections_base.clone(),
             through_steam: self.through_steam,
             pending_shortcuts: self.shortcut_after_install.clone(),
@@ -733,6 +736,7 @@ impl Extension for Library {
         self.hide_collections = saved.hide_collections;
         self.collapsed_groups = saved.collapsed_groups;
         self.recent_order = saved.recent_order;
+        self.sort = saved.sort;
         self.collections_base = saved.collections_base;
         self.through_steam = saved.through_steam;
         client::launch_through_steam(self.through_steam);
@@ -1150,7 +1154,9 @@ impl Library {
                 });
             }
             w::menu_separator(ui, t);
-            item(ui, icons::STORE, t!("Store page"), MenuAct::Store);
+            if ctx.state.apps.as_ref().and_then(|a| a.get(&id)).is_none_or(|o| o.store_assets) {
+                item(ui, icons::STORE, t!("Store page"), MenuAct::Store);
+            }
             item(ui, icons::INFO, t!("Get help with this game"), MenuAct::Help);
             item(ui, icons::SLIDERS, t!("Properties…"), MenuAct::Properties);
         });
@@ -2858,35 +2864,44 @@ impl Library {
             self.family_line(ui, t, ctx, id);
 
             // Link row (like Steam's under the play bar).
+            let has_store = owned.as_ref().is_none_or(|o| o.store_assets);
+            let has_hub = owned.as_ref().is_none_or(|o| o.community_hub);
+            let has_workshop = owned.as_ref().is_some_and(|o| o.workshop);
+            let has_achievements = owned.as_ref().is_some_and(|o| o.achievements);
+            let has_market = owned.as_ref().is_some_and(|o| o.market);
             w::centered(ui, 1300.0, 24.0, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                     let link = |ui: &mut Ui, icon: &str, label: &str| w::button(ui, t, Some(icon), label, w::Kind::Secondary, w::Size::Sm).clicked();
-                    if link(ui, icons::STORE, t!("Store page")) {
+                    if has_store && link(ui, icons::STORE, t!("Store page")) {
                         ctx.navigate("store", Some(format!("app:{id}")));
                     }
-                    if link(ui, icons::THUMBS_UP, t!("Reviews")) {
+                    if has_store && link(ui, icons::THUMBS_UP, t!("Reviews")) {
                         let name = ctx.state.app_name(id).unwrap_or_default().to_string();
                         self.reviews = Some(super::reviews::ReviewWindow::new(id, &name, true, false));
                     }
-                    if link(ui, icons::PUZZLE, t!("Workshop")) {
+                    if has_workshop && link(ui, icons::PUZZLE, t!("Workshop")) {
                         ctx.navigate("workshop", Some(id.to_string()));
                     }
-                    for (icon, label, page) in [
-                        (icons::USERS_THREE, t!("Community hub"), "hub"),
-                        (icons::CHATS, t!("Discussions"), "discussions"),
-                        (icons::SCROLL, t!("Guides"), "guides"),
-                        (icons::TROPHY, t!("Achievements"), "achievements"),
-                    ] {
-                        if link(ui, icon, label) {
-                            ctx.navigate(page, Some(id.to_string()));
+                    if has_hub {
+                        for (icon, label, page) in [
+                            (icons::USERS_THREE, t!("Community hub"), "hub"),
+                            (icons::CHATS, t!("Discussions"), "discussions"),
+                            (icons::SCROLL, t!("Guides"), "guides"),
+                        ] {
+                            if link(ui, icon, label) {
+                                ctx.navigate(page, Some(id.to_string()));
+                            }
                         }
+                    }
+                    if has_achievements && link(ui, icons::TROPHY, t!("Achievements")) {
+                        ctx.navigate("achievements", Some(id.to_string()));
                     }
                     if link(ui, icons::QUESTION, t!("Support")) {
                         ctx.navigate("support", Some(format!("game:{id}")));
                     }
                     // The Market has no native page yet.
-                    if w::button(ui, t, Some(icons::EXTERNAL), t!("Market"), w::Kind::Ghost, w::Size::Sm).on_hover_text(t!("Opens in your browser")).clicked() {
+                    if has_market && w::button(ui, t, Some(icons::EXTERNAL), t!("Market"), w::Kind::Ghost, w::Size::Sm).on_hover_text(t!("Opens in your browser")).clicked() {
                         crate::links::open_http(&format!("https://steamcommunity.com/market/search?appid={id}"));
                     }
                 });

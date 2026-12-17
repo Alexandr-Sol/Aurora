@@ -1722,19 +1722,24 @@ fn overview_window(app: &mut SteamApp, ctx: &egui::Context, t: &Theme) {
                 }
             }
             // Links, like the overview's shortcuts in Steam.
+            let owned = app.state.apps.as_ref().and_then(|a| a.get(&id));
+            let has_store = owned.is_none_or(|o| o.store_assets);
+            let has_hub = owned.is_none_or(|o| o.community_hub);
             ui.add_space(10.0);
             ui.horizontal_wrapped(|ui| {
                 use crate::builtin::hub::{HubTab, View};
-                if w::button(ui, t, Some(icons::STOREFRONT), t!("Store page"), w::Kind::Ghost, w::Size::Sm).clicked() {
+                if has_store && w::button(ui, t, Some(icons::STOREFRONT), t!("Store page"), w::Kind::Ghost, w::Size::Sm).clicked() {
                     open_store(app, id);
                 }
-                for (icon, label, view) in [
-                    (icons::USERS, t!("Community hub"), View::Hub { app: id, tab: HubTab::All }),
-                    (icons::BOOKS, t!("Guides"), View::Guides(id)),
-                    (icons::CHATS, t!("Discussions"), View::Forum { app: id, forum: String::new() }),
-                ] {
-                    if w::button(ui, t, Some(icon), label, w::Kind::Ghost, w::Size::Sm).clicked() {
-                        open_community(app, view, true);
+                if has_hub {
+                    for (icon, label, view) in [
+                        (icons::USERS, t!("Community hub"), View::Hub { app: id, tab: HubTab::All }),
+                        (icons::BOOKS, t!("Guides"), View::Guides(id)),
+                        (icons::CHATS, t!("Discussions"), View::Forum { app: id, forum: String::new() }),
+                    ] {
+                        if w::button(ui, t, Some(icon), label, w::Kind::Ghost, w::Size::Sm).clicked() {
+                            open_community(app, view, true);
+                        }
                     }
                 }
             });

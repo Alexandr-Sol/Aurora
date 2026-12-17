@@ -488,10 +488,13 @@ impl HubView {
         let x = cap.right() + 14.0;
         ui.painter().text(egui::pos2(x, cap.top() + 4.0), Align2::LEFT_TOP, &name, w::font_bold(if io.overlay { 18.0 } else { 26.0 }), Color32::WHITE);
         ui.painter().text(egui::pos2(x, cap.bottom()), Align2::LEFT_BOTTOM, t!("Community hub"), w::font_medium(13.0), t.text_dim);
+        let owned = io.state.apps.as_ref().and_then(|a| a.get(&app));
+        let has_store = owned.is_none_or(|o| o.store_assets);
+        let has_workshop = owned.is_none_or(|o| o.workshop);
         // Store page and Workshop on the right, like Steam's hub header.
         let right = Rect::from_min_max(egui::pos2(banner.right() - 360.0, cap.top()), egui::pos2(banner.right() - pad, cap.bottom()));
         let mut r = ui.new_child(egui::UiBuilder::new().max_rect(right).layout(Layout::right_to_left(Align::Center)));
-        if w::button(&mut r, t, Some(icons::STOREFRONT), t!("Store page"), w::Kind::Secondary, w::Size::Sm).clicked() {
+        if has_store && w::button(&mut r, t, Some(icons::STOREFRONT), t!("Store page"), w::Kind::Secondary, w::Size::Sm).clicked() {
             io.go(View::Page("store".into(), Some(format!("app:{app}"))));
         }
         ui.add_space(6.0);
@@ -501,6 +504,9 @@ impl HubView {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(2.0, 4.0);
                 for tab in HubTab::ALL {
+                    if tab == HubTab::Workshop && tab != active && !has_workshop {
+                        continue;
+                    }
                     if w::nav_tab(ui, t, &tab.label(), tab == active, 34.0).clicked() && tab != active {
                         io.go(match tab {
                             HubTab::Discussions => View::Forum { app, forum: String::new() },

@@ -145,6 +145,9 @@ impl Library {
                 .show(ui, |ui| {
                     let current = self.props.as_ref().map(|p| p.tab).unwrap_or_default();
                     for (tab, label) in TABS {
+                        if tab == PropTab::Workshop && current != PropTab::Workshop && owned.as_ref().is_some_and(|o| !o.workshop) {
+                            continue;
+                        }
                         let r = ui.add(egui::Button::selectable(current == tab, w::text_medium(i18n::tr_dyn(label), 14.0, t.text)).min_size(vec2(ui.available_width(), 34.0)));
                         if r.clicked() {
                             if let Some(p) = &mut self.props {

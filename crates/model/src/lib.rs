@@ -117,6 +117,18 @@ pub struct OwnedApp {
     /// Dota 2's "Vulkan support", off the game's library page.
     #[serde(default)]
     pub store_assets: bool,
+    /// `common.community_hub_visible` (Community hub, Discussions, Guides).
+    #[serde(default)]
+    pub community_hub: bool,
+    /// `common.workshop_visible` or `category_30` (Steam Workshop).
+    #[serde(default)]
+    pub workshop: bool,
+    /// `common.community_visible_stats` or `category_22` (Achievements).
+    #[serde(default)]
+    pub achievements: bool,
+    /// `common.market_presence` or `category_29` (Community Market).
+    #[serde(default)]
+    pub market: bool,
     /// Art paths from app info in Steam's newer layout, e.g.
     /// "<hash>/header.jpg" (see [`art::remember`]).
     #[serde(default)]

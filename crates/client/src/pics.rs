@@ -20,7 +20,7 @@ const LIBRARY_TYPES: &[&str] = &["game", "demo", "application", "tool", "music",
 
 /// Bump when [`parse_app`] reads something new, so saved libraries are
 /// fetched again in full instead of missing the new field.
-const PARSE_VERSION: u32 = 3;
+const PARSE_VERSION: u32 = 4;
 /// A full refresh at least this often, whatever the change numbers say.
 const FULL_EVERY: u64 = 7 * 24 * 60 * 60;
 
@@ -428,6 +428,7 @@ fn parse_app(id: AppId, text: &str) -> Option<OwnedApp> {
                 .collect()
         })
         .unwrap_or_default();
+    let categories: Vec<u32> = common.obj("category").map(|c| c.iter().filter_map(|(k, _)| k.strip_prefix("category_")?.parse().ok()).collect()).unwrap_or_default();
     Some(OwnedApp {
         app_id: id,
         name: common.str("name").unwrap_or("Unknown").to_string(),
@@ -441,8 +442,12 @@ fn parse_app(id: AppId, text: &str) -> Option<OwnedApp> {
         branches: parse_branches(info),
         cloud: parse_cloud(info),
         store_assets: common.obj("header_image").is_some() || common.str("store_asset_mtime").is_some() || common.obj("library_assets").is_some(),
+        community_hub: common.u64("community_hub_visible").is_some_and(|v| v != 0),
+        workshop: common.u64("workshop_visible").map(|v| v != 0).unwrap_or_else(|| categories.contains(&30)),
+        achievements: common.u64("community_visible_stats").map(|v| v != 0).unwrap_or_else(|| categories.contains(&22)),
+        market: common.u64("market_presence").is_some_and(|v| v != 0) || categories.contains(&29),
         art: art_paths(common),
-        categories: common.obj("category").map(|c| c.iter().filter_map(|(k, _)| k.strip_prefix("category_")?.parse().ok()).collect()).unwrap_or_default(),
+        categories,
         genres: common.obj("genres").map(|g| g.iter().filter_map(|(_, v)| v.as_str()?.parse().ok()).collect()).unwrap_or_default(),
         deck: common.obj("steam_deck_compatibility").and_then(|d| d.u64("category")).unwrap_or(0) as u8,
     })
@@ -621,6 +626,36 @@ mod tests {
         assert!(!d(431966).is_global_realm());
         assert_eq!(d(431967).realm, "steamglobal");
         assert!(d(431967).is_global_realm());
+    }
+
+    #[test]
+    fn parses_section_flags() {
+        let explicit = r#""appinfo" { "appid" "440" "common" {
+            "name" "TF2" "type" "Game"
+            "community_hub_visible" "1"
+            "workshop_visible" "1"
+            "community_visible_stats" "1"
+            "market_presence" "1"
+        } }"#;
+        let a = super::parse_app(440, explicit).unwrap();
+        assert!(a.community_hub && a.workshop && a.achievements && a.market);
+
+        let fallback = r#""appinfo" { "appid" "1" "common" {
+            "name" "Fallback" "type" "Game"
+            "category" { "category_22" "1" "category_29" "1" "category_30" "1" }
+        } }"#;
+        let b = super::parse_app(1, fallback).unwrap();
+        assert!(!b.community_hub);
+        assert!(b.workshop && b.achievements && b.market);
+
+        let overridden = r#""appinfo" { "appid" "2" "common" {
+            "name" "Off" "type" "Game"
+            "workshop_visible" "0"
+            "community_visible_stats" "0"
+            "category" { "category_22" "1" "category_30" "1" }
+        } }"#;
+        let c = super::parse_app(2, overridden).unwrap();
+        assert!(!c.workshop && !c.achievements);
     }
 }
 

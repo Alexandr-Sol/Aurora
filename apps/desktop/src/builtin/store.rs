@@ -116,6 +116,8 @@ pub struct Store {
     view: View,
     hero: usize,
     hero_changed: f64,
+    hero_prev: Option<usize>,
+    hero_dir: f32,
     shelf_page: HashMap<String, usize>,
     shot: usize,
     /// The strip item last scrolled into view, so a new pick gets centered once.
@@ -215,6 +217,8 @@ impl Store {
             view: View::Home,
             hero: 0,
             hero_changed: 0.0,
+            hero_prev: None,
+            hero_dir: 1.0,
             shelf_page: HashMap::new(),
             shot: 0,
             shot_centered: None,
@@ -1004,8 +1008,8 @@ impl Store {
                 (s, items)
             })
             .collect();
-        // Your picks first (Steam's discovery queues, friends, favourite tags),
-        // without games you own; the featured lists follow.
+        // Featured lists first; personal picks follow below once they arrive
+        // without games you own, so the top of the page doesn't jump.
         let recommendations = self.personal_sections();
         let personal: Vec<_> = recommendations
             .as_deref()
@@ -1017,10 +1021,6 @@ impl Store {
             })
             .filter(|(_, items)| items.len() >= 3)
             .collect();
-        let spotlight = match personal.first() {
-            Some((_, items)) => items.iter().copied().filter(|i| self.safe(i.app_id) == Some(true)).take(10).collect(),
-            None => spotlight,
-        };
         for (_, items) in &mut sections {
             items.retain(|i| !self.owned.contains(&i.app_id));
         }
@@ -1031,14 +1031,10 @@ impl Store {
             ui.add_space(32.0);
         }
         if !spotlight.is_empty() {
-            if let Some((s, _)) = personal.first() {
-                ui.label(w::text_bold(&s.title, 20.0, t.text));
-                ui.add_space(8.0);
-            }
             self.carousel(ui, t, &spotlight);
             ui.add_space(32.0);
         }
-        for (s, items) in personal.iter().skip(1).chain(sections.iter()) {
+        for (s, items) in sections.iter().chain(personal.iter()) {
             self.shelf(ui, t, s, items);
             ui.add_space(28.0);
         }
@@ -1110,45 +1106,28 @@ impl Store {
         }
     }
 
-    fn carousel(&mut self, ui: &mut Ui, t: &Theme, items: &[&Item]) {
-        let now = ui.input(|i| i.time);
-        let n = items.len();
-        self.hero %= n;
-        let width = ui.available_width();
-        let (rect, resp) = ui.allocate_exact_size(vec2(width, 400.0), Sense::click());
-        if !resp.hovered() && n > 1 {
-            let elapsed = now - self.hero_changed;
-            if elapsed >= 8.0 {
-                self.hero = (self.hero + 1) % n;
-                self.hero_changed = now;
-            }
-            let remaining = (8.0 - (now - self.hero_changed)).max(0.1);
-            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(remaining));
+    fn hero_slide(&mut self, ui: &mut Ui, t: &Theme, slide_rect: Rect, clip: Rect, item: &Item, alpha: f32) -> (egui::Vec2, usize) {
+        let mut slide_ui = ui.new_child(egui::UiBuilder::new().id_salt(("hero-slide", item.app_id)).max_rect(slide_rect));
+        slide_ui.set_clip_rect(clip);
+        if alpha < 0.999 {
+            slide_ui.multiply_opacity(alpha);
         }
-        let item = items[self.hero];
-
-        let p = ui.painter();
-        p.rect_filled(rect, t.corner(), t.surface);
-        let img = Rect::from_min_size(rect.min, vec2(rect.width() * 0.64, rect.height()));
+        let img = Rect::from_min_size(slide_rect.min, vec2(slide_rect.width() * 0.64, slide_rect.height()));
         let r_img = CornerRadius { nw: t.radius, sw: t.radius, ne: 0, se: 0 };
-        w::image_or_skeleton(ui, t, img, item.large.as_deref().unwrap_or(&item.header), r_img);
-        let owned = self.owned.contains(&item.app_id);
-        if owned {
-            in_library_badge(ui, t, img);
-        }
 
-        // Right panel: title, screenshots, price.
-        let side = Rect::from_min_max(pos2(img.right(), rect.top()), rect.max).shrink2(vec2(22.0, 22.0));
+        // Right panel first so hovering a thumbnail swaps the main hero image on the same frame.
+        let side = Rect::from_min_max(pos2(img.right(), slide_rect.top()), slide_rect.max).shrink2(vec2(22.0, 22.0));
         // Everything above the price row, so nothing can run into it.
         let bottom = Rect::from_min_max(pos2(side.left(), side.bottom() - 30.0), side.max);
         let upper = Rect::from_min_max(side.min, pos2(side.right(), bottom.top() - 12.0));
-        let mut c = ui.new_child(egui::UiBuilder::new().max_rect(upper).layout(Layout::top_down(Align::Min)));
-        c.set_clip_rect(upper.expand(1.0).intersect(ui.clip_rect()));
+        let mut c = slide_ui.new_child(egui::UiBuilder::new().max_rect(upper).layout(Layout::top_down(Align::Min)));
+        c.set_clip_rect(upper.expand(1.0).intersect(clip));
         c.add(egui::Label::new(w::text_bold(&item.name, 22.0, t.text)).truncate());
         c.add_space(8.0);
         let default_tw = (side.width() - 8.0) / 2.0;
         let mut thumb_size = vec2(default_tw, default_tw * 0.5625);
         let mut thumb_count = 4usize;
+        let mut hovered_shot: Option<(String, String)> = None;
         if let Some(d) = self.details(item.app_id) {
             // Screenshots: two rows if they fit above the tags, else one.
             let tags_h = 30.0;
@@ -1164,8 +1143,12 @@ impl Store {
                 c.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     for s in row {
-                        let (r, _) = ui.allocate_exact_size(thumb_size, Sense::hover());
+                        let (r, tr) = ui.allocate_exact_size(thumb_size, Sense::hover());
                         w::image_or_skeleton(ui, t, r, &s.thumb, t.corner_small());
+                        if alpha >= 0.999 && tr.hovered() {
+                            hovered_shot = Some((s.full.clone(), s.thumb.clone()));
+                            ui.painter().rect_stroke(r, t.corner_small(), Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+                        }
                     }
                 });
             }
@@ -1187,7 +1170,9 @@ impl Store {
             w::skeleton(&c, t, r, t.corner_small());
         }
         // Price on the right first; the label gets what's left and shortens itself.
-        let mut b = ui.new_child(egui::UiBuilder::new().max_rect(bottom).layout(Layout::right_to_left(Align::Center)));
+        let mut b = slide_ui.new_child(egui::UiBuilder::new().max_rect(bottom).layout(Layout::right_to_left(Align::Center)));
+        b.set_clip_rect(bottom.expand(1.0).intersect(clip));
+        let owned = self.owned.contains(&item.app_id);
         if owned {
             b.label(w::text_semibold(t!("In library"), 14.0, t.play));
         } else {
@@ -1199,9 +1184,65 @@ impl Store {
             ui.add(egui::Label::new(w::text_medium(label, 13.0, t.text_dim)).truncate());
         });
 
+        if let Some((full, thumb)) = hovered_shot {
+            if !w::paint_cover(&mut slide_ui, img, &full, r_img) {
+                w::image_or_skeleton(&mut slide_ui, t, img, &thumb, r_img);
+            }
+        } else {
+            w::image_or_skeleton(&mut slide_ui, t, img, item.large.as_deref().unwrap_or(&item.header), r_img);
+        }
+        if owned {
+            in_library_badge(&mut slide_ui, t, img);
+        }
+        (thumb_size, thumb_count)
+    }
+
+    fn carousel(&mut self, ui: &mut Ui, t: &Theme, items: &[&Item]) {
+        const HERO_ANIM: f64 = 0.28;
+        let now = ui.input(|i| i.time);
+        let n = items.len();
+        self.hero %= n;
+        if self.hero_changed == 0.0 {
+            self.hero_changed = now;
+        }
+        let width = ui.available_width();
+        let (rect, resp) = ui.allocate_exact_size(vec2(width, 400.0), Sense::click());
+        if !resp.contains_pointer() && n > 1 {
+            let elapsed = now - self.hero_changed;
+            if elapsed >= 8.0 {
+                self.hero_prev = Some(self.hero);
+                self.hero_dir = 1.0;
+                self.hero = (self.hero + 1) % n;
+                self.hero_changed = now;
+                ui.ctx().request_repaint();
+            }
+            let remaining = (8.0 - (now - self.hero_changed)).max(0.1);
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(remaining));
+        }
+
+        let progress = ((now - self.hero_changed) / HERO_ANIM).clamp(0.0, 1.0) as f32;
+        let ease = 1.0 - (1.0 - progress).powi(3);
+        if progress >= 1.0 {
+            self.hero_prev = None;
+        }
+
+        ui.painter().rect_filled(rect, t.corner(), t.surface);
+        let clip = rect.intersect(ui.clip_rect());
+        let item = items[self.hero];
+        let (thumb_size, thumb_count) = if let Some(prev) = self.hero_prev.filter(|&p| p < n && p != self.hero) {
+            let shift = self.hero_dir * width;
+            self.hero_slide(ui, t, rect.translate(vec2(-shift * ease, 0.0)), clip, items[prev], 1.0 - ease * 0.5);
+            let res = self.hero_slide(ui, t, rect.translate(vec2(shift * (1.0 - ease), 0.0)), clip, item, 0.5 + ease * 0.5);
+            ui.ctx().request_repaint();
+            res
+        } else {
+            self.hero_slide(ui, t, rect, clip, item, 1.0)
+        };
+        let img_size = vec2(width * 0.64, rect.height());
+
         let visible = ui.is_rect_visible(rect);
         if n > 1 && visible {
-            self.prefetch_slide(ui, items[(self.hero + 1) % n], img.size(), thumb_size, thumb_count);
+            self.prefetch_slide(ui, items[(self.hero + 1) % n], img_size, thumb_size, thumb_count);
         }
 
         // Arrows and dots.
@@ -1212,11 +1253,14 @@ impl Store {
             ui.painter().text(r.center(), Align2::CENTER_CENTER, if dir < 0 { icons::BACK } else { icons::CARET_RIGHT }, w::font(26.0), col);
             if a.hovered() && dir < 0 && n > 1 && visible {
                 let prev = (self.hero as i32 - 1).rem_euclid(n as i32) as usize;
-                self.prefetch_slide(ui, items[prev], img.size(), thumb_size, thumb_count);
+                self.prefetch_slide(ui, items[prev], img_size, thumb_size, thumb_count);
             }
-            if a.clicked() {
+            if a.clicked() && n > 1 {
+                self.hero_prev = Some(self.hero);
+                self.hero_dir = dir as f32;
                 self.hero = (self.hero as i32 + dir).rem_euclid(n as i32) as usize;
                 self.hero_changed = now;
+                ui.ctx().request_repaint();
             }
         }
         let dots_w = n as f32 * 18.0;
@@ -1225,17 +1269,21 @@ impl Store {
             let r = Rect::from_center_size(c, vec2(14.0, 14.0));
             let d = ui.interact(r, egui::Id::unique(("hero-dot", i)), Sense::click());
             let on = i == self.hero;
-            ui.painter().rect_filled(Rect::from_center_size(c, vec2(if on { 18.0 } else { 8.0 }, 4.0)), CornerRadius::same(2), if on { t.accent } else { t.border });
+            let dot_t = ui.ctx().animate_bool_with_time(d.id, on, 0.2);
+            ui.painter().rect_filled(Rect::from_center_size(c, vec2(8.0 + 10.0 * dot_t, 4.0)), CornerRadius::same(2), w::mix(t.border, t.accent, dot_t));
             if d.hovered() && !on && visible {
-                self.prefetch_slide(ui, items[i], img.size(), thumb_size, thumb_count);
+                self.prefetch_slide(ui, items[i], img_size, thumb_size, thumb_count);
             }
-            if d.clicked() {
+            if d.clicked() && i != self.hero {
+                self.hero_prev = Some(self.hero);
+                self.hero_dir = if i > self.hero { 1.0 } else { -1.0 };
                 self.hero = i;
                 self.hero_changed = now;
+                ui.ctx().request_repaint();
             }
         }
         ui.add_space(14.0);
-        self.prefetch_on_hover(ui, item.app_id, resp.hovered());
+        self.prefetch_on_hover(ui, item.app_id, resp.contains_pointer());
         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             self.open(View::App(item.app_id));
         }

@@ -886,6 +886,7 @@ fn notification_picture(ui: &Ui, t: &Theme, state: &client::State, n: &model::No
 }
 
 pub(crate) fn notification_picture_scaled(ui: &Ui, t: &Theme, state: &client::State, n: &model::Notification, icon: &str, rect: Rect, s: f32) {
+    let adwaita = t.widget_style == ui::WidgetStyle::Adwaita;
     let radius = egui::CornerRadius::same((6.0 * s).round().clamp(4.0, 255.0) as u8);
     let game = match n.kind {
         4 if n.app_id == Some(753) => n.source_app,
@@ -906,14 +907,21 @@ pub(crate) fn notification_picture_scaled(ui: &Ui, t: &Theme, state: &client::St
     };
     let p = ui.painter();
     if !drawn {
-        p.rect_filled(rect, radius, t.raised);
-        p.text(rect.center(), Align2::CENTER_CENTER, icon, w::font(20.0 * s), if n.read { t.text_dim } else { t.accent });
+        let (ph_radius, ph_fill) = if adwaita {
+            let r = egui::CornerRadius::same((rect.width() * 0.5).round().clamp(4.0, 255.0) as u8);
+            let f = if t.dark { egui::Color32::from_white_alpha(18) } else { egui::Color32::from_black_alpha(14) };
+            (r, f)
+        } else {
+            (radius, t.raised)
+        };
+        p.rect_filled(rect, ph_radius, ph_fill);
+        p.text(rect.center(), Align2::CENTER_CENTER, icon, w::font(20.0 * s), if n.read { t.text_dim } else { t.accent_text() });
         return;
     }
     // Kind badge in the corner.
     let c = rect.right_bottom() - vec2(3.0 * s, 3.0 * s);
-    p.circle_filled(c, 10.5 * s, t.chrome);
-    p.circle_filled(c, 8.8 * s, if n.read { t.raised } else { t.accent });
+    p.circle_filled(c, 10.5 * s, if adwaita { t.raised } else { t.chrome });
+    p.circle_filled(c, 8.8 * s, if n.read { t.surface_hover } else { t.accent });
     p.text(c, Align2::CENTER_CENTER, icon, w::font(10.5 * s), if n.read { t.text_dim } else { t.on_accent });
 }
 
@@ -927,71 +935,95 @@ fn notifications_button(app: &SteamApp, ui: &mut Ui, t: &Theme, actions: &mut Ve
 }
 
 pub(crate) fn notifications_popup(app: &SteamApp, r: &egui::Response, t: &Theme, data: &model::Notifications, actions: &mut Vec<Action>) {
-    egui::Popup::from_toggle_button_response(r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).width(380.0).show(|ui| {
-        ui.with_layout(Layout::top_down(Align::Min), |ui| {
-            ui.horizontal(|ui| {
-                ui.label(w::text_bold(t!("Notifications"), 16.0, t.text));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if data.unread > 0 && ui.link(w::text(t!("Mark all as read"), 12.5, t.accent)).clicked() {
-                        app.client.send(Command::MarkNotificationsRead { ids: vec![] });
+    let adwaita = t.widget_style == ui::WidgetStyle::Adwaita;
+    let open_id = r.id.with("notifications-open");
+    let was_open = r.ctx.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
+    let mut popup = egui::Popup::from_toggle_button_response(r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).width(380.0);
+    if adwaita {
+        let stroke = Stroke::new(1.0, if t.dark { egui::Color32::from_white_alpha(18) } else { egui::Color32::from_black_alpha(20) });
+        popup = popup
+            .gap(6.0)
+            .frame(egui::Frame::new().fill(t.raised).corner_radius(t.corner()).inner_margin(Margin::same(12)).stroke(stroke).shadow(r.ctx.global_style().visuals.popup_shadow));
+    }
+    let is_open = popup
+        .show(|ui| {
+            ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(w::text_semibold(t!("Notifications"), if adwaita { 15.0 } else { 16.0 }, t.text));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if data.unread > 0 {
+                            let mark_all = if adwaita {
+                                w::button(ui, t, None, t!("Mark all as read"), w::Kind::Ghost, w::Size::Sm).clicked()
+                            } else {
+                                ui.link(w::text(t!("Mark all as read"), 12.5, t.accent_text())).clicked()
+                            };
+                            if mark_all {
+                                app.client.send(Command::MarkNotificationsRead { ids: vec![] });
+                            }
+                        }
+                    });
+                });
+                // Things waiting for you, like the summary rows in Steam's bell.
+                let mut summary = Vec::new();
+                if data.pending_gifts > 0 {
+                    summary.push((icons::GIFT, t!("{n} gifts waiting for you", n = data.pending_gifts), 2));
+                }
+                if data.pending_friends > 0 {
+                    summary.push((icons::USER_PLUS, t!("{n} friend requests", n = data.pending_friends), 5));
+                }
+                if data.confirmations > 0 {
+                    summary.push((icons::SHIELD, t!("{n} confirmations waiting in the Steam Mobile app", n = data.confirmations), 26));
+                }
+                for (icon, text, kind) in summary {
+                    if w::menu_item_tinted(ui, t, icon, &text, Some(t.accent_text())).clicked() {
+                        let row = model::Notification { kind, ..Default::default() };
+                        open_notification(&app.state, &row, actions);
+                    }
+                }
+                w::menu_separator(ui, t);
+                if data.items.is_empty() {
+                    ui.label(w::text(t!("You're all caught up."), 13.0, t.text_faint));
+                    return;
+                }
+                egui::ScrollArea::vertical().max_height(440.0).show(ui, |ui| {
+                    w::menu_spacing(ui);
+                    for n in data.items.iter().take(40) {
+                        let (icon, text) = notification_text(&app.state, n);
+                        // Up to two lines of text, then the time.
+                        let mut job = egui::text::LayoutJob::simple(text.clone(), w::font_medium(13.0), if n.read { t.text_dim } else { t.text }, ui.available_width() - 86.0);
+                        job.wrap.max_rows = 2;
+                        job.wrap.overflow_character = Some('…');
+                        let galley = ui.painter().layout_job(job);
+                        let h = (galley.size().y + 34.0).max(58.0);
+                        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::click());
+                        if resp.hovered() {
+                            ui.painter().rect_filled(rect, t.corner_small(), t.surface_hover);
+                        }
+                        let color = if n.read { t.text_dim } else { t.text };
+                        notification_picture(ui, t, &app.state, n, icon, Rect::from_min_size(rect.min + vec2(6.0, 7.0), vec2(44.0, 44.0)));
+                        let p = ui.painter();
+                        let text_h = galley.size().y;
+                        p.galley(egui::pos2(rect.left() + 60.0, rect.top() + 9.0), galley, color);
+                        p.text(egui::pos2(rect.left() + 60.0, rect.top() + 14.0 + text_h), Align2::LEFT_TOP, ui::ago(n.time), w::font(11.5), t.text_faint);
+                        if !n.read {
+                            p.circle_filled(egui::pos2(rect.right() - 12.0, rect.center().y), 4.0, t.accent_text());
+                        }
+                        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(&text).clicked() {
+                            if !n.read {
+                                app.client.send(Command::MarkNotificationsRead { ids: vec![n.id] });
+                            }
+                            open_notification(&app.state, n, actions);
+                            egui::Popup::close_all(ui.ctx());
+                        }
                     }
                 });
             });
-            // Things waiting for you, like the summary rows in Steam's bell.
-            let mut summary = Vec::new();
-            if data.pending_gifts > 0 {
-                summary.push((icons::GIFT, t!("{n} gifts waiting for you", n = data.pending_gifts), 2));
-            }
-            if data.pending_friends > 0 {
-                summary.push((icons::USER_PLUS, t!("{n} friend requests", n = data.pending_friends), 5));
-            }
-            if data.confirmations > 0 {
-                summary.push((icons::SHIELD, t!("{n} confirmations waiting in the Steam Mobile app", n = data.confirmations), 26));
-            }
-            for (icon, text, kind) in summary {
-                if ui.add(egui::Button::new(w::text_semibold(format!("{icon}  {text}"), 13.0, t.accent)).frame(false)).clicked() {
-                    let row = model::Notification { kind, ..Default::default() };
-                    open_notification(&app.state, &row, actions);
-                }
-            }
-            ui.separator();
-            if data.items.is_empty() {
-                ui.label(w::text(t!("You're all caught up."), 13.0, t.text_faint));
-                return;
-            }
-            egui::ScrollArea::vertical().max_height(440.0).show(ui, |ui| {
-                for n in data.items.iter().take(40) {
-                    let (icon, text) = notification_text(&app.state, n);
-                    // Up to two lines of text, then the time.
-                    let mut job = egui::text::LayoutJob::simple(text.clone(), w::font_medium(13.0), if n.read { t.text_dim } else { t.text }, ui.available_width() - 86.0);
-                    job.wrap.max_rows = 2;
-                    job.wrap.overflow_character = Some('…');
-                    let galley = ui.painter().layout_job(job);
-                    let h = (galley.size().y + 34.0).max(58.0);
-                    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::click());
-                    if resp.hovered() {
-                        ui.painter().rect_filled(rect, t.corner_small(), t.surface_hover);
-                    }
-                    let color = if n.read { t.text_dim } else { t.text };
-                    notification_picture(ui, t, &app.state, n, icon, Rect::from_min_size(rect.min + vec2(6.0, 7.0), vec2(44.0, 44.0)));
-                    let p = ui.painter();
-                    let text_h = galley.size().y;
-                    p.galley(egui::pos2(rect.left() + 60.0, rect.top() + 9.0), galley, color);
-                    p.text(egui::pos2(rect.left() + 60.0, rect.top() + 14.0 + text_h), Align2::LEFT_TOP, ui::ago(n.time), w::font(11.5), t.text_faint);
-                    if !n.read {
-                        p.circle_filled(egui::pos2(rect.right() - 12.0, rect.center().y), 4.0, t.accent);
-                    }
-                    if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(&text).clicked() {
-                        if !n.read {
-                            app.client.send(Command::MarkNotificationsRead { ids: vec![n.id] });
-                        }
-                        open_notification(&app.state, n, actions);
-                        egui::Popup::close_all(ui.ctx());
-                    }
-                }
-            });
-        });
-    });
+        })
+        .is_some();
+    if is_open && !was_open && data.unread > 0 {
+        app.client.send(Command::MarkNotificationsRead { ids: vec![] });
+    }
+    r.ctx.data_mut(|d| d.insert_temp(open_id, is_open));
 }
 
 /// Wallet balance in the top bar; obscured until hovered, click for pending funds and wallet actions.
