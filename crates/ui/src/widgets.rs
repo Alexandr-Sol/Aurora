@@ -5,7 +5,7 @@ use crate::{Theme, WidgetStyle};
 use crate::theme::{bold, medium, semibold};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use egui::{
-    Align2, Color32, CornerRadius, FontFamily, FontId, Frame, Margin, Rect, Response, RichText, Sense,
+    Align2, Color32, CornerRadius, FontFamily, FontId, Frame, Margin, Pos2, Rect, Response, RichText, Sense,
     Stroke, StrokeKind, Ui, Vec2, load::{Bytes, BytesPoll, LoadError, TextureLoadResult, TexturePoll}, pos2, vec2,
 };
 
@@ -971,6 +971,52 @@ pub enum Size {
     Lg,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ButtonLead<'a> {
+    None,
+    Icon(&'a str),
+    Spinner,
+}
+
+/// Adwaita-styled circular loading indicator (`AdwSpinner`-inspired breathing arc on a subtle track).
+pub fn paint_spinner(ui: &Ui, center: Pos2, size: f32, color: Color32) {
+    paint_spinner_on(ui.painter(), ui.ctx(), ui.input(|i| i.time), center, size, color);
+}
+
+fn paint_spinner_on(p: &egui::Painter, ctx: &egui::Context, time: f64, center: Pos2, size: f32, color: Color32) {
+    let stroke_w = (size * 0.125).clamp(1.75, 3.0);
+    let radius = (size - stroke_w) * 0.5;
+    p.circle_stroke(center, radius, Stroke::new(stroke_w, color.gamma_multiply(0.22)));
+
+    let tau = std::f32::consts::TAU;
+    let min_arc = 0.14 * tau;
+    let max_arc = 0.72 * tau;
+    let span = max_arc - min_arc;
+    let cycle = (time / 1.4).floor() as f32;
+    let phase = (time / 1.4).fract() as f32;
+    let ease = |x: f32| x * x * (3.0 - 2.0 * x);
+    let base = (time as f32) * (tau / 2.4) + cycle * span;
+    let (start, end) = if phase < 0.5 {
+        (base, base + min_arc + span * ease(phase * 2.0))
+    } else {
+        (base + span * ease((phase - 0.5) * 2.0), base + max_arc)
+    };
+
+    let steps = ((end - start) / 0.14).ceil().clamp(8.0, 32.0) as usize;
+    let pts: Vec<Pos2> = (0..=steps)
+        .map(|i| {
+            let a = start + (end - start) * (i as f32 / steps as f32);
+            center + vec2(a.cos() * radius, a.sin() * radius)
+        })
+        .collect();
+    if let (Some(&first), Some(&last)) = (pts.first(), pts.last()) {
+        p.add(egui::Shape::line(pts, Stroke::new(stroke_w, color)));
+        p.circle_filled(first, stroke_w * 0.5, color);
+        p.circle_filled(last, stroke_w * 0.5, color);
+    }
+    ctx.request_repaint();
+}
+
 /// Adwaita uses a 34 px minimum target even for compact controls.
 fn control_height(t: &Theme, height: f32) -> f32 {
     if t.widget_style == WidgetStyle::Adwaita { height.max(t.native_metrics.map(|m| m.min_height).unwrap_or(34.0)) } else { height }
@@ -996,18 +1042,42 @@ fn focus_ring(ui: &Ui, t: &Theme, response: &Response, rect: Rect) {
 
 /// The one button. `icon` is a glyph from [`crate::icons`].
 pub fn button(ui: &mut Ui, t: &Theme, icon: Option<&str>, label: &str, kind: Kind, size: Size) -> Response {
-    let (h, fs, pad) = match size {
+    button_impl(ui, t, None, icon.map_or(ButtonLead::None, ButtonLead::Icon), label, kind, size, true, None)
+}
+
+/// Button that smoothly animates width (and optional progress fill) across state changes.
+pub fn animated_button(
+    ui: &mut Ui,
+    t: &Theme,
+    anim_id: egui::Id,
+    lead: ButtonLead<'_>,
+    label: &str,
+    kind: Kind,
+    size: Size,
+    clickable: bool,
+    progress: Option<f32>,
+) -> Response {
+    button_impl(ui, t, Some(anim_id), lead, label, kind, size, clickable, progress)
+}
+
+fn button_impl(
+    ui: &mut Ui,
+    t: &Theme,
+    anim_id: Option<egui::Id>,
+    lead: ButtonLead<'_>,
+    label: &str,
+    kind: Kind,
+    size: Size,
+    clickable: bool,
+    progress: Option<f32>,
+) -> Response {
+    let (h, fs, pad): (f32, f32, f32) = match size {
         Size::Sm => (28.0, 13.0, 12.0),
         Size::Md => (34.0, 13.5, 16.0),
         Size::Lg => (44.0, 15.0, 22.0),
     };
     let h = control_height(t, h);
     let pad = t.native_metrics.map(|m| m.padding[1].max(m.padding[3])).unwrap_or(pad);
-    let text = match icon {
-        Some(i) if !label.is_empty() => format!("{i}  {label}"),
-        Some(i) => i.to_string(),
-        None => label.to_string(),
-    };
     let (bg, fg, border) = match kind {
         Kind::Primary => (t.accent, t.on_accent, Color32::TRANSPARENT),
         Kind::Play => (t.play, Color32::WHITE, Color32::TRANSPARENT),
@@ -1019,13 +1089,32 @@ pub fn button(ui: &mut Ui, t: &Theme, icon: Option<&str>, label: &str, kind: Kin
         Kind::Secondary => (if t.widget_style == WidgetStyle::Adwaita { control_fill(t) } else { t.raised }, t.text, Color32::TRANSPARENT),
         Kind::Ghost => (Color32::TRANSPARENT, t.text_dim, Color32::TRANSPARENT),
     };
-    let galley = ui.painter().layout_no_wrap(text, font_medium(fs), fg);
-    let w = if label.is_empty() { h } else { galley.size().x + pad * 2.0 };
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
+
+    let spin_size = (fs + 1.0).clamp(14.0, 18.0);
+    let spin_gap = 8.0;
+    let galley = match lead {
+        ButtonLead::Spinner => ui.painter().layout_no_wrap(label.to_string(), font_medium(fs), fg),
+        ButtonLead::Icon(i) => {
+            let text = if label.is_empty() { i.to_string() } else { format!("{i}  {label}") };
+            ui.painter().layout_no_wrap(text, font_medium(fs), fg)
+        }
+        ButtonLead::None => ui.painter().layout_no_wrap(label.to_string(), font_medium(fs), fg),
+    };
+    let content_w = match lead {
+        ButtonLead::Spinner => if label.is_empty() { spin_size } else { spin_size + spin_gap + galley.size().x },
+        ButtonLead::Icon(_) | ButtonLead::None => galley.size().x,
+    };
+    let target_w = if label.is_empty() && !matches!(lead, ButtonLead::Spinner) { h } else { content_w + pad * 2.0 };
+    let w = match anim_id {
+        Some(id) => ui.ctx().animate_value_with_time(id.with("w"), target_w, 0.22),
+        None => target_w,
+    };
+    let sense = if clickable { Sense::click() } else { Sense::hover() };
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, h), sense);
+    let enabled = ui.is_enabled();
     if ui.is_rect_visible(rect) {
-        let enabled = ui.is_enabled();
-        let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered() && enabled, 0.12);
-        let pressed = resp.is_pointer_button_down_on();
+        let hover = if clickable { ui.ctx().animate_bool_with_time(resp.id, resp.hovered() && enabled, 0.12) } else { 0.0 };
+        let pressed = clickable && resp.is_pointer_button_down_on();
         let fill = match kind {
             Kind::Ghost => mix(Color32::TRANSPARENT, t.surface_hover, hover),
             Kind::Secondary => mix(bg, t.surface_hover, hover),
@@ -1038,16 +1127,45 @@ pub fn button(ui: &mut Ui, t: &Theme, icon: Option<&str>, label: &str, kind: Kin
         let p = ui.painter();
         let native = t.widget_style == WidgetStyle::Adwaita
             && kind == Kind::Secondary
-            && crate::native_style::paint_button(ui, t.dark, rect, resp.hovered(), pressed, enabled);
+            && crate::native_style::paint_button(ui, t.dark, rect, clickable && resp.hovered(), pressed, enabled);
         if !native { p.rect_filled(rect, r, fill); }
+        if let Some(frac) = progress {
+            let clamped = frac.clamp(0.0, 1.0);
+            let shown = match anim_id {
+                Some(id) => ui.ctx().animate_value_with_time(id.with("p"), clamped, 0.18),
+                None => clamped,
+            };
+            if shown > 0.0 {
+                p.rect_filled(Rect::from_min_size(rect.min, vec2(rect.width() * shown, rect.height())), r, Color32::WHITE.gamma_multiply(0.18));
+            }
+        }
         if border != Color32::TRANSPARENT {
             p.rect_stroke(rect, r, Stroke::new(1.0, border), StrokeKind::Inside);
         }
         let fg = if enabled { mix(fg, if kind == Kind::Ghost { t.text } else { fg }, hover) } else { fg.gamma_multiply(0.6) };
-        p.galley(rect.center() - galley.size() / 2.0, galley, fg);
-        focus_ring(ui, t, &resp, rect);
+        let clipped = p.with_clip_rect(rect.intersect(ui.clip_rect()));
+        let x = if label.is_empty() {
+            rect.center().x - content_w * 0.5
+        } else {
+            (rect.center().x - content_w * 0.5).max(rect.left() + pad)
+        };
+        if matches!(lead, ButtonLead::Spinner) {
+            paint_spinner_on(&clipped, ui.ctx(), ui.input(|i| i.time), pos2(x + spin_size * 0.5, rect.center().y), spin_size, fg);
+            if !label.is_empty() {
+                clipped.galley(pos2(x + spin_size + spin_gap, rect.center().y - galley.size().y * 0.5), galley, fg);
+            }
+        } else {
+            clipped.galley(pos2(x, rect.center().y - galley.size().y * 0.5), galley, fg);
+        }
+        if clickable {
+            focus_ring(ui, t, &resp, rect);
+        }
     }
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    if clickable && enabled {
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        resp
+    }
 }
 
 /// Adwaita-styled dropdown selector button with scrollable menu popup.
@@ -2435,6 +2553,53 @@ mod markup_tests {
         let (s2, t2) = got_resized.unwrap();
         assert_eq!(s2, super::ImageState::Ready);
         assert_eq!(t2.map(|t| t.id), Some(tex_id));
+    }
+
+    #[test]
+    fn animated_button_expands_smoothly_with_in_button_spinner() {
+        let ctx = egui::Context::default();
+        crate::install_fonts(&ctx);
+        let theme = crate::Theme::adwaita(true);
+        theme.apply(&ctx);
+        let anim_id = egui::Id::unique("test-play-btn");
+        let screen = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(500.0, 120.0)));
+
+        let mut w1 = 0.0;
+        let mut out1 = ctx.run_ui(egui::RawInput { screen_rect: screen, time: Some(0.0), ..Default::default() }, |ui| {
+            w1 = super::animated_button(ui, &theme, anim_id, super::ButtonLead::Icon(crate::icons::PLAY), "Play", super::Kind::Play, super::Size::Lg, true, None).rect.width();
+        });
+        out1.textures_delta.clear();
+
+        let mut r2 = egui::Rect::NOTHING;
+        let mut out2 = ctx.run_ui(egui::RawInput { screen_rect: screen, time: Some(0.05), ..Default::default() }, |ui| {
+            r2 = super::animated_button(ui, &theme, anim_id, super::ButtonLead::Spinner, "Syncing Steam Cloud…", super::Kind::Play, super::Size::Lg, false, None).rect;
+        });
+        out2.textures_delta.clear();
+
+        let mut r3 = egui::Rect::NOTHING;
+        let mut out3 = ctx.run_ui(egui::RawInput { screen_rect: screen, time: Some(0.12), ..Default::default() }, |ui| {
+            r3 = super::animated_button(ui, &theme, anim_id, super::ButtonLead::Spinner, "Syncing Steam Cloud…", super::Kind::Play, super::Size::Lg, false, None).rect;
+        });
+        out3.textures_delta.clear();
+        let w3 = r3.width();
+        let repaint_requested = out3.viewport_output.values().any(|v| v.repaint_delay.is_zero());
+
+        let mut w4 = 0.0;
+        let mut out4 = ctx.run_ui(egui::RawInput { screen_rect: screen, time: Some(0.5), ..Default::default() }, |ui| {
+            w4 = super::animated_button(ui, &theme, anim_id, super::ButtonLead::Spinner, "Syncing Steam Cloud…", super::Kind::Play, super::Size::Lg, false, None).rect.width();
+        });
+        out4.textures_delta.clear();
+
+        assert!(r2.width() >= w1 && w3 > w1 && w3 < w4, "expected width to animate smoothly: w1={w1}, w2={}, w3={w3}, w4={w4}", r2.width());
+        assert!(repaint_requested, "expected spinner/width animation to request repaint");
+        assert!(
+            out3.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Circle(c) if r3.contains(c.center))),
+            "expected spinner circle inside button rect"
+        );
+        assert!(
+            out3.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Path(p) if !p.points.is_empty() && p.points.iter().all(|pt| r3.contains(*pt)))),
+            "expected spinner arc path inside button rect"
+        );
     }
 }
 
