@@ -166,6 +166,7 @@ mod layer {
                 get_physical_device_surface_capabilities: unsafe { load_inst_fn(next_gipa, inst, c"vkGetPhysicalDeviceSurfaceCapabilitiesKHR") },
             };
             INSTANCES.lock().unwrap_or_else(|e| e.into_inner()).insert(key, id);
+            net::shared().revive();
         }
         res
     }

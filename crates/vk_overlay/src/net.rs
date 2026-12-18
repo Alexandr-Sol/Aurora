@@ -316,8 +316,16 @@ impl Shared {
         self.frame.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    /// Cleanly release overlay state when the last Vulkan instance shuts down.
+    /// Clear shutdown when a new Vulkan instance starts up.
+    pub fn revive(&self) {
+        self.shutdown.store(false, Ordering::Release);
+    }
+
+    /// Cleanly release overlay state when the last active Vulkan instance shuts down.
     pub fn shutdown(&self) {
+        if !self.started.load(Ordering::Acquire) {
+            return;
+        }
         self.shutdown.store(true, Ordering::Release);
         self.set_open_local(false);
         *self.frame.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -353,13 +361,22 @@ pub fn is_enabled() -> bool {
 
 fn start_client() {
     let Some(port) = std::env::var("AURORA_OVERLAY_PORT").ok().and_then(|s| s.parse::<u16>().ok()) else {
+        shared().started.store(false, Ordering::Release);
         return;
     };
     let Some(token) = std::env::var("AURORA_OVERLAY_TOKEN").ok().filter(|t| !t.is_empty()) else {
+        shared().started.store(false, Ordering::Release);
         return;
     };
 
-    let _ = std::thread::Builder::new().name("aurora-vk-overlay-net".into()).spawn(move || {
+    if std::thread::Builder::new().name("aurora-vk-overlay-net".into()).spawn(move || {
+        struct StartedGuard;
+        impl Drop for StartedGuard {
+            fn drop(&mut self) {
+                shared().started.store(false, Ordering::Release);
+            }
+        }
+        let _guard = StartedGuard;
         let addr: SocketAddr = ([127, 0, 0, 1], port).into();
         while !shared().is_shutdown() {
             let stream = match TcpStream::connect_timeout(&addr, Duration::from_secs(3)) {
@@ -441,5 +458,27 @@ fn start_client() {
                 std::thread::sleep(Duration::from_secs(2));
             }
         }
-    });
+    }).is_err() {
+        shared().started.store(false, Ordering::Release);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shutdown_ignored_before_start_and_revive_clears_shutdown() {
+        let st = Shared::new();
+        // Probe VkInstance destroyed before any swapchain presented must not latch shutdown.
+        st.shutdown();
+        assert!(!st.is_shutdown());
+
+        // Real shutdown after presenting sets shutdown, and revive clears it for a new instance.
+        st.started.store(true, Ordering::Release);
+        st.shutdown();
+        assert!(st.is_shutdown());
+        st.revive();
+        assert!(!st.is_shutdown());
+    }
 }

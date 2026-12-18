@@ -48,12 +48,15 @@ pub fn set_surface(kind: SurfaceKind) {
     }
 }
 
-/// Start the background input capture thread once.
+static INPUT_RUNNING: AtomicBool = AtomicBool::new(false);
+
+/// Start the background input capture thread if not already running.
 pub fn ensure_started() {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| {
-        let _ = std::thread::Builder::new().name("aurora-vk-overlay-input".into()).spawn(input_loop);
-    });
+    if INPUT_RUNNING.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_ok()
+        && std::thread::Builder::new().name("aurora-vk-overlay-input".into()).spawn(input_loop).is_err()
+    {
+        INPUT_RUNNING.store(false, Ordering::Release);
+    }
 }
 
 // ---- Minimal libdl + X11 + XInput2 ABI -------------------------------------
@@ -1539,6 +1542,13 @@ fn wait_native_wayland(logged_once: &mut bool) {
 }
 
 fn input_loop() {
+    struct InputRunningGuard;
+    impl Drop for InputRunningGuard {
+        fn drop(&mut self) {
+            INPUT_RUNNING.store(false, Ordering::Release);
+        }
+    }
+    let _guard = InputRunningGuard;
     let mut wayland_logged = false;
     let x11_opt = unsafe { X11::load() };
     let dpy = x11_opt
