@@ -464,18 +464,18 @@ impl Theme {
                 s.spacing.scroll = egui::style::ScrollStyle {
                     floating: true,
                     floating_allocated_width: 0.0,
-                    floating_width: 3.0,
-                    bar_width: 7.0,
+                    floating_width: 6.0,
+                    bar_width: 6.0,
                     bar_inner_margin: 2.0,
-                    bar_outer_margin: 3.0,
-                    handle_min_length: 32.0,
+                    bar_outer_margin: 6.0,
+                    handle_min_length: 40.0,
                     foreground_color: true,
                     dormant_background_opacity: 0.0,
                     active_background_opacity: 0.0,
                     interact_background_opacity: 0.0,
                     dormant_handle_opacity: 0.0,
-                    active_handle_opacity: 0.45,
-                    interact_handle_opacity: 0.75,
+                    active_handle_opacity: 0.30,
+                    interact_handle_opacity: 0.65,
                     ..s.spacing.scroll
                 };
             } else {
@@ -1318,7 +1318,9 @@ mod tests {
             assert!(style.spacing.scroll.floating);
             assert_eq!(style.spacing.scroll.dormant_handle_opacity, 0.0);
             assert_eq!(style.spacing.scroll.dormant_background_opacity, 0.0);
-            assert_eq!(style.spacing.scroll.bar_width, 7.0);
+            assert_eq!(style.spacing.scroll.bar_width, 6.0);
+            assert_eq!(style.spacing.scroll.floating_width, 6.0);
+            assert_eq!(style.spacing.scroll.bar_outer_margin, 6.0);
             assert_eq!(style.spacing.scroll.fade.strength, 0.0);
         }
     }
@@ -1382,5 +1384,26 @@ mod tests {
         assert_eq!(out.radius, 4);
         assert_eq!(out.weight_preset, WeightPreset::Balanced);
         assert_eq!(out.font_scale, 0.95);
+    }
+
+    #[test]
+    fn phosphor_icons_center_within_one_point_of_galley_rect() {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            for icon in [crate::icons::X, crate::icons::PLUS] {
+                for size in [16.0_f32, 24.0] {
+                    let galley = ui.painter().layout_no_wrap(icon.into(), egui::FontId::proportional(size), Color32::WHITE);
+                    let delta = (galley.mesh_bounds.center() - galley.rect.center()).abs();
+                    assert!(
+                        delta.x <= 1.0 && delta.y <= 1.0,
+                        "icon {icon:?} at {size}pt off-center: delta={delta:?}, mesh={:?}, rect={:?}",
+                        galley.mesh_bounds,
+                        galley.rect,
+                    );
+                }
+            }
+        });
+        out.textures_delta.clear();
     }
 }

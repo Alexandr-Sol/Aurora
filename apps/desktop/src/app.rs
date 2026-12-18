@@ -1964,6 +1964,7 @@ fn snapshot_resolved(res: &themes::ResolvedTheme) -> themes::ResolvedTheme {
         background_opacity: res.background_opacity,
         background_tint: res.background_tint,
         logo_path: res.logo_path.clone(),
+        option_values: res.option_values.clone(),
         script: None,
         script_error: res.script_error.clone(),
     }

@@ -765,7 +765,7 @@ impl Library {
             ("verify", Some(g)) => self.start_verify(ctx, &g),
             ("update", Some(g)) => self.queue_install(ctx, id, Some(g.library.clone())),
             ("props", _) => self.props = Some(props::Props { app: id, tab: props::PropTab::General, ..Default::default() }),
-            ("news", _) => self.reader = Some(Reader { app: id, index: 0 }),
+            ("news", _) => self.reader = Some(Reader { app: id, index: 0, doc: None }),
             ("reviews", _) => {
                 let name = ctx.state.app_name(id).unwrap_or_default().to_string();
                 self.reviews = Some(super::reviews::ReviewWindow::new(id, &name, true, false));
@@ -1023,7 +1023,8 @@ impl Library {
             return;
         }
         // Steam's event images are 16:9 (800x450): a 16:9 slot shows them whole.
-        let card = vec2(300.0, 300.0 * 9.0 / 16.0 + 80.0);
+        let adwaita = t.widget_style == ui::WidgetStyle::Adwaita;
+        let card = vec2(300.0, 300.0 * 9.0 / 16.0 + if adwaita { 82.0 } else { 80.0 });
         let out = egui::ScrollArea::horizontal().id_salt("whats-new").show(ui, |ui| {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 16.0;
@@ -1043,28 +1044,49 @@ impl Library {
                         2..=6 => t!("This week").to_string(),
                         _ => ui::date(e.time),
                     };
-                    ui.painter().text(r.left_top(), Align2::LEFT_TOP, when, w::font(12.0), t.text_faint);
-                    let img = Rect::from_min_size(r.min + vec2(0.0, 18.0), vec2(card.x, card.x * 9.0 / 16.0));
-                    match e.capsule.as_deref().or(e.header.as_deref()) {
-                        Some(u) => w::image_or_title(ui, t, img, u, &e.title, t.corner_small()),
-                        None => w::image_or_title(ui, t, img, &art::header(*id), &e.title, t.corner_small()),
+                    if adwaita {
+                        ui.painter().rect_filled(r, t.corner(), w::mix(t.surface, t.surface_hover, hover));
+                    } else {
+                        ui.painter().text(r.left_top(), Align2::LEFT_TOP, &when, w::font(12.0), t.text_faint);
                     }
-                    if hover > 0.0 && t.widget_style != ui::WidgetStyle::Adwaita {
+                    let img = if adwaita {
+                        Rect::from_min_size(r.min, vec2(card.x, card.x * 9.0 / 16.0))
+                    } else {
+                        Rect::from_min_size(r.min + vec2(0.0, 18.0), vec2(card.x, card.x * 9.0 / 16.0))
+                    };
+                    let img_r = if adwaita {
+                        CornerRadius { nw: t.radius, ne: t.radius, sw: 0, se: 0 }
+                    } else {
+                        t.corner_small()
+                    };
+                    match e.capsule.as_deref().or(e.header.as_deref()) {
+                        Some(u) => w::image_or_title(ui, t, img, u, &e.title, img_r),
+                        None => w::image_or_title(ui, t, img, &art::header(*id), &e.title, img_r),
+                    }
+                    if hover > 0.0 && !adwaita {
                         ui.painter().rect_stroke(img, t.corner_small(), Stroke::new(2.0, t.accent.gamma_multiply(hover)), egui::StrokeKind::Inside);
                     }
-                    let text_rect = Rect::from_min_max(pos2(r.left(), img.bottom() + 6.0), r.max);
-                    let mut job = egui::text::LayoutJob::simple(e.title.clone(), w::font_semibold(13.5), t.text, card.x);
+                    let title_pos = if adwaita { pos2(r.left() + 12.0, img.bottom() + 10.0) } else { pos2(r.left(), img.bottom() + 6.0) };
+                    let title_w = if adwaita { card.x - 24.0 } else { card.x };
+                    let mut job = egui::text::LayoutJob::simple(e.title.clone(), w::font_semibold(13.5), t.text, title_w);
                     job.wrap.max_rows = 2;
                     job.wrap.overflow_character = Some('…');
                     let galley = ui.painter().layout_job(job);
-                    ui.painter().galley(text_rect.min, galley, t.text);
+                    ui.painter().galley(title_pos, galley, t.text);
                     let game = ctx.state.app_name(*id).unwrap_or_default().to_string();
-                    let icon = Rect::from_min_size(pos2(r.left(), r.bottom() - 18.0), vec2(16.0, 16.0));
+                    let icon_left = if adwaita { r.left() + 12.0 } else { r.left() };
+                    let icon_top = if adwaita { r.bottom() - 26.0 } else { r.bottom() - 18.0 };
+                    let icon = Rect::from_min_size(pos2(icon_left, icon_top), vec2(16.0, 16.0));
                     let ok = ctx.state.apps.as_ref().and_then(|a| a.get(id)).and_then(|o| o.icon.as_deref()).is_some_and(|h| w::paint_cover(ui, icon, &art::icon(*id, h), CornerRadius::same(3)));
-                    let x = if ok { icon.right() + 6.0 } else { r.left() };
-                    ui.painter().text(pos2(x, icon.center().y), Align2::LEFT_CENTER, game, w::font(12.0), t.text_dim);
+                    let x = if ok { icon.right() + 6.0 } else { icon_left };
+                    let meta = if adwaita { format!("{game} · {when}") } else { game };
+                    let meta_max_w = (r.right() - x - if adwaita { 12.0 } else { 0.0 }).max(20.0);
+                    let mut mjob = egui::text::LayoutJob::simple_singleline(meta, w::font(12.0), t.text_dim);
+                    mjob.wrap = egui::text::TextWrapping::truncate_at_width(meta_max_w);
+                    let mgalley = ui.painter().layout_job(mjob);
+                    ui.painter().galley(pos2(x, icon.center().y - mgalley.size().y * 0.5), mgalley, t.text_dim);
                     if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                        self.reader = Some(Reader { app: *id, index: *index });
+                        self.reader = Some(Reader { app: *id, index: *index, doc: None });
                     }
                 }
             });
@@ -1787,68 +1809,89 @@ impl Library {
         let filters_label = format!("{}  {}", icons::FUNNEL, t!("Filters"));
         let filters_badge = (n > 0).then_some((n, true));
         let collections_label = format!("{}  {}", icons::GRID, t!("Collections"));
-        let top_nat = [
-            w::chip_width(ui, chips[0].1),
-            w::chip_width(ui, chips[1].1),
-            w::chip_width(ui, chips[2].1),
-            w::chip_width(ui, chips[3].1),
-        ];
-        let bottom_nat = (!self.hide_collections).then(|| [w::chip_badge_width(ui, &filters_label, (n > 0).then_some(n)), w::chip_width(ui, &collections_label)]);
-        let (top_widths, bottom_widths) = sidebar_filter_widths(top_nat, bottom_nat, width, gap);
-        ui.scope(|ui| {
-            ui.spacing_mut().item_spacing = vec2(gap, gap);
-            let chip_labels: Vec<(String, bool)> = chips.iter().map(|(f, label)| (label.to_string(), self.filter == *f)).collect();
-            if let Some(tw) = top_widths {
-                ui.horizontal(|ui| {
-                    for (i, (f, label)) in chips.into_iter().enumerate() {
-                        if w::wide_chip(ui, t, label, self.filter == f, tw[i]).clicked() {
-                            self.filter = f;
-                        }
-                    }
-                });
+        let filters_resp = if t.widget_style == ui::WidgetStyle::Adwaita {
+            adwaita_filter_bar(ui, t, &mut self.filter, width);
+            ui.add_space(6.0);
+            if self.hide_collections {
+                adwaita_sidebar_action_btn(ui, t, icons::FUNNEL, t!("Filters"), n, n > 0, width)
             } else {
-                let row = chip_rows(ui, t, &chip_labels, width, gap);
-                for ((f, _), r) in chips.into_iter().zip(row) {
-                    if r.clicked() {
-                        self.filter = f;
-                    }
-                }
-            }
-            // Steam-style filters in a popup, paired with clickable "Collections" button when collections are on.
-            let filters_resp = if self.hide_collections {
-                w::wide_chip_badge(ui, t, &filters_label, filters_badge, n > 0, width)
-            } else if let Some([fw, cw]) = bottom_widths {
+                let half = ((width - gap) * 0.5).max(40.0);
                 let mut f_resp = None;
                 let mut c_resp = None;
                 ui.horizontal(|ui| {
-                    f_resp = Some(w::wide_chip_badge(ui, t, &filters_label, filters_badge, n > 0, fw));
-                    c_resp = Some(w::wide_chip(ui, t, &collections_label, self.collections_view.is_some(), cw));
+                    ui.spacing_mut().item_spacing.x = gap;
+                    f_resp = Some(adwaita_sidebar_action_btn(ui, t, icons::FUNNEL, t!("Filters"), n, n > 0, half));
+                    c_resp = Some(adwaita_sidebar_action_btn(ui, t, icons::GRID, t!("Collections"), 0, self.collections_view.is_some(), half));
                 });
                 if c_resp.unwrap().on_hover_text(t!("Manage your collections")).clicked() {
                     self.toggle_collections_overview();
                 }
                 f_resp.unwrap()
-            } else {
-                let fallback_filters = if n > 0 { format!("{filters_label} · {n}") } else { filters_label.clone() };
-                let labels = [
-                    (fallback_filters, n > 0),
-                    (collections_label.clone(), self.collections_view.is_some()),
-                ];
-                let mut row = chip_rows(ui, t, &labels, width, gap);
-                if row[1].clone().on_hover_text(t!("Manage your collections")).clicked() {
-                    self.toggle_collections_overview();
+            }
+        } else {
+            let top_nat = [
+                w::chip_width(ui, chips[0].1),
+                w::chip_width(ui, chips[1].1),
+                w::chip_width(ui, chips[2].1),
+                w::chip_width(ui, chips[3].1),
+            ];
+            let bottom_nat = (!self.hide_collections).then(|| [w::chip_badge_width(ui, &filters_label, (n > 0).then_some(n)), w::chip_width(ui, &collections_label)]);
+            let (top_widths, bottom_widths) = sidebar_filter_widths(top_nat, bottom_nat, width, gap);
+            ui.scope(|ui| {
+                ui.spacing_mut().item_spacing = vec2(gap, gap);
+                let chip_labels: Vec<(String, bool)> = chips.iter().map(|(f, label)| (label.to_string(), self.filter == *f)).collect();
+                if let Some(tw) = top_widths {
+                    ui.horizontal(|ui| {
+                        for (i, (f, label)) in chips.into_iter().enumerate() {
+                            if w::wide_chip(ui, t, label, self.filter == f, tw[i]).clicked() {
+                                self.filter = f;
+                            }
+                        }
+                    });
+                } else {
+                    let row = chip_rows(ui, t, &chip_labels, width, gap);
+                    for ((f, _), r) in chips.into_iter().zip(row) {
+                        if r.clicked() {
+                            self.filter = f;
+                        }
+                    }
                 }
-                row.swap_remove(0)
-            };
-            egui::Popup::from_toggle_button_response(&filters_resp)
-                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                .width(720.0)
-                .show(|ui| self.adv_panel(ui, t, ctx));
-        });
+                // Steam-style filters in a popup, paired with clickable "Collections" button when collections are on.
+                if self.hide_collections {
+                    w::wide_chip_badge(ui, t, &filters_label, filters_badge, n > 0, width)
+                } else if let Some([fw, cw]) = bottom_widths {
+                    let mut f_resp = None;
+                    let mut c_resp = None;
+                    ui.horizontal(|ui| {
+                        f_resp = Some(w::wide_chip_badge(ui, t, &filters_label, filters_badge, n > 0, fw));
+                        c_resp = Some(w::wide_chip(ui, t, &collections_label, self.collections_view.is_some(), cw));
+                    });
+                    if c_resp.unwrap().on_hover_text(t!("Manage your collections")).clicked() {
+                        self.toggle_collections_overview();
+                    }
+                    f_resp.unwrap()
+                } else {
+                    let fallback_filters = if n > 0 { format!("{filters_label} · {n}") } else { filters_label.clone() };
+                    let labels = [
+                        (fallback_filters, n > 0),
+                        (collections_label.clone(), self.collections_view.is_some()),
+                    ];
+                    let mut row = chip_rows(ui, t, &labels, width, gap);
+                    if row[1].clone().on_hover_text(t!("Manage your collections")).clicked() {
+                        self.toggle_collections_overview();
+                    }
+                    row.swap_remove(0)
+                }
+            }).inner
+        };
+        egui::Popup::from_toggle_button_response(&filters_resp)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .width(720.0)
+            .show(|ui| self.adv_panel(ui, t, ctx));
         ui.add_space(8.0);
         let items = self.filtered(ctx);
         let searching = !self.search.trim().is_empty();
-        let groups = self.sidebar_groups(&items, ctx, themes::LibraryGrouping::Installed, t!("Not installed"), !self.hide_collections);
+        let groups = self.sidebar_groups(&items, ctx, themes::LibraryGrouping::Installed, t!("Not installed|group"), !self.hide_collections);
         let mut all_keys: Vec<String> = groups.iter().map(|g| g.key.clone()).collect();
         if !self.custom.is_empty() {
             all_keys.push("sys:non_steam".into());
@@ -1864,7 +1907,6 @@ impl Library {
         }
         ui.scope(|ui| {
             ui.spacing_mut().scroll.bar_width = 6.0;
-            ui.spacing_mut().scroll.bar_outer_margin = 2.0;
             egui::ScrollArea::vertical().id_salt("lib-side").auto_shrink([false, false]).show(ui, |ui| {
             if items.is_empty() && ctx.state.apps.is_none() {
                 for i in 0..10 {
@@ -1912,10 +1954,13 @@ impl Library {
                         }
                         let sel = self.selected == Some(e.app_id);
                         let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+                        let adwaita = t.widget_style == ui::WidgetStyle::Adwaita;
                         if sel {
-                            ui.painter().rect_filled(rect, t.corner_small(), t.accent.gamma_multiply(0.16));
+                            let fill = if adwaita { w::active_fill(t) } else { t.accent.gamma_multiply(0.16) };
+                            ui.painter().rect_filled(rect, t.corner_small(), fill);
                         } else if hover > 0.0 {
-                            ui.painter().rect_filled(rect, t.corner_small(), w::mix(Color32::TRANSPARENT, t.surface, hover));
+                            let fill = if adwaita { t.text.gamma_multiply(0.06 * hover) } else { w::mix(Color32::TRANSPARENT, t.surface, hover) };
+                            ui.painter().rect_filled(rect, t.corner_small(), fill);
                         }
                         let icon = Rect::from_min_size(rect.min + vec2(6.0, 5.0), vec2(24.0, 24.0));
                         let url = e.owned.and_then(|o| o.icon.as_deref()).map(|h| art::icon(e.app_id, h));
@@ -1929,7 +1974,7 @@ impl Library {
                         let busy = matches!(setup, Setup::Downloading(_) | Setup::Queued);
                         let playing = ctx.state.playing == Some(e.app_id);
                         let private = ctx.state.private_apps.contains(&e.app_id);
-                        let right_pad = 44.0 + if playing { 14.0 } else { 0.0 } + if private { 18.0 } else { 0.0 };
+                        let right_pad = 48.0 + if playing { 16.0 } else { 0.0 } + if private { 22.0 } else { 0.0 };
                         let color = if busy { t.accent } else if sel { t.text } else if e.installed.is_some() { w::mix(t.text_dim, t.text, hover) } else { t.text_faint };
                         let mut job = egui::text::LayoutJob::simple_singleline(e.name.to_owned(), w::font_medium(13.5), color);
                         job.wrap = egui::text::TextWrapping::truncate_at_width((rect.width() - right_pad).max(20.0));
@@ -2577,13 +2622,22 @@ impl Library {
                     if !w::paint_cover_first_zoom(ui, rect, &[&art::hero(g.app_id), &art::header(g.app_id)], r, 1.0 + hover * 0.03) {
                         w::skeleton(ui, t, rect, r);
                     }
-                    w::fade_right_rounded(ui, rect, Color32::from_black_alpha(200), 0.65, r);
+                    let adwaita = t.widget_style == ui::WidgetStyle::Adwaita;
+                    if adwaita {
+                        w::fade_right_rounded(ui, rect, Color32::from_black_alpha(225), 0.72, r);
+                    } else {
+                        w::fade_right_rounded(ui, rect, Color32::from_black_alpha(200), 0.65, r);
+                    }
                     w::fade_down_rounded(ui, rect, Color32::from_black_alpha(160), 0.4, r);
                     if hover > 0.0 {
                         ui.painter().rect_filled(rect, r, Color32::from_white_alpha((hover * 14.0) as u8));
                     }
                     let inner = rect.shrink(32.0);
-                    ui.painter().text(inner.left_top(), Align2::LEFT_TOP, t!("CONTINUE PLAYING"), w::font_bold(12.0), t.accent);
+                    if adwaita {
+                        ui.painter().text(inner.left_top(), Align2::LEFT_TOP, t!("Continue playing"), w::font_semibold(13.0), Color32::from_white_alpha(210));
+                    } else {
+                        ui.painter().text(inner.left_top(), Align2::LEFT_TOP, t!("CONTINUE PLAYING"), w::font_bold(12.0), t.accent);
+                    }
                     let logo = Rect::from_min_max(inner.left_top() + vec2(0.0, 28.0), inner.left_bottom() + vec2(380.0, -66.0));
                     if w::paint_contain_fade(ui, logo, &art::logo(g.app_id), Align2::LEFT_BOTTOM, ui.scope_id().with(("home-logo-fade", g.app_id))) == w::ImageState::Missing {
                         ui.painter().text(logo.left_bottom(), Align2::LEFT_BOTTOM, &g.name, w::font_bold(34.0), Color32::WHITE);
@@ -2595,7 +2649,18 @@ impl Library {
                     self.play_button(&mut c, t, ctx, &g);
                     c.add_space(12.0);
                     if let Some(m) = g.playtime_minutes {
-                        c.label(w::text_medium(t!("{time} played", time = ui::playtime(m)), 14.0, Color32::from_white_alpha(220)));
+                        let played_txt = t!("{time} played", time = ui::playtime(m));
+                        if adwaita {
+                            egui::Frame::new()
+                                .fill(Color32::from_black_alpha(125))
+                                .corner_radius(CornerRadius::same(14))
+                                .inner_margin(Margin::symmetric(12, 5))
+                                .show(&mut c, |ui| {
+                                    ui.label(w::text_medium(played_txt, 13.0, Color32::from_white_alpha(230)));
+                                });
+                        } else {
+                            c.label(w::text_medium(played_txt, 14.0, Color32::from_white_alpha(220)));
+                        }
                     }
                     self.game_menu(t, ctx, &resp, g.app_id, true, playing);
                     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -3410,7 +3475,7 @@ impl Library {
                     let summary: String = ev.summary.chars().take(220).collect();
                     c.add(egui::Label::new(w::text(summary, 13.0, t.text_dim)).wrap());
                     if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                        self.reader = Some(Reader { app: app_id, index: idx });
+                        self.reader = Some(Reader { app: app_id, index: idx, doc: None });
                     }
                     ui.add_space(12.0);
                 }
@@ -4076,13 +4141,28 @@ fn home_button(ui: &mut Ui, t: &Theme, selected: bool, width: f32) -> egui::Resp
     let (rect, resp) = ui.allocate_exact_size(vec2(width, 36.0), Sense::click());
     let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
     let sel = ui.ctx().animate_bool_with_time(resp.id.with("sel"), selected, 0.15);
-    let base = w::mix(t.raised, t.surface_hover, sel);
-    let fill = w::mix(base, w::mix(t.surface_hover, t.text, 0.12), hover);
-    let color = w::mix(t.text_dim, t.text, sel.max(hover));
     let p = ui.painter();
-    p.rect_filled(rect, t.corner_small(), fill);
-    let galley = p.layout_no_wrap(format!("{}   {}", icons::HOUSE, t!("Library home")), w::font_semibold(14.0), color);
-    p.galley(rect.center() - galley.size() / 2.0, galley, color);
+    if t.widget_style == ui::WidgetStyle::Adwaita {
+        let fill = w::mix(
+            w::mix(Color32::TRANSPARENT, t.text.gamma_multiply(0.06), hover),
+            w::active_fill(t),
+            sel,
+        );
+        let color = w::mix(t.text_dim, t.text, sel.max(hover));
+        if fill.a() > 0 {
+            p.rect_filled(rect, t.corner_small(), fill);
+        }
+        p.text(pos2(rect.left() + 18.0, rect.center().y), Align2::CENTER_CENTER, icons::HOUSE, w::font(15.0), color);
+        let galley = p.layout_no_wrap(t!("Library home").to_string(), w::font_semibold(13.5), color);
+        p.galley(pos2(rect.left() + 36.0, rect.center().y - galley.size().y / 2.0), galley, color);
+    } else {
+        let base = w::mix(t.raised, t.surface_hover, sel);
+        let fill = w::mix(base, w::mix(t.surface_hover, t.text, 0.12), hover);
+        let color = w::mix(t.text_dim, t.text, sel.max(hover));
+        p.rect_filled(rect, t.corner_small(), fill);
+        let galley = p.layout_no_wrap(format!("{}   {}", icons::HOUSE, t!("Library home")), w::font_semibold(14.0), color);
+        p.galley(rect.center() - galley.size() / 2.0, galley, color);
+    }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -4090,9 +4170,103 @@ fn add_game_button(ui: &mut Ui, t: &Theme, size: f32) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click());
     let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
     let p = ui.painter();
-    p.rect_filled(rect, t.corner_small(), w::mix(t.raised, t.surface_hover, hover));
+    let fill = if t.widget_style == ui::WidgetStyle::Adwaita {
+        t.text.gamma_multiply(0.08 * hover)
+    } else {
+        w::mix(t.raised, t.surface_hover, hover)
+    };
+    if fill.a() > 0 {
+        p.rect_filled(rect, t.corner_small(), fill);
+    }
     p.text(rect.center(), Align2::CENTER_CENTER, icons::PLUS, w::font(16.0), w::mix(t.text_dim, t.text, hover));
     resp.on_hover_text(t!("Add a non-Steam game")).on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+fn adwaita_filter_bar(ui: &mut Ui, t: &Theme, filter: &mut Filter, width: f32) -> Rect {
+    let items = [
+        (Filter::All, t!("All")),
+        (Filter::Installed, t!("Installed")),
+        (Filter::Playing, t!("Played")),
+        (Filter::Favorites, icons::STAR),
+    ];
+    adwaita_filter_bar_with(ui, t, filter, width, items)
+}
+
+fn adwaita_filter_bar_with(ui: &mut Ui, t: &Theme, filter: &mut Filter, width: f32, items: [(Filter, &str); 4]) -> Rect {
+    let (track, _) = ui.allocate_exact_size(vec2(width, 32.0), Sense::hover());
+    ui.painter().rect_filled(track, t.corner_small(), t.text.gamma_multiply(0.06));
+    let inner = track.shrink2(vec2(2.0, 2.0));
+    let font = w::font_medium(12.0);
+    let text_w: [f32; 4] = items.map(|(_, lbl)| ui.painter().layout_no_wrap(lbl.to_string(), font.clone(), t.text).size().x);
+    let gap = 2.0;
+    let avail = (inner.width() - gap * 3.0).max(40.0);
+    let sum: f32 = text_w.iter().sum();
+    let widths: [f32; 4] = if sum <= avail {
+        let pad = (avail - sum) / 4.0;
+        text_w.map(|w| w + pad)
+    } else {
+        let scale = avail / sum.max(1.0);
+        text_w.map(|w| w * scale)
+    };
+    let mut x = inner.left();
+    for (i, (f, lbl)) in items.into_iter().enumerate() {
+        let seg = Rect::from_min_size(pos2(x, inner.top()), vec2(widths[i], inner.height()));
+        let resp = ui.interact(seg, egui::Id::unique(("lib-seg", i)), Sense::click());
+        let active = *filter == f;
+        let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+        let sel = ui.ctx().animate_bool_with_time(resp.id.with("sel"), active, 0.14);
+        let fill = w::mix(t.text.gamma_multiply(0.05 * hover), w::active_fill(t), sel);
+        if fill.a() > 0 {
+            ui.painter().rect_filled(seg, CornerRadius::same(t.corner_small().nw.saturating_sub(1).max(3)), fill);
+        }
+        let color = w::mix(t.text_dim, t.text, sel.max(hover));
+        let mut job = egui::text::LayoutJob::simple_singleline(lbl.to_string(), font.clone(), color);
+        job.wrap = egui::text::TextWrapping::truncate_at_width((seg.width() - 4.0).max(8.0));
+        let g = ui.painter().layout_job(job);
+        let pos = if f == Filter::Favorites && g.mesh_bounds.is_finite() {
+            seg.center() - g.mesh_bounds.center().to_vec2()
+        } else {
+            seg.center() - g.size() * 0.5
+        };
+        ui.painter().galley(pos, g, color);
+        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            *filter = f;
+        }
+        x += widths[i] + gap;
+    }
+    track
+}
+
+fn adwaita_sidebar_action_btn(
+    ui: &mut Ui,
+    t: &Theme,
+    icon: &str,
+    label: &str,
+    badge: usize,
+    active: bool,
+    width: f32,
+) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, 32.0), Sense::click());
+    let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+    let sel = ui.ctx().animate_bool_with_time(resp.id.with("sel"), active, 0.14);
+    let fill = w::mix(t.text.gamma_multiply(0.045 + 0.045 * hover), w::active_fill(t), sel);
+    ui.painter().rect_filled(rect, t.corner_small(), fill);
+    let color = w::mix(t.text_dim, t.text, sel.max(hover));
+    let mut job = egui::text::LayoutJob::simple_singleline(format!("{icon}  {label}"), w::font_medium(12.5), color);
+    let badge_g = (badge > 0).then(|| ui.painter().layout_no_wrap(badge.to_string(), w::font_semibold(10.5), t.on_accent));
+    let badge_w = badge_g.as_ref().map_or(0.0, |g| (g.size().x + 8.0).max(16.0) + 6.0);
+    job.wrap = egui::text::TextWrapping::truncate_at_width((rect.width() - 12.0 - badge_w).max(16.0));
+    let g = ui.painter().layout_job(job);
+    let total_w = g.size().x + badge_w;
+    let x = rect.center().x - total_w * 0.5;
+    ui.painter().galley(pos2(x, rect.center().y - g.size().y * 0.5), g, color);
+    if let Some(bg) = badge_g {
+        let bw = (bg.size().x + 8.0).max(16.0);
+        let brect = Rect::from_center_size(pos2(x + total_w - bw * 0.5, rect.center().y), vec2(bw, 16.0));
+        ui.painter().rect_filled(brect, CornerRadius::same(5), t.accent);
+        ui.painter().galley(brect.center() - bg.size() * 0.5, bg, t.on_accent);
+    }
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// App types the library shows by default. Unknown types count as games.
@@ -4386,7 +4560,7 @@ fn paint_featured_playtime(ui: &mut Ui, t: &Theme, bar_rect: Rect, btn_rect: Rec
     info_ui.spacing_mut().item_spacing.y = 2.0;
     info_ui.label(w::text_semibold(t!("TIME PLAYED").to_uppercase(), 10.5, t.text_dim));
     if let Some(recent) = recent { info_ui.label(w::text(recent, 12.0, t.text_dim)); }
-    info_ui.label(w::text(format!("Total: {played_str}"), 12.0, t.text));
+    info_ui.label(w::text(t!("Total: {time}", time = played_str), 12.0, t.text));
 }
 
 fn paint_horizontal_edge_fade(ui: &Ui, rect: Rect, bg: Color32, offset_x: f32, content_w: f32) {
@@ -5325,7 +5499,7 @@ impl crate::theme_renderer::LibraryHost for Library {
                     w::paint_cover_first(ui, icon, &urls, CornerRadius::ZERO);
                     ui.painter_at(badge).galley(pos2(icon.right() + 5.0, badge.center().y - game_galley.size().y * 0.5), game_galley, t.text_faint);
                     if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                        self.reader = Some(Reader { app: *id, index: *index });
+                        self.reader = Some(Reader { app: *id, index: *index, doc: None });
                     }
                 }
             });
@@ -6104,6 +6278,39 @@ mod themed_library_tests {
         assert_eq!(library.custom_selected, None);
         assert_eq!(library.collections_view, None);
         assert_eq!(library.view_arg(), None);
+    }
+
+    #[test]
+    fn adwaita_sidebar_filter_bar_fits_russian_labels_on_single_row() {
+        let ctx = egui::Context::default();
+        ui::install_fonts(&ctx);
+        let theme = Theme::adwaita(true);
+        theme.apply(&ctx);
+        let mut filter = Filter::All;
+        let mut track = Rect::NOTHING;
+        let items = [
+            (Filter::All, "Все"),
+            (Filter::Installed, "Установлены"),
+            (Filter::Playing, "Запускались"),
+            (Filter::Favorites, icons::STAR),
+        ];
+        let mut out = ctx.run_ui(
+            egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(280.0, 100.0))), ..Default::default() },
+            |ui| {
+                track = super::adwaita_filter_bar_with(ui, &theme, &mut filter, 250.0, items);
+            },
+        );
+        out.textures_delta.clear();
+        assert_eq!(track.width(), 250.0);
+        assert_eq!(track.height(), 32.0);
+        for expected in ["Все", "Установлены", "Запускались"] {
+            let text_shape = out.shapes.iter().find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.job.text == expected => Some(t),
+                _ => None,
+            });
+            let t = text_shape.unwrap_or_else(|| panic!("missing filter label {expected}"));
+            assert!(!t.galley.elided, "label {expected} should fit on one row without truncation");
+        }
     }
 }
 

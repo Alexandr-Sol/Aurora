@@ -371,11 +371,7 @@ impl Store {
             self.open_tag(tag);
         }
         c.horizontal(|ui| {
-            let (win, mac, lin) = it.platforms;
-            let systems: String = [(win, icons::WINDOWS), (mac, icons::APPLE), (lin, icons::LINUX)].iter().filter(|x| x.0).map(|x| x.1).collect::<Vec<_>>().join("  ");
-            if !systems.is_empty() {
-                ui.label(w::text(systems, 13.5, t.text_faint));
-            }
+            w::platform_icons(ui, it.platforms, 13.5, t.text_faint);
             if it.coming_soon {
                 ui.add(egui::Label::new(w::text(format!("{}  {}", icons::CALENDAR, i18n::tr_dyn(&it.release_text)), 12.5, t.accent_text())).truncate().selectable(false));
             } else if it.released > 0 {
@@ -639,7 +635,7 @@ impl Store {
                     let per = (((ui.available_width() + gap) / (250.0 + gap)).floor() as usize).max(1);
                     let cw = (ui.available_width() - gap * (per as f32 - 1.0)) / per as f32;
                     for row in shown.chunks(per) {
-                        if w::skip_offscreen_row(ui, cw * 215.0 / 460.0 + 64.0) {
+                        if w::skip_offscreen_row(ui, cw * 215.0 / 460.0 + super::CARD_FOOTER_H) {
                             ui.add_space(gap);
                             continue;
                         }
@@ -797,21 +793,43 @@ impl Store {
     /// The buy box's buttons, like Steam's: a wishlist heart and one
     /// "Add to Cart" (or "In Cart") button. Gifts are chosen in the cart.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn purchase_actions(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx, id: AppId, package: Option<u32>, name: &str, price: Option<(String, Option<String>, u8)>, owned: bool) {
+    pub(super) fn purchase_actions(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx, id: AppId, package: Option<u32>, name: &str, price: Option<(String, Option<String>, u8)>, owned: bool, compact: bool) {
+        ui.spacing_mut().item_spacing.x = 8.0;
         let wished = self.is_wishlisted(ctx, id);
-        if !owned && w::heart_button(ui, t, wished, if wished { t!("On wishlist") } else { t!("Add to wishlist") }).clicked() {
+        if !owned && w::heart_button_sized(ui, t, wished, if wished { t!("On wishlist") } else { t!("Add to wishlist") }, 44.0).clicked() {
             self.toggle_wishlist(ctx, id, wished);
         }
         let Some(pkg) = package else { return };
         let copies = ctx.state.cart.as_ref().map(|c| c.iter().filter(|l| l.package_id == pkg).count()).unwrap_or(0);
-        ui.add_space(6.0);
+        let inline_price = price.as_ref().filter(|(lbl, _, disc)| *disc == 0 && !lbl.is_empty()).map(|(lbl, _, _)| lbl.as_str());
         if copies > 0 {
-            let label = if copies > 1 { t!("In cart · ×{n}", n = copies).to_string() } else { t!("In cart").to_string() };
+            let label = if copies > 1 {
+                t!("In cart · ×{n}", n = copies).to_string()
+            } else if let Some(p) = inline_price {
+                format!("{}  ·  {p}", t!("In cart"))
+            } else {
+                t!("In cart").to_string()
+            };
             if w::button(ui, t, Some(icons::CART), &label, w::Kind::Play, w::Size::Lg).on_hover_text(t!("Add another copy, or make one a gift")).clicked() {
                 self.cart_popup = Some(CartPopup { app: id, package: pkg, name: name.to_string(), price, owned, waiting: false });
             }
-        } else if w::button(ui, t, Some(icons::CART), t!("Add to cart"), w::Kind::Primary, w::Size::Lg).clicked() {
-            self.add_to_cart(ctx, id, pkg, name, price, owned);
+        } else if compact {
+            let label = inline_price.unwrap_or("");
+            let tip = match inline_price {
+                Some(p) => format!("{} · {p}", t!("Add to cart")),
+                None => t!("Add to cart").to_string(),
+            };
+            if w::button(ui, t, Some(icons::CART), label, w::Kind::Primary, w::Size::Lg).on_hover_text(tip).clicked() {
+                self.add_to_cart(ctx, id, pkg, name, price, owned);
+            }
+        } else {
+            let label = match inline_price {
+                Some(p) => format!("{}  ·  {p}", t!("Add to cart")),
+                None => t!("Add to cart").to_string(),
+            };
+            if w::button(ui, t, Some(icons::CART), &label, w::Kind::Primary, w::Size::Lg).clicked() {
+                self.add_to_cart(ctx, id, pkg, name, price, owned);
+            }
         }
     }
 

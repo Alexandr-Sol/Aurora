@@ -538,7 +538,8 @@ static APNGS: std::sync::Mutex<Option<std::collections::HashMap<String, Apng>>> 
 const APNG_CACHE: usize = 24;
 /// Frames kept per animation (longer ones skip frames) and their largest side.
 const APNG_MAX_FRAMES: usize = 300;
-const APNG_MAX_SIDE: u32 = 256;
+const APNG_MAX_SIDE: u32 = 800;
+const APNG_MAX_RGBA_BYTES: usize = 64 << 20;
 
 const MAX_ANIMATION_DIMENSION: u32 = 4096;
 const MAX_ANIMATION_ALLOC: u64 = 64 << 20;
@@ -659,6 +660,7 @@ fn decode_animation(bytes: &[u8], mut preview: impl FnMut(&[egui::ColorImage], &
     // the frame budget, merge adjacent frames and retain their total delay.
     let mut stride = 1usize;
     let mut seen = 0usize;
+    let mut max_frames = APNG_MAX_FRAMES;
     for frame in frames {
         // Some Steam uploads have malformed trailing metadata after valid
         // frames. Preserve the frames already decoded, as browsers do.
@@ -672,9 +674,9 @@ fn decode_animation(bytes: &[u8], mut preview: impl FnMut(&[egui::ColorImage], &
             continue;
         }
         seen += 1;
-        if images.len() == APNG_MAX_FRAMES {
-            let mut compact_images = Vec::with_capacity(APNG_MAX_FRAMES / 2);
-            let mut compact_delays: Vec<u32> = Vec::with_capacity(APNG_MAX_FRAMES / 2);
+        if images.len() >= max_frames {
+            let mut compact_images = Vec::with_capacity(max_frames / 2);
+            let mut compact_delays: Vec<u32> = Vec::with_capacity(max_frames / 2);
             for (i, (image, delay)) in images.drain(..).zip(delays.drain(..)).enumerate() {
                 if i % 2 == 0 { compact_images.push(image); compact_delays.push(delay); }
                 else if let Some(last) = compact_delays.last_mut() { *last = last.saturating_add(delay); }
@@ -688,6 +690,10 @@ fn decode_animation(bytes: &[u8], mut preview: impl FnMut(&[egui::ColorImage], &
         if w.max(h) > APNG_MAX_SIDE {
             let k = APNG_MAX_SIDE as f32 / w.max(h) as f32;
             buf = image::imageops::resize(&buf, ((w as f32 * k) as u32).max(1), ((h as f32 * k) as u32).max(1), image::imageops::FilterType::Triangle);
+        }
+        if images.is_empty() {
+            let frame_bytes = (buf.width() as usize * buf.height() as usize * 4).max(1);
+            max_frames = (APNG_MAX_RGBA_BYTES / frame_bytes).clamp(2, APNG_MAX_FRAMES);
         }
         images.push(egui::ColorImage::from_rgba_unmultiplied([buf.width() as usize, buf.height() as usize], buf.as_raw()));
         delays.push(delay);
@@ -841,7 +847,8 @@ pub fn picture_fit_width(ui: &mut Ui, t: &Theme, url: &str, width: f32, max_heig
     };
     match texture {
         Ok(egui::load::TexturePoll::Ready { texture }) if texture.size.x > 0.0 => {
-            let mut size = vec2(width, width * texture.size.y / texture.size.x);
+            let draw_w = width.min(texture.size.x);
+            let mut size = vec2(draw_w, draw_w * texture.size.y / texture.size.x);
             if size.y > max_height {
                 size = vec2(max_height * texture.size.x / texture.size.y, max_height);
             }
@@ -1122,7 +1129,11 @@ fn button_impl(
         };
         let fill = if pressed { mix(fill, Color32::BLACK, 0.12) } else { fill };
         let fill = if enabled { fill } else { fill.gamma_multiply(0.45) };
-        let r = t.corner_small();
+        let r = if t.widget_style == WidgetStyle::Adwaita && size == Size::Lg && kind == Kind::Play {
+            CornerRadius::same((h * 0.5).round() as u8)
+        } else {
+            t.corner_small()
+        };
         // Flat: one fill, no drop shadow, no gloss.
         let p = ui.painter();
         let native = t.widget_style == WidgetStyle::Adwaita
@@ -1218,7 +1229,68 @@ pub fn icon_button(ui: &mut Ui, t: &Theme, icon: &str, tooltip: &str, active: bo
 
 /// Wishlist toggle button with a heart icon.
 pub fn heart_button(ui: &mut Ui, t: &Theme, on: bool, tooltip: &str) -> Response {
-    icon_button(ui, t, crate::icons::HEART, tooltip, on, 0)
+    heart_button_sized(ui, t, on, tooltip, 32.0)
+}
+
+/// Wishlist toggle button at a specific size, with a visible container and
+/// distinct active rose/red state.
+pub fn heart_button_sized(ui: &mut Ui, t: &Theme, on: bool, tooltip: &str, size: f32) -> Response {
+    let size = control_height(t, size);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
+    let enabled = ui.is_enabled();
+    let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered() && enabled, 0.12);
+    let sel = ui.ctx().animate_bool_with_time(resp.id.with("sel"), on, 0.14);
+    let p = ui.painter();
+    let base = if t.widget_style == WidgetStyle::Adwaita { control_fill(t) } else { t.raised };
+    let heart_red = if t.dark { Color32::from_rgb(0xF6, 0x61, 0x51) } else { Color32::from_rgb(0xC0, 0x1C, 0x28) };
+    let active_bg = heart_red.gamma_multiply(if t.dark { 0.22 } else { 0.14 });
+    let bg = mix(mix(base, t.surface_hover, hover), active_bg, sel);
+    let bg = if enabled { bg } else { bg.gamma_multiply(0.5) };
+    p.rect_filled(rect, t.corner_small(), bg);
+    if sel > 0.01 {
+        p.rect_stroke(rect, t.corner_small(), Stroke::new(1.0, heart_red.gamma_multiply(0.55 * sel)), StrokeKind::Inside);
+    }
+    let color = mix(mix(t.text_dim, t.text, hover), heart_red, sel);
+    let color = if enabled { color } else { color.gamma_multiply(0.45) };
+    p.text(rect.center(), Align2::CENTER_CENTER, crate::icons::HEART, font((size * 0.46).clamp(14.0, 18.0)), color);
+    focus_ring(ui, t, &resp, rect);
+    resp.on_hover_text(tooltip).on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Filled 2×2 Windows logo squares centered inside `rect`.
+pub fn paint_windows_icon(p: &egui::Painter, rect: Rect, color: Color32) {
+    let s = rect.width().min(rect.height()).round();
+    let gap = (s * 0.16).clamp(1.2, 2.5).round();
+    let cell = ((s - gap) * 0.5).max(1.0);
+    let total = cell * 2.0 + gap;
+    let origin = rect.center() - vec2(total * 0.5, total * 0.5);
+    for row in 0..2 {
+        for col in 0..2 {
+            let min = origin + vec2(col as f32 * (cell + gap), row as f32 * (cell + gap));
+            p.rect_filled(Rect::from_min_size(min, vec2(cell, cell)), CornerRadius::ZERO, color);
+        }
+    }
+}
+
+/// Platform icons (Windows filled squares, macOS, Linux) in a tight row.
+pub fn platform_icons(ui: &mut Ui, platforms: (bool, bool, bool), size: f32, color: Color32) {
+    let (win, mac, lin) = platforms;
+    if !(win || mac || lin) {
+        return;
+    }
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        if win {
+            let (r, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
+            paint_windows_icon(ui.painter(), r.shrink(size * 0.12), color);
+        }
+        if mac {
+            ui.label(text(crate::icons::APPLE, size, color));
+        }
+        if lin {
+            ui.label(text(crate::icons::LINUX, size, color));
+        }
+    });
 }
 
 /// [`icon_button`] at another size (the header uses larger controls).
@@ -1924,11 +1996,15 @@ fn section_impl(ui: &mut Ui, t: &Theme, title: &str, count: Option<usize>, actio
         }
         if let Some(a) = action {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let r = ui.add(egui::Label::new(text_medium(a, 13.0, t.text_dim)).sense(Sense::click()));
-                if r.hovered() {
-                    ui.painter().hline(r.rect.x_range(), r.rect.bottom(), Stroke::new(1.0, t.text_dim));
+                if t.widget_style == WidgetStyle::Adwaita {
+                    clicked = button(ui, t, None, a, Kind::Ghost, Size::Sm).clicked();
+                } else {
+                    let r = ui.add(egui::Label::new(text_medium(a, 13.0, t.text_dim)).sense(Sense::click()));
+                    if r.hovered() {
+                        ui.painter().hline(r.rect.x_range(), r.rect.bottom(), Stroke::new(1.0, t.text_dim));
+                    }
+                    clicked = r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
                 }
-                clicked = r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
             });
         }
     });
@@ -2342,6 +2418,37 @@ mod markup_tests {
     }
 
     #[test]
+    fn gif_preserves_640x360_resolution_without_crushing_to_256() {
+        let mut bytes = Vec::new();
+        {
+            let mut encoder = image::codecs::gif::GifEncoder::new(&mut bytes);
+            for color in [[255, 0, 0, 255], [0, 255, 0, 255]] {
+                let image = image::RgbaImage::from_pixel(640, 360, image::Rgba(color));
+                encoder.encode_frame(image::Frame::from_parts(image, 0, 0, image::Delay::from_numer_denom_ms(100, 1))).unwrap();
+            }
+        }
+        let (frames, delays) = super::decode_apng(&bytes).unwrap();
+        assert_eq!(frames.len(), 2);
+        assert_eq!(frames[0].size, [640, 360]);
+        assert_eq!(delays, [100, 100]);
+    }
+
+    #[test]
+    fn large_gif_compacts_frames_within_rgba_memory_budget() {
+        let mut bytes = Vec::new();
+        {
+            let mut encoder = image::codecs::gif::GifEncoder::new(&mut bytes);
+            for i in 0..60 {
+                let image = image::RgbaImage::from_pixel(800, 450, image::Rgba([i as u8, 0, 0, 255]));
+                encoder.encode_frame(image::Frame::from_parts(image, 0, 0, image::Delay::from_numer_denom_ms(20, 1))).unwrap();
+            }
+        }
+        let (frames, delays) = super::decode_apng(&bytes).unwrap();
+        assert!(frames.len() * 800 * 450 * 4 <= super::APNG_MAX_RGBA_BYTES);
+        assert_eq!(delays.iter().sum::<u32>(), 1200);
+    }
+
+    #[test]
     fn mix_preserves_translucent_endpoints_and_premultiplied_midpoint() {
         let a = egui::Color32::from_rgba_premultiplied(20, 40, 60, 80);
         let b = egui::Color32::from_rgba_premultiplied(100, 120, 140, 160);
@@ -2415,6 +2522,36 @@ mod markup_tests {
             _ => false,
         });
         assert!(!has_harsh_outline, "slider thumb should not draw a harsh text-colored outline");
+    }
+
+    #[test]
+    fn heart_button_has_visible_inactive_and_distinct_active_fill_and_windows_icon_has_four_squares() {
+        let ctx = egui::Context::default();
+        crate::install_fonts(&ctx);
+        let theme = crate::Theme::adwaita(true);
+        theme.apply(&ctx);
+        let rect_fill = |on: bool| {
+            let mut out = ctx.run_ui(Default::default(), |ui| {
+                super::heart_button_sized(ui, &theme, on, "Wishlist", 44.0);
+            });
+            out.textures_delta.clear();
+            out.shapes.iter().find_map(|s| match &s.shape {
+                egui::Shape::Rect(r) if r.rect.height() >= 44.0 => Some(r.fill),
+                _ => None,
+            }).expect("heart button fill rect")
+        };
+        let off_fill = rect_fill(false);
+        let on_fill = rect_fill(true);
+        assert_ne!(off_fill, egui::Color32::TRANSPARENT);
+        assert_ne!(off_fill, on_fill);
+
+        let mut icon_out = ctx.run_ui(Default::default(), |ui| {
+            let (r, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+            super::paint_windows_icon(ui.painter(), r, theme.text_dim);
+        });
+        icon_out.textures_delta.clear();
+        let squares = icon_out.shapes.iter().filter(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.fill == theme.text_dim)).count();
+        assert_eq!(squares, 4);
     }
 
     #[test]

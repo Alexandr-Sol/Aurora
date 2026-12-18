@@ -59,7 +59,9 @@ pub struct GameEvent {
     /// Header image shown above the post.
     pub header: Option<String>,
     pub body: Vec<Block>,
+    pub raw_body: String,
     pub summary: String,
+    pub subtitle: Option<String>,
     pub votes_up: u32,
     pub comments: u32,
 }
@@ -136,7 +138,12 @@ impl From<RawEvent> for GameEvent {
         let image = |list: &[Option<String>]| {
             list.iter().flatten().find(|s| !s.is_empty()).map(|s| format!("{CLAN_IMAGES}/{clan}/{s}"))
         };
-        let body = parse_bbcode(&e.announcement_body.body);
+        let raw_body = e
+            .announcement_body
+            .body
+            .replace("{STEAM_CLAN_LOC_IMAGE}", CLAN_IMAGES)
+            .replace("{STEAM_CLAN_IMAGE}", CLAN_IMAGES);
+        let body = parse_bbcode(&raw_body);
         let summary = body
             .iter()
             .find_map(|b| match b {
@@ -144,15 +151,26 @@ impl From<RawEvent> for GameEvent {
                 _ => None,
             })
             .unwrap_or_default();
+        let title = if e.announcement_body.headline.is_empty() { e.event_name } else { e.announcement_body.headline };
+        let subtitle = json
+            .localized_subtitle
+            .iter()
+            .flatten()
+            .map(|s| s.trim())
+            .find(|s| !s.is_empty())
+            .filter(|s| *s != title.trim())
+            .map(str::to_string);
         GameEvent {
             gid: e.gid,
-            title: if e.announcement_body.headline.is_empty() { e.event_name } else { e.announcement_body.headline },
+            title,
             kind: EventKind::from_id(e.event_type),
             time: e.rtime32_start_time,
             capsule: image(&json.localized_capsule_image),
             header: image(&json.localized_title_image),
             body,
+            raw_body,
             summary,
+            subtitle,
             votes_up: e.votes_up as u32,
             comments: e.comment_count as u32,
         }
@@ -323,6 +341,8 @@ struct RawEventJson {
     localized_capsule_image: Vec<Option<String>>,
     #[serde(default)]
     localized_title_image: Vec<Option<String>>,
+    #[serde(default)]
+    localized_subtitle: Vec<Option<String>>,
 }
 
 #[derive(Deserialize)]
@@ -380,5 +400,22 @@ mod tests {
     fn rejects_non_http_bbcode_images_and_bad_youtube_ids() {
         let b = parse_bbcode(r#"[img]file://attacker/share/pwn.png[/img][img src="file:///etc/passwd"][/img][img]https://ok.example/a.png[/img][previewyoutube="bad&list=evil"][/previewyoutube]"#);
         assert_eq!(b, vec![Block::Image("https://ok.example/a.png".into())]);
+    }
+
+    #[test]
+    fn parses_localized_subtitle_from_raw_event_json() {
+        let raw: RawEvent = serde_json::from_str(
+            r#"{
+                "gid": "123",
+                "event_name": "Release",
+                "event_type": 14,
+                "rtime32_start_time": 1700000000,
+                "jsondata": "{\"localized_subtitle\": [null, \"Mark your calendars!\"]}",
+                "announcement_body": { "clanid": 42, "headline": "1.0 Date", "body": "Hello" }
+            }"#,
+        )
+        .unwrap();
+        let ev = GameEvent::from(raw);
+        assert_eq!(ev.subtitle.as_deref(), Some("Mark your calendars!"));
     }
 }

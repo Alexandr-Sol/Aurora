@@ -259,6 +259,7 @@ pub struct NodeStyle {
     pub font_weight: Option<FontWeight>,
     pub uppercase: Option<bool>,
     pub align: Option<AlignMode>,
+    pub when: Option<String>,
 }
 
 /// Maximum nesting depth for a declarative menu submenu.
@@ -725,6 +726,69 @@ pub enum Node {
         #[serde(default)]
         children: Vec<Node>,
     },
+}
+
+/// Evaluates a simple layout visibility expression (`"key=value"`, `"key!=value"`,
+/// or `"key"`) against the resolved theme option values.
+pub fn eval_when(expr: &str, options: &std::collections::BTreeMap<String, crate::OptionValue>) -> bool {
+    let expr = expr.trim();
+    if expr.is_empty() {
+        return true;
+    }
+    let matches_val = |key: &str, expected: &str| match options.get(key.trim()) {
+        Some(crate::OptionValue::Text(v)) => v == expected,
+        Some(crate::OptionValue::Bool(b)) => (expected == "true") == *b,
+        _ => false,
+    };
+    if let Some((k, v)) = expr.split_once("!=") {
+        return !matches_val(k, v.trim());
+    }
+    if let Some((k, v)) = expr.split_once('=') {
+        return matches_val(k, v.trim());
+    }
+    match options.get(expr) {
+        Some(crate::OptionValue::Bool(b)) => *b,
+        Some(crate::OptionValue::Text(s)) => {
+            !s.is_empty() && !matches!(s.as_str(), "false" | "hidden" | "none" | "off")
+        }
+        _ => false,
+    }
+}
+
+impl Node {
+    /// Returns the [`NodeStyle`] attached to this node.
+    pub fn style(&self) -> Option<&NodeStyle> {
+        Some(match self {
+            Self::Panel { style, .. }
+            | Self::Row { style, .. }
+            | Self::Col { style, .. }
+            | Self::Box { style, .. }
+            | Self::Scroll { style, .. }
+            | Self::Spacer { style, .. }
+            | Self::Divider { style, .. }
+            | Self::Logo { style, .. }
+            | Self::Text { style, .. }
+            | Self::Button { style, .. }
+            | Self::Menu { style, .. }
+            | Self::NavTabs { style, .. }
+            | Self::BackForward { style, .. }
+            | Self::WindowControls { style, .. }
+            | Self::Account { style, .. }
+            | Self::Wallet { style, .. }
+            | Self::Notifications { style, .. }
+            | Self::FriendsButton { style, .. }
+            | Self::DownloadsBar { style, .. }
+            | Self::FriendsDrawer { style, .. }
+            | Self::PageContent { style }
+            | Self::LibrarySearch { style, .. }
+            | Self::LibraryFilters { style, .. }
+            | Self::LibraryList { style, .. }
+            | Self::WhatsNewShelf { style, .. }
+            | Self::RecentGamesShelf { style, .. }
+            | Self::AllGamesGrid { style, .. }
+            | Self::LibraryHomeOrDetail { style, .. } => style,
+        })
+    }
 }
 
 /// Top-level declarative layout tree for a theme (`layout.toml` or inline `[layout]`).

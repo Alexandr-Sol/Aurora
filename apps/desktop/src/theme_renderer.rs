@@ -376,6 +376,11 @@ pub(crate) fn panel_window_rounding(ui: &Ui, side: PanelSide) -> CornerRadius {
 }
 
 fn render_shell_node(rctx: &mut ShellRenderCtx<'_, '_, '_>, ui: &mut Ui, node: &Node) {
+    if let Some(expr) = node.style().and_then(|s| s.when.as_deref())
+        && !themes::eval_when(expr, &rctx.resolved.option_values)
+    {
+        return;
+    }
     let t = rctx.t.clone();
     match node {
         Node::Panel { side, size, resizable, drag_window, style, children } => {
@@ -541,7 +546,13 @@ fn render_shell_node(rctx: &mut ShellRenderCtx<'_, '_, '_>, ui: &mut Ui, node: &
         }
 
         Node::Button { label, icon, action, style } => {
-            let mut resp = render_styled_button(ui, &t, label, icon.as_deref(), style);
+            let active = match action.as_str() {
+                "open_friends" => rctx.app.friends_window.open,
+                "toggle_friends_drawer" => rctx.app.prefs.friends_open,
+                "navigate:downloads" => rctx.app.prefs.page == "downloads",
+                _ => false,
+            };
+            let mut resp = render_styled_button_active(ui, &t, label, icon.as_deref(), style, active);
             if action == "open_friends" && rctx.app.state.total_unread() > 0 {
                 let c = pos2(resp.rect.right() - 5.0, resp.rect.top() + 5.0);
                 ui.painter().circle_filled(c, 3.5, t.accent);
@@ -702,6 +713,7 @@ fn render_shell_node(rctx: &mut ShellRenderCtx<'_, '_, '_>, ui: &mut Ui, node: &
             };
             let (rect, resp) = ui.allocate_exact_size(vec2(w_px, sz), Sense::click());
             let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+            let is_open = ui.ctx().data(|d| d.get_temp::<bool>(resp.id.with("notifications-open"))).unwrap_or(false);
             let radius = style.radius.map(CornerRadius::same).unwrap_or_else(|| t.corner_small());
             let base_bg = style.bg.map(|c| c.resolve(&t)).unwrap_or(t.raised);
             let hover_bg = style.hover_bg.map(|c| c.resolve(&t)).unwrap_or(t.surface_hover);
@@ -709,6 +721,8 @@ fn render_shell_node(rctx: &mut ShellRenderCtx<'_, '_, '_>, ui: &mut Ui, node: &
             let bg = if let Some(hi) = highlight_unread_bg.filter(|_| badge > 0) {
                 let hi = hi.resolve(&t);
                 w::mix(hi, w::mix(hi, Color32::WHITE, 0.14), hover)
+            } else if is_open {
+                style.active_bg.map(|c| c.resolve(&t)).unwrap_or(hover_bg)
             } else {
                 w::mix(base_bg, hover_bg, hover)
             };
@@ -1189,6 +1203,10 @@ fn apply_size_style(ui: &mut Ui, style: &NodeStyle, fill_width: bool) {
 }
 
 fn render_styled_button(ui: &mut Ui, t: &Theme, label: &str, icon: Option<&str>, style: &NodeStyle) -> egui::Response {
+    render_styled_button_active(ui, t, label, icon, style, false)
+}
+
+fn render_styled_button_active(ui: &mut Ui, t: &Theme, label: &str, icon: Option<&str>, style: &NodeStyle, active: bool) -> egui::Response {
     let fs = style.font_size.unwrap_or(12.5);
     let font = font_for(style.font_weight, fs);
     let raw = if label.is_empty() { String::new() } else { i18n::tr_dyn(label) };
@@ -1223,7 +1241,7 @@ fn render_styled_button(ui: &mut Ui, t: &Theme, label: &str, icon: Option<&str>,
     let is_circle = (rect.width() - rect.height()).abs() < 0.5 && f32::from(radius.nw) >= rect.width() * 0.5 - 0.5;
     let base_bg = style.bg.map(|c| c.resolve(t)).unwrap_or(Color32::TRANSPARENT);
     let hover_bg = style.hover_bg.map(|c| c.resolve(t)).unwrap_or(t.surface_hover.gamma_multiply(0.7));
-    let fill = if pressed { style.active_bg.map(|c| c.resolve(t)).unwrap_or(hover_bg) } else { w::mix(base_bg, hover_bg, hover) };
+    let fill = if pressed || active { style.active_bg.map(|c| c.resolve(t)).unwrap_or(hover_bg) } else { w::mix(base_bg, hover_bg, hover) };
     if fill != Color32::TRANSPARENT {
         if is_circle {
             ui.painter().circle_filled(rect.center(), rect.width() * 0.5, fill);
@@ -1251,7 +1269,7 @@ fn render_styled_button(ui: &mut Ui, t: &Theme, label: &str, icon: Option<&str>,
     }
     let base_fg = style.color.map(|c| c.resolve(t)).unwrap_or(t.text_dim);
     let hover_fg = style.hover_color.map(|c| c.resolve(t)).unwrap_or(t.text);
-    let fg = if pressed { style.active_color.map(|c| c.resolve(t)).unwrap_or(hover_fg) } else { w::mix(base_fg, hover_fg, hover) };
+    let fg = if pressed || active { style.active_color.map(|c| c.resolve(t)).unwrap_or(hover_fg) } else { w::mix(base_fg, hover_fg, hover) };
     if icon == Some("grid") && label.is_empty() {
         // Draw crisp 2x2 squares directly (Steam Collections icon, never misses a font glyph).
         let c = rect.center();

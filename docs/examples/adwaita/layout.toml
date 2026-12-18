@@ -11,26 +11,31 @@ style = { bg = "$bg", border_bottom = { width = 1, color = "$border" } }
 [[shell.children]]
 type = "row"
 align = "center"
-style = { height = 38, padding = [4, 8], gap = 6 }
+style = { height = 38, padding = [4, 10], gap = 6 }
 
 [[shell.children.children]]
-type = "notifications"
+type = "back_forward"
 size = 34
-style = { width = 34, radius = 6, bg = "transparent", hover_bg = "$surface_hover", color = "$text", hover_color = "$text", font_size = 16 }
-
-[[shell.children.children]]
-type = "button"
-label = ""
-icon = "chats"
-action = "open_friends"
-style = { width = 34, height = 34, radius = 6, bg = "transparent", hover_bg = "$surface_hover", color = "$text", hover_color = "$text", font_size = 16 }
+style = { when = "header_nav=left", color = "$text", hover_color = "$text", font_size = 16 }
 
 [[shell.children.children]]
 type = "button"
 label = ""
 icon = "download"
 action = "navigate:downloads"
-style = { width = 34, height = 34, radius = 6, bg = "transparent", hover_bg = "$surface_hover", color = "$text", hover_color = "$text", font_size = 16 }
+style = { when = "header_downloads=left", width = 34, height = 34, radius = 6, bg = "transparent", hover_bg = "$surface_hover", active_bg = "$text@0.10", color = "$text", hover_color = "$text", font_size = 16 }
+
+[[shell.children.children]]
+type = "button"
+label = ""
+icon = "users"
+action = "open_friends"
+style = { when = "header_friends=left", width = 34, height = 34, radius = 6, bg = "transparent", hover_bg = "$surface_hover", active_bg = "$text@0.10", color = "$text", hover_color = "$text", font_size = 16 }
+
+[[shell.children.children]]
+type = "notifications"
+size = 34
+style = { when = "header_notifications=left", width = 34, radius = 6, bg = "transparent", hover_bg = "$surface_hover", active_bg = "$text@0.10", color = "$text", hover_color = "$text", font_size = 16 }
 
 [[shell.children.children]]
 type = "spacer"
@@ -50,6 +55,30 @@ style = { height = 32, radius = 6, font_size = 13, font_weight = "bold", color =
 [[shell.children.children]]
 type = "spacer"
 flex = true
+
+[[shell.children.children]]
+type = "back_forward"
+size = 34
+style = { when = "header_nav=right", color = "$text", hover_color = "$text", font_size = 16 }
+
+[[shell.children.children]]
+type = "button"
+label = ""
+icon = "download"
+action = "navigate:downloads"
+style = { when = "header_downloads=right", width = 34, height = 34, radius = 6, bg = "transparent", hover_bg = "$surface_hover", active_bg = "$text@0.10", color = "$text", hover_color = "$text", font_size = 16 }
+
+[[shell.children.children]]
+type = "button"
+label = ""
+icon = "users"
+action = "open_friends"
+style = { when = "header_friends=right", width = 34, height = 34, radius = 6, bg = "transparent", hover_bg = "$surface_hover", active_bg = "$text@0.10", color = "$text", hover_color = "$text", font_size = 16 }
+
+[[shell.children.children]]
+type = "notifications"
+size = 34
+style = { when = "header_notifications=right", width = 34, radius = 6, bg = "transparent", hover_bg = "$surface_hover", active_bg = "$text@0.10", color = "$text", hover_color = "$text", font_size = 16 }
 
 [[shell.children.children]]
 type = "menu"

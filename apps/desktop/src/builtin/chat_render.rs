@@ -90,8 +90,12 @@ pub fn collect_urls(text: &str, media: &[ChatMedia]) -> Vec<String> {
     urls
 }
 
-fn open_lightbox(ctx: &egui::Context, url: String, label: Option<String>) {
+pub(crate) fn open_lightbox(ctx: &egui::Context, url: String, label: Option<String>) {
     ctx.data_mut(|d| d.insert_temp(lightbox_id(), Some(ChatLightbox { url, label })));
+}
+
+pub(crate) fn is_lightbox_open(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<Option<ChatLightbox>>(lightbox_id())).flatten().is_some()
 }
 
 fn media_context_menu(resp: egui::Response, url: &str) {

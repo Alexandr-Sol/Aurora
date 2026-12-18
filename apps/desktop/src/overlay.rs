@@ -1461,7 +1461,7 @@ fn top_strip(app: &mut SteamApp, ui: &mut Ui, t: &Theme, open_t: f32) {
         app.overlay.close();
     }
     let fps_on = app.prefs.fps_counter != crate::builtin::settings::FpsCorner::Off;
-    let fps_btn = w::icon_button(&mut r, t, icons::CHART_BAR, t!("In-game FPS counter"), fps_on, 0);
+    let fps_btn = w::chip(&mut r, t, "FPS", fps_on).on_hover_text(t!("In-game FPS counter"));
     egui::Popup::from_toggle_button_response(&fps_btn)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .width(260.0)
@@ -2355,16 +2355,19 @@ fn fps_hud(app: &SteamApp, ctx: &egui::Context, _t: &Theme) {
                 .show(ui, |ui| {
                     ui.add(
                         egui::Label::new(
-                            egui::RichText::new(format!("{fps} FPS"))
-                                .font(w::font_bold(13.0))
-                                .color(fg)
-                                .monospace(),
+                            egui::RichText::new(fps_hud_text(fps))
+                                .font(egui::FontId::monospace(13.0))
+                                .color(fg),
                         )
                         .wrap_mode(egui::TextWrapMode::Extend)
                         .selectable(false),
                     );
                 });
         });
+}
+
+fn fps_hud_text(fps: u32) -> String {
+    format!("{fps:>3} FPS")
 }
 
 #[cfg(test)]
@@ -2378,6 +2381,22 @@ mod win_path_tests {
         assert!(!win_exe_in_dir(r"C:\Games\App2\game.exe", r"C:\Games\App"));
         assert!(!win_exe_in_dir(r"C:\Games\App", r"C:\Games\App"));
         assert!(!win_exe_in_dir(r"C:\Games\App\game.exe", ""));
+    }
+
+    #[test]
+    fn fps_hud_keeps_constant_width_between_two_and_three_digits() {
+        let a = super::fps_hud_text(60);
+        let b = super::fps_hud_text(144);
+        assert_eq!(a.chars().count(), b.chars().count());
+        let ctx = egui::Context::default();
+        ui::install_fonts(&ctx);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let font = egui::FontId::monospace(13.0);
+            let wa = ui.painter().layout_no_wrap(a.clone(), font.clone(), egui::Color32::WHITE).size().x;
+            let wb = ui.painter().layout_no_wrap(b.clone(), font, egui::Color32::WHITE).size().x;
+            assert!((wa - wb).abs() < 0.01, "expected equal widths, got {wa} vs {wb}");
+        });
+        out.textures_delta.clear();
     }
 }
 

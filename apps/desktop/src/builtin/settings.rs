@@ -192,7 +192,6 @@ impl Extension for Settings {
                 ui.add_space(12.0);
                 ui.scope(|ui| {
                     ui.spacing_mut().scroll.bar_width = 6.0;
-                    ui.spacing_mut().scroll.bar_outer_margin = 2.0;
                     egui::ScrollArea::vertical().show(ui, |ui| {
                         for entry in SECTIONS {
                             let Some((s, icon, label)) = entry else {
@@ -760,7 +759,7 @@ fn appearance(
         ui,
         t,
         t!("Appearance"),
-        Some("Install and manage declarative theme packages (.zip / .aurora-theme)."),
+        Some(t!("Install and manage declarative theme packages (.zip / .aurora-theme).")),
     );
 
     let (themes_dir, mut hot_reload, last_error, active_id, script_error, missing_bundled) = {
@@ -785,9 +784,9 @@ fn appearance(
         ui.set_width(ui.available_width());
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            if w::button(ui, t, Some(icons::PACKAGE), "Install Theme…", w::Kind::Primary, w::Size::Md).clicked() {
+            if w::button(ui, t, Some(icons::PACKAGE), t!("Install Theme…"), w::Kind::Primary, w::Size::Md).clicked() {
                 if let Some(zip_path) = rfd::FileDialog::new()
-                    .add_filter("Aurora Theme", &["zip", "aurora-theme"])
+                    .add_filter(t!("Aurora Theme"), &["zip", "aurora-theme"])
                     .pick_file()
                 {
                     match themes::install_zip(&zip_path, &themes_dir) {
@@ -798,22 +797,22 @@ fn appearance(
                                 st.manager.scan();
                             }
                             ctx.act(Action::ActivateTheme(Some(meta.id.clone())));
-                            ctx.toast(format!("Installed and activated \"{}\"", meta.name));
+                            ctx.toast(t!("Installed and activated {name}", name = meta.name));
                         }
-                        Err(e) => ctx.toast(format!("Install failed: {e}")),
+                        Err(e) => ctx.toast(t!("Install failed: {error}", error = e)),
                     }
                 }
             }
-            if w::button(ui, t, Some(icons::FOLDER), "Open Themes Folder", w::Kind::Secondary, w::Size::Md).clicked() {
+            if w::button(ui, t, Some(icons::FOLDER), t!("Open Themes Folder"), w::Kind::Secondary, w::Size::Md).clicked() {
                 let _ = std::fs::create_dir_all(&themes_dir);
                 local::open_folder(&themes_dir);
             }
-            if w::button(ui, t, Some(icons::REFRESH), "Reload", w::Kind::Ghost, w::Size::Md).clicked() {
+            if w::button(ui, t, Some(icons::REFRESH), t!("Reload"), w::Kind::Ghost, w::Size::Md).clicked() {
                 ctx.act(Action::ReloadThemes);
-                ctx.toast("Themes reloaded");
+                ctx.toast(t!("Themes reloaded"));
             }
             if !missing_bundled.is_empty()
-                && w::button(ui, t, Some(icons::DOWNLOAD), "Restore Built-in Themes", w::Kind::Ghost, w::Size::Md).clicked()
+                && w::button(ui, t, Some(icons::DOWNLOAD), t!("Restore Built-in Themes"), w::Kind::Ghost, w::Size::Md).clicked()
             {
                 let res = {
                     let mut st = themes_state.lock().unwrap();
@@ -823,10 +822,10 @@ fn appearance(
                     Ok(restored) => {
                         ctx.act(Action::ReloadThemes);
                         if !restored.is_empty() {
-                            ctx.toast(format!("Restored {} built-in theme(s)", restored.len()));
+                            ctx.toast(t!("Restored {n} built-in theme(s)", n = restored.len()));
                         }
                     }
-                    Err(e) => ctx.toast(format!("Restore failed: {e}")),
+                    Err(e) => ctx.toast(t!("Restore failed: {error}", error = e)),
                 }
             }
             ui.add_space(6.0);
@@ -834,17 +833,17 @@ fn appearance(
                 let mut st = themes_state.lock().unwrap();
                 st.hot_reload = hot_reload;
             }
-            ui.label(w::text_medium("Hot-Reload", 13.0, t.text_dim));
+            ui.label(w::text_medium(t!("Hot-Reload"), 13.0, t.text_dim));
         });
     });
 
     if let Some(err) = last_error {
         ui.add_space(10.0);
-        theme_warning_banner(ui, t, "Theme error", &err);
+        theme_warning_banner(ui, t, t!("Theme error"), &err);
     }
     if let Some(err) = script_error {
         ui.add_space(10.0);
-        theme_warning_banner(ui, t, "theme.rhai script error", &err);
+        theme_warning_banner(ui, t, t!("theme.rhai script error"), &err);
     }
 
     ui.add_space(16.0);
@@ -867,15 +866,15 @@ fn appearance(
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.horizontal(|ui| {
-                        ui.label(w::text_semibold("Default (Aurora)", 15.0, t.text));
+                        ui.label(w::text_semibold(t!("Default (Aurora)"), 15.0, t.text));
                         if default_active {
-                            ui.label(w::text_semibold(format!("{} Active", icons::CHECK), 12.0, t.play));
+                            ui.label(w::text_semibold(format!("{} {}", icons::CHECK, t!("Active")), 12.0, t.play));
                         }
                     });
-                    ui.label(w::text("Aurora's built-in default interface and layout.", 12.5, t.text_dim));
+                    ui.label(w::text(t!("Aurora's built-in default interface and layout."), 12.5, t.text_dim));
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if !default_active && w::button(ui, t, Some(icons::CHECK), "Activate", w::Kind::Secondary, w::Size::Sm).clicked() {
+                    if !default_active && w::button(ui, t, Some(icons::CHECK), t!("Activate"), w::Kind::Secondary, w::Size::Sm).clicked() {
                         ctx.act(Action::ActivateTheme(None));
                     }
                 });
@@ -891,7 +890,7 @@ fn appearance(
     };
 
     ui.horizontal(|ui| {
-        ui.label(w::text_semibold("Installed Themes", 15.0, t.text));
+        ui.label(w::text_semibold(t!("Installed Themes"), 15.0, t.text));
         w::count_pill(ui, t, installed.len());
     });
     ui.add_space(8.0);
@@ -901,8 +900,8 @@ fn appearance(
             ui,
             t,
             icons::PALETTE,
-            "No themes installed yet",
-            "Click \"Install Theme…\" above to install a .zip or .aurora-theme package.",
+            t!("No themes installed yet"),
+            t!("Click 'Install Theme…' above to install a .zip or .aurora-theme package."),
         );
     } else {
         let mut uninstall_id: Option<String> = None;
@@ -930,20 +929,20 @@ fn appearance(
                                     ui.label(w::text(format!("v{}", item.manifest.meta.version), 11.5, t.text_faint));
                                 }
                                 if themes::is_bundled_theme(id) {
-                                    ui.label(w::text("built-in", 11.5, t.text_faint));
+                                    ui.label(w::text(t!("built-in"), 11.5, t.text_faint));
                                 }
                                 if item.has_layout {
-                                    ui.label(w::text("layout", 11.5, t.text_faint));
+                                    ui.label(w::text(t!("layout"), 11.5, t.text_faint));
                                 }
                                 if item.has_script {
                                     ui.label(w::text(format!("{} rhai", icons::SPARKLE), 11.5, t.accent_text()));
                                 }
                                 if is_active {
-                                    ui.label(w::text_semibold(format!("{} Active", icons::CHECK), 12.0, t.play));
+                                    ui.label(w::text_semibold(format!("{} {}", icons::CHECK, t!("Active")), 12.0, t.play));
                                 }
                             });
                             if !item.manifest.meta.author.is_empty() {
-                                ui.label(w::text(format!("by {}", item.manifest.meta.author), 12.0, t.text_dim));
+                                ui.label(w::text(t!("by {author}", author = item.manifest.meta.author), 12.0, t.text_dim));
                             }
                             if !item.manifest.meta.description.is_empty() {
                                 ui.add_space(3.0);
@@ -953,22 +952,22 @@ fn appearance(
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             ui.spacing_mut().item_spacing.x = 6.0;
                             if confirm_uninstall.as_deref() == Some(id.as_str()) {
-                                if w::button(ui, t, Some(icons::TRASH), "Confirm", w::Kind::Danger, w::Size::Sm).clicked() {
+                                if w::button(ui, t, Some(icons::TRASH), t!("Confirm"), w::Kind::Danger, w::Size::Sm).clicked() {
                                     uninstall_id = Some(id.clone());
                                     *confirm_uninstall = None;
                                 }
-                                if w::button(ui, t, None, "Cancel", w::Kind::Ghost, w::Size::Sm).clicked() {
+                                if w::button(ui, t, None, t!("Cancel"), w::Kind::Ghost, w::Size::Sm).clicked() {
                                     *confirm_uninstall = None;
                                 }
                             } else {
-                                if w::button(ui, t, Some(icons::TRASH), "Uninstall", w::Kind::Ghost, w::Size::Sm).clicked() {
+                                if w::button(ui, t, Some(icons::TRASH), t!("Uninstall"), w::Kind::Ghost, w::Size::Sm).clicked() {
                                     *confirm_uninstall = Some(id.clone());
                                 }
                                 if is_active {
-                                    if w::button(ui, t, None, "Deactivate", w::Kind::Secondary, w::Size::Sm).clicked() {
+                                    if w::button(ui, t, None, t!("Deactivate"), w::Kind::Secondary, w::Size::Sm).clicked() {
                                         ctx.act(Action::ActivateTheme(None));
                                     }
-                                } else if w::button(ui, t, Some(icons::CHECK), "Activate", w::Kind::Primary, w::Size::Sm).clicked() {
+                                } else if w::button(ui, t, Some(icons::CHECK), t!("Activate"), w::Kind::Primary, w::Size::Sm).clicked() {
                                     ctx.act(Action::ActivateTheme(Some(id.clone())));
                                 }
                             }
@@ -989,9 +988,9 @@ fn appearance(
             match res {
                 Ok(()) => {
                     ctx.act(Action::ReloadThemes);
-                    ctx.toast(format!("Uninstalled theme \"{id}\""));
+                    ctx.toast(t!("Uninstalled theme {id}", id = id));
                 }
-                Err(e) => ctx.toast(format!("Uninstall failed: {e}")),
+                Err(e) => ctx.toast(t!("Uninstall failed: {error}", error = e)),
             }
         }
     }
@@ -1007,7 +1006,7 @@ fn appearance(
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
-                    ui.label(w::text_semibold(format!("{}  Broken Themes", icons::WARNING), 14.0, t.away));
+                    ui.label(w::text_semibold(format!("{}  {}", icons::WARNING, t!("Broken Themes")), 14.0, t.away));
                     w::pill(ui, &broken.len().to_string(), t.away, t.away.gamma_multiply(0.15));
                 });
                 ui.add_space(6.0);
@@ -1038,9 +1037,9 @@ fn appearance(
     if let Some((theme_id, theme_name, values, options)) = active_options {
         ui.add_space(16.0);
         ui.horizontal(|ui| {
-            ui.label(w::text_semibold(format!("{theme_name} Options"), 15.0, t.text));
+            ui.label(w::text_semibold(t!("{theme} Options", theme = theme_name), 15.0, t.text));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if w::button(ui, t, Some(icons::REFRESH), "Reset Options", w::Kind::Ghost, w::Size::Sm).clicked() {
+                if w::button(ui, t, Some(icons::REFRESH), t!("Reset Options"), w::Kind::Ghost, w::Size::Sm).clicked() {
                     let res = {
                         let mut st = themes_state.lock().unwrap();
                         let r = st.manager.reset_options(&theme_id);
@@ -1052,8 +1051,8 @@ fn appearance(
                     };
                     option_hex_bufs.clear();
                     match res {
-                        Ok(()) => ctx.toast("Reset theme options to defaults"),
-                        Err(e) => ctx.toast(format!("Reset failed: {e}")),
+                        Ok(()) => ctx.toast(t!("Reset theme options to defaults")),
+                        Err(e) => ctx.toast(t!("Reset failed: {error}", error = e)),
                     }
                 }
             });
@@ -1074,15 +1073,15 @@ fn appearance(
                 }
                 let current = values.get(key).unwrap_or(&opt.default);
                 if opt.kind == OptionKind::Select && opt.choices.len() > 4 {
-                    ui.label(w::text_medium(&opt.label, 14.0, t.text));
+                    ui.label(w::text_medium(i18n::tr_dyn(&opt.label), 14.0, t.text));
                     if !opt.description.is_empty() {
-                        ui.add(egui::Label::new(w::text(&opt.description, 12.0, t.text_dim)).wrap());
+                        ui.add(egui::Label::new(w::text(i18n::tr_dyn(&opt.description), 12.0, t.text_dim)).wrap());
                     }
                     ui.add_space(6.0);
                     let selected = current.as_str().unwrap_or("");
                     ui.horizontal_wrapped(|ui| {
                         for choice in &opt.choices {
-                            if w::chip(ui, t, &choice.label, choice.value == selected).clicked() {
+                            if w::chip(ui, t, &i18n::tr_dyn(&choice.label), choice.value == selected).clicked() {
                                 ctx.act(Action::SetThemeOption {
                                     theme_id: theme_id.clone(),
                                     key: key.clone(),
@@ -1095,9 +1094,9 @@ fn appearance(
                 }
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
-                        ui.label(w::text_medium(&opt.label, 14.0, t.text));
+                        ui.label(w::text_medium(i18n::tr_dyn(&opt.label), 14.0, t.text));
                         if !opt.description.is_empty() {
-                            ui.add(egui::Label::new(w::text(&opt.description, 12.0, t.text_dim)).wrap());
+                            ui.add(egui::Label::new(w::text(i18n::tr_dyn(&opt.description), 12.0, t.text_dim)).wrap());
                         }
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| match opt.kind {
@@ -1115,7 +1114,7 @@ fn appearance(
                             let selected = current.as_str().unwrap_or("");
                             ui.horizontal_wrapped(|ui| {
                                 for choice in opt.choices.iter().rev() {
-                                    if w::chip(ui, t, &choice.label, choice.value == selected).clicked() {
+                                    if w::chip(ui, t, &i18n::tr_dyn(&choice.label), choice.value == selected).clicked() {
                                         ctx.act(Action::SetThemeOption {
                                             theme_id: theme_id.clone(),
                                             key: key.clone(),

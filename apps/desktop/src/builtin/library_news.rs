@@ -17,6 +17,7 @@ pub type PlayersSlot = Arc<Mutex<Option<u32>>>;
 pub struct Reader {
     pub app: AppId,
     pub index: usize,
+    pub doc: Option<(String, crate::builtin::hub::rich::Doc)>,
 }
 
 pub fn kind_color(t: &Theme, k: EventKind) -> Color32 {
@@ -119,7 +120,7 @@ impl Library {
             };
             paint_news_card_text(ui, t, rect, text_left, e);
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                self.reader = Some(Reader { app: id, index: i });
+                self.reader = Some(Reader { app: id, index: i, doc: None });
             }
             ui.add_space(14.0);
         }
@@ -135,6 +136,15 @@ impl Library {
         }
         let index = wanted.min(events.len() - 1);
         let e = &events[index];
+        let cached_doc = if e.raw_body.is_empty() {
+            None
+        } else {
+            let r = self.reader.as_mut().unwrap();
+            if r.doc.as_ref().is_none_or(|(gid, _)| gid != &e.gid) {
+                r.doc = Some((e.gid.clone(), crate::builtin::hub::rich::parse(&e.raw_body)));
+            }
+            r.doc.as_ref().map(|(_, d)| d)
+        };
         let mut close = false;
         let mut step: i32 = 0;
         let screen = ui.ctx().content_rect();
@@ -153,31 +163,73 @@ impl Library {
                 if t.widget_style != ui::WidgetStyle::Adwaita {
                     ui.painter().rect_stroke(panel, t.corner(), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
                 }
-                let mut c = ui.new_child(egui::UiBuilder::new().max_rect(panel.shrink(14.0)).layout(Layout::top_down(Align::Min)));
-                egui::Frame::new().fill(t.surface).corner_radius(t.corner_small()).inner_margin(Margin::same(16)).show(&mut c, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        ui.label(w::text_bold(i18n::tr_dyn(e.kind.label()).to_uppercase(), 11.5, kind_color(t, e.kind)));
-                        ui.label(w::caption_text(&t, t!("PUBLISHED")));
-                        ui.label(w::text(date(e.time), 12.0, t.text_faint));
-                    });
-                    ui.add(egui::Label::new(w::text_bold(&e.title, 24.0, t.accent_text())).wrap());
-                });
-                c.add_space(10.0);
+                let mut c = ui.new_child(egui::UiBuilder::new().max_rect(panel).layout(Layout::top_down(Align::Min)));
+                let news_url = format!("https://store.steampowered.com/news/app/{app}/view/{}", e.gid);
                 egui::ScrollArea::vertical().id_salt(("reader", app, index)).auto_shrink([false, false]).show(&mut c, |ui| {
-                    let wdt = ui.available_width() - 20.0;
+                    let full_w = ui.available_width();
+                    ui.spacing_mut().item_spacing.y = 0.0;
                     if let Some(h) = e.header.as_deref().filter(|u| !u.is_empty() && w::image_state(ui, u) != w::ImageState::Missing) {
-                        let hgt = wdt * 0.3;
-                        let (r, _) = ui.allocate_exact_size(vec2(wdt, hgt), Sense::hover());
-                        if !w::paint_contain(ui, r, h, Align2::CENTER_CENTER) {
-                            w::skeleton(ui, t, r, t.corner_small());
+                        let hgt = (full_w * 0.30).min(240.0);
+                        let (r, _) = ui.allocate_exact_size(vec2(full_w, hgt), Sense::hover());
+                        if !w::paint_cover(ui, r, h, CornerRadius { nw: t.corner().nw, ne: t.corner().ne, sw: 0, se: 0 }) {
+                            w::skeleton(ui, t, r, CornerRadius { nw: t.corner().nw, ne: t.corner().ne, sw: 0, se: 0 });
                         }
-                        ui.add_space(10.0);
                     }
-                    crate::builtin::store::blocks(ui, t, &e.body, wdt);
-                    ui.add_space(30.0);
+                    egui::Frame::new().fill(t.surface).inner_margin(Margin::symmetric(24, 18)).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.spacing_mut().item_spacing.y = 6.0;
+                        ui.horizontal(|ui| {
+                            ui.label(w::text_bold(i18n::tr_dyn(e.kind.label()).to_uppercase(), 11.5, kind_color(t, e.kind)));
+                            ui.label(w::caption_text(&t, t!("PUBLISHED")));
+                            ui.label(w::text(date(e.time), 12.0, t.text_faint));
+                        });
+                        ui.add(egui::Label::new(w::text_bold(&e.title, 24.0, t.accent_text())).wrap());
+                        if let Some(sub) = e.subtitle.as_deref() {
+                            ui.add(egui::Label::new(w::text(sub, 15.0, t.text_dim)).wrap());
+                        }
+                    });
+                    let (sep, _) = ui.allocate_exact_size(vec2(full_w, 1.0), Sense::hover());
+                    ui.painter().hline(sep.x_range(), sep.center().y, Stroke::new(1.0, t.border));
+
+                    egui::Frame::new().inner_margin(Margin::symmetric(24, 18)).show(ui, |ui| {
+                        let wdt = ui.available_width();
+                        ui.set_max_width(wdt);
+                        if let Some(doc) = cached_doc {
+                            if let Some(click) = crate::builtin::hub::rich::show_news(ui, t, doc, 14.0) {
+                                match click {
+                                    crate::builtin::hub::rich::Click::Link(url) => {
+                                        crate::links::open_http(&url);
+                                    }
+                                    crate::builtin::hub::rich::Click::Image(url) => {
+                                        crate::builtin::chat_render::open_lightbox(ui.ctx(), url, None);
+                                    }
+                                }
+                            }
+                        } else {
+                            crate::builtin::store::blocks(ui, t, &e.body, wdt);
+                        }
+                    });
+
+                    let (foot_sep, _) = ui.allocate_exact_size(vec2(full_w, 1.0), Sense::hover());
+                    ui.painter().hline(foot_sep.x_range(), foot_sep.center().y, Stroke::new(1.0, t.border));
+                    egui::Frame::new().inner_margin(Margin::symmetric(24, 14)).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 12.0;
+                            ui.label(w::text(format!("{}  {}", icons::THUMBS_UP, e.votes_up), 13.0, t.text_dim));
+                            ui.label(w::text(format!("{}  {}", icons::CHAT, e.comments), 13.0, t.text_dim));
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if w::button(ui, t, Some(icons::EXTERNAL), t!("Open in browser"), w::Kind::Ghost, w::Size::Sm).clicked() {
+                                    crate::links::open_http(&news_url);
+                                }
+                                if w::button(ui, t, Some(icons::COPY), t!("Copy link"), w::Kind::Ghost, w::Size::Sm).clicked() {
+                                    ui.ctx().copy_text(news_url.clone());
+                                }
+                            });
+                        });
+                    });
                 });
-                // Side buttons: close, previous, next.
+                // Side buttons: close, previous, next, and jump to game.
                 let x = panel.right() + 16.0;
                 let buttons = [(icons::X, 0, 50.0), (icons::CARET_DOWN, 1, 30.0), (icons::CARET_DOWN, 2, 30.0)];
                 let mut y = panel.top();
@@ -205,9 +257,26 @@ impl Library {
                     }
                     y += h + 8.0;
                 }
+                if let Some(a) = _ctx.state.apps.as_ref().and_then(|apps| apps.get(&app))
+                    && let Some(icon_hash) = a.icon.as_deref()
+                {
+                    let r = Rect::from_min_size(egui::pos2(x, y), vec2(50.0, 50.0));
+                    let resp = ui.interact(r, egui::Id::unique("reader-btn-game"), Sense::click());
+                    let fill = if resp.hovered() { t.surface_hover } else { t.raised };
+                    ui.painter().rect_filled(r, t.corner_small(), fill);
+                    if t.widget_style != ui::WidgetStyle::Adwaita {
+                        ui.painter().rect_stroke(r, t.corner_small(), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+                    }
+                    w::image_or_skeleton(ui, t, r.shrink(6.0), &super::art::icon(app, icon_hash), CornerRadius::same(4));
+                    if resp.on_hover_text(&a.name).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                        self.selected = Some(app);
+                        self.custom_selected = None;
+                        close = true;
+                    }
+                }
             });
         let keys = ui.input(|i| (i.key_pressed(egui::Key::Escape), i.key_pressed(egui::Key::ArrowUp), i.key_pressed(egui::Key::ArrowDown)));
-        if keys.0 {
+        if keys.0 && !crate::builtin::chat_render::is_lightbox_open(ui.ctx()) {
             close = true;
         }
         if keys.1 && index > 0 {
@@ -269,7 +338,9 @@ mod tests {
             kind: EventKind::MajorUpdate,
             time: 1_700_000_000,
             summary: "Привет, прокси! Ниже вы найдёте информацию о новом контенте версии 3.4 и компенсации. Начало обновления 02.12.2026 06:00 (UTC+8). По предварительным расчётам технические работы продлятся около пяти часов, после чего серверы откроются снова.".into(),
+            subtitle: None,
             body: Vec::new(),
+            raw_body: String::new(),
             header: None,
             capsule: None,
             votes_up: 1261,
@@ -303,7 +374,9 @@ mod tests {
             kind: EventKind::SmallUpdate,
             time: 1_700_000_000,
             summary: "Happy Spring!".into(),
+            subtitle: None,
             body: Vec::new(),
+            raw_body: String::new(),
             header: None,
             capsule: None,
             votes_up: 10,

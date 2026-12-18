@@ -495,7 +495,7 @@ impl CommunityHome {
                                 }
                                 if player.is_paused() {
                                     ui.painter().circle_filled(rect.center(), 30.0, Color32::from_black_alpha(160));
-                                    ui.painter().text(rect.center() + vec2(2.0, 0.0), Align2::CENTER_CENTER, icons::PLAY, w::font(26.0), Color32::WHITE);
+                                    ui.painter().text(rect.center(), Align2::CENTER_CENTER, icons::PLAY, w::font(26.0), Color32::WHITE);
                                 }
                             } else {
                                 ui.allocate_ui(vec2(wdt, vid_h), |ui| {

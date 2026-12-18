@@ -765,7 +765,7 @@ impl Extension for Servers {
                                             ui.horizontal(|ui| {
                                                 ui.label(w::text(&p.name, 12.5, t.text));
                                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                                    ui.label(w::text(format!("Score: {} · {:.0}m", p.score, p.duration_secs / 60.0), 12.0, t.text_dim));
+                                                    ui.label(w::text(t!("Score: {score} · {mins}m", score = p.score, mins = format!("{:.0}", p.duration_secs / 60.0)), 12.0, t.text_dim));
                                                 });
                                             });
                                         }

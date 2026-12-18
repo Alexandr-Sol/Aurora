@@ -36,6 +36,7 @@ pub use script::{DrawCmd, ThemeScript, paint_draw_cmds, theme_to_rhai_map};
 pub use tree::{
     AlignMode, BorderEdge, Direction, Edges, FontWeight, GradientSpec, IndicatorStyle, Justify,
     LayoutTree, LibraryGrouping, MenuItemSpec, Node, NodeStyle, PanelSide, SizeVal, WinCtrlVariant,
+    eval_when,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -93,6 +94,7 @@ pub struct ResolvedTheme {
     pub background_opacity: f32,
     pub background_tint: Option<Color32>,
     pub logo_path: Option<PathBuf>,
+    pub option_values: BTreeMap<String, OptionValue>,
     pub script: Option<ThemeScript>,
     pub script_error: Option<String>,
 }
@@ -429,6 +431,16 @@ impl ThemeManager {
             (None, None)
         };
 
+        let mut option_values: BTreeMap<String, OptionValue> = installed
+            .manifest
+            .options
+            .iter()
+            .map(|(k, opt)| (k.clone(), opt.default.clone()))
+            .collect();
+        for (k, v) in &user_options {
+            option_values.insert(k.clone(), v.clone());
+        }
+
         self.active_layout_file = Some(layout_rel.to_string());
         self.last_mtime = theme_dir_mtime(&installed.dir, Some(layout_rel));
         self.active_option_values = user_options;
@@ -443,6 +455,7 @@ impl ThemeManager {
             background_opacity: parts.background.opacity,
             background_tint: parts.background.tint.map(|c| c.0),
             logo_path,
+            option_values,
             script,
             script_error,
         });
@@ -712,10 +725,44 @@ mod tests {
         }).expect("Adwaita header row");
         assert!(row.iter().any(|n| matches!(n, Node::NavTabs { profile_as_username: true, profile_avatar: true, .. })));
         assert!(!row.iter().any(|n| matches!(n, Node::Account { .. })));
-        assert!(row.iter().any(|n| matches!(n, Node::Button { action, .. } if action == "open_friends")));
         assert!(row.iter().any(|n| matches!(n, Node::WindowControls { .. })));
-        assert!(!row.iter().any(|n| matches!(n, Node::BackForward { .. })));
+        assert!(row.iter().any(|n| matches!(n, Node::BackForward { .. })));
         assert!(row.iter().any(|n| matches!(n, Node::Notifications { highlight_unread_bg: None, .. })));
+
+        let first_flex = row.iter().position(|n| matches!(n, Node::Spacer { flex: true, .. })).unwrap();
+        let last_flex = row.iter().rposition(|n| matches!(n, Node::Spacer { flex: true, .. })).unwrap();
+        assert!(first_flex < last_flex);
+        let left = &row[..first_flex];
+        let right = &row[last_flex + 1..];
+        assert!(left.iter().any(|n| matches!(n, Node::BackForward { .. })));
+        assert!(left.iter().any(|n| matches!(n, Node::Button { action, .. } if action == "navigate:downloads")));
+        assert!(right.iter().any(|n| matches!(n, Node::Button { action, icon, .. } if action == "open_friends" && icon.as_deref() == Some("users"))));
+        assert!(right.iter().any(|n| matches!(n, Node::Notifications { highlight_unread_bg: None, .. })));
+
+        for expr in ["header_nav=left", "header_downloads=left", "header_friends=left", "header_notifications=left"] {
+            assert!(left.iter().any(|n| n.style().and_then(|s| s.when.as_deref()) == Some(expr)), "missing {expr} on left");
+        }
+        for expr in ["header_nav=right", "header_downloads=right", "header_friends=right", "header_notifications=right"] {
+            assert!(right.iter().any(|n| n.style().and_then(|s| s.when.as_deref()) == Some(expr)), "missing {expr} on right");
+        }
+    }
+
+    #[test]
+    fn eval_when_and_adwaita_header_option_defaults() {
+        let mut opts = BTreeMap::new();
+        opts.insert("k".into(), OptionValue::Text("left".into()));
+        assert!(eval_when("k=left", &opts));
+        assert!(!eval_when("k=right", &opts));
+        assert!(eval_when("k!=right", &opts));
+        assert!(eval_when("k", &opts));
+        opts.insert("k".into(), OptionValue::Text("hidden".into()));
+        assert!(!eval_when("k", &opts));
+
+        let manifest: ThemeManifest = toml::from_str(include_str!("../../../docs/examples/adwaita/theme.toml")).unwrap();
+        assert_eq!(manifest.options.get("header_nav").map(|o| &o.default), Some(&OptionValue::Text("left".into())));
+        assert_eq!(manifest.options.get("header_downloads").map(|o| &o.default), Some(&OptionValue::Text("left".into())));
+        assert_eq!(manifest.options.get("header_friends").map(|o| &o.default), Some(&OptionValue::Text("right".into())));
+        assert_eq!(manifest.options.get("header_notifications").map(|o| &o.default), Some(&OptionValue::Text("right".into())));
     }
 
     #[test]

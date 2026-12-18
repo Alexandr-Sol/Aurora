@@ -147,7 +147,7 @@ pub(crate) fn show_active_page(app: &mut SteamApp, ui: &mut Ui, t: &Theme, actio
         actions: &mut *actions,
     };
     if !app.registry.show_page(&page, ui, env) {
-        w::empty(ui, t, icons::WARNING, "Page not found", &page);
+        w::empty(ui, t, icons::WARNING, t!("Page not found"), &page);
     }
 }
 
@@ -260,7 +260,7 @@ pub(crate) fn tab_menu_items(app: &SteamApp, page: &str) -> Vec<HoverItem> {
         crate::builtin::community_home::PAGE => vec![
             e(icons::HOUSE, t!("Home"), crate::builtin::community_home::PAGE, None),
             e(icons::LIGHTNING, t!("Friends activity"), crate::builtin::community_home::PAGE, Some("friends".into())),
-            e(icons::GLOBE, t!("Explore"), crate::builtin::community_home::PAGE, Some("explore".into())),
+            e(icons::COMPASS, t!("Explore"), crate::builtin::community_home::PAGE, Some("explore".into())),
             e(icons::NOTE, t!("Developers"), crate::builtin::community_home::PAGE, Some("developers".into())),
             e(icons::CHATS, t!("Discussions"), crate::builtin::community_home::PAGE, Some("discussions".into())),
             HoverItem::Separator,
