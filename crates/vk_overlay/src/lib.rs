@@ -804,6 +804,18 @@ mod tests {
 
     #[test]
     fn negotiate_interface_v2() {
+        assert_eq!(vk_abi::LAYER_NEGOTIATE_INTERFACE_STRUCT, 1);
+
+        let mut uninit = vk_abi::VkNegotiateLayerInterface {
+            sType: 0,
+            pNext: std::ptr::null_mut(),
+            loaderLayerInterfaceVersion: 2,
+            pfnGetInstanceProcAddr: None,
+            pfnGetDeviceProcAddr: None,
+            pfnGetPhysicalDeviceProcAddr: std::ptr::null(),
+        };
+        assert_eq!(unsafe { layer::vkNegotiateLoaderLayerInterfaceVersion(&mut uninit) }, -1);
+
         let mut info = vk_abi::VkNegotiateLayerInterface {
             sType: vk_abi::LAYER_NEGOTIATE_INTERFACE_STRUCT,
             pNext: std::ptr::null_mut(),
