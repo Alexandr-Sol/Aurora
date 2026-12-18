@@ -10,4 +10,8 @@ description = "Linux Vulkan implicit layer for Aurora's in-game overlay (works w
 name = "VkLayer_aurora_overlay"
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = ["layer"]
+layer = []
+
 [dependencies]

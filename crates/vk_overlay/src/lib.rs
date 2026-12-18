@@ -16,14 +16,14 @@ pub mod wire;
 pub mod input;
 #[cfg(target_os = "linux")]
 pub mod net;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "layer"))]
 mod renderer;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "layer"))]
 mod spv;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "layer"))]
 mod vk_abi;
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "layer"))]
 mod layer {
     use crate::input::{self, SurfaceKind};
     use crate::net;
@@ -748,7 +748,7 @@ mod layer {
     }
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(all(test, target_os = "linux", feature = "layer"))]
 mod tests {
     use super::*;
 

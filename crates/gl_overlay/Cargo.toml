@@ -11,4 +11,4 @@ name = "aurora_gl_overlay"
 crate-type = ["cdylib"]
 
 [dependencies]
-vk_overlay = { path = "../vk_overlay" }
+vk_overlay = { path = "../vk_overlay", default-features = false }
