@@ -1198,9 +1198,7 @@ impl Store {
         });
 
         if let Some((full, thumb)) = hovered_shot {
-            if !w::paint_cover(&mut slide_ui, img, &full, r_img) {
-                w::image_or_skeleton(&mut slide_ui, t, img, &thumb, r_img);
-            }
+            w::image_or_thumb(&mut slide_ui, t, img, &full, &thumb, r_img);
         } else {
             w::image_or_skeleton(&mut slide_ui, t, img, item.large.as_deref().unwrap_or(&item.header), r_img);
         }
@@ -1671,9 +1669,7 @@ impl Store {
             }
         } else {
             let s = &d.screenshots[self.shot - n_tr];
-            if !w::paint_cover(ui, main, &s.full, t.corner()) {
-                w::image_or_skeleton(ui, t, main, &s.thumb, t.corner());
-            }
+            w::image_or_thumb(ui, t, main, &s.full, &s.thumb, t.corner());
         }
         // Previous / next on the sides while the pointer is over it, like Steam.
         if resp.clicked() {

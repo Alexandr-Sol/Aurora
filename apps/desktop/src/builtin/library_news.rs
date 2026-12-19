@@ -164,32 +164,36 @@ impl Library {
                     ui.painter().rect_stroke(panel, t.corner(), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
                 }
                 let mut c = ui.new_child(egui::UiBuilder::new().max_rect(panel).layout(Layout::top_down(Align::Min)));
+                c.spacing_mut().item_spacing.y = 0.0;
                 let news_url = format!("https://store.steampowered.com/news/app/{app}/view/{}", e.gid);
+                let top_r = CornerRadius { nw: t.corner().nw, ne: t.corner().ne, sw: 0, se: 0 };
+                // Pin the rounded title header above the ScrollArea so scrolling never exposes square corners.
+                egui::Frame::new().fill(t.surface).corner_radius(top_r).inner_margin(Margin::symmetric(24, 18)).show(&mut c, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    ui.horizontal(|ui| {
+                        ui.label(w::text_bold(i18n::tr_dyn(e.kind.label()).to_uppercase(), 11.5, kind_color(t, e.kind)));
+                        ui.label(w::caption_text(&t, t!("PUBLISHED")));
+                        ui.label(w::text(date(e.time), 12.0, t.text_faint));
+                    });
+                    ui.add(egui::Label::new(w::text_bold(&e.title, 24.0, t.accent_text())).wrap());
+                    if let Some(sub) = e.subtitle.as_deref() {
+                        ui.add(egui::Label::new(w::text(sub, 15.0, t.text_dim)).wrap());
+                    }
+                });
+                let (sep, _) = c.allocate_exact_size(vec2(c.available_width(), 1.0), Sense::hover());
+                c.painter().hline(sep.x_range(), sep.center().y, Stroke::new(1.0, t.border));
+
                 egui::ScrollArea::vertical().id_salt(("reader", app, index)).auto_shrink([false, false]).show(&mut c, |ui| {
                     let full_w = ui.available_width();
                     ui.spacing_mut().item_spacing.y = 0.0;
                     if let Some(h) = e.header.as_deref().filter(|u| !u.is_empty() && w::image_state(ui, u) != w::ImageState::Missing) {
                         let hgt = (full_w * 0.30).min(240.0);
                         let (r, _) = ui.allocate_exact_size(vec2(full_w, hgt), Sense::hover());
-                        if !w::paint_cover(ui, r, h, CornerRadius { nw: t.corner().nw, ne: t.corner().ne, sw: 0, se: 0 }) {
-                            w::skeleton(ui, t, r, CornerRadius { nw: t.corner().nw, ne: t.corner().ne, sw: 0, se: 0 });
+                        if !w::paint_cover(ui, r, h, CornerRadius::ZERO) {
+                            w::skeleton(ui, t, r, CornerRadius::ZERO);
                         }
                     }
-                    egui::Frame::new().fill(t.surface).inner_margin(Margin::symmetric(24, 18)).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.spacing_mut().item_spacing.y = 6.0;
-                        ui.horizontal(|ui| {
-                            ui.label(w::text_bold(i18n::tr_dyn(e.kind.label()).to_uppercase(), 11.5, kind_color(t, e.kind)));
-                            ui.label(w::caption_text(&t, t!("PUBLISHED")));
-                            ui.label(w::text(date(e.time), 12.0, t.text_faint));
-                        });
-                        ui.add(egui::Label::new(w::text_bold(&e.title, 24.0, t.accent_text())).wrap());
-                        if let Some(sub) = e.subtitle.as_deref() {
-                            ui.add(egui::Label::new(w::text(sub, 15.0, t.text_dim)).wrap());
-                        }
-                    });
-                    let (sep, _) = ui.allocate_exact_size(vec2(full_w, 1.0), Sense::hover());
-                    ui.painter().hline(sep.x_range(), sep.center().y, Stroke::new(1.0, t.border));
 
                     egui::Frame::new().inner_margin(Margin::symmetric(24, 18)).show(ui, |ui| {
                         let wdt = ui.available_width();

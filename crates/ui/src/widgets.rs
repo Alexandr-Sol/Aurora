@@ -492,6 +492,25 @@ pub fn paint_contain(ui: &Ui, rect: Rect, url: &str, align: Align2) -> bool {
     true
 }
 
+/// Like [`paint_contain`], showing `thumb` until `full` loads without re-fading `full` over it.
+pub fn paint_contain_or_thumb(ui: &Ui, rect: Rect, full: &str, thumb: &str, align: Align2) -> bool {
+    if !near_screen(ui.clip_rect(), rect) {
+        return false;
+    }
+    let (state, texture) = load(ui, full, rect.size(), false);
+    if let Some(texture) = texture {
+        let alpha = fade_alpha(ui, full, true);
+        paint_contain_texture_alpha(ui, rect, texture, align, alpha);
+        return true;
+    }
+    let thumb_shown = paint_contain(ui, rect, thumb, align);
+    // Keep `full`'s fade synced with `thumb` so upgrading doesn't dip back to transparent.
+    if state == ImageState::Loading {
+        fade_alpha(ui, full, thumb_shown);
+    }
+    thumb_shown
+}
+
 /// Like [`paint_contain`], fading in over 140 ms when loaded after the first
 /// frame and returning its [`ImageState`] so callers only draw text on `Missing`.
 pub fn paint_contain_fade(ui: &Ui, rect: Rect, url: &str, align: Align2, id: egui::Id) -> ImageState {
@@ -905,10 +924,35 @@ pub fn image_or_skeleton(ui: &Ui, t: &Theme, rect: Rect, url: &str, radius: Corn
     image_or_title(ui, t, rect, url, "", radius);
 }
 
-/// Image if loaded; otherwise a titled placeholder once it's known missing.
-pub fn image_or_title(ui: &Ui, t: &Theme, rect: Rect, url: &str, title: &str, radius: CornerRadius) {
+/// Image if loaded, showing `thumb` until `full` loads without re-fading `full` over it.
+pub fn image_or_thumb(ui: &Ui, t: &Theme, rect: Rect, full: &str, thumb: &str, radius: CornerRadius) {
     if !near_screen(ui.clip_rect(), rect) {
         return;
+    }
+    let (state, texture) = load(ui, full, rect.size(), true);
+    if let Some(texture) = texture {
+        let alpha = fade_alpha(ui, full, true);
+        if alpha < 1.0 {
+            skeleton(ui, t, rect, radius);
+        }
+        paint_cover_texture_zoom_alpha(ui, rect, texture, radius, 1.0, alpha);
+        return;
+    }
+    let thumb_shown = image_or_title_drawn(ui, t, rect, thumb, "", radius);
+    // Keep `full`'s fade synced with `thumb` so upgrading doesn't flash back to the skeleton.
+    if state == ImageState::Loading {
+        fade_alpha(ui, full, thumb_shown);
+    }
+}
+
+/// Image if loaded; otherwise a titled placeholder once it's known missing.
+pub fn image_or_title(ui: &Ui, t: &Theme, rect: Rect, url: &str, title: &str, radius: CornerRadius) {
+    let _ = image_or_title_drawn(ui, t, rect, url, title, radius);
+}
+
+fn image_or_title_drawn(ui: &Ui, t: &Theme, rect: Rect, url: &str, title: &str, radius: CornerRadius) -> bool {
+    if !near_screen(ui.clip_rect(), rect) {
+        return false;
     }
     let (state, texture) = load(ui, url, rect.size(), true);
     match state {
@@ -919,13 +963,19 @@ pub fn image_or_title(ui: &Ui, t: &Theme, rect: Rect, url: &str, title: &str, ra
             }
             if let Some(texture) = texture {
                 paint_cover_texture_zoom_alpha(ui, rect, texture, radius, 1.0, alpha);
+                return true;
             }
+            false
         }
         ImageState::Loading => {
             fade_alpha(ui, url, false);
             skeleton(ui, t, rect, radius);
+            false
         }
-        ImageState::Missing => placeholder(ui, t, rect, title, radius),
+        ImageState::Missing => {
+            placeholder(ui, t, rect, title, radius);
+            false
+        }
     }
 }
 
@@ -2737,6 +2787,137 @@ mod markup_tests {
             out3.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Path(p) if !p.points.is_empty() && p.points.iter().all(|pt| r3.contains(*pt)))),
             "expected spinner arc path inside button rect"
         );
+    }
+
+    struct ToggleLoader {
+        full_prefix: String,
+        full_tex: egui::TextureHandle,
+        full_ready: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        thumb_prefix: String,
+        thumb_tex: egui::TextureHandle,
+        thumb_ready: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    impl egui::load::TextureLoader for ToggleLoader {
+        fn id(&self) -> &str { "test-toggle-loader" }
+        fn load(&self, _ctx: &egui::Context, uri: &str, _opts: egui::TextureOptions, _hint: egui::load::SizeHint) -> egui::load::TextureLoadResult {
+            use std::sync::atomic::Ordering;
+            if uri.starts_with(&self.full_prefix) && self.full_ready.load(Ordering::Relaxed) {
+                return Ok(egui::load::TexturePoll::Ready { texture: egui::load::SizedTexture::from_handle(&self.full_tex) });
+            }
+            if uri.starts_with(&self.thumb_prefix) && self.thumb_ready.load(Ordering::Relaxed) {
+                return Ok(egui::load::TexturePoll::Ready { texture: egui::load::SizedTexture::from_handle(&self.thumb_tex) });
+            }
+            Ok(egui::load::TexturePoll::Pending { size: None })
+        }
+        fn forget(&self, _uri: &str) {}
+        fn forget_all(&self) {}
+        fn byte_size(&self) -> usize { 0 }
+    }
+
+    fn texture_fill(shapes: &[egui::epaint::ClippedShape], tex_id: egui::TextureId) -> Option<egui::Color32> {
+        fn find(shape: &egui::Shape, tex_id: egui::TextureId) -> Option<egui::Color32> {
+            match shape {
+                egui::Shape::Rect(r) if r.fill_texture_id() == tex_id => Some(r.fill),
+                egui::Shape::Vec(v) => v.iter().find_map(|s| find(s, tex_id)),
+                _ => None,
+            }
+        }
+        shapes.iter().find_map(|s| find(&s.shape, tex_id))
+    }
+
+    fn make_toggle_ctx(
+        tag: &str,
+        thumb_initially_ready: bool,
+    ) -> (
+        egui::Context,
+        String,
+        String,
+        egui::TextureId,
+        egui::TextureId,
+        std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) {
+        let ctx = egui::Context::default();
+        let full_url = format!("http://example.invalid/{tag}-full.jpg");
+        let thumb_url = format!("http://example.invalid/{tag}-thumb.jpg");
+        let full_tex = ctx.load_texture("full", egui::ColorImage::filled([4, 4], egui::Color32::RED), egui::TextureOptions::LINEAR);
+        let thumb_tex = ctx.load_texture("thumb", egui::ColorImage::filled([4, 4], egui::Color32::BLUE), egui::TextureOptions::LINEAR);
+        let full_id = full_tex.id();
+        let thumb_id = thumb_tex.id();
+        let full_ready = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let thumb_ready = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(thumb_initially_ready));
+        ctx.add_texture_loader(std::sync::Arc::new(ToggleLoader {
+            full_prefix: full_url.clone(),
+            full_tex,
+            full_ready: full_ready.clone(),
+            thumb_prefix: thumb_url.clone(),
+            thumb_tex,
+            thumb_ready,
+        }));
+        (ctx, full_url, thumb_url, full_id, thumb_id, full_ready)
+    }
+
+    #[test]
+    fn image_or_thumb_skips_fade_when_thumb_is_already_shown() {
+        let (ctx, full_url, thumb_url, full_id, thumb_id, full_ready) = make_toggle_ctx("cover-ready-thumb", true);
+        let theme = crate::Theme::adwaita(true);
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(200.0, 100.0));
+
+        let mut out1 = ctx.run_ui(egui::RawInput { screen_rect: Some(rect), time: Some(0.0), ..Default::default() }, |ui| {
+            super::image_or_thumb(ui, &theme, rect, &full_url, &thumb_url, egui::CornerRadius::ZERO);
+        });
+        out1.textures_delta.clear();
+        assert_eq!(texture_fill(&out1.shapes, thumb_id), Some(egui::Color32::WHITE));
+
+        full_ready.store(true, std::sync::atomic::Ordering::Relaxed);
+        let mut out2 = ctx.run_ui(egui::RawInput { screen_rect: Some(rect), time: Some(0.02), ..Default::default() }, |ui| {
+            super::image_or_thumb(ui, &theme, rect, &full_url, &thumb_url, egui::CornerRadius::ZERO);
+        });
+        out2.textures_delta.clear();
+        assert_eq!(texture_fill(&out2.shapes, full_id), Some(egui::Color32::WHITE));
+    }
+
+    #[test]
+    fn image_or_thumb_fades_in_when_replacing_skeleton() {
+        let (ctx, full_url, thumb_url, full_id, _thumb_id, full_ready) = make_toggle_ctx("cover-skeleton", false);
+        let theme = crate::Theme::adwaita(true);
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(200.0, 100.0));
+
+        let mut out1 = ctx.run_ui(egui::RawInput { screen_rect: Some(rect), time: Some(0.0), ..Default::default() }, |ui| {
+            super::image_or_thumb(ui, &theme, rect, &full_url, &thumb_url, egui::CornerRadius::ZERO);
+        });
+        out1.textures_delta.clear();
+
+        full_ready.store(true, std::sync::atomic::Ordering::Relaxed);
+        let mut out2 = ctx.run_ui(egui::RawInput { screen_rect: Some(rect), time: Some(0.02), ..Default::default() }, |ui| {
+            super::image_or_thumb(ui, &theme, rect, &full_url, &thumb_url, egui::CornerRadius::ZERO);
+        });
+        out2.textures_delta.clear();
+        let fill = texture_fill(&out2.shapes, full_id).expect("expected full texture to be painted");
+        assert!(fill.a() < 255, "expected fade-in alpha < 255, got {}", fill.a());
+    }
+
+    #[test]
+    fn paint_contain_or_thumb_skips_fade_when_thumb_is_already_shown() {
+        let (ctx, full_url, thumb_url, full_id, thumb_id, full_ready) = make_toggle_ctx("contain-ready-thumb", true);
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(200.0, 100.0));
+
+        let mut shown1 = false;
+        let mut out1 = ctx.run_ui(egui::RawInput { screen_rect: Some(rect), time: Some(0.0), ..Default::default() }, |ui| {
+            shown1 = super::paint_contain_or_thumb(ui, rect, &full_url, &thumb_url, egui::Align2::CENTER_CENTER);
+        });
+        out1.textures_delta.clear();
+        assert!(shown1);
+        assert_eq!(texture_fill(&out1.shapes, thumb_id), Some(egui::Color32::WHITE));
+
+        full_ready.store(true, std::sync::atomic::Ordering::Relaxed);
+        let mut shown2 = false;
+        let mut out2 = ctx.run_ui(egui::RawInput { screen_rect: Some(rect), time: Some(0.02), ..Default::default() }, |ui| {
+            shown2 = super::paint_contain_or_thumb(ui, rect, &full_url, &thumb_url, egui::Align2::CENTER_CENTER);
+        });
+        out2.textures_delta.clear();
+        assert!(shown2);
+        assert_eq!(texture_fill(&out2.shapes, full_id), Some(egui::Color32::WHITE));
     }
 }
 

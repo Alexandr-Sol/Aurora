@@ -735,6 +735,7 @@ mod tests {
         let left = &row[..first_flex];
         let right = &row[last_flex + 1..];
         assert!(left.iter().any(|n| matches!(n, Node::BackForward { .. })));
+        assert!(left.iter().any(|n| matches!(n, Node::Button { action, icon, .. } if action == "toggle_sidebar" && icon.as_deref() == Some("sidebar"))));
         assert!(left.iter().any(|n| matches!(n, Node::Button { action, .. } if action == "navigate:downloads")));
         assert!(right.iter().any(|n| matches!(n, Node::Button { action, icon, .. } if action == "open_friends" && icon.as_deref() == Some("users"))));
         assert!(right.iter().any(|n| matches!(n, Node::Notifications { highlight_unread_bg: None, .. })));

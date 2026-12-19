@@ -99,7 +99,8 @@ impl StoreClient {
         if let Some(c) = cursor {
             q.push(("cursor".into(), c.to_string()));
         }
-        let raw: Raw = self.http.get(API).query(&q).send().await?.error_for_status()?.json().await?;
+        let req = self.http.get(API).query(&q);
+        let raw: Raw = self.cached_json(req, crate::DETAILS_FOR).await?;
         Ok(page(raw.response))
     }
 }

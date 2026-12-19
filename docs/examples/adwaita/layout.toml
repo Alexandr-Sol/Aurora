@@ -21,6 +21,13 @@ style = { when = "header_nav=left", color = "$text", hover_color = "$text", font
 [[shell.children.children]]
 type = "button"
 label = ""
+icon = "sidebar"
+action = "toggle_sidebar"
+style = { width = 34, height = 34, radius = 6, bg = "transparent", hover_bg = "$surface_hover", active_bg = "$text@0.10", color = "$text", hover_color = "$text", font_size = 16 }
+
+[[shell.children.children]]
+type = "button"
+label = ""
 icon = "download"
 action = "navigate:downloads"
 style = { when = "header_downloads=left", width = 34, height = 34, radius = 6, bg = "transparent", hover_bg = "$surface_hover", active_bg = "$text@0.10", color = "$text", hover_color = "$text", font_size = 16 }

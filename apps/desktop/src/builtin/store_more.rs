@@ -319,7 +319,7 @@ impl Store {
         w::image_or_skeleton(ui, t, img, &it.header, t.corner_small());
         let owned = self.owned.contains(&it.app_id);
         let wished = self.is_wishlisted(ctx, it.app_id);
-        let right_w = (rect.width() * 0.25).clamp(160.0, 265.0);
+        let right_w = (rect.width() * 0.25).clamp(196.0, 265.0);
         let mid = Rect::from_min_max(pos2(img.right() + 14.0, rect.top() + 8.0), pos2((rect.right() - right_w - 10.0).max(img.right() + 120.0), rect.bottom() - 4.0));
         let opened = resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
         let mut c = ui.new_child(egui::UiBuilder::new().max_rect(mid).layout(Layout::top_down(Align::Min)));
@@ -395,7 +395,7 @@ impl Store {
             self.toggle_wishlist(ctx, it.app_id, wished);
         }
         if let Some(ends) = discount_ends_text(it.discount_ends) {
-            let ends_rect = Rect::from_min_max(pos2(side.left() + 4.0, side.bottom() - 50.0), pos2(side.right(), side.bottom() - 34.0));
+            let ends_rect = Rect::from_min_max(pos2(side.left() + 4.0, side.bottom() - 58.0), pos2(side.right(), side.bottom() - 40.0));
             let mut e = ui.new_child(egui::UiBuilder::new().max_rect(ends_rect).layout(Layout::right_to_left(Align::Center)));
             e.set_clip_rect(ends_rect.intersect(ui.clip_rect()));
             e.add(egui::Label::new(w::text(ends, 11.5, t.text_dim)).truncate().selectable(false));
@@ -420,9 +420,7 @@ impl Store {
                 b.label(w::text_semibold(t!("Coming soon"), 14.0, t.text_dim));
             }
             Some(p) => {
-                b.horizontal(|ui| {
-                    w::price_tag(ui, t, p, it.formatted_original.as_deref(), it.price.discount);
-                });
+                w::price_tag(&mut b, t, p, it.formatted_original.as_deref(), it.price.discount);
             }
             None if it.is_free => {
                 b.label(w::text_semibold(t!("Free"), 14.0, t.text));

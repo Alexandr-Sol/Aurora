@@ -192,6 +192,7 @@ fn icon_for_name(name: &str) -> &str {
         "clock" => icons::CLOCK,
         "note" | "news" => icons::NOTE,
         "menu" | "list" => icons::LIST,
+        "sidebar" => icons::SIDEBAR,
         "close" => icons::X,
         other => other,
     }
@@ -289,6 +290,11 @@ fn dispatch_shell_action(app: &mut SteamApp, ui: &Ui, actions: &mut Vec<Action>,
             "activate_product" => app.activate = Some(Default::default()),
             "open_friends" => app.friends_window.open = !app.friends_window.open,
             "toggle_friends_drawer" => app.prefs.friends_open = !app.prefs.friends_open,
+            "toggle_sidebar" => {
+                let open = !app.prefs.library_sidebar_open;
+                app.prefs.library_sidebar_open = open;
+                app.shared_flags().lock().unwrap().library_sidebar_open = open;
+            }
             "toggle_small_mode" => actions.push(Action::ToggleSmallMode),
             "big_picture" => actions.push(Action::EnterBigPicture),
             "back" => app.go_back(),
@@ -546,9 +552,13 @@ fn render_shell_node(rctx: &mut ShellRenderCtx<'_, '_, '_>, ui: &mut Ui, node: &
         }
 
         Node::Button { label, icon, action, style } => {
+            if action == "toggle_sidebar" && rctx.app.prefs.page != "library" {
+                return;
+            }
             let active = match action.as_str() {
                 "open_friends" => rctx.app.friends_window.open,
                 "toggle_friends_drawer" => rctx.app.prefs.friends_open,
+                "toggle_sidebar" => rctx.app.prefs.library_sidebar_open,
                 "navigate:downloads" => rctx.app.prefs.page == "downloads",
                 _ => false,
             };
@@ -574,6 +584,11 @@ fn render_shell_node(rctx: &mut ShellRenderCtx<'_, '_, '_>, ui: &mut Ui, node: &
             if label.is_empty() {
                 let tip = match action.as_str() {
                     "open_friends" | "toggle_friends_drawer" => Some(t!("Friends & Chat").to_string()),
+                    "toggle_sidebar" => Some(if rctx.app.prefs.library_sidebar_open {
+                        t!("Hide sidebar").to_string()
+                    } else {
+                        t!("Show sidebar").to_string()
+                    }),
                     "navigate:downloads" => Some(if let Some(d) = active_dl {
                         let name = rctx.app.state.app_name(d.app_id).unwrap_or("Downloading");
                         let pct = (d.fraction().clamp(0.0, 1.0) * 100.0).round() as u32;

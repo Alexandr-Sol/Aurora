@@ -165,15 +165,11 @@ impl StoreClient {
             "context": { "language": self.language, "country_code": self.country.to_uppercase() },
             "data_request": { "include_basic_info": true, "include_assets": true, "include_reviews": true, "include_platforms": true, "include_release": true, "include_tag_count": 12 }
         });
-        let resp: Envelope = self
+        let req = self
             .http
             .get("https://api.steampowered.com/IStoreQueryService/Query/v1/")
-            .query(&[("input_json", input.to_string())])
-            .send()
-            .await?
-            .error_for_status()?
-            .json()
-            .await?;
+            .query(&[("input_json", input.to_string())]);
+        let resp: Envelope = self.cached_json(req, crate::LIST_FOR).await?;
         let total = resp.response.metadata.map(|m| m.total_matching_records).unwrap_or(0);
         Ok((resp.response.store_items.into_iter().filter(|i| i.appid != 0).map(QueryItem::from).collect(), total))
     }
@@ -188,15 +184,11 @@ impl StoreClient {
                 "context": { "language": self.language, "country_code": self.country.to_uppercase() },
                 "data_request": { "include_basic_info": true, "include_assets": true, "include_reviews": true, "include_platforms": true, "include_release": true, "include_tag_count": 12 }
             });
-            let resp: GetItems = self
+            let req = self
                 .http
                 .get("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/")
-                .query(&[("input_json", input.to_string())])
-                .send()
-                .await?
-                .error_for_status()?
-                .json()
-                .await?;
+                .query(&[("input_json", input.to_string())]);
+            let resp: GetItems = self.cached_json(req, crate::LIST_FOR).await?;
             Ok::<_, crate::Error>(resp.response.store_items.into_iter().filter(|i| i.appid != 0).map(QueryItem::from))
         });
         let chunks = futures_util::future::try_join_all(futs).await?;
@@ -211,15 +203,11 @@ impl StoreClient {
             "context": { "language": self.language, "country_code": self.country.to_uppercase() },
             "data_request": { "include_assets": true }
         });
-        let resp: GetPackages = self
+        let req = self
             .http
             .get("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/")
-            .query(&[("input_json", input.to_string())])
-            .send()
-            .await?
-            .error_for_status()?
-            .json()
-            .await?;
+            .query(&[("input_json", input.to_string())]);
+        let resp: GetPackages = self.cached_json(req, crate::DETAILS_FOR).await?;
         Ok(resp
             .response
             .store_items

@@ -604,16 +604,34 @@ impl Extension for Library {
         if !custom_layout.is_empty() {
             crate::theme_renderer::render_library(self, &custom_layout, ui, &t, ctx);
         } else {
-            egui::Panel::left("library-list")
-                .exact_size(280.0)
-                .resizable(false)
-                .frame(
-                    egui::Frame::new()
-                        .fill(t.chrome)
-                        .corner_radius(crate::theme_renderer::panel_window_rounding(ui, themes::PanelSide::Left))
-                        .inner_margin(Margin { left: 12, right: 6, top: 14, bottom: 8 }),
-                )
-                .show(ui, |ui| self.sidebar(ui, &t, ctx));
+            let sidebar_open = self.flags.as_ref().is_none_or(|f| f.lock().unwrap().library_sidebar_open);
+            let sidebar_t = ui.ctx().animate_bool_with_time(egui::Id::unique("library-sidebar-open"), sidebar_open, 0.16);
+            let ease = 1.0 - (1.0 - sidebar_t).powi(3);
+            const SIDEBAR_W: f32 = 280.0;
+            if ease > 0.001 {
+                let panel_w = (SIDEBAR_W * ease).round();
+                egui::Panel::left("library-list")
+                    .exact_size(panel_w)
+                    .resizable(false)
+                    .frame(
+                        egui::Frame::new()
+                            .fill(t.chrome)
+                            .corner_radius(crate::theme_renderer::panel_window_rounding(ui, themes::PanelSide::Left))
+                            .inner_margin(Margin::ZERO),
+                    )
+                    .show(ui, |ui| {
+                        let clip = ui.max_rect().intersect(ui.clip_rect());
+                        let full = ui.max_rect();
+                        // Keep full inner width while sliding out so sidebar rows don't reflow.
+                        let inner = Rect::from_min_size(
+                            pos2(full.right() - SIDEBAR_W + 12.0, full.top() + 14.0),
+                            vec2(SIDEBAR_W - 18.0, (full.height() - 22.0).max(0.0)),
+                        );
+                        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner));
+                        child.set_clip_rect(clip);
+                        self.sidebar(&mut child, &t, ctx);
+                    });
+            }
             egui::CentralPanel::default()
                 .frame(egui::Frame::new().fill(t.bg).corner_radius(crate::theme_renderer::panel_window_rounding(ui, themes::PanelSide::Center)))
                 .show(ui, |ui| match (self.collections_view, self.custom_selected, self.selected) {

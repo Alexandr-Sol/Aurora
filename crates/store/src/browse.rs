@@ -84,15 +84,8 @@ impl StoreClient {
     }
 
     async fn tag_list(&self, language: &str) -> Result<HashMap<u32, String>> {
-        let resp: Envelope<RawTags> = self
-            .http
-            .get(format!("{API}/IStoreService/GetTagList/v1/"))
-            .query(&[("language", language)])
-            .send()
-            .await?
-            .error_for_status()?
-            .json()
-            .await?;
+        let req = self.http.get(format!("{API}/IStoreService/GetTagList/v1/")).query(&[("language", language)]);
+        let resp: Envelope<RawTags> = self.cached_json(req, crate::TAGS_FOR).await?;
         Ok(parse_tags(resp.response.tags))
     }
 
@@ -120,15 +113,11 @@ impl StoreClient {
 
     /// Latest news and patch notes for a game.
     pub async fn news(&self, id: AppId, count: u32) -> Result<Vec<NewsItem>> {
-        let resp: RawNewsEnvelope = self
+        let req = self
             .http
             .get(format!("{API}/ISteamNews/GetNewsForApp/v2/"))
-            .query(&[("appid", id.to_string()), ("count", count.to_string()), ("maxlength", "400".into())])
-            .send()
-            .await?
-            .error_for_status()?
-            .json()
-            .await?;
+            .query(&[("appid", id.to_string()), ("count", count.to_string()), ("maxlength", "400".into())]);
+        let resp: RawNewsEnvelope = self.cached_json(req, crate::NEWS_FOR).await?;
         Ok(resp
             .appnews
             .newsitems

@@ -105,6 +105,8 @@ pub struct AppFlags {
     pub fps_high_contrast: bool,
     /// Show the "What's new" news shelf on the library home.
     pub show_whats_new: bool,
+    /// Show the library left sidebar (toggled from the Adwaita headerbar).
+    pub library_sidebar_open: bool,
     pub steam_profile_ui: bool,
 }
 

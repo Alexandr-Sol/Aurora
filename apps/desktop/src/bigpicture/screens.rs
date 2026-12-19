@@ -1840,9 +1840,8 @@ fn shots(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, id: AppId, i: usize) -
     let k = since(ui, at, 0.3);
     let r = area.translate(vec2((1.0 - k) * 120.0 * s * way, 0.0));
     let c = paint::faded(ui, area.expand(200.0 * s), k);
-    // The thumbnail first (it's already loaded), then the full picture over it.
-    let fit = |c: &Ui, url: &str| w::paint_contain(c, r, url, Align2::CENTER_CENTER);
-    if !fit(&c, &shot.full) && !fit(&c, &shot.thumb) {
+    // The thumbnail first (it's already loaded), then the full picture without re-fading.
+    if !w::paint_contain_or_thumb(&c, r, &shot.full, &shot.thumb, Align2::CENTER_CENTER) {
         paint::skeleton(ui, &f.t, area, paint::radius(12.0 * s));
     }
     let label = format!("{} / {}", i + 1, list.len());

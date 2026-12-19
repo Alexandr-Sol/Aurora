@@ -33,6 +33,10 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 /// How long saved store pages are used before asking Steam again.
 const DETAILS_FOR: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);
+const FRONT_FOR: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+const LIST_FOR: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+const NEWS_FOR: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+const TAGS_FOR: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 60 * 60);
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Price {
@@ -156,10 +160,6 @@ impl StoreClient {
         Self { http: self.http.clone(), country: country.to_lowercase(), language: language.into() }
     }
 
-    async fn get<T: for<'de> Deserialize<'de>>(&self, url: &str) -> Result<T> {
-        Ok(self.http.get(url).send().await?.error_for_status()?.json().await?)
-    }
-
     /// JSON through the disk cache ([`disk`]): an answer saved less than
     /// `max_age` ago is used without asking Steam, and when Steam can't be
     /// reached an older one is used.
@@ -184,7 +184,10 @@ impl StoreClient {
     pub async fn front(&self) -> Result<(Vec<Item>, Vec<Section>)> {
         let q = format!("cc={}&l={}", self.country, self.language);
         let (u1, u2) = (format!("{BASE}/featured?{q}"), format!("{BASE}/featuredcategories?{q}"));
-        let (featured, cats): (RawFeatured, HashMap<String, serde_json::Value>) = tokio::try_join!(self.get(&u1), self.get(&u2))?;
+        let (featured, cats): (RawFeatured, HashMap<String, serde_json::Value>) = tokio::try_join!(
+            self.cached_json(self.http.get(&u1), FRONT_FOR),
+            self.cached_json(self.http.get(&u2), FRONT_FOR),
+        )?;
         let mut spotlight: Vec<Item> = featured
             .large_capsules
             .into_iter()
