@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/mollie2999/Aurora/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/mollie2999/Aurora?style=flat-square&color=F07A4A"></a>
+  <a href="https://github.com/aurora-adwaita/Aurora/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/aurora-adwaita/Aurora?style=flat-square&color=F07A4A"></a>
   <img alt="Linux and Windows" src="https://img.shields.io/badge/Linux%20%C2%B7%20Windows-F07A4A?style=flat-square">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2FB36B?style=flat-square">
 </p>
@@ -165,7 +165,7 @@ Full methodology, script, and every individual run:
 On x86-64 Linux, run the installer from a terminal:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Alexandr-Sol/Aurora/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/aurora-adwaita/Aurora/main/scripts/install.sh | bash
 ```
 
 The installer needs `curl`, `jq` and `sha256sum`. It checks the package against
@@ -178,7 +178,7 @@ a specific release tag, `AURORA_FORMAT=appimage` to use the AppImage, or
 `AURORA_RELEASE_REPO=mollie2999/Aurora` to install from the upstream releases.
 
 Get the latest build from
-[GitHub Releases](https://github.com/mollie2999/Aurora/releases/latest):
+[GitHub Releases](https://github.com/aurora-adwaita/Aurora/releases/latest):
 
 | File | Platform & install |
 | --- | --- |
@@ -252,7 +252,7 @@ details and the [changelog](CHANGELOG.md) for release history.
 Needs [Rust](https://rustup.rs). On Linux, install the libudev development package (`libudev-dev` on Debian and Ubuntu).
 
 ```sh
-git clone https://github.com/mollie2999/Aurora.git
+git clone https://github.com/aurora-adwaita/Aurora.git
 cd Aurora
 cargo build --release -p aurora -p steamhost
 target/release/aurora            # sign in with your account

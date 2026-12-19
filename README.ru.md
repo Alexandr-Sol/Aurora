@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/madonchik123/SteamInRust/releases/latest"><img alt="Релиз" src="https://img.shields.io/github/v/release/madonchik123/SteamInRust?style=flat-square&color=4F8CFF"></a>
+  <a href="https://github.com/aurora-adwaita/Aurora/releases/latest"><img alt="Релиз" src="https://img.shields.io/github/v/release/madonchik123/SteamInRust?style=flat-square&color=4F8CFF"></a>
   <a href="https://github.com/madonchik123/SteamInRust/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/madonchik123/SteamInRust/ci.yml?branch=main&style=flat-square&label=CI"></a>
   <img alt="Windows 10 и 11" src="https://img.shields.io/badge/Windows%2010%20%C2%B7%2011-4F8CFF?style=flat-square">
   <img alt="Лицензия MIT" src="https://img.shields.io/badge/license-MIT-2FB36B?style=flat-square">
@@ -128,7 +128,7 @@ Shift+Tab в одном нативном процессе без встроен�
 На Linux x86-64 установщик запускается из терминала:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Alexandr-Sol/Aurora/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/aurora-adwaita/Aurora/main/scripts/install.sh | bash
 ```
 
 Нужны `curl`, `jq` и `sha256sum`. Скрипт проверяет контрольную сумму пакета
@@ -140,7 +140,7 @@ Ubuntu или `dnf` на Fedora. На остальных системах он �
 `AURORA_VERSION` для конкретного тега, `AURORA_FORMAT=appimage` для AppImage
 или `AURORA_RELEASE_REPO=mollie2999/Aurora` для релизов исходного проекта.
 
-Берите в [последнем релизе](https://github.com/madonchik123/SteamInRust/releases/latest):
+Берите в [последнем релизе](https://github.com/aurora-adwaita/Aurora/releases/latest):
 
 | Файл | Что это |
 | --- | --- |

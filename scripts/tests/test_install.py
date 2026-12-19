@@ -28,13 +28,13 @@ class InstallTest(unittest.TestCase):
                 "sudo": '[[ $1 == pacman && $2 == -U && $# == 3 && -f $3 ]] && printf "%s" "$3" > "$MARKER"',
                 "curl": '''
 case "${!#}" in
-    https://api.github.com/repos/Alexandr-Sol/Aurora/releases/latest)
+    https://api.github.com/repos/aurora-adwaita/Aurora/releases/latest)
         printf '%s' "$METADATA" ;;
-    https://api.github.com/repos/Alexandr-Sol/Aurora/releases/tags/v1.0-rc1)
+    https://api.github.com/repos/aurora-adwaita/Aurora/releases/tags/v1.0-rc1)
         printf '%s' "$METADATA" ;;
-    https://github.com/Alexandr-Sol/Aurora/releases/download/v1.0-rc1/SHA256SUMS-linux.txt)
+    https://github.com/aurora-adwaita/Aurora/releases/download/v1.0-rc1/SHA256SUMS-linux.txt)
         printf '%s  %s\\n' "$CHECKSUM" "$PACKAGE" ;;
-    "https://github.com/Alexandr-Sol/Aurora/releases/download/v1.0-rc1/$PACKAGE")
+    "https://github.com/aurora-adwaita/Aurora/releases/download/v1.0-rc1/$PACKAGE")
         printf '%s' "$PAYLOAD" > "${@: -2:1}" ;;
     *) exit 44 ;;
 esac

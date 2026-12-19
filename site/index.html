@@ -39,8 +39,8 @@
       "softwareVersion": "1.0.0-rc2",
       "description": "Lightweight, open-source native Steam desktop client written in Rust (egui) for Linux and Windows with no Chromium or steamwebhelper.",
       "url": "https://auroraclient.eu/",
-      "downloadUrl": "https://github.com/mollie2999/Aurora/releases/latest",
-      "codeRepository": "https://github.com/mollie2999/Aurora",
+      "downloadUrl": "https://github.com/aurora-adwaita/Aurora/releases/latest",
+      "codeRepository": "https://github.com/aurora-adwaita/Aurora",
       "license": "https://opensource.org/licenses/MIT",
       "isBasedOn": "https://github.com/madonchik123/SteamInRust",
       "offers": {
@@ -376,7 +376,7 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
       <a class="pill" href="faq/"><i class="i" aria-hidden="true">&#xE2CE;</i>FAQ</a>
     </nav>
     <span class="spacer"></span>
-    <a class="pill gh" href="https://github.com/mollie2999/Aurora" aria-label="Source on GitHub"><i class="i" aria-hidden="true">&#xE278;</i><span>GitHub</span></a>
+    <a class="pill gh" href="https://github.com/aurora-adwaita/Aurora" aria-label="Source on GitHub"><i class="i" aria-hidden="true">&#xE278;</i><span>GitHub</span></a>
     <a class="btn btn-brand" href="#download">Get Aurora</a>
   </div>
 </header>
@@ -548,7 +548,7 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
         </ul>
         <p>Memory is PSS across all of a client's processes, 45 s after the main window opened; CPU over the next 30 s, as a share of one core. Steam's size leaves out games, user data, caches and compatibility tools.</p>
         <a class="link" href="benchmarks/">Full benchmark breakdown &amp; every run <i class="i" aria-hidden="true">&#xE5DE;</i></a>
-        <a class="link" href="https://github.com/mollie2999/Aurora/blob/main/docs/benchmarks-linux.md">Raw report &amp; script on GitHub <i class="i" aria-hidden="true">&#xE5DE;</i></a>
+        <a class="link" href="https://github.com/aurora-adwaita/Aurora/blob/main/docs/benchmarks-linux.md">Raw report &amp; script on GitHub <i class="i" aria-hidden="true">&#xE5DE;</i></a>
       </aside>
     </div>
   </section>
@@ -592,32 +592,32 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
       <p>Every build is on the latest GitHub release. On Linux, Aurora needs Steam installed for Proton and the Steam host; store trailers need <code>ffmpeg</code>, and <code>libpulse</code> for sound. <a class="link" href="install/">Full install instructions →</a></p>
     </div>
     <div class="dl">
-      <a href="https://github.com/mollie2999/Aurora/releases/latest">
+      <a href="https://github.com/aurora-adwaita/Aurora/releases/latest">
         <i class="i os" aria-hidden="true">&#xE390;</i><h3>Arch Linux</h3><span class="ext">.pkg.tar.zst</span>
         <p>Install with <code>sudo pacman -U</code>.</p>
         <span class="go">Latest release <i class="i" aria-hidden="true">&#xE06C;</i></span>
       </a>
-      <a href="https://github.com/mollie2999/Aurora/releases/latest">
+      <a href="https://github.com/aurora-adwaita/Aurora/releases/latest">
         <i class="i os" aria-hidden="true">&#xEB02;</i><h3>Debian &amp; Ubuntu</h3><span class="ext">.deb · amd64</span>
         <p>Install with <code>sudo apt install</code>.</p>
         <span class="go">Latest release <i class="i" aria-hidden="true">&#xE06C;</i></span>
       </a>
-      <a href="https://github.com/mollie2999/Aurora/releases/latest">
+      <a href="https://github.com/aurora-adwaita/Aurora/releases/latest">
         <i class="i os" aria-hidden="true">&#xEB02;</i><h3>Fedora</h3><span class="ext">.rpm · x86_64</span>
         <p>Install with <code>sudo dnf install</code>.</p>
         <span class="go">Latest release <i class="i" aria-hidden="true">&#xE06C;</i></span>
       </a>
-      <a href="https://github.com/mollie2999/Aurora/releases/latest">
+      <a href="https://github.com/aurora-adwaita/Aurora/releases/latest">
         <i class="i os" aria-hidden="true">&#xEB02;</i><h3>Linux tarball</h3><span class="ext">.tar.gz · x86_64</span>
         <p>Unpack anywhere and run it.</p>
         <span class="go">Latest release <i class="i" aria-hidden="true">&#xE06C;</i></span>
       </a>
-      <a href="https://github.com/mollie2999/Aurora/releases/latest">
+      <a href="https://github.com/aurora-adwaita/Aurora/releases/latest">
         <i class="i os" aria-hidden="true">&#xE692;</i><h3>Windows installer</h3><span class="ext">Setup .exe · 10 &amp; 11</span>
         <p>Installs and keeps itself up to date.</p>
         <span class="go">Latest release <i class="i" aria-hidden="true">&#xE06C;</i></span>
       </a>
-      <a href="https://github.com/mollie2999/Aurora/releases/latest">
+      <a href="https://github.com/aurora-adwaita/Aurora/releases/latest">
         <i class="i os" aria-hidden="true">&#xE2A0;</i><h3>Windows portable</h3><span class="ext">.zip</span>
         <p>No installer. Unzip and run.</p>
         <span class="go">Latest release <i class="i" aria-hidden="true">&#xE06C;</i></span>
@@ -630,7 +630,7 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
       </div>
       <div class="term">
         <button class="pill copy" id="copy-build" type="button"><i class="i" aria-hidden="true">&#xE1CA;</i><span>Copy</span></button>
-<pre id="build-cmd"><span class="p">$ </span>git clone https://github.com/mollie2999/Aurora.git
+<pre id="build-cmd"><span class="p">$ </span>git clone https://github.com/aurora-adwaita/Aurora.git
 <span class="p">$ </span>cd Aurora
 <span class="p">$ </span>cargo build --release -p aurora -p steamhost
 <span class="p">$ </span>target/release/aurora          <span class="c"># sign in with your account</span>
@@ -652,14 +652,14 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
   </div>
   <div class="statusbar">
     <div class="wrap">
-      <a class="dl-state" href="https://github.com/mollie2999/Aurora/releases/latest"><i class="i" aria-hidden="true">&#xE20C;</i><span id="bar-version">Latest release</span></a>
+      <a class="dl-state" href="https://github.com/aurora-adwaita/Aurora/releases/latest"><i class="i" aria-hidden="true">&#xE20C;</i><span id="bar-version">Latest release</span></a>
       <nav aria-label="Project links">
         <a href="linux/">Linux &amp; Proton</a>
         <a href="benchmarks/">Benchmarks</a>
         <a href="install/">Install</a>
         <a href="faq/">FAQ</a>
-        <a href="https://github.com/mollie2999/Aurora/blob/main/CHANGELOG.md"><i class="i" aria-hidden="true">&#xE19A;</i>Changelog</a>
-        <a href="https://github.com/mollie2999/Aurora/issues"><i class="i" aria-hidden="true">&#xE17C;</i>Report a bug</a>
+        <a href="https://github.com/aurora-adwaita/Aurora/blob/main/CHANGELOG.md"><i class="i" aria-hidden="true">&#xE19A;</i>Changelog</a>
+        <a href="https://github.com/aurora-adwaita/Aurora/issues"><i class="i" aria-hidden="true">&#xE17C;</i>Report a bug</a>
       </nav>
     </div>
   </div>
@@ -720,7 +720,7 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
   });
 
   // Latest version from GitHub; the labels keep "Latest release" if this fails.
-  fetch('https://api.github.com/repos/mollie2999/Aurora/releases/latest')
+  fetch('https://api.github.com/repos/aurora-adwaita/Aurora/releases/latest')
     .then(r => r.ok ? r.json() : null)
     .then(rel => {
       const tag = rel && rel.tag_name;

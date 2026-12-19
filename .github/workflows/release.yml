@@ -299,7 +299,7 @@ jobs:
             echo "Suggests: steam-installer | steam"
             echo "Section: games"
             echo "Priority: optional"
-            echo "Homepage: https://github.com/mollie2999/Aurora"
+            echo "Homepage: https://github.com/aurora-adwaita/Aurora"
             echo "Description: Unofficial Steam client written in Rust"
             echo " Aurora is a native Steam client: store, library, downloads, friends"
             echo " and chat, and games launched with Steam features (Proton on Linux)."

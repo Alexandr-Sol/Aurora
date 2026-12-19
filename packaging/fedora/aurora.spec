@@ -8,7 +8,7 @@ Version:        %{aurora_version}
 Release:        1
 Summary:        Unofficial Steam client written in Rust
 License:        MIT
-URL:            https://github.com/mollie2999/Aurora
+URL:            https://github.com/aurora-adwaita/Aurora
 Source0:        Aurora-Linux-x86_64.tar.gz
 ExclusiveArch:  x86_64
 Requires:       libglvnd-glx, libxkbcommon, libxkbcommon-x11

@@ -6,7 +6,7 @@ fail() {
     exit 1
 }
 
-repo=${AURORA_RELEASE_REPO:-Alexandr-Sol/Aurora}
+repo=${AURORA_RELEASE_REPO:-aurora-adwaita/Aurora}
 [[ $repo =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || fail 'Expected AURORA_RELEASE_REPO in owner/repository form.'
 release=${AURORA_VERSION:-}
 endpoint=latest

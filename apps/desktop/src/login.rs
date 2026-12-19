@@ -754,7 +754,7 @@ mod tests {
     #[test]
     fn background_with_rounding_stays_inside_corner_cutouts() {
         let ctx = egui::Context::default();
-        let theme = Theme::adwaita(true);
+        let theme = Theme::classic();
         let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(380.0, 250.0));
         let mut out = ctx.run_ui(egui::RawInput {
             screen_rect: Some(rect),
