@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Download &amp; Install Aurora Steam Client (Arch, Debian/Ubuntu, Fedora, Windows)</title>
-<meta name="description" content="Download and install Aurora Steam Client on Arch Linux (.pkg.tar.zst), Debian/Ubuntu (.deb), Fedora (.rpm), generic Linux (.tar.gz), Windows 10/11 (.exe or portable .zip), or build from source with Rust.">
+<title>Download &amp; Install Aurora Steam Client (Arch, Debian/Ubuntu, Fedora)</title>
+<meta name="description" content="Download and install Aurora Steam Client on Arch Linux (.pkg.tar.zst), Debian/Ubuntu (.deb), Fedora (.rpm), AppImage, Flatpak, generic Linux (.tar.gz), or build from source with Rust.">
 <meta name="theme-color" content="#161D25">
 <link rel="canonical" href="https://auroraclient.eu/install/">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Aurora Steam Client">
-<meta property="og:title" content="Download &amp; Install Aurora Steam Client — Linux &amp; Windows">
-<meta property="og:description" content="Packages for Arch Linux, Debian/Ubuntu, Fedora, generic Linux, and Windows 10/11, plus Cargo build instructions.">
+<meta property="og:title" content="Download &amp; Install Aurora Steam Client — Linux">
+<meta property="og:description" content="Packages for Arch Linux, Debian/Ubuntu, Fedora, AppImage, Flatpak and generic Linux, plus Cargo build instructions.">
 <meta property="og:image" content="https://auroraclient.eu/assets/img/social.png">
 <meta property="og:url" content="https://auroraclient.eu/install/">
 <meta name="twitter:card" content="summary_large_image">
@@ -58,9 +58,9 @@
   </nav>
 
   <section class="page-hero">
-    <p class="eyebrow">Downloads · Linux x86_64 &amp; Windows 10/11</p>
+    <p class="eyebrow">Downloads · Linux x86_64</p>
     <h1>Download &amp; install <span>Aurora Steam Client</span></h1>
-    <p class="lede">Every release ships native Linux packages for Arch, Debian/Ubuntu, and Fedora, a universal Linux tarball, and both an auto-updating installer and portable archive for Windows 10 &amp; 11—with <code>SHA256SUMS.txt</code> verification.</p>
+    <p class="lede">Every release ships native Linux packages for Arch, Debian/Ubuntu, and Fedora, an AppImage, an experimental Flatpak and a universal Linux tarball—with <code>SHA256SUMS-linux.txt</code> verification.</p>
     <div class="hero-actions">
       <a class="btn btn-brand" href="https://github.com/aurora-adwaita/Aurora/releases/latest">Open Latest Release on GitHub</a>
       <a class="pill" href="../faq/">Read Safety &amp; Anti-Cheat FAQ</a>
@@ -95,25 +95,10 @@
     </div>
   </section>
 
-  <section class="sec" aria-labelledby="win-pkg-h">
-    <h2 id="win-pkg-h">Windows 10 &amp; 11 installation</h2>
-    <div class="grid-2">
-      <div class="card">
-        <h3>Windows Installer (recommended)</h3>
-        <p>Download <code>Aurora-Setup-&lt;version&gt;.exe</code> from the latest release. It installs per-user without administrator rights, creates Start Menu shortcuts, and automatically checks for updates (including SemVer prereleases).</p>
-        <p>If Windows SmartScreen warns about an unsigned open-source binary, choose <b>More info → Run anyway</b>.</p>
-      </div>
-      <div class="card">
-        <h3>Windows Portable ZIP</h3>
-        <p>Download <code>Aurora-&lt;version&gt;-portable.zip</code>, extract to any folder, and run <code>aurora.exe</code>. No installer or registry entries required.</p>
-      </div>
-    </div>
-  </section>
-
   <section class="sec" aria-labelledby="src-h">
     <h2 id="src-h">Build from source (Rust)</h2>
     <div class="card">
-      <p>Requires <a class="link" href="https://rustup.rs">Rust</a>. To preview Aurora without signing in, pass <code>--demo</code>. For Proton games on Linux, copy the CI-built Windows <code>steamclient</code> DLLs from a release next to your compiled binary.</p>
+      <p>Requires <a class="link" href="https://rustup.rs">Rust</a>. To preview Aurora without signing in, pass <code>--demo</code>.</p>
       <div class="term"><pre><span class="p">$ </span>git clone https://github.com/aurora-adwaita/Aurora.git
 <span class="p">$ </span>cd Aurora
 <span class="p">$ </span>cargo build --release -p aurora -p steamhost
@@ -125,8 +110,8 @@
   <section class="sec" aria-labelledby="verify-h">
     <h2 id="verify-h">Verify downloads (SHA-256)</h2>
     <div class="card">
-      <p>Every GitHub release includes <code>SHA256SUMS.txt</code> so you can verify your package before installing:</p>
-      <div class="term"><pre><span class="p">$ </span>sha256sum -c --ignore-missing SHA256SUMS.txt</pre></div>
+      <p>Every GitHub release includes <code>SHA256SUMS-linux.txt</code> (and the installer at <code>install.sh</code>) so you can verify your package before installing:</p>
+      <div class="term"><pre><span class="p">$ </span>sha256sum -c --ignore-missing SHA256SUMS-linux.txt</pre></div>
     </div>
   </section>
 </main>

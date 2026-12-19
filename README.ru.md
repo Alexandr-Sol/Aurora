@@ -14,7 +14,6 @@
 <p align="center">
   <a href="https://github.com/aurora-adwaita/Aurora/releases/latest"><img alt="Релиз" src="https://img.shields.io/github/v/release/aurora-adwaita/Aurora?style=flat-square&color=4F8CFF"></a>
   <a href="https://github.com/madonchik123/SteamInRust/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/madonchik123/SteamInRust/ci.yml?branch=main&style=flat-square&label=CI"></a>
-  <img alt="Windows 10 и 11" src="https://img.shields.io/badge/Windows%2010%20%C2%B7%2011-4F8CFF?style=flat-square">
   <img alt="Лицензия MIT" src="https://img.shields.io/badge/license-MIT-2FB36B?style=flat-square">
 </p>
 
@@ -144,14 +143,12 @@ Ubuntu или `dnf` на Fedora. На остальных системах он �
 
 | Файл | Что это |
 | --- | --- |
-| `Aurora-Setup-<версия>.exe` | Установщик. Ставит только для вашего пользователя, без прав администратора, в `%LOCALAPPDATA%\Programs\Aurora`, и обновляется сам |
-| `Aurora-<версия>-portable.zip` | То же приложение без установщика. Само не обновляется |
-| `SHA256SUMS.txt` | Контрольные суммы обоих файлов |
-
-Нужны Windows 10 или 11 (64-бит) и аккаунт Steam. Войти можно паролем со Steam
-Guard или по QR-коду из мобильного приложения Steam. SmartScreen может
-предупредить о новом неподписанном приложении: **Подробнее → Выполнить в любом
-случае**. Удалить можно в **Параметры → Приложения**.
+| `Aurora-<версия>-x86_64.AppImage` | **Linux x86_64 (AppImage)** — портативный вариант для SteamOS, Bazzite и неизменяемых систем |
+| `aurora-bin-<версия>-1-x86_64.pkg.tar.zst` | **Arch Linux / CachyOS / EndeavourOS** — `sudo pacman -U` (`PKGBUILD` тоже прилагается) |
+| `aurora_<версия>_amd64.deb` | **Debian, Ubuntu 22.04+, Linux Mint, Pop!_OS** — `sudo apt install` |
+| `aurora-<версия>-1.x86_64.rpm` | **Fedora, openSUSE, RHEL-based** — `sudo dnf install` |
+| `Aurora-Linux-x86_64.tar.gz` | **Обычный Linux x86_64** — распаковать и запустить `./aurora` |
+| `Aurora-<версия>-x86_64.flatpak` | **Экспериментальный Flatpak** — `flatpak install --user` |
 
 ## Это безопасно?
 
@@ -200,17 +197,15 @@ fn page() {
 
 ## Сборка из исходников
 
-Нужны [Rust](https://rustup.rs) и MinGW-w64. Проект использует GNU-тулчейн
-(см. `rust-toolchain.toml`).
+Нужны [Rust](https://rustup.rs). На Linux установите пакет разработки `libudev`
+(`libudev-dev` в Debian и Ubuntu).
 
 ```sh
-git clone https://github.com/madonchik123/SteamInRust.git
+git clone https://github.com/aurora-adwaita/Aurora.git
 cd Aurora
-cargo run                  # вход в ваш аккаунт
-cargo run -- --demo        # тестовые данные, без входа
-cargo test --workspace
-cargo xtask steamclient32   # DLL для 32-битных игр (нужен 32-битный MinGW)
-cargo xtask package        # установщик и portable-архив в target/package/dist
+cargo build --release -p aurora -p steamhost
+target/release/aurora            # вход в ваш аккаунт
+target/release/aurora --demo     # тестовые данные, без входа
 ```
 
 <details>
