@@ -321,6 +321,11 @@ impl SteamApp {
         let mut prefs: Prefs = cc.storage.and_then(|s| eframe::get_value(s, "prefs")).unwrap_or_default();
         let cfg_dir = client::store::config_dir();
         let mut theme_manager = themes::ThemeManager::new(cfg_dir.join("themes"), cfg_dir.join("theme-data"));
+        // Seed dark/light from last saved theme so the first frame doesn't flash light before gsettings responds.
+        theme_manager.set_native_appearance(themes::native::NativeAppearance {
+            dark: Some(prefs.theme.dark),
+            ..Default::default()
+        });
         match theme_manager.sync_bundled_themes() {
             Ok(report) => {
                 if !report.installed.is_empty() || !report.updated.is_empty() {
