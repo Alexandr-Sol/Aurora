@@ -160,6 +160,21 @@ Full methodology, script, and every individual run:
 
 ## Download
 
+### Linux installer
+
+On x86-64 Arch Linux (including CachyOS and EndeavourOS), Debian, Ubuntu, and
+Fedora, run the installer from this checkout:
+
+```sh
+bash ./install-linux.sh
+```
+
+The script needs `curl`, `jq`, `sha256sum`, and `sudo`. It downloads the native
+package from the latest published release of `mollie2999/Aurora` and checks its
+SHA-256 before opening your package manager. Set `AURORA_RELEASE_REPO` to
+`owner/repository` to use a fork that publishes its own Linux packages.
+On other distributions, download the AppImage, make it executable, and open it.
+
 Get the latest build from
 [GitHub Releases](https://github.com/mollie2999/Aurora/releases/latest):
 

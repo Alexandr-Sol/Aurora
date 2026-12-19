@@ -125,6 +125,20 @@ Shift+Tab в одном нативном процессе без встроен�
 
 ## Скачать
 
+На Arch Linux, CachyOS, EndeavourOS, Debian, Ubuntu и Fedora (x86-64)
+запустите установщик из клона репозитория:
+
+```sh
+bash ./install-linux.sh
+```
+
+Нужны `curl`, `jq`, `sha256sum` и `sudo`. Скрипт скачивает пакет из последнего
+опубликованного релиза `mollie2999/Aurora` и проверяет SHA-256 перед установкой.
+Для форка, который публикует свои пакеты, задайте `AURORA_RELEASE_REPO` в
+формате `владелец/репозиторий`. На других дистрибутивах скачайте
+[AppImage](https://github.com/mollie2999/Aurora/releases/latest), разрешите его
+выполнение и запустите файл.
+
 Берите в [последнем релизе](https://github.com/madonchik123/SteamInRust/releases/latest):
 
 | Файл | Что это |
