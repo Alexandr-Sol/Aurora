@@ -64,6 +64,31 @@ jobs:
       - run: cargo build --workspace
       - run: cargo test --workspace
 
+  linux-installer:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          bash -n scripts/install.sh
+          python3 scripts/tests/test_install.py
+
+  pr-checks:
+    name: PR checks
+    if: always() && github.event_name == 'pull_request'
+    needs: [pr-title, test, linux-installer]
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          TITLE_RESULT: ${{ needs.pr-title.result }}
+          WINDOWS_RESULT: ${{ needs.test.result }}
+          INSTALLER_RESULT: ${{ needs.linux-installer.result }}
+        run: |
+          test "$TITLE_RESULT" = success &&
+          test "$WINDOWS_RESULT" = success &&
+          test "$INSTALLER_RESULT" = success
+
   # Every merge into main: a test build (setup + portable zip) attached to
   # the workflow run for trying changes before a release. Not an update:
   # installed copies only update from published releases.

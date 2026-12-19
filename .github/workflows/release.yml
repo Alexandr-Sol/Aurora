@@ -364,6 +364,19 @@ jobs:
           mv "flatpak-dist/$pkg" "flatpak-dist/$pkg.sha256" dist/
           echo "pkg=$pkg" >> "$GITHUB_OUTPUT"
 
+      - name: Prepare Linux installer and checksums
+        env:
+          ARCH_PKG: ${{ steps.arch.outputs.pkg }}
+          DEB_PKG: ${{ steps.deb.outputs.pkg }}
+          RPM_PKG: ${{ steps.rpm.outputs.pkg }}
+          APPIMAGE_PKG: ${{ steps.appimage.outputs.pkg }}
+        run: |
+          bash -n repo/scripts/install.sh
+          cp repo/scripts/install.sh dist/install.sh
+          cd dist
+          sha256sum -- install.sh "$ARCH_PKG" "$DEB_PKG" "$RPM_PKG" "$APPIMAGE_PKG" > SHA256SUMS-linux.txt
+          sha256sum --check SHA256SUMS-linux.txt
+
       - name: Verify release assets
         env:
           VERSION: ${{ needs.version.outputs.version }}
@@ -375,7 +388,7 @@ jobs:
         run: |
           for file in "Aurora-Setup-$VERSION.exe" "Aurora-$VERSION-portable.zip" SHA256SUMS.txt \
                       Aurora-Linux-x86_64.tar.gz Aurora-Linux-x86_64.tar.gz.sha256 \
-                      "$ARCH_PKG" PKGBUILD "$DEB_PKG" "$RPM_PKG" \
+                      "$ARCH_PKG" PKGBUILD "$DEB_PKG" "$RPM_PKG" install.sh SHA256SUMS-linux.txt \
                       "$APPIMAGE_PKG" "$APPIMAGE_PKG.zsync" "$APPIMAGE_PKG.sha256" \
                       "$FLATPAK_PKG" "$FLATPAK_PKG.sha256"; do
             if [ ! -s "dist/$file" ]; then
@@ -412,6 +425,8 @@ jobs:
             fi
             echo "### Downloads"
             echo
+            echo "Linux: [Terminal installer]($asset/install.sh) · [SHA-256]($asset/SHA256SUMS-linux.txt)"
+            echo
             echo '| Platform / Build | Download | Notes |'
             echo '| --- | --- | --- |'
             echo "| Windows x86-64 | [Installer]($asset/Aurora-Setup-$VERSION.exe) · [Portable ZIP]($asset/Aurora-$VERSION-portable.zip) · [SHA-256]($asset/SHA256SUMS.txt) | Run the installer or extract the ZIP |"
@@ -425,15 +440,34 @@ jobs:
           } > notes.md
           ls -l dist
 
-      - name: Tag and publish the release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.version.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          name: Aurora ${{ needs.version.outputs.version }}${{ needs.version.outputs.prerelease == 'true' && format(' (test {0})', github.run_number) || '' }}
-          prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
-          make_latest: ${{ needs.version.outputs.prerelease == 'true' && 'false' || 'true' }}
-          files: dist/*
-          fail_on_unmatched_files: true
-          body_path: notes.md
-          generate_release_notes: true
+      - name: Stage and verify the release before publishing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          title="Aurora $VERSION"
+          latest=true
+          if [[ "$PRERELEASE" == true ]]; then
+            title+=" (test $GITHUB_RUN_NUMBER)"
+            latest=false
+          fi
+
+          if ! gh release view "$TAG" --json isDraft,targetCommitish > release.json; then
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$title" \
+              --prerelease="$PRERELEASE" --notes-file notes.md --generate-notes
+            gh release view "$TAG" --json isDraft,targetCommitish > release.json
+          fi
+          jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha' release.json
+
+          gh release upload "$TAG" dist/* --clobber
+          gh release view "$TAG" --json isDraft,targetCommitish,assets > release.json
+          jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha' release.json
+          jq -er '.assets | map(if .state == "uploaded" then [.digest, .name] else error("asset not uploaded: " + .name) end | @tsv) | sort[]' release.json > remote-assets
+          (cd dist && sha256sum -- *) |
+            awk '{printf "sha256:%s\t%s\n", $1, $2}' | LC_ALL=C sort > local-assets
+          diff -u local-assets remote-assets
+          gh release edit "$TAG" --draft=false --latest="$latest"

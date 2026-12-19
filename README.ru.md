@@ -125,19 +125,20 @@ Shift+Tab в одном нативном процессе без встроен�
 
 ## Скачать
 
-На Arch Linux, CachyOS, EndeavourOS, Debian, Ubuntu и Fedora (x86-64)
-запустите установщик из клона репозитория:
+На Linux x86-64 установщик запускается из терминала:
 
 ```sh
-bash ./install-linux.sh
+curl -fsSL https://raw.githubusercontent.com/Alexandr-Sol/Aurora/main/scripts/install.sh | bash
 ```
 
-Нужны `curl`, `jq`, `sha256sum` и `sudo`. Скрипт скачивает пакет из последнего
-опубликованного релиза `mollie2999/Aurora` и проверяет SHA-256 перед установкой.
-Для форка, который публикует свои пакеты, задайте `AURORA_RELEASE_REPO` в
-формате `владелец/репозиторий`. На других дистрибутивах скачайте
-[AppImage](https://github.com/mollie2999/Aurora/releases/latest), разрешите его
-выполнение и запустите файл.
+Нужны `curl`, `jq` и `sha256sum`. Скрипт проверяет контрольную сумму пакета
+и вызывает `pacman` на Arch, CachyOS и EndeavourOS, `apt-get` на Debian и
+Ubuntu или `dnf` на Fedora. На остальных системах он устанавливает AppImage
+в `~/.local/bin/aurora-appimage` без `sudo`.
+
+Из клона репозитория запустите `bash scripts/install.sh`. Можно указать
+`AURORA_VERSION` для конкретного тега, `AURORA_FORMAT=appimage` для AppImage
+или `AURORA_RELEASE_REPO=mollie2999/Aurora` для релизов исходного проекта.
 
 Берите в [последнем релизе](https://github.com/madonchik123/SteamInRust/releases/latest):
 

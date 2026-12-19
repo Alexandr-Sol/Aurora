@@ -162,18 +162,20 @@ Full methodology, script, and every individual run:
 
 ### Linux installer
 
-On x86-64 Arch Linux (including CachyOS and EndeavourOS), Debian, Ubuntu, and
-Fedora, run the installer from this checkout:
+On x86-64 Linux, run the installer from a terminal:
 
 ```sh
-bash ./install-linux.sh
+curl -fsSL https://raw.githubusercontent.com/Alexandr-Sol/Aurora/main/scripts/install.sh | bash
 ```
 
-The script needs `curl`, `jq`, `sha256sum`, and `sudo`. It downloads the native
-package from the latest published release of `mollie2999/Aurora` and checks its
-SHA-256 before opening your package manager. Set `AURORA_RELEASE_REPO` to
-`owner/repository` to use a fork that publishes its own Linux packages.
-On other distributions, download the AppImage, make it executable, and open it.
+The installer needs `curl`, `jq` and `sha256sum`. It checks the package against
+the release checksums, then opens `pacman` on Arch (including CachyOS and
+EndeavourOS), `apt-get` on Debian or Ubuntu, or `dnf` on Fedora. Other systems
+get a verified AppImage at `~/.local/bin/aurora-appimage` without `sudo`.
+
+From a checkout, use `bash scripts/install.sh`. Set `AURORA_VERSION` to install
+a specific release tag, `AURORA_FORMAT=appimage` to use the AppImage, or
+`AURORA_RELEASE_REPO=mollie2999/Aurora` to install from the upstream releases.
 
 Get the latest build from
 [GitHub Releases](https://github.com/mollie2999/Aurora/releases/latest):
