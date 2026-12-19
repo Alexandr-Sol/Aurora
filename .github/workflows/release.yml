@@ -470,4 +470,4 @@ jobs:
           (cd dist && sha256sum -- *) |
             awk '{printf "sha256:%s\t%s\n", $1, $2}' | LC_ALL=C sort > local-assets
           diff -u local-assets remote-assets
-          gh release edit "$TAG" --draft=false --latest="$latest"
+          gh release edit "$TAG" --draft=false --prerelease="$PRERELEASE" --latest="$latest"
