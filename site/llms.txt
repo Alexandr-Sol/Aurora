@@ -1,12 +1,12 @@
 # Aurora Steam Client
 
-> Aurora Steam Client is an unofficial, free, open-source (MIT) Steam desktop client for Linux and Windows written in Rust with egui. It replaces the official Chromium-based Steam interface (`steamwebhelper`) with a single native process using ~166 MB idle RAM instead of ~1,408 MB on Linux. It started as a Linux-first fork of SteamInRust and supports Wayland, X11, Proton, Steam DRM, and Windows 10/11.
+> Aurora Steam Client is an unofficial, free, open-source (MIT) Steam desktop client for Linux written in Rust with egui. It replaces the official Chromium-based Steam interface (`steamwebhelper`) with a single native process using ~166 MB idle RAM instead of ~1,408 MB on Linux. It started as a Linux-first fork of SteamInRust and supports Wayland, X11, Proton, and Steam DRM.
 
 Aurora signs in directly to the user's own Steam account (password, Steam Guard, or QR code) and communicates with Steam's servers directly. It is not affiliated with or endorsed by Valve, and it is unrelated to Aurora Linux (Universal Blue), Cheat Happens Aurora, or Daturaxoxo/Aurora.
 
 ## Key facts
 
-- **Platforms & packages:** Linux x86_64 (Arch `.pkg.tar.zst`, Debian/Ubuntu `.deb`, Fedora `.rpm`, generic `.tar.gz`) and Windows 10/11 (auto-updating installer `.exe`, portable `.zip`)
+- **Platforms & packages:** Linux x86_64 (Arch `.pkg.tar.zst`, Debian/Ubuntu `.deb`, Fedora `.rpm`, AppImage, Flatpak, generic `.tar.gz`)
 - **Measured Linux benchmarks (vs official Steam build 1792618285 on CachyOS GNOME Wayland):**
   - First window: 0.14 s vs 2.77 s (20x faster)
   - Signed-in main window: 2.16 s vs 4.90 s (2.3x faster)
@@ -25,8 +25,8 @@ Aurora signs in directly to the user's own Steam account (password, Steam Guard,
 - [Aurora vs Steam Benchmarks](https://auroraclient.eu/benchmarks/)
 - [Download & Install Guide](https://auroraclient.eu/install/)
 - [FAQ: Safety, Anti-Cheat & Aurora vs SteamInRust](https://auroraclient.eu/faq/)
-- [GitHub Repository](https://github.com/mollie2999/Aurora)
-- [Latest Release](https://github.com/mollie2999/Aurora/releases/latest)
-- [Changelog](https://github.com/mollie2999/Aurora/blob/main/CHANGELOG.md)
-- [Linux Benchmark Methodology & Script](https://github.com/mollie2999/Aurora/blob/main/docs/benchmarks-linux.md)
+- [GitHub Repository](https://github.com/aurora-adwaita/Aurora)
+- [Latest Release](https://github.com/aurora-adwaita/Aurora/releases/latest)
+- [Changelog](https://github.com/aurora-adwaita/Aurora/blob/main/CHANGELOG.md)
+- [Linux Benchmark Methodology & Script](https://github.com/aurora-adwaita/Aurora/blob/main/docs/benchmarks-linux.md)
 - [Upstream project (SteamInRust)](https://github.com/madonchik123/SteamInRust)

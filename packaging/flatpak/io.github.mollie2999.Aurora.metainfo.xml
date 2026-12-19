@@ -14,8 +14,8 @@
   </description>
   <launchable type="desktop-id">io.github.mollie2999.Aurora.desktop</launchable>
   <url type="homepage">https://auroraclient.eu/</url>
-  <url type="bugtracker">https://github.com/mollie2999/Aurora/issues</url>
-  <url type="vcs-browser">https://github.com/mollie2999/Aurora</url>
+  <url type="bugtracker">https://github.com/aurora-adwaita/Aurora/issues</url>
+  <url type="vcs-browser">https://github.com/aurora-adwaita/Aurora</url>
   <screenshots>
     <screenshot type="default">
       <image>https://raw.githubusercontent.com/mollie2999/Aurora/v1.0.0-rc4/docs/media/en/library.png</image>

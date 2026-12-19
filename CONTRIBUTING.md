@@ -11,9 +11,9 @@ Thanks for helping! A few things keep the project easy to work on.
   - `perf:`, `ui:`, `i18n:` (translations), `docs:`, `chore:`, `ci:`, `refactor:`, `test:`
   - Add `!` for breaking changes: `feat!: …`
 - PRs are **squash-merged**, so the title is what ends up in the history.
-- CI must pass: it builds on Windows and runs `cargo test --workspace`.
-- Every merge to `main` produces a test build (setup + portable zip) on the
-  workflow run's page, so you can try your change before it's released.
+- CI must pass: it builds the Linux app and runs the Linux test suite.
+- The Build workflow attaches a Linux tarball artifact to its run, so you can
+  try a change before it's released.
 
 ## Releases (maintainers)
 
@@ -24,7 +24,7 @@ installed copies of the app update themselves from it.
 
 ## Code
 
-- Rust 2024, GNU toolchain (see `rust-toolchain.toml`). `cargo run -- --demo`
+- Rust 2024 (see `rust-toolchain.toml`). `cargo run -- --demo`
   runs the app with sample data, no sign-in needed.
 - Every user-visible string goes through `t!("…")`, with a Russian line in
   `crates/i18n/locales/ru.toml`. `cargo test -p i18n` lists missing ones.

@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Aurora Steam Client — Fast Native Rust Steam Client for Linux &amp; Windows</title>
-<meta name="description" content="Aurora Steam Client is a lightweight, open-source Steam desktop client written in Rust (egui) for Linux and Windows. Replace Chromium and steamwebhelper with 1 native process (~166 MB idle RAM), Proton, Steam DRM, and a Vulkan in-game overlay.">
+<title>Aurora Steam Client — Fast Native Rust Steam Client for Linux</title>
+<meta name="description" content="Aurora Steam Client is a lightweight, open-source Steam desktop client written in Rust (egui) for Linux. Replace Chromium and steamwebhelper with 1 native process (~166 MB idle RAM), Proton, Steam DRM, and a Vulkan in-game overlay.">
 <meta name="theme-color" content="#161D25">
 <link rel="canonical" href="https://auroraclient.eu/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Aurora Steam Client">
 <meta property="og:title" content="Aurora Steam Client — Your Steam library, none of the bloat">
-<meta property="og:description" content="Lightweight native Steam client written in Rust for Linux and Windows. One process, 166 MB idle RAM, no Chromium or steamwebhelper.">
+<meta property="og:description" content="Lightweight native Steam client written in Rust for Linux. One process, 166 MB idle RAM, no Chromium or steamwebhelper.">
 <meta property="og:image" content="https://auroraclient.eu/assets/img/social.png">
 <meta property="og:image:alt" content="Aurora Steam Client running natively in Rust on Linux and Windows">
 <meta property="og:url" content="https://auroraclient.eu/">
@@ -35,12 +35,12 @@
       "name": "Aurora Steam Client",
       "alternateName": ["Aurora", "Aurora Rust Steam Client"],
       "applicationCategory": "GameApplication",
-      "operatingSystem": "Linux, Windows 10, Windows 11",
+      "operatingSystem": "Linux",
       "softwareVersion": "1.0.0-rc2",
-      "description": "Lightweight, open-source native Steam desktop client written in Rust (egui) for Linux and Windows with no Chromium or steamwebhelper.",
+      "description": "Lightweight, open-source native Steam desktop client written in Rust (egui) for Linux with no Chromium or steamwebhelper.",
       "url": "https://auroraclient.eu/",
-      "downloadUrl": "https://github.com/mollie2999/Aurora/releases/latest",
-      "codeRepository": "https://github.com/mollie2999/Aurora",
+      "downloadUrl": "https://github.com/aurora-adwaita/Aurora/releases/latest",
+      "codeRepository": "https://github.com/aurora-adwaita/Aurora",
       "license": "https://opensource.org/licenses/MIT",
       "isBasedOn": "https://github.com/madonchik123/SteamInRust",
       "offers": {
@@ -376,7 +376,7 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
       <a class="pill" href="faq/"><i class="i" aria-hidden="true">&#xE2CE;</i>FAQ</a>
     </nav>
     <span class="spacer"></span>
-    <a class="pill gh" href="https://github.com/mollie2999/Aurora" aria-label="Source on GitHub"><i class="i" aria-hidden="true">&#xE278;</i><span>GitHub</span></a>
+    <a class="pill gh" href="https://github.com/aurora-adwaita/Aurora" aria-label="Source on GitHub"><i class="i" aria-hidden="true">&#xE278;</i><span>GitHub</span></a>
     <a class="btn btn-brand" href="#download">Get Aurora</a>
   </div>
 </header>
@@ -385,12 +385,12 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
   <section aria-labelledby="hero-h">
     <div class="hero">
       <div class="hero-copy">
-        <p class="eyebrow">Aurora Steam Client · Native Rust · Linux &amp; Windows</p>
+        <p class="eyebrow">Aurora Steam Client · Native Rust · Linux</p>
         <h1 id="hero-h">Aurora Steam Client. <span>None of the bloat.</span></h1>
         <p class="lede">Lightweight open-source Steam client in Rust. Store, library, downloads, friends, Workshop and Market in one native window—no <code>steamwebhelper</code>, no Chromium.</p>
         <div class="play-row">
           <a class="btn btn-brand btn-lg" href="#download"><i class="i" aria-hidden="true">&#xE20C;</i><span id="dl-main-text">Get Aurora</span></a>
-          <p class="meta"><span id="dl-version">Latest release</span>Linux &amp; Windows · 46 MB</p>
+          <p class="meta"><span id="dl-version">Latest release</span>Linux · 46 MB</p>
         </div>
       </div>
       <div class="hero-art">
@@ -402,7 +402,6 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
       <span class="chip"><i class="i" aria-hidden="true">&#xE32E;</i><b>166 MB</b> when idle</span>
       <span class="chip"><i class="i" aria-hidden="true">&#xE560;</i><b>1</b> process, no Chromium</span>
       <span class="chip"><i class="i" aria-hidden="true">&#xEB02;</i>Wayland &amp; X11</span>
-      <span class="chip"><i class="i" aria-hidden="true">&#xE692;</i>Windows 10 &amp; 11</span>
     </div>
   </section>
 
@@ -548,7 +547,7 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
         </ul>
         <p>Memory is PSS across all of a client's processes, 45 s after the main window opened; CPU over the next 30 s, as a share of one core. Steam's size leaves out games, user data, caches and compatibility tools.</p>
         <a class="link" href="benchmarks/">Full benchmark breakdown &amp; every run <i class="i" aria-hidden="true">&#xE5DE;</i></a>
-        <a class="link" href="https://github.com/mollie2999/Aurora/blob/main/docs/benchmarks-linux.md">Raw report &amp; script on GitHub <i class="i" aria-hidden="true">&#xE5DE;</i></a>
+        <a class="link" href="https://github.com/aurora-adwaita/Aurora/blob/main/docs/benchmarks-linux.md">Raw report &amp; script on GitHub <i class="i" aria-hidden="true">&#xE5DE;</i></a>
       </aside>
     </div>
   </section>
@@ -568,11 +567,11 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
           <li><i class="i" aria-hidden="true">&#xE182;</i><span><b>Inventory, Market</b> and <b>trading</b></span></li>
           <li><i class="i" aria-hidden="true">&#xE182;</i><span><b>Steam Cloud</b> saves and <b>Steam Input</b> controller settings</span></li>
           <li><i class="i" aria-hidden="true">&#xE182;</i><span><b>Shift+Tab in-game overlay</b> (Vulkan on Linux, D3D11/12 on Windows) with FPS HUD, notes and F12 screenshots</span></li>
-          <li><i class="i" aria-hidden="true">&#xE182;</i><span><b>System tray</b> on Wayland, X11 and Windows</span></li>
+          <li><i class="i" aria-hidden="true">&#xE182;</i><span><b>System tray</b> on Wayland and X11</span></li>
           <li><i class="i" aria-hidden="true">&#xE182;</i><span><b>Offline mode</b> and <b>Rhai plugins</b></span></li>
           <li><i class="i" aria-hidden="true">&#xE182;</i><span><b>Declarative custom themes</b>: NEVKO, Native Adwaita, Steam Desktop Replica, Midnight, OLED, Daylight</span></li>
           <li><i class="i" aria-hidden="true">&#xE182;</i><span><b>English, Russian, French and Spanish</b></span></li>
-          <li><i class="i" aria-hidden="true">&#xE182;</i><span><b>Self-updater</b> on Windows</span></li>
+          <li><i class="i" aria-hidden="true">&#xE182;</i><span><b>AppImage updates</b> via Gear Lever / <code>.zsync</code></span></li>
         </ul>
       </div>
       <div class="card missing">
@@ -592,45 +591,35 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
       <p>Every build is on the latest GitHub release. On Linux, Aurora needs Steam installed for Proton and the Steam host; store trailers need <code>ffmpeg</code>, and <code>libpulse</code> for sound. <a class="link" href="install/">Full install instructions →</a></p>
     </div>
     <div class="dl">
-      <a href="https://github.com/mollie2999/Aurora/releases/latest">
+      <a href="https://github.com/aurora-adwaita/Aurora/releases/latest">
         <i class="i os" aria-hidden="true">&#xE390;</i><h3>Arch Linux</h3><span class="ext">.pkg.tar.zst</span>
         <p>Install with <code>sudo pacman -U</code>.</p>
         <span class="go">Latest release <i class="i" aria-hidden="true">&#xE06C;</i></span>
       </a>
-      <a href="https://github.com/mollie2999/Aurora/releases/latest">
+      <a href="https://github.com/aurora-adwaita/Aurora/releases/latest">
         <i class="i os" aria-hidden="true">&#xEB02;</i><h3>Debian &amp; Ubuntu</h3><span class="ext">.deb · amd64</span>
         <p>Install with <code>sudo apt install</code>.</p>
         <span class="go">Latest release <i class="i" aria-hidden="true">&#xE06C;</i></span>
       </a>
-      <a href="https://github.com/mollie2999/Aurora/releases/latest">
+      <a href="https://github.com/aurora-adwaita/Aurora/releases/latest">
         <i class="i os" aria-hidden="true">&#xEB02;</i><h3>Fedora</h3><span class="ext">.rpm · x86_64</span>
         <p>Install with <code>sudo dnf install</code>.</p>
         <span class="go">Latest release <i class="i" aria-hidden="true">&#xE06C;</i></span>
       </a>
-      <a href="https://github.com/mollie2999/Aurora/releases/latest">
+      <a href="https://github.com/aurora-adwaita/Aurora/releases/latest">
         <i class="i os" aria-hidden="true">&#xEB02;</i><h3>Linux tarball</h3><span class="ext">.tar.gz · x86_64</span>
         <p>Unpack anywhere and run it.</p>
-        <span class="go">Latest release <i class="i" aria-hidden="true">&#xE06C;</i></span>
-      </a>
-      <a href="https://github.com/mollie2999/Aurora/releases/latest">
-        <i class="i os" aria-hidden="true">&#xE692;</i><h3>Windows installer</h3><span class="ext">Setup .exe · 10 &amp; 11</span>
-        <p>Installs and keeps itself up to date.</p>
-        <span class="go">Latest release <i class="i" aria-hidden="true">&#xE06C;</i></span>
-      </a>
-      <a href="https://github.com/mollie2999/Aurora/releases/latest">
-        <i class="i os" aria-hidden="true">&#xE2A0;</i><h3>Windows portable</h3><span class="ext">.zip</span>
-        <p>No installer. Unzip and run.</p>
         <span class="go">Latest release <i class="i" aria-hidden="true">&#xE06C;</i></span>
       </a>
     </div>
     <div class="source">
       <div>
         <h3>Build from source</h3>
-        <p>Needs <a class="link" href="https://rustup.rs">Rust</a>. The Windows <code>steamclient</code> DLLs that Proton games load are built by CI; copy them next to the binary from a release. <code>--demo</code> opens the client with sample data, without signing in.</p>
+        <p>Needs <a class="link" href="https://rustup.rs">Rust</a>. <code>--demo</code> opens the client with sample data, without signing in.</p>
       </div>
       <div class="term">
         <button class="pill copy" id="copy-build" type="button"><i class="i" aria-hidden="true">&#xE1CA;</i><span>Copy</span></button>
-<pre id="build-cmd"><span class="p">$ </span>git clone https://github.com/mollie2999/Aurora.git
+<pre id="build-cmd"><span class="p">$ </span>git clone https://github.com/aurora-adwaita/Aurora.git
 <span class="p">$ </span>cd Aurora
 <span class="p">$ </span>cargo build --release -p aurora -p steamhost
 <span class="p">$ </span>target/release/aurora          <span class="c"># sign in with your account</span>
@@ -652,14 +641,14 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
   </div>
   <div class="statusbar">
     <div class="wrap">
-      <a class="dl-state" href="https://github.com/mollie2999/Aurora/releases/latest"><i class="i" aria-hidden="true">&#xE20C;</i><span id="bar-version">Latest release</span></a>
+      <a class="dl-state" href="https://github.com/aurora-adwaita/Aurora/releases/latest"><i class="i" aria-hidden="true">&#xE20C;</i><span id="bar-version">Latest release</span></a>
       <nav aria-label="Project links">
         <a href="linux/">Linux &amp; Proton</a>
         <a href="benchmarks/">Benchmarks</a>
         <a href="install/">Install</a>
         <a href="faq/">FAQ</a>
-        <a href="https://github.com/mollie2999/Aurora/blob/main/CHANGELOG.md"><i class="i" aria-hidden="true">&#xE19A;</i>Changelog</a>
-        <a href="https://github.com/mollie2999/Aurora/issues"><i class="i" aria-hidden="true">&#xE17C;</i>Report a bug</a>
+        <a href="https://github.com/aurora-adwaita/Aurora/blob/main/CHANGELOG.md"><i class="i" aria-hidden="true">&#xE19A;</i>Changelog</a>
+        <a href="https://github.com/aurora-adwaita/Aurora/issues"><i class="i" aria-hidden="true">&#xE17C;</i>Report a bug</a>
       </nav>
     </div>
   </div>
@@ -701,7 +690,7 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
 
   // Name the visitor's platform on the hero button.
   const ua = navigator.userAgent;
-  const os = /Windows/.test(ua) ? 'Windows' : /Linux|X11/.test(ua) && !/Android/.test(ua) ? 'Linux' : '';
+  const os = /Linux|X11/.test(ua) && !/Android/.test(ua) ? 'Linux' : '';
   if (os) document.getElementById('dl-main-text').textContent = 'Get Aurora for ' + os;
 
   // Copy the build commands, without prompts and comments.
@@ -720,7 +709,7 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
   });
 
   // Latest version from GitHub; the labels keep "Latest release" if this fails.
-  fetch('https://api.github.com/repos/mollie2999/Aurora/releases/latest')
+  fetch('https://api.github.com/repos/aurora-adwaita/Aurora/releases/latest')
     .then(r => r.ok ? r.json() : null)
     .then(rel => {
       const tag = rel && rel.tag_name;

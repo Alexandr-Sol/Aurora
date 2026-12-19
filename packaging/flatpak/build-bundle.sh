@@ -24,6 +24,7 @@ flatpak build-init --arch=x86_64 "$build" "$id" "$platform" "$platform" "$branch
 install -Dm755 "$src/aurora" "$build/files/bin/aurora"
 install -Dm755 "$src/steamhost" "$build/files/bin/steamhost"
 install -Dm755 "$src/libVkLayer_aurora_overlay.so" "$build/files/bin/libVkLayer_aurora_overlay.so"
+install -Dm755 "$src/libaurora_gl_overlay.so" "$build/files/bin/libaurora_gl_overlay.so"
 install -Dm755 "$src/libaurora_htmlsurface.so" "$build/files/bin/libaurora_htmlsurface.so"
 install -Dm755 "$src/aurora-html-helper" "$build/files/bin/aurora-html-helper"
 if [[ -f "$src/libSDL3.so.0" ]]; then

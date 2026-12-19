@@ -13,8 +13,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/mollie2999/Aurora/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/mollie2999/Aurora?style=flat-square&color=F07A4A"></a>
-  <img alt="Linux and Windows" src="https://img.shields.io/badge/Linux%20%C2%B7%20Windows-F07A4A?style=flat-square">
+  <a href="https://github.com/aurora-adwaita/Aurora/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/aurora-adwaita/Aurora?style=flat-square&color=F07A4A"></a>
+  <img alt="Linux" src="https://img.shields.io/badge/Linux-F07A4A?style=flat-square">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-2FB36B?style=flat-square">
 </p>
 
@@ -24,7 +24,7 @@
 
 # Aurora
 
-**A fast, lightweight native Steam client for Linux and Windows, written in Rust.**
+**A fast, lightweight native Steam client for Linux, written in Rust.**
 
 No embedded Chromium, no fleet of `steamwebhelper` processes. Aurora draws your
 Store, Library, Downloads, Friends & Chat, Workshop, Steam Families, Inventory,
@@ -33,10 +33,10 @@ GPU with [egui](https://github.com/emilk/egui) in **one process**—idling at
 **~150 MB of RAM** instead of **1.6 GB** and opening its first window in
 **0.18 s**.
 
-- **Built for Linux & Windows:** native Wayland and X11 on Linux, per-game
-  Proton selection, Vulkan Shift+Tab overlay, windowless Steam host, system tray
-  and desktop notifications, plus native packages for Arch, Debian/Ubuntu,
-  Fedora, AppImage (SteamOS/Bazzite), and Windows.
+- **Built for Linux:** native Wayland and X11, per-game Proton selection,
+  Vulkan Shift+Tab overlay, windowless Steam host, system tray and desktop
+  notifications, plus native packages for Arch, Debian/Ubuntu, Fedora, and
+  AppImage (SteamOS/Bazzite).
 - **Big Picture & Steam Deck UI:** controller-first fullscreen interface with
   Quick Access menu (`aurora --bigpicture` or `aurora --steam-deck`).
 - **Custom themes & Rhai plugins:** declarative theme support (with Native
@@ -45,8 +45,7 @@ GPU with [egui](https://github.com/emilk/egui) in **one process**—idling at
   sample data before ever entering your Steam account.
 
 Originally built on [SteamInRust](https://github.com/madonchik123/SteamInRust)
-by madonchik123, Aurora expands it into a cross-platform Linux and Windows
-client. Free, open source (MIT), and unofficial.
+by madonchik123, Aurora expands it into a Linux client. Free, open source (MIT), and unofficial.
 
 ## Screenshots
 
@@ -103,13 +102,13 @@ background (which saves ~1.5 GB of RAM and ~27 processes).
 
 ### How is Aurora different from SteamInRust?
 Aurora started from [SteamInRust](https://github.com/madonchik123/SteamInRust)
-by madonchik123 and grew into a Linux-and-Windows Steam client. On top of the
+by madonchik123 and grew into a Linux Steam client. On top of the
 Rust/egui foundation, Aurora adds full Linux support (Wayland and X11),
 per-game Proton launching, the windowless Steam host for native and SteamStub
 DRM games, a Linux Vulkan Shift+Tab overlay, Big Picture & Steam Deck Game Mode,
 Steam Families, Steam Input controller settings, live Steam Broadcast viewing,
 a declarative theme engine, 4 UI languages, security hardening, and native
-Linux/Windows packaging.
+Linux packaging.
 
 ### Does Aurora bypass Steam DRM or let you play unowned games?
 No. Ownership and DRM handling are strictly fail-closed: SteamStub DRM and
@@ -124,7 +123,7 @@ installed Steam engine for Steamworks and ownership checks.
 
 On Linux, games with both builds installed use the native build by default.
 **Manage › Compatibility** switches a game to Proton or to a specific Proton
-version. On Windows, games run natively.
+version.
 
 The first time you try an anti-cheat game on the headless host, Aurora asks
 you to acknowledge the risk of launch failures, kicks or bans. The official
@@ -160,8 +159,25 @@ Full methodology, script, and every individual run:
 
 ## Download
 
+### Linux installer
+
+On x86-64 Linux, run the installer from a terminal:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/aurora-adwaita/Aurora/main/scripts/install.sh | bash
+```
+
+The installer needs `curl`, `jq` and `sha256sum`. It checks the package against
+the release checksums, then opens `pacman` on Arch (including CachyOS and
+EndeavourOS), `apt-get` on Debian or Ubuntu, or `dnf` on Fedora. Other systems
+get a verified AppImage at `~/.local/bin/aurora-appimage` without `sudo`.
+
+From a checkout, use `bash scripts/install.sh`. Set `AURORA_VERSION` to install
+a specific release tag, `AURORA_FORMAT=appimage` to use the AppImage, or
+`AURORA_RELEASE_REPO=mollie2999/Aurora` to install from the upstream releases.
+
 Get the latest build from
-[GitHub Releases](https://github.com/mollie2999/Aurora/releases/latest):
+[GitHub Releases](https://github.com/aurora-adwaita/Aurora/releases/latest):
 
 | File | Platform & install |
 | --- | --- |
@@ -171,8 +187,6 @@ Get the latest build from
 | `aurora-<version>-1.x86_64.rpm` | **Fedora, openSUSE, RHEL-based** — `sudo dnf install ./aurora-….rpm` |
 | `Aurora-Linux-x86_64.tar.gz` | **Generic Linux x86_64** — unpack and run `./aurora` |
 | `Aurora-<version>-x86_64.flatpak` | **Experimental Flatpak** — `flatpak install --user ./Aurora-….flatpak` (Flathub submission planned once ready) |
-| `Aurora-Setup-<version>.exe` | **Windows 10 / 11 (64-bit)** — user-level installer with automatic updates |
-| `Aurora-<version>-portable.zip` | **Windows 10 / 11 (64-bit)** — portable archive, no installer |
 
 > **Note on Flatpak:** The experimental Flatpak keeps its own settings and
 > library data. It bundles the `steamhost` helper, which needs access to Valve's
@@ -184,7 +198,7 @@ Store trailers on Linux need `ffmpeg`, and `libpulse` for sound.
 ## Status
 
 Aurora's feature coverage compared with Valve's Steam desktop client on
-Windows and Linux.
+Linux.
 
 **0** unavailable · **0.25** limited support · **0.5** usable with major gaps ·
 **0.75** most common workflows covered · **1** covers the workflows Aurora
@@ -209,8 +223,8 @@ and package.
 | In-game Steam features | 0.75 | Achievements, stats, lobbies, and other Steamworks features on supported routes. Aurora's own implementation lacks Steam Datagram Relay for modern multiplayer. |
 | Steam Input | 0.5 | Controller testing, calibration, per-game overrides, community layouts, and binding editing. In-game support depends on the game and launch route. |
 | Shift+Tab overlay | 1 | In-game rendering on supported Windows games and via a Vulkan layer on Linux, with a window fallback on some launch paths. Includes notes, screenshots, and an FPS counter. An in-game browser is outside Aurora's scope. |
-| Desktop integration | 0.75 | Desktop notifications and tray menus on Windows and supported Linux desktops. Registering Aurora as the `steam://` link handler is Windows-only. |
-| Settings, languages, and updates | 0.75 | English, French, Spanish, and Russian UI. Windows installer updates automatically; Linux AppImage supports Gear Lever / `.zsync` updates. |
+| Desktop integration | 0.75 | Desktop notifications and tray menus on supported Linux desktops. |
+| Settings, languages, and updates | 0.75 | English, French, Spanish, and Russian UI. Linux AppImage supports Gear Lever / `.zsync` updates. |
 | Steam Broadcast | 0.25 | Aurora can watch live broadcasts on Linux. Hosting broadcasts is unavailable. |
 | Big Picture | 0.75 | Fullscreen Library, Store, Downloads, Friends, text chat, and settings with controller and keyboard navigation. |
 | Remote Play | 0 | No game streaming or Remote Play Together. |
@@ -235,15 +249,12 @@ details and the [changelog](CHANGELOG.md) for release history.
 Needs [Rust](https://rustup.rs). On Linux, install the libudev development package (`libudev-dev` on Debian and Ubuntu).
 
 ```sh
-git clone https://github.com/mollie2999/Aurora.git
+git clone https://github.com/aurora-adwaita/Aurora.git
 cd Aurora
 cargo build --release -p aurora -p steamhost
 target/release/aurora            # sign in with your account
 target/release/aurora --demo     # sample data, no sign-in
 ```
-
-The Windows `steamclient` DLLs that Proton games load are built by CI
-(`.github/workflows/build.yml`); copy them next to `aurora` from a release.
 
 ## Credits
 

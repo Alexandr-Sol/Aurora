@@ -8,7 +8,7 @@ Version:        %{aurora_version}
 Release:        1
 Summary:        Unofficial Steam client written in Rust
 License:        MIT
-URL:            https://github.com/mollie2999/Aurora
+URL:            https://github.com/aurora-adwaita/Aurora
 Source0:        Aurora-Linux-x86_64.tar.gz
 ExclusiveArch:  x86_64
 Requires:       libglvnd-glx, libxkbcommon, libxkbcommon-x11
@@ -25,7 +25,7 @@ and chat, and game launching with Steam features.
 
 %install
 install -d "%{buildroot}/opt/aurora" "%{buildroot}%{_bindir}"
-install -pm755 aurora steamhost libVkLayer_aurora_overlay.so libaurora_htmlsurface.so aurora-html-helper "%{buildroot}/opt/aurora/"
+install -pm755 aurora steamhost libVkLayer_aurora_overlay.so libaurora_gl_overlay.so libaurora_htmlsurface.so aurora-html-helper "%{buildroot}/opt/aurora/"
 if [ -f libSDL3.so.0 ]; then
     install -pm755 libSDL3.so.0 "%{buildroot}/opt/aurora/"
 fi

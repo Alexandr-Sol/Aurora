@@ -13,6 +13,6 @@
   </description>
   <launchable type="desktop-id">io.github.mollie2999.Aurora.desktop</launchable>
   <url type="homepage">https://auroraclient.eu/</url>
-  <url type="bugtracker">https://github.com/mollie2999/Aurora/issues</url>
+  <url type="bugtracker">https://github.com/aurora-adwaita/Aurora/issues</url>
   <content_rating type="oars-1.1" />
 </component>

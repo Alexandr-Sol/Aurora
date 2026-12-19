@@ -5,14 +5,10 @@ on:
     branches: [main]
   pull_request:
     types: [opened, edited, synchronize, reopened]
+  workflow_dispatch:
 
 permissions:
   contents: read
-
-# Newer rustup refuses a host tuple in rust-toolchain.toml's channel; this
-# picks the same GNU toolchain explicitly (it takes priority over the file).
-env:
-  RUSTUP_TOOLCHAIN: stable-x86_64-pc-windows-gnu
 
 jobs:
   # PR titles become changelog lines and decide the next version
@@ -40,67 +36,57 @@ jobs:
             test
 
   test:
-    runs-on: windows-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
-      - name: MinGW (the project uses the GNU toolchain)
-        id: msys2
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          update: false
-          # Use the MSYS2 that ships with the runner instead of downloading it
-          # (the download often fails with HTTP 504).
-          release: false
-          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils
+      # Headers for the GUI crates (eframe/winit, GTK for tray-icon and rfd,
+      # libxdo for global-hotkey) and OpenSSL for native-tls.
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build pkg-config libssl-dev libgtk-3-dev libxdo-dev \
+            libayatana-appindicator3-dev libxkbcommon-dev libwayland-dev libudev-dev
 
-      - name: Put MinGW on PATH
-        shell: pwsh
-        run: echo "${{ steps.msys2.outputs.msys2-location }}\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Rust (stable)
+        run: rustup toolchain install stable --profile minimal
 
-      - run: rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --workspace
-      - run: cargo test --workspace
 
-  # Every merge into main: a test build (setup + portable zip) attached to
-  # the workflow run for trying changes before a release. Not an update:
-  # installed copies only update from published releases.
-  preview:
-    if: github.event_name == 'push'
-    needs: test
-    runs-on: windows-latest
+      # steamclient is a Windows DLL (it doesn't link on Linux), so build the
+      # Linux binaries and test the crates that run on Linux.
+      - name: Build
+        run: cargo build --locked -p aurora -p steamhost -p vk_overlay -p gl_overlay -p html_shim -p html_helper
+
+      - name: Test
+        run: cargo test --locked -p i18n -p ui -p vdf -p model -p store -p vk_overlay -p gl_overlay -p html_shim -p html_helper
+
+  linux-installer:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-
-      - name: MinGW
-        id: msys2
-        uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
-          update: false
-          # Use the MSYS2 that ships with the runner instead of downloading it
-          # (the download often fails with HTTP 504).
-          release: false
-          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils mingw-w64-i686-gcc mingw-w64-i686-binutils
+          persist-credentials: false
+      - run: |
+          bash -n scripts/install.sh
+          python3 scripts/tests/test_install.py
 
-      - name: Put MinGW on PATH
-        shell: pwsh
-        run: echo "${{ steps.msys2.outputs.msys2-location }}\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+  pr-checks:
+    name: PR checks
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
+    needs: [pr-title, test, linux-installer]
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          EVENT: ${{ github.event_name }}
+          TITLE_RESULT: ${{ needs.pr-title.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+          INSTALLER_RESULT: ${{ needs.linux-installer.result }}
+        run: |
+          if [[ "$EVENT" == pull_request ]]; then
+            test "$TITLE_RESULT" = success || exit 1
+          fi
+          test "$TEST_RESULT" = success &&
+          test "$INSTALLER_RESULT" = success
 
-      - run: rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Package
-        shell: pwsh
-        env:
-          # 32-bit MinGW, so the setup includes steamclient32.dll for 32-bit games.
-          SIR_MINGW32: ${{ steps.msys2.outputs.msys2-location }}\mingw32\bin
-        run: cargo xtask package
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Aurora-preview-${{ github.sha }}
-          path: target/package/dist/*
-          retention-days: 14

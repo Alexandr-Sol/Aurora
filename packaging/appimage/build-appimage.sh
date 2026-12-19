@@ -23,7 +23,7 @@ appimagetool=${APPIMAGETOOL:-appimagetool}
 if [[ "$appimagetool" == */* ]]; then
     appimagetool=$(cd -- "$(dirname -- "$appimagetool")" && printf '%s/%s' "$PWD" "$(basename -- "$appimagetool")")
 fi
-update_info=${APPIMAGE_UPDATE_INFO:-"gh-releases-zsync|mollie2999|Aurora|latest|Aurora-*-x86_64.AppImage.zsync"}
+update_info=${APPIMAGE_UPDATE_INFO:-"gh-releases-zsync|aurora-adwaita|Aurora|latest|Aurora-*-x86_64.AppImage.zsync"}
 id=io.github.mollie2999.Aurora
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -45,7 +45,7 @@ install -d \
     "$appdir/usr/share/licenses/aurora" \
     "$appdir/usr/share/doc/aurora"
 
-install -m755 "$src/aurora" "$src/steamhost" "$src/libVkLayer_aurora_overlay.so" "$src/libaurora_htmlsurface.so" "$src/aurora-html-helper" "$appdir/opt/aurora/"
+install -m755 "$src/aurora" "$src/steamhost" "$src/libVkLayer_aurora_overlay.so" "$src/libaurora_gl_overlay.so" "$src/libaurora_htmlsurface.so" "$src/aurora-html-helper" "$appdir/opt/aurora/"
 if [[ -f "$src/libSDL3.so.0" ]]; then
     install -m755 "$src/libSDL3.so.0" "$appdir/opt/aurora/libSDL3.so.0"
 fi

@@ -1,9 +1,7 @@
 # Releases happen when the version goes up: bump `version` in Cargo.toml and
 # push to main. If there is no tag vX.Y.Z for that version yet, this builds
 #   - Linux: Aurora-Linux-x86_64.tar.gz (+ .sha256), an AppImage (+ .zsync + .sha256), an Arch package, a .deb, an RPM and an experimental Flatpak
-#   - Windows: the setup, a portable zip and SHA256SUMS.txt (the app's
-#     updater checks it)
-# in parallel, then tags the commit vX.Y.Z and publishes the complete set.
+# then tags the commit vX.Y.Z and publishes the complete set.
 # Pushes without a version bump only need the separate Build workflow.
 #
 # Run it by hand (Actions → Release → Run workflow) to build the files; on
@@ -112,17 +110,17 @@ jobs:
       # app and the steamhost helper (the headless Steam host for DRM games);
       # tests for the crates that are platform-neutral.
       - name: Test
-        run: cargo test --release --locked -p i18n -p ui -p vdf -p model -p store -p vk_overlay -p html_shim -p html_helper
+        run: cargo test --release --locked -p i18n -p ui -p vdf -p model -p store -p vk_overlay -p gl_overlay -p html_shim -p html_helper
 
       - name: Build
-        run: cargo build --release --locked -p aurora -p steamhost -p vk_overlay -p html_shim -p html_helper
+        run: cargo build --release --locked -p aurora -p steamhost -p vk_overlay -p gl_overlay -p html_shim -p html_helper
 
       # Ubuntu 22.04 has glibc 2.35, so the binaries also start on older
       # distros (Ubuntu 22.04, Mint 21, Debian 12). Fail if one needs newer.
       - name: Check the glibc the binaries need
         run: |
           max=2.35
-          for f in target/release/aurora target/release/steamhost target/release/libVkLayer_aurora_overlay.so target/release/libaurora_htmlsurface.so target/release/aurora-html-helper "$RUNNER_TEMP/libSDL3.so.0"; do
+          for f in target/release/aurora target/release/steamhost target/release/libVkLayer_aurora_overlay.so target/release/libaurora_gl_overlay.so target/release/libaurora_htmlsurface.so target/release/aurora-html-helper "$RUNNER_TEMP/libSDL3.so.0"; do
             need=$(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -n1)
             echo "$f needs glibc $need"
             if [ "$(printf '%s\n%s\n' "$need" "$max" | sort -V | tail -n1)" != "$max" ]; then
@@ -135,6 +133,7 @@ jobs:
           name=Aurora-Linux-x86_64
           mkdir -p dist/$name
           cp target/release/aurora target/release/steamhost target/release/libVkLayer_aurora_overlay.so \
+             target/release/libaurora_gl_overlay.so \
              target/release/libaurora_htmlsurface.so target/release/aurora-html-helper \
              "$RUNNER_TEMP/libSDL3.so.0" "$RUNNER_TEMP/SDL3-LICENSE.txt" \
              README.md LICENSE assets/icon-256.png dist/$name/
@@ -148,63 +147,40 @@ jobs:
             dist/*.tar.gz
             dist/*.sha256
 
-  windows:
+  # The Steam client shim is a Windows DLL that Proton games load on Linux
+  # (see client::launch). Cross-build both bitnesses on a newer MinGW than
+  # Ubuntu 22.04 has; no Windows runner or Windows app build is involved.
+  steamclient:
     needs: version
     if: needs.version.outputs.release == 'true' || github.event_name == 'workflow_dispatch'
-    runs-on: windows-latest
-    # Newer rustup refuses a host tuple in rust-toolchain.toml's channel; this
-    # picks the same GNU toolchain explicitly (it takes priority over the file).
-    env:
-      RUSTUP_TOOLCHAIN: stable-x86_64-pc-windows-gnu
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
-      - name: MinGW (the project uses the GNU toolchain)
-        id: msys2
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          update: false
-          # Use the MSYS2 that ships with the runner instead of downloading it
-          # (the download often fails with HTTP 504).
-          release: false
-          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils mingw-w64-i686-gcc mingw-w64-i686-binutils
+      - name: MinGW and Rust
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc gcc-mingw-w64-x86-64 gcc-mingw-w64-i686
+          rustup toolchain install stable --profile minimal
+          rustup target add x86_64-pc-windows-gnu i686-pc-windows-gnu
 
-      - name: Put MinGW on PATH
-        shell: pwsh
-        run: echo "${{ steps.msys2.outputs.msys2-location }}\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
-
-      - run: rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
       - uses: Swatinem/rust-cache@v2
 
-      - name: Test
-        run: cargo test --workspace --locked
-
-      - name: SDL3 (reads PlayStation/Switch controllers for games)
-        shell: pwsh
+      - name: Build steamclient DLLs
         run: |
-          $v = "3.4.18"
-          $zip = "$env:RUNNER_TEMP\sdl3.zip"
-          Invoke-WebRequest "https://github.com/libsdl-org/SDL/releases/download/release-$v/SDL3-$v-win32-x64.zip" -OutFile $zip
-          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
-          if ($hash -ne "75c2c0fc74e7d1206aaedc22893a35887332f4f85f5c8b74fddc10d177985f2c") { throw "SDL3 zip checksum mismatch: $hash" }
-          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\sdl3" -Force
-          echo "SIR_SDL3=$env:RUNNER_TEMP\sdl3\SDL3.dll" | Out-File -FilePath $env:GITHUB_ENV -Append
-
-      - name: Package
-        shell: pwsh
-        env:
-          # 32-bit MinGW, so the setup includes steamclient32.dll for 32-bit games.
-          SIR_MINGW32: ${{ steps.msys2.outputs.msys2-location }}\mingw32\bin
-        run: cargo xtask package
+          cargo build --release --locked -p steamclient --target x86_64-pc-windows-gnu
+          cargo build --release --locked -p steamclient --target i686-pc-windows-gnu
+          mkdir -p dist
+          cp target/x86_64-pc-windows-gnu/release/steamclient.dll dist/steamclient64.dll
+          cp target/i686-pc-windows-gnu/release/steamclient.dll dist/steamclient32.dll
 
       - uses: actions/upload-artifact@v4
         with:
-          name: windows
-          path: target/package/dist/*
+          name: steamclient
+          path: dist/*
 
   publish:
-    needs: [version, linux, windows]
+    needs: [version, linux, steamclient]
     if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-24.04
     permissions:
@@ -226,11 +202,11 @@ jobs:
         run: |
           name=Aurora-Linux-x86_64
           mkdir -p work && tar -C work -xzf dist/$name.tar.gz
-          unzip -j -o dist/*-portable.zip steamclient.dll steamclient32.dll -d dlls
-          cp dlls/steamclient.dll work/$name/steamclient64.dll
-          if [ -f dlls/steamclient32.dll ]; then cp dlls/steamclient32.dll work/$name/; fi
+          cp dist/steamclient64.dll work/$name/steamclient64.dll
+          cp dist/steamclient32.dll work/$name/steamclient32.dll
           tar -C work -czf dist/$name.tar.gz $name
           (cd dist && sha256sum $name.tar.gz > $name.tar.gz.sha256)
+          rm dist/steamclient64.dll dist/steamclient32.dll
           tar -tzf dist/$name.tar.gz
 
       # An Arch package of the same files (packaging/arch/PKGBUILD), built in
@@ -275,7 +251,7 @@ jobs:
           rm -rf work-deb deb && mkdir -p work-deb && tar -C work-deb -xzf dist/$name.tar.gz
           install -d $root/DEBIAN $root/opt/aurora $root/usr/bin $root/usr/share/applications \
             $root/usr/share/icons/hicolor/256x256/apps $root/usr/share/doc/aurora
-          install -m755 $src/aurora $src/steamhost $src/libVkLayer_aurora_overlay.so $src/libaurora_htmlsurface.so $src/aurora-html-helper $root/opt/aurora/
+          install -m755 $src/aurora $src/steamhost $src/libVkLayer_aurora_overlay.so $src/libaurora_gl_overlay.so $src/libaurora_htmlsurface.so $src/aurora-html-helper $root/opt/aurora/
           if [ -f $src/libSDL3.so.0 ]; then install -m755 $src/libSDL3.so.0 $root/opt/aurora/; fi
           if [ -f $src/SDL3-LICENSE.txt ]; then install -m644 $src/SDL3-LICENSE.txt $root/usr/share/doc/aurora/SDL3-LICENSE.txt; fi
           for dll in steamclient64.dll steamclient32.dll; do
@@ -299,7 +275,7 @@ jobs:
             echo "Suggests: steam-installer | steam"
             echo "Section: games"
             echo "Priority: optional"
-            echo "Homepage: https://github.com/mollie2999/Aurora"
+            echo "Homepage: https://github.com/aurora-adwaita/Aurora"
             echo "Description: Unofficial Steam client written in Rust"
             echo " Aurora is a native Steam client: store, library, downloads, friends"
             echo " and chat, and games launched with Steam features (Proton on Linux)."
@@ -364,6 +340,19 @@ jobs:
           mv "flatpak-dist/$pkg" "flatpak-dist/$pkg.sha256" dist/
           echo "pkg=$pkg" >> "$GITHUB_OUTPUT"
 
+      - name: Prepare Linux installer and checksums
+        env:
+          ARCH_PKG: ${{ steps.arch.outputs.pkg }}
+          DEB_PKG: ${{ steps.deb.outputs.pkg }}
+          RPM_PKG: ${{ steps.rpm.outputs.pkg }}
+          APPIMAGE_PKG: ${{ steps.appimage.outputs.pkg }}
+        run: |
+          bash -n repo/scripts/install.sh
+          cp repo/scripts/install.sh dist/install.sh
+          cd dist
+          sha256sum -- install.sh "$ARCH_PKG" "$DEB_PKG" "$RPM_PKG" "$APPIMAGE_PKG" > SHA256SUMS-linux.txt
+          sha256sum --check SHA256SUMS-linux.txt
+
       - name: Verify release assets
         env:
           VERSION: ${{ needs.version.outputs.version }}
@@ -373,9 +362,8 @@ jobs:
           APPIMAGE_PKG: ${{ steps.appimage.outputs.pkg }}
           FLATPAK_PKG: ${{ steps.flatpak.outputs.pkg }}
         run: |
-          for file in "Aurora-Setup-$VERSION.exe" "Aurora-$VERSION-portable.zip" SHA256SUMS.txt \
-                      Aurora-Linux-x86_64.tar.gz Aurora-Linux-x86_64.tar.gz.sha256 \
-                      "$ARCH_PKG" PKGBUILD "$DEB_PKG" "$RPM_PKG" \
+          for file in Aurora-Linux-x86_64.tar.gz Aurora-Linux-x86_64.tar.gz.sha256 \
+                      "$ARCH_PKG" PKGBUILD "$DEB_PKG" "$RPM_PKG" install.sh SHA256SUMS-linux.txt \
                       "$APPIMAGE_PKG" "$APPIMAGE_PKG.zsync" "$APPIMAGE_PKG.sha256" \
                       "$FLATPAK_PKG" "$FLATPAK_PKG.sha256"; do
             if [ ! -s "dist/$file" ]; then
@@ -412,9 +400,10 @@ jobs:
             fi
             echo "### Downloads"
             echo
+            echo "Linux: [Terminal installer]($asset/install.sh) · [SHA-256]($asset/SHA256SUMS-linux.txt)"
+            echo
             echo '| Platform / Build | Download | Notes |'
             echo '| --- | --- | --- |'
-            echo "| Windows x86-64 | [Installer]($asset/Aurora-Setup-$VERSION.exe) · [Portable ZIP]($asset/Aurora-$VERSION-portable.zip) · [SHA-256]($asset/SHA256SUMS.txt) | Run the installer or extract the ZIP |"
             echo "| Linux x86-64 (AppImage) | [.AppImage]($asset/$APPIMAGE_PKG) · [.zsync]($asset/$APPIMAGE_PKG.zsync) · [SHA-256]($asset/$APPIMAGE_PKG.sha256) | Portable for SteamOS / Bazzite / immutable distros; Gear Lever & AppImageUpdate compatible |"
             echo "| Debian / Ubuntu / Mint | [.deb]($asset/$DEB_PKG) | Install with apt |"
             echo "| Arch Linux | [.pkg.tar.zst]($asset/$ARCH_PKG) · [PKGBUILD]($asset/PKGBUILD) | Install with pacman -U |"
@@ -425,15 +414,34 @@ jobs:
           } > notes.md
           ls -l dist
 
-      - name: Tag and publish the release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.version.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          name: Aurora ${{ needs.version.outputs.version }}${{ needs.version.outputs.prerelease == 'true' && format(' (test {0})', github.run_number) || '' }}
-          prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
-          make_latest: ${{ needs.version.outputs.prerelease == 'true' && 'false' || 'true' }}
-          files: dist/*
-          fail_on_unmatched_files: true
-          body_path: notes.md
-          generate_release_notes: true
+      - name: Stage and verify the release before publishing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          title="Aurora $VERSION"
+          latest=true
+          if [[ "$PRERELEASE" == true ]]; then
+            title+=" (test $GITHUB_RUN_NUMBER)"
+            latest=false
+          fi
+
+          if ! gh release view "$TAG" --json isDraft,targetCommitish > release.json; then
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$title" \
+              --prerelease="$PRERELEASE" --notes-file notes.md --generate-notes
+            gh release view "$TAG" --json isDraft,targetCommitish > release.json
+          fi
+          jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha' release.json
+
+          gh release upload "$TAG" dist/* --clobber
+          gh release view "$TAG" --json isDraft,targetCommitish,assets > release.json
+          jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha' release.json
+          jq -er '.assets | map(if .state == "uploaded" then [.digest, .name] else error("asset not uploaded: " + .name) end | @tsv) | sort[]' release.json > remote-assets
+          (cd dist && sha256sum -- *) |
+            awk '{printf "sha256:%s\t%s\n", $1, $2}' | LC_ALL=C sort > local-assets
+          diff -u local-assets remote-assets
+          gh release edit "$TAG" --draft=false --prerelease="$PRERELEASE" --latest="$latest"
