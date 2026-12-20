@@ -94,14 +94,23 @@ pub fn item(d: &PublishedFileDetails) -> UgcItem {
         creator_app: d.creator_appid(),
         consumer_app: d.consumer_appid(),
         title: d.title().to_string(),
-        description: if d.file_description().is_empty() { d.short_description().to_string() } else { d.file_description().to_string() },
+        description: if d.file_description().is_empty() {
+            d.short_description().to_string()
+        } else {
+            d.file_description().to_string()
+        },
         owner: d.creator(),
         created: d.time_created(),
         updated: d.time_updated(),
         visibility: d.visibility() as i32,
         banned: d.banned(),
         accepted: d.workshop_accepted(),
-        tags: d.tags.iter().filter(|t| !t.adminonly()).map(|t| (t.tag().to_string(), t.display_name().to_string())).collect(),
+        tags: d
+            .tags
+            .iter()
+            .filter(|t| !t.adminonly())
+            .map(|t| (t.tag().to_string(), t.display_name().to_string()))
+            .collect(),
         file: d.hcontent_file(),
         preview_file: d.hcontent_preview(),
         file_name: d.filename().to_string(),
@@ -114,25 +123,61 @@ pub fn item(d: &PublishedFileDetails) -> UgcItem {
         children: d.children.iter().map(|c| c.publishedfileid()).collect(),
         preview_url: d.preview_url().to_string(),
         metadata: d.metadata().to_string(),
-        kv: d.kvtags.iter().map(|t| (t.key().to_string(), t.value().to_string())).collect(),
+        kv: d
+            .kvtags
+            .iter()
+            .map(|t| (t.key().to_string(), t.value().to_string()))
+            .collect(),
         previews: d
             .previews
             .iter()
-            .map(|p| if p.youtubevideoid().is_empty() { (p.url().to_string(), p.preview_type() as i32, p.filename().to_string()) } else { (p.youtubevideoid().to_string(), 1, String::new()) })
+            .map(|p| {
+                if p.youtubevideoid().is_empty() {
+                    (
+                        p.url().to_string(),
+                        p.preview_type() as i32,
+                        p.filename().to_string(),
+                    )
+                } else {
+                    (p.youtubevideoid().to_string(), 1, String::new())
+                }
+            })
             .collect(),
         stats,
     }
 }
 
 pub async fn query(conn: &Connection, app_id: AppId, q: &UgcQuery) -> Reply {
-    let language = crate::hub::language_id(if q.language.is_empty() { "english" } else { &q.language });
-    let consumer = if q.consumer_app == 0 { app_id } else { q.consumer_app };
-    let creator = if q.creator_app == 0 { consumer } else { q.creator_app };
+    let language = crate::hub::language_id(if q.language.is_empty() {
+        "english"
+    } else {
+        &q.language
+    });
+    let consumer = if q.consumer_app == 0 {
+        app_id
+    } else {
+        q.consumer_app
+    };
+    let creator = if q.creator_app == 0 {
+        consumer
+    } else {
+        q.creator_app
+    };
     let fail = |e: net::Error| {
         tracing::info!("workshop query failed: {e}");
-        Reply::UgcResults { eresult: code(&e), total: 0, items: Vec::new(), cursor: String::new() }
+        Reply::UgcResults {
+            eresult: code(&e),
+            total: 0,
+            items: Vec::new(),
+            cursor: String::new(),
+        }
     };
-    let ok = |total: u32, details: &[PublishedFileDetails], cursor: String| Reply::UgcResults { eresult: eresult::OK, total, items: details.iter().map(item).collect(), cursor };
+    let ok = |total: u32, details: &[PublishedFileDetails], cursor: String| Reply::UgcResults {
+        eresult: eresult::OK,
+        total,
+        items: details.iter().map(item).collect(),
+        cursor,
+    };
     match q.kind {
         2 => {
             let req = CPublishedFileGetDetailsRequest {
@@ -149,8 +194,15 @@ pub async fn query(conn: &Connection, app_id: AppId, q: &UgcQuery) -> Reply {
                 appid: Some(consumer),
                 ..Default::default()
             };
-            match conn.call::<_, CPublishedFileGetDetailsResponse>("PublishedFile.GetDetails#1", &req).await {
-                Ok(r) => ok(r.publishedfiledetails.len() as u32, &r.publishedfiledetails, String::new()),
+            match conn
+                .call::<_, CPublishedFileGetDetailsResponse>("PublishedFile.GetDetails#1", &req)
+                .await
+            {
+                Ok(r) => ok(
+                    r.publishedfiledetails.len() as u32,
+                    &r.publishedfiledetails,
+                    String::new(),
+                ),
                 Err(e) => fail(e),
             }
         }
@@ -181,7 +233,10 @@ pub async fn query(conn: &Connection, app_id: AppId, q: &UgcQuery) -> Reply {
                 return_playtime_stats: Some(q.playtime_days).filter(|d| *d > 0),
                 ..Default::default()
             };
-            match conn.call::<_, CPublishedFileGetUserFilesResponse>("PublishedFile.GetUserFiles#1", &req).await {
+            match conn
+                .call::<_, CPublishedFileGetUserFilesResponse>("PublishedFile.GetUserFiles#1", &req)
+                .await
+            {
                 Ok(r) => ok(r.total(), &r.publishedfiledetails, String::new()),
                 Err(e) => fail(e),
             }
@@ -189,7 +244,11 @@ pub async fn query(conn: &Connection, app_id: AppId, q: &UgcQuery) -> Reply {
         _ => {
             let req = CPublishedFileQueryFilesRequest {
                 query_type: Some(q.query.max(0) as u32),
-                page: if q.cursor.is_some() { None } else { Some(q.page.max(1)) },
+                page: if q.cursor.is_some() {
+                    None
+                } else {
+                    Some(q.page.max(1))
+                },
                 cursor: q.cursor.clone(),
                 numperpage: Some(PER_PAGE),
                 creator_appid: Some(creator),
@@ -202,12 +261,31 @@ pub async fn query(conn: &Connection, app_id: AppId, q: &UgcQuery) -> Reply {
                 days: Some(q.trend_days).filter(|d| *d > 0),
                 cache_max_age_seconds: Some(q.max_age),
                 language: Some(language),
-                required_kv_tags: q.kv.iter().map(|(k, v)| c_published_file_query_files_request::KvTag { key: Some(k.clone()), value: Some(v.clone()) }).collect(),
-                taggroups: q.tag_groups.iter().map(|g| c_published_file_query_files_request::TagGroup { tags: g.clone() }).collect(),
-                date_range_created: (q.created != (0, 0))
-                    .then_some(c_published_file_query_files_request::DateRange { timestamp_start: Some(q.created.0), timestamp_end: Some(q.created.1) }),
-                date_range_updated: (q.updated != (0, 0))
-                    .then_some(c_published_file_query_files_request::DateRange { timestamp_start: Some(q.updated.0), timestamp_end: Some(q.updated.1) }),
+                required_kv_tags: q
+                    .kv
+                    .iter()
+                    .map(|(k, v)| c_published_file_query_files_request::KvTag {
+                        key: Some(k.clone()),
+                        value: Some(v.clone()),
+                    })
+                    .collect(),
+                taggroups: q
+                    .tag_groups
+                    .iter()
+                    .map(|g| c_published_file_query_files_request::TagGroup { tags: g.clone() })
+                    .collect(),
+                date_range_created: (q.created != (0, 0)).then_some(
+                    c_published_file_query_files_request::DateRange {
+                        timestamp_start: Some(q.created.0),
+                        timestamp_end: Some(q.created.1),
+                    },
+                ),
+                date_range_updated: (q.updated != (0, 0)).then_some(
+                    c_published_file_query_files_request::DateRange {
+                        timestamp_start: Some(q.updated.0),
+                        timestamp_end: Some(q.updated.1),
+                    },
+                ),
                 totalonly: Some(q.total_only),
                 ids_only: Some(q.only_ids),
                 return_vote_data: Some(true),
@@ -221,8 +299,15 @@ pub async fn query(conn: &Connection, app_id: AppId, q: &UgcQuery) -> Reply {
                 return_details: Some(true),
                 ..Default::default()
             };
-            match conn.call::<_, CPublishedFileQueryFilesResponse>("PublishedFile.QueryFiles#1", &req).await {
-                Ok(r) => ok(r.total(), &r.publishedfiledetails, r.next_cursor().to_string()),
+            match conn
+                .call::<_, CPublishedFileQueryFilesResponse>("PublishedFile.QueryFiles#1", &req)
+                .await
+            {
+                Ok(r) => ok(
+                    r.total(),
+                    &r.publishedfiledetails,
+                    r.next_cursor().to_string(),
+                ),
                 Err(e) => fail(e),
             }
         }
@@ -231,24 +316,37 @@ pub async fn query(conn: &Connection, app_id: AppId, q: &UgcQuery) -> Reply {
 
 /// Every item the player subscribed to for this game.
 pub async fn subscribed(conn: &Connection, app_id: AppId, me: u64) -> Vec<u64> {
-    crate::workshop::subscribed(conn, me, app_id).await.unwrap_or_else(|e| {
-        tracing::info!("workshop subscriptions: {e}");
-        Vec::new()
-    })
+    crate::workshop::subscribed(conn, me, app_id)
+        .await
+        .unwrap_or_else(|e| {
+            tracing::info!("workshop subscriptions: {e}");
+            Vec::new()
+        })
 }
 
 pub async fn subscribe(conn: &Connection, app_id: AppId, id: u64, list: u32, on: bool) -> i32 {
     let r = if on {
         conn.call::<_, CPublishedFileSubscribeResponse>(
             "PublishedFile.Subscribe#1",
-            &CPublishedFileSubscribeRequest { publishedfileid: Some(id), list_type: Some(list), appid: Some(app_id as i32), notify_client: Some(true), include_dependencies: Some(false) },
+            &CPublishedFileSubscribeRequest {
+                publishedfileid: Some(id),
+                list_type: Some(list),
+                appid: Some(app_id as i32),
+                notify_client: Some(true),
+                include_dependencies: Some(false),
+            },
         )
         .await
         .map(|_| ())
     } else {
         conn.call::<_, CPublishedFileUnsubscribeResponse>(
             "PublishedFile.Unsubscribe#1",
-            &CPublishedFileUnsubscribeRequest { publishedfileid: Some(id), list_type: Some(list), appid: Some(app_id as i32), notify_client: Some(true) },
+            &CPublishedFileUnsubscribeRequest {
+                publishedfileid: Some(id),
+                list_type: Some(list),
+                appid: Some(app_id as i32),
+                notify_client: Some(true),
+            },
         )
         .await
         .map(|_| ())
@@ -257,19 +355,43 @@ pub async fn subscribe(conn: &Connection, app_id: AppId, id: u64, list: u32, on:
 }
 
 pub async fn vote(conn: &Connection, id: u64, up: bool) -> i32 {
-    conn.call::<_, CPublishedFileVoteResponse>("PublishedFile.Vote#1", &CPublishedFileVoteRequest { publishedfileid: Some(id), vote_up: Some(up) })
-        .await
-        .map(|_| eresult::OK)
-        .unwrap_or_else(|e| code(&e))
+    conn.call::<_, CPublishedFileVoteResponse>(
+        "PublishedFile.Vote#1",
+        &CPublishedFileVoteRequest {
+            publishedfileid: Some(id),
+            vote_up: Some(up),
+        },
+    )
+    .await
+    .map(|_| eresult::OK)
+    .unwrap_or_else(|e| code(&e))
 }
 
 pub async fn get_vote(conn: &Connection, id: u64) -> Reply {
-    match conn.call::<_, CPublishedFileGetUserVoteSummaryResponse>("PublishedFile.GetUserVoteSummary#1", &CPublishedFileGetUserVoteSummaryRequest { publishedfileids: vec![id] }).await {
+    match conn
+        .call::<_, CPublishedFileGetUserVoteSummaryResponse>(
+            "PublishedFile.GetUserVoteSummary#1",
+            &CPublishedFileGetUserVoteSummaryRequest {
+                publishedfileids: vec![id],
+            },
+        )
+        .await
+    {
         Ok(r) => {
             let s = r.summaries.iter().find(|s| s.publishedfileid() == id);
-            Reply::UgcVote { eresult: eresult::OK, up: s.is_some_and(|s| s.vote_for()), down: s.is_some_and(|s| s.vote_against()), skipped: s.is_some_and(|s| s.vote_later()) }
+            Reply::UgcVote {
+                eresult: eresult::OK,
+                up: s.is_some_and(|s| s.vote_for()),
+                down: s.is_some_and(|s| s.vote_against()),
+                skipped: s.is_some_and(|s| s.vote_later()),
+            }
         }
-        Err(e) => Reply::UgcVote { eresult: code(&e), up: false, down: false, skipped: false },
+        Err(e) => Reply::UgcVote {
+            eresult: code(&e),
+            up: false,
+            down: false,
+            skipped: false,
+        },
     }
 }
 
@@ -280,11 +402,15 @@ fn dir_size(p: &Path) -> u64 {
         if depth > MAX_DIR_DEPTH {
             return 0;
         }
-        let Ok(meta) = std::fs::symlink_metadata(p) else { return 0 };
+        let Ok(meta) = std::fs::symlink_metadata(p) else {
+            return 0;
+        };
         if is_symlink_or_reparse(&meta) || !meta.is_dir() {
             return 0;
         }
-        let Ok(rd) = std::fs::read_dir(p) else { return 0 };
+        let Ok(rd) = std::fs::read_dir(p) else {
+            return 0;
+        };
         let mut total = 0u64;
         for e in rd.flatten() {
             let Ok(ft) = e.file_type() else { continue };
@@ -294,7 +420,9 @@ fn dir_size(p: &Path) -> u64 {
             if ft.is_dir() {
                 total = total.saturating_add(walk(&e.path(), depth + 1));
             } else if ft.is_file() {
-                let Ok(m) = std::fs::symlink_metadata(e.path()) else { continue };
+                let Ok(m) = std::fs::symlink_metadata(e.path()) else {
+                    continue;
+                };
                 if !is_symlink_or_reparse(&m) && m.is_file() {
                     total = total.saturating_add(m.len());
                 }
@@ -307,16 +435,46 @@ fn dir_size(p: &Path) -> u64 {
 
 /// Download (or update) one item for the game, through the same path (and
 /// `appworkshop_<app>.acf` record) as the library's Workshop downloads.
-pub async fn download(conn: &Connection, app_id: AppId, me: u64, id: u64, install_dir: &Path, cell_id: u32) -> Reply {
+pub async fn download(
+    conn: &Connection,
+    app_id: AppId,
+    me: u64,
+    id: u64,
+    install_dir: &Path,
+    cell_id: u32,
+) -> Reply {
     let failed = |why: String| {
         tracing::info!("workshop item {id}: {why}");
-        Reply::UgcDownloaded { eresult: eresult::FAIL, folder: String::new(), size: 0, updated: 0 }
+        Reply::UgcDownloaded {
+            eresult: eresult::FAIL,
+            folder: String::new(),
+            size: 0,
+            updated: 0,
+        }
     };
-    let Some(library) = crate::workshop::library_of(install_dir) else { return failed("the game isn't in a Steam library folder".into()) };
-    match crate::workshop::sync(conn, me, app_id, &library, cell_id, vec![id], crate::workshop::SyncOptions::default()).await {
+    let Some(library) = crate::workshop::library_of(install_dir) else {
+        return failed("the game isn't in a Steam library folder".into());
+    };
+    match crate::workshop::sync(
+        conn,
+        me,
+        app_id,
+        &library,
+        cell_id,
+        vec![id],
+        crate::workshop::SyncOptions::default(),
+    )
+    .await
+    {
         Ok(r) if r.failed.is_empty() => {
             let mut dir = library.clone();
-            for seg in ["steamapps", "workshop", "content", &app_id.to_string(), &id.to_string()] {
+            for seg in [
+                "steamapps",
+                "workshop",
+                "content",
+                &app_id.to_string(),
+                &id.to_string(),
+            ] {
                 dir.push(seg);
                 let Ok(m) = std::fs::symlink_metadata(&dir) else {
                     return failed("not available".into());
@@ -325,10 +483,26 @@ pub async fn download(conn: &Connection, app_id: AppId, me: u64, id: u64, instal
                     return failed("refusing symlinked workshop folder".into());
                 }
             }
-            let updated = std::fs::symlink_metadata(&dir).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as u32).unwrap_or(0);
-            Reply::UgcDownloaded { eresult: eresult::OK, folder: dir.to_string_lossy().into_owned(), size: dir_size(&dir), updated }
+            let updated = std::fs::symlink_metadata(&dir)
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs() as u32)
+                .unwrap_or(0);
+            Reply::UgcDownloaded {
+                eresult: eresult::OK,
+                folder: dir.to_string_lossy().into_owned(),
+                size: dir_size(&dir),
+                updated,
+            }
         }
-        Ok(r) => failed(r.failed.iter().map(|f| f.2.clone()).collect::<Vec<_>>().join("; ")),
+        Ok(r) => failed(
+            r.failed
+                .iter()
+                .map(|f| f.2.clone())
+                .collect::<Vec<_>>()
+                .join("; "),
+        ),
         Err(e) => failed(e),
     }
 }
@@ -357,12 +531,19 @@ fn reject_symlink_ancestors(path: &Path) -> Result<(), String> {
     let mut cur = std::path::PathBuf::new();
     for comp in path.components() {
         cur.push(comp);
-        if matches!(comp, std::path::Component::RootDir | std::path::Component::Prefix(_)) {
+        if matches!(
+            comp,
+            std::path::Component::RootDir | std::path::Component::Prefix(_)
+        ) {
             continue;
         }
-        let meta = std::fs::symlink_metadata(&cur).map_err(|e| format!("cannot stat {}: {e}", cur.display()))?;
+        let meta = std::fs::symlink_metadata(&cur)
+            .map_err(|e| format!("cannot stat {}: {e}", cur.display()))?;
         if is_symlink_or_reparse(&meta) {
-            return Err(format!("refusing symlink/reparse point in path: {}", cur.display()));
+            return Err(format!(
+                "refusing symlink/reparse point in path: {}",
+                cur.display()
+            ));
         }
     }
     Ok(())
@@ -392,9 +573,18 @@ fn open_no_symlinks_unix(path: &Path) -> Result<std::fs::File, String> {
         return Err("empty upload path".into());
     }
     let start_c = if is_abs { c"/" } else { c"." };
-    let fd = unsafe { libc::open(start_c.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC) };
+    let fd = unsafe {
+        libc::open(
+            start_c.as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC,
+        )
+    };
     if fd < 0 {
-        return Err(format!("cannot open root for {}: {}", path.display(), std::io::Error::last_os_error()));
+        return Err(format!(
+            "cannot open root for {}: {}",
+            path.display(),
+            std::io::Error::last_os_error()
+        ));
     }
     let mut dirfd = unsafe { OwnedFd::from_raw_fd(fd) };
 
@@ -402,7 +592,9 @@ fn open_no_symlinks_unix(path: &Path) -> Result<std::fs::File, String> {
         let is_last = idx + 1 == comps.len();
         let cseg = match comp {
             Component::ParentDir => CString::new("..").unwrap(),
-            Component::Normal(s) => CString::new(s.as_bytes()).map_err(|_| "invalid NUL in upload path".to_string())?,
+            Component::Normal(s) => {
+                CString::new(s.as_bytes()).map_err(|_| "invalid NUL in upload path".to_string())?
+            }
             _ => continue,
         };
         let flags = if is_last {
@@ -413,7 +605,10 @@ fn open_no_symlinks_unix(path: &Path) -> Result<std::fs::File, String> {
         let next = unsafe { libc::openat(dirfd.as_raw_fd(), cseg.as_ptr(), flags) };
         if next < 0 {
             let err = std::io::Error::last_os_error();
-            return Err(format!("cannot open {} without following symlinks: {err}", path.display()));
+            return Err(format!(
+                "cannot open {} without following symlinks: {err}",
+                path.display()
+            ));
         }
         let owned = unsafe { OwnedFd::from_raw_fd(next) };
         if is_last {
@@ -424,9 +619,15 @@ fn open_no_symlinks_unix(path: &Path) -> Result<std::fs::File, String> {
     Err("empty upload path".into())
 }
 
-fn read_bounded_regular_file(file: std::fs::File, display: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
+fn read_bounded_regular_file(
+    file: std::fs::File,
+    display: &Path,
+    max_bytes: u64,
+) -> Result<Vec<u8>, String> {
     use std::io::Read;
-    let meta = file.metadata().map_err(|e| format!("cannot stat {}: {e}", display.display()))?;
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("cannot stat {}: {e}", display.display()))?;
     if !meta.is_file() || is_symlink_or_reparse(&meta) {
         return Err(format!("{} is not a regular file", display.display()));
     }
@@ -446,7 +647,9 @@ fn read_bounded_regular_file(file: std::fs::File, display: &Path, max_bytes: u64
 fn valid_upload_name(path: &Path) -> Result<String, String> {
     path.file_name()
         .and_then(|n| n.to_str())
-        .filter(|n| !n.is_empty() && !n.contains('/') && !n.contains('\\') && *n != "." && *n != "..")
+        .filter(|n| {
+            !n.is_empty() && !n.contains('/') && !n.contains('\\') && *n != "." && *n != ".."
+        })
         .map(str::to_string)
         .ok_or_else(|| "invalid file name".to_string())
 }
@@ -461,7 +664,8 @@ fn read_upload_file(path: &Path, max_bytes: u64) -> Result<(String, Vec<u8>), St
     #[cfg(not(unix))]
     let file = {
         reject_symlink_ancestors(path)?;
-        let pre = std::fs::symlink_metadata(path).map_err(|e| format!("cannot stat {}: {e}", path.display()))?;
+        let pre = std::fs::symlink_metadata(path)
+            .map_err(|e| format!("cannot stat {}: {e}", path.display()))?;
         if is_symlink_or_reparse(&pre) || !pre.is_file() {
             return Err(format!("{} is not a regular file", path.display()));
         }
@@ -473,7 +677,9 @@ fn read_upload_file(path: &Path, max_bytes: u64) -> Result<(String, Vec<u8>), St
             const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
             opts.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
         }
-        let f = opts.open(path).map_err(|e| format!("cannot open {}: {e}", path.display()))?;
+        let f = opts
+            .open(path)
+            .map_err(|e| format!("cannot open {}: {e}", path.display()))?;
         reject_symlink_ancestors(path)?;
         f
     };
@@ -490,7 +696,9 @@ fn resolve_content_file(path: &Path) -> Result<(String, Vec<u8>), String> {
         use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 
         let file = open_no_symlinks_unix(path)?;
-        let meta = file.metadata().map_err(|e| format!("cannot stat {}: {e}", path.display()))?;
+        let meta = file
+            .metadata()
+            .map_err(|e| format!("cannot stat {}: {e}", path.display()))?;
         if meta.is_file() {
             let name = valid_upload_name(path)?;
             let data = read_bounded_regular_file(file, path, MAX_UGC_CONTENT_BYTES)?;
@@ -502,12 +710,20 @@ fn resolve_content_file(path: &Path) -> Result<(String, Vec<u8>), String> {
         // Enumerate entries via fdopendir(dup(dirfd)) and open the single child via openat(dirfd, ...).
         let dup_fd = unsafe { libc::dup(file.as_raw_fd()) };
         if dup_fd < 0 {
-            return Err(format!("cannot read {}: {}", path.display(), std::io::Error::last_os_error()));
+            return Err(format!(
+                "cannot read {}: {}",
+                path.display(),
+                std::io::Error::last_os_error()
+            ));
         }
         let dirp = unsafe { libc::fdopendir(dup_fd) };
         if dirp.is_null() {
             unsafe { libc::close(dup_fd) };
-            return Err(format!("cannot read {}: {}", path.display(), std::io::Error::last_os_error()));
+            return Err(format!(
+                "cannot read {}: {}",
+                path.display(),
+                std::io::Error::last_os_error()
+            ));
         }
         let mut names: Vec<CString> = Vec::new();
         let mut err_msg: Option<String> = None;
@@ -521,9 +737,20 @@ fn resolve_content_file(path: &Path) -> Result<(String, Vec<u8>), String> {
                 continue;
             }
             let mut st: libc::stat = unsafe { std::mem::zeroed() };
-            let rc = unsafe { libc::fstatat(file.as_raw_fd(), cname.as_ptr(), &mut st, libc::AT_SYMLINK_NOFOLLOW) };
+            let rc = unsafe {
+                libc::fstatat(
+                    file.as_raw_fd(),
+                    cname.as_ptr(),
+                    &mut st,
+                    libc::AT_SYMLINK_NOFOLLOW,
+                )
+            };
             if rc != 0 {
-                err_msg = Some(format!("cannot stat entry in {}: {}", path.display(), std::io::Error::last_os_error()));
+                err_msg = Some(format!(
+                    "cannot stat entry in {}: {}",
+                    path.display(),
+                    std::io::Error::last_os_error()
+                ));
                 break;
             }
             let mode = st.st_mode & libc::S_IFMT;
@@ -532,7 +759,8 @@ fn resolve_content_file(path: &Path) -> Result<(String, Vec<u8>), String> {
                 break;
             }
             if mode == libc::S_IFDIR {
-                err_msg = Some("multi-directory Workshop depot uploads are not supported yet".into());
+                err_msg =
+                    Some("multi-directory Workshop depot uploads are not supported yet".into());
                 break;
             }
             if mode == libc::S_IFREG {
@@ -547,13 +775,18 @@ fn resolve_content_file(path: &Path) -> Result<(String, Vec<u8>), String> {
             return Err(e);
         }
         if names.len() != 1 {
-            return Err(format!("multi-file Workshop depot uploads ({} files) are not supported yet", names.len()));
+            return Err(format!(
+                "multi-file Workshop depot uploads ({} files) are not supported yet",
+                names.len()
+            ));
         }
         let cname = &names[0];
         let name = cname
             .to_str()
             .ok()
-            .filter(|n| !n.is_empty() && !n.contains('/') && !n.contains('\\') && *n != "." && *n != "..")
+            .filter(|n| {
+                !n.is_empty() && !n.contains('/') && !n.contains('\\') && *n != "." && *n != ".."
+            })
             .ok_or_else(|| "invalid file name".to_string())?
             .to_string();
         let child_fd = unsafe {
@@ -564,7 +797,11 @@ fn resolve_content_file(path: &Path) -> Result<(String, Vec<u8>), String> {
             )
         };
         if child_fd < 0 {
-            return Err(format!("cannot open {}: {}", path.join(&name).display(), std::io::Error::last_os_error()));
+            return Err(format!(
+                "cannot open {}: {}",
+                path.join(&name).display(),
+                std::io::Error::last_os_error()
+            ));
         }
         let child = std::fs::File::from(unsafe { OwnedFd::from_raw_fd(child_fd) });
         let data = read_bounded_regular_file(child, &path.join(&name), MAX_UGC_CONTENT_BYTES)?;
@@ -573,7 +810,8 @@ fn resolve_content_file(path: &Path) -> Result<(String, Vec<u8>), String> {
     #[cfg(not(unix))]
     {
         reject_symlink_ancestors(path)?;
-        let meta = std::fs::symlink_metadata(path).map_err(|e| format!("cannot stat {}: {e}", path.display()))?;
+        let meta = std::fs::symlink_metadata(path)
+            .map_err(|e| format!("cannot stat {}: {e}", path.display()))?;
         if is_symlink_or_reparse(&meta) {
             return Err("refusing to upload symlinked content path".into());
         }
@@ -582,7 +820,9 @@ fn resolve_content_file(path: &Path) -> Result<(String, Vec<u8>), String> {
         }
         if meta.is_dir() {
             let mut files = Vec::new();
-            for entry in std::fs::read_dir(path).map_err(|e| format!("cannot read {}: {e}", path.display()))? {
+            for entry in std::fs::read_dir(path)
+                .map_err(|e| format!("cannot read {}: {e}", path.display()))?
+            {
                 let entry = entry.map_err(|e| e.to_string())?;
                 let m = std::fs::symlink_metadata(entry.path()).map_err(|e| e.to_string())?;
                 if is_symlink_or_reparse(&m) {
@@ -591,21 +831,35 @@ fn resolve_content_file(path: &Path) -> Result<(String, Vec<u8>), String> {
                 if m.is_file() {
                     files.push(entry.path());
                 } else if m.is_dir() {
-                    return Err("multi-directory Workshop depot uploads are not supported yet".into());
+                    return Err(
+                        "multi-directory Workshop depot uploads are not supported yet".into(),
+                    );
                 }
             }
             if files.len() == 1 {
                 return read_upload_file(&files[0], MAX_UGC_CONTENT_BYTES);
             }
-            return Err(format!("multi-file Workshop depot uploads ({} files) are not supported yet", files.len()));
+            return Err(format!(
+                "multi-file Workshop depot uploads ({} files) are not supported yet",
+                files.len()
+            ));
         }
         Err("unsupported Workshop content path".into())
     }
 }
 
 /// Create a new Workshop item (`ISteamUGC::CreateItem`) via `PublishedFile.Publish#1`.
-pub async fn create_item(conn: &Connection, app_id: AppId, consumer_app: AppId, file_type: i32) -> Reply {
-    let consumer = if consumer_app == 0 { app_id } else { consumer_app };
+pub async fn create_item(
+    conn: &Connection,
+    app_id: AppId,
+    consumer_app: AppId,
+    file_type: i32,
+) -> Reply {
+    let consumer = if consumer_app == 0 {
+        app_id
+    } else {
+        consumer_app
+    };
     let req = CPublishedFilePublishRequest {
         appid: Some(app_id),
         consumer_appid: Some(consumer),
@@ -614,7 +868,10 @@ pub async fn create_item(conn: &Connection, app_id: AppId, consumer_app: AppId, 
         visibility: Some(2),
         ..Default::default()
     };
-    match conn.call::<_, CPublishedFilePublishResponse>("PublishedFile.Publish#1", &req).await {
+    match conn
+        .call::<_, CPublishedFilePublishResponse>("PublishedFile.Publish#1", &req)
+        .await
+    {
         Ok(r) => Reply::UgcCreated {
             eresult: eresult::OK,
             id: r.publishedfileid(),
@@ -624,7 +881,11 @@ pub async fn create_item(conn: &Connection, app_id: AppId, consumer_app: AppId, 
             let c = code(&e);
             tracing::info!("workshop create_item failed: {e}");
             // EResult 24 = InsufficientPrivilege (often legal agreement not accepted).
-            Reply::UgcCreated { eresult: c, id: 0, needs_agreement: c == 24 }
+            Reply::UgcCreated {
+                eresult: c,
+                id: 0,
+                needs_agreement: c == 24,
+            }
         }
     }
 }
@@ -632,7 +893,11 @@ pub async fn create_item(conn: &Connection, app_id: AppId, consumer_app: AppId, 
 /// Submit staged updates to a Workshop item (`ISteamUGC::SubmitItemUpdate`) via
 /// Steam Cloud shared file upload + `PublishedFile.Update#1`.
 pub async fn update_item(conn: &Connection, app_id: AppId, cell_id: u32, upd: &UgcUpdate) -> Reply {
-    let target_app = if upd.consumer_app == 0 { app_id } else { upd.consumer_app };
+    let target_app = if upd.consumer_app == 0 {
+        app_id
+    } else {
+        upd.consumer_app
+    };
     let mut preview_filename: Option<String> = None;
     if let Some(p) = &upd.preview_path
         && !p.is_empty()
@@ -640,15 +905,26 @@ pub async fn update_item(conn: &Connection, app_id: AppId, cell_id: u32, upd: &U
         match read_upload_file(Path::new(p), MAX_UGC_PREVIEW_BYTES) {
             Ok((name, data)) => {
                 let cloud_name = format!("ugc_preview_{}_{name}", upd.id);
-                if let Err(e) = crate::cloud::upload_shared_file(conn, target_app, cell_id, &cloud_name, &data).await {
+                if let Err(e) =
+                    crate::cloud::upload_shared_file(conn, target_app, cell_id, &cloud_name, &data)
+                        .await
+                {
                     tracing::info!("workshop preview upload failed for {}: {e}", upd.id);
-                    return Reply::UgcUpdated { eresult: eresult::FAIL, id: upd.id, needs_agreement: false };
+                    return Reply::UgcUpdated {
+                        eresult: eresult::FAIL,
+                        id: upd.id,
+                        needs_agreement: false,
+                    };
                 }
                 preview_filename = Some(cloud_name);
             }
             Err(e) => {
                 tracing::info!("workshop preview file rejected for {}: {e}", upd.id);
-                return Reply::UgcUpdated { eresult: eresult::FAIL, id: upd.id, needs_agreement: false };
+                return Reply::UgcUpdated {
+                    eresult: eresult::FAIL,
+                    id: upd.id,
+                    needs_agreement: false,
+                };
             }
         }
     }
@@ -659,15 +935,26 @@ pub async fn update_item(conn: &Connection, app_id: AppId, cell_id: u32, upd: &U
         match resolve_content_file(Path::new(p)) {
             Ok((name, data)) => {
                 let cloud_name = format!("ugc_content_{}_{name}", upd.id);
-                if let Err(e) = crate::cloud::upload_shared_file(conn, target_app, cell_id, &cloud_name, &data).await {
+                if let Err(e) =
+                    crate::cloud::upload_shared_file(conn, target_app, cell_id, &cloud_name, &data)
+                        .await
+                {
                     tracing::info!("workshop content upload failed for {}: {e}", upd.id);
-                    return Reply::UgcUpdated { eresult: eresult::FAIL, id: upd.id, needs_agreement: false };
+                    return Reply::UgcUpdated {
+                        eresult: eresult::FAIL,
+                        id: upd.id,
+                        needs_agreement: false,
+                    };
                 }
                 content_filename = Some(cloud_name);
             }
             Err(e) => {
                 tracing::info!("workshop content rejected for {}: {e}", upd.id);
-                return Reply::UgcUpdated { eresult: eresult::FAIL, id: upd.id, needs_agreement: false };
+                return Reply::UgcUpdated {
+                    eresult: eresult::FAIL,
+                    id: upd.id,
+                    needs_agreement: false,
+                };
             }
         }
     }
@@ -684,19 +971,33 @@ pub async fn update_item(conn: &Connection, app_id: AppId, cell_id: u32, upd: &U
         language: upd.language.as_deref().map(crate::hub::language_id),
         ..Default::default()
     };
-    match conn.call::<_, CPublishedFileUpdateResponse>("PublishedFile.Update#1", &req).await {
-        Ok(_) => Reply::UgcUpdated { eresult: eresult::OK, id: upd.id, needs_agreement: false },
+    match conn
+        .call::<_, CPublishedFileUpdateResponse>("PublishedFile.Update#1", &req)
+        .await
+    {
+        Ok(_) => Reply::UgcUpdated {
+            eresult: eresult::OK,
+            id: upd.id,
+            needs_agreement: false,
+        },
         Err(e) => {
             let c = code(&e);
             tracing::info!("workshop update_item {} failed: {e}", upd.id);
-            Reply::UgcUpdated { eresult: c, id: upd.id, needs_agreement: c == 24 }
+            Reply::UgcUpdated {
+                eresult: c,
+                id: upd.id,
+                needs_agreement: c == 24,
+            }
         }
     }
 }
 
 /// Delete a Workshop item (`ISteamUGC::DeleteItem`) via `PublishedFile.Delete#1`.
 pub async fn delete_item(conn: &Connection, app_id: AppId, id: u64) -> i32 {
-    let req = CPublishedFileDeleteRequest { publishedfileid: Some(id), appid: Some(app_id) };
+    let req = CPublishedFileDeleteRequest {
+        publishedfileid: Some(id),
+        appid: Some(app_id),
+    };
     conn.call::<_, CPublishedFileDeleteResponse>("PublishedFile.Delete#1", &req)
         .await
         .map(|_| eresult::OK)
@@ -714,9 +1015,17 @@ mod tests {
         assert_eq!(file_type(-1), 0);
         assert_eq!(user_list(6), "mysubscriptions");
         assert_eq!(steam_id_of(1), 76561197960265729);
-        let d = PublishedFileDetails { publishedfileid: Some(5), title: Some("Map".into()), short_description: Some("short".into()), ..Default::default() };
+        let d = PublishedFileDetails {
+            publishedfileid: Some(5),
+            title: Some("Map".into()),
+            short_description: Some("short".into()),
+            ..Default::default()
+        };
         let i = item(&d);
-        assert_eq!((i.id, i.title.as_str(), i.description.as_str()), (5, "Map", "short"));
+        assert_eq!(
+            (i.id, i.title.as_str(), i.description.as_str()),
+            (5, "Map", "short")
+        );
     }
 
     #[test]
@@ -745,7 +1054,8 @@ mod tests {
             let link = dir.join("link.pak");
             std::os::unix::fs::symlink(&file, &link).unwrap();
             assert!(read_upload_file(&link, 1024).is_err());
-            let dir_link = std::env::temp_dir().join(format!("aurora-test-ugc-link-{}", std::process::id()));
+            let dir_link =
+                std::env::temp_dir().join(format!("aurora-test-ugc-link-{}", std::process::id()));
             let _ = std::fs::remove_file(&dir_link);
             std::os::unix::fs::symlink(&dir, &dir_link).unwrap();
             assert!(read_upload_file(&dir_link.join("mod.pak"), 1024).is_err());

@@ -3,8 +3,9 @@
 
 use crate::{Event, Sink};
 use model::{
-    AppId, ChatGroup, ChatGroupMember, ChatRole, ChatRoleActions, ChatRoomChannel, ChatRoomId, GroupBanInfo, GroupChatId, GroupInviteInfo,
-    GroupInviteLink, GroupInviteRef, GroupMessage, GroupServerMessage, MessageReaction, Persona, PersonaState, SteamId, account_to_steam_id,
+    AppId, ChatGroup, ChatGroupMember, ChatRole, ChatRoleActions, ChatRoomChannel, ChatRoomId,
+    GroupBanInfo, GroupChatId, GroupInviteInfo, GroupInviteLink, GroupInviteRef, GroupMessage,
+    GroupServerMessage, MessageReaction, Persona, PersonaState, SteamId, account_to_steam_id,
     steam_id_to_account,
 };
 use net::{Connection, emsg};
@@ -43,7 +44,10 @@ fn is_trusted_steam_avatar_url(raw: &str) -> Option<String> {
     if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some() {
         return None;
     }
-    let host = parsed.host_str()?.trim_end_matches('.').to_ascii_lowercase();
+    let host = parsed
+        .host_str()?
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
     let trusted = matches!(
         host.as_str(),
         "steamusercontent-a.akamaihd.net"
@@ -86,10 +90,17 @@ pub fn role_actions_from_proto(a: &CChatRoleActions) -> ChatRoleActions {
     }
 }
 
-pub fn channel_from_proto(r: &CChatRoomState, user: Option<&CUserChatRoomState>) -> ChatRoomChannel {
+pub fn channel_from_proto(
+    r: &CChatRoomState,
+    user: Option<&CUserChatRoomState>,
+) -> ChatRoomChannel {
     ChatRoomChannel {
         id: r.chat_id(),
-        name: if r.chat_name().trim().is_empty() { "General".into() } else { r.chat_name().to_string() },
+        name: if r.chat_name().trim().is_empty() {
+            "General".into()
+        } else {
+            r.chat_name().to_string()
+        },
         voice_allowed: r.voice_allowed(),
         members_in_voice: r.members_in_voice.clone(),
         sort_order: r.sort_order(),
@@ -115,12 +126,19 @@ pub fn member_from_proto(m: &CChatRoomMember) -> ChatGroupMember {
     }
 }
 
-pub fn group_from_summary(summary: &CChatRoomGetChatRoomGroupSummaryResponse, user: Option<&CUserChatRoomGroupState>) -> ChatGroup {
+pub fn group_from_summary(
+    summary: &CChatRoomGetChatRoomGroupSummaryResponse,
+    user: Option<&CUserChatRoomGroupState>,
+) -> ChatGroup {
     let mut rooms: Vec<ChatRoomChannel> = summary
         .chat_rooms
         .iter()
         .map(|r| {
-            let u = user.and_then(|us| us.user_chat_room_state.iter().find(|x| x.chat_id() == r.chat_id()));
+            let u = user.and_then(|us| {
+                us.user_chat_room_state
+                    .iter()
+                    .find(|x| x.chat_id() == r.chat_id())
+            });
             channel_from_proto(r, u)
         })
         .collect();
@@ -130,25 +148,42 @@ pub fn group_from_summary(summary: &CChatRoomGetChatRoomGroupSummaryResponse, us
         id: summary.chat_group_id(),
         name: summary.chat_group_name().to_string(),
         tagline: summary.chat_group_tagline().to_string(),
-        avatar_url: avatar_url(summary.chat_group_avatar_sha(), summary.avatar_ugc_url(), summary.appid()),
-        owner_id: (summary.accountid_owner() != 0).then(|| account_to_steam_id(summary.accountid_owner())).unwrap_or(0),
+        avatar_url: avatar_url(
+            summary.chat_group_avatar_sha(),
+            summary.avatar_ugc_url(),
+            summary.appid(),
+        ),
+        owner_id: (summary.accountid_owner() != 0)
+            .then(|| account_to_steam_id(summary.accountid_owner()))
+            .unwrap_or(0),
         clan_id: summary.clanid(),
         app_id: summary.appid(),
         default_chat_id: summary.default_chat_id(),
         rooms,
         members: Vec::new(),
-        top_members: summary.top_members.iter().copied().map(account_to_steam_id).collect(),
+        top_members: summary
+            .top_members
+            .iter()
+            .copied()
+            .map(account_to_steam_id)
+            .collect(),
         active_member_count: summary.active_member_count(),
         active_voice_member_count: summary.active_voice_member_count(),
         my_rank: summary.rank().into(),
         my_role_ids: summary.role_ids.clone(),
         roles: Vec::new(),
-        role_actions: summary.role_actions.iter().map(role_actions_from_proto).collect(),
+        role_actions: summary
+            .role_actions
+            .iter()
+            .map(role_actions_from_proto)
+            .collect(),
         default_role_id: summary.default_role_id(),
         time_joined: user.map(|u| u.time_joined()).unwrap_or(0),
         time_last_group_ack: user.map(|u| u.time_last_group_ack()).unwrap_or(0),
         unread_muted: user.is_some_and(|u| u.unread_indicator_muted()),
-        desktop_notification_level: user.map(|u| i32::from(u.desktop_notification_level())).unwrap_or(0),
+        desktop_notification_level: user
+            .map(|u| i32::from(u.desktop_notification_level()))
+            .unwrap_or(0),
         full_loaded: false,
         virtualized_members: false,
     }
@@ -183,7 +218,11 @@ pub fn apply_header(group: &mut ChatGroup, h: &CChatRoomGroupHeaderState) {
         group.roles = h
             .roles
             .iter()
-            .map(|r| ChatRole { role_id: r.role_id(), name: r.name().to_string(), ordinal: r.ordinal() })
+            .map(|r| ChatRole {
+                role_id: r.role_id(),
+                name: r.name().to_string(),
+                ordinal: r.ordinal(),
+            })
             .collect();
         group.roles.sort_by_key(|r| r.ordinal);
     }
@@ -216,10 +255,19 @@ pub fn apply_rooms(group: &mut ChatGroup, default_chat_id: ChatRoomId, rooms: &[
     if default_chat_id != 0 {
         group.default_chat_id = default_chat_id;
     }
-    group.active_voice_member_count = group.rooms.iter().map(|r| r.members_in_voice.len() as u32).sum();
+    group.active_voice_member_count = group
+        .rooms
+        .iter()
+        .map(|r| r.members_in_voice.len() as u32)
+        .sum();
 }
 
-pub fn apply_group_state(group: &mut ChatGroup, state: &CChatRoomGroupState, user: Option<&CUserChatRoomGroupState>, me: SteamId) {
+pub fn apply_group_state(
+    group: &mut ChatGroup,
+    state: &CChatRoomGroupState,
+    user: Option<&CUserChatRoomGroupState>,
+    me: SteamId,
+) {
     if let Some(h) = &state.header_state {
         apply_header(group, h);
     }
@@ -228,7 +276,13 @@ pub fn apply_group_state(group: &mut ChatGroup, state: &CChatRoomGroupState, use
         let joined: Vec<ChatGroupMember> = state
             .members
             .iter()
-            .filter(|m| matches!(m.state(), EChatRoomJoinState::KEChatRoomJoinStateJoined | EChatRoomJoinState::KEChatRoomJoinStateDefault))
+            .filter(|m| {
+                matches!(
+                    m.state(),
+                    EChatRoomJoinState::KEChatRoomJoinStateJoined
+                        | EChatRoomJoinState::KEChatRoomJoinStateDefault
+                )
+            })
             .map(member_from_proto)
             .collect();
         group.active_member_count = group.active_member_count.max(joined.len() as u32);
@@ -255,7 +309,11 @@ pub fn apply_group_state(group: &mut ChatGroup, state: &CChatRoomGroupState, use
     group.full_loaded = true;
 }
 
-pub fn message_from_history(group_id: GroupChatId, chat_id: ChatRoomId, m: &c_chat_room_get_message_history_response::ChatMessage) -> GroupMessage {
+pub fn message_from_history(
+    group_id: GroupChatId,
+    chat_id: ChatRoomId,
+    m: &c_chat_room_get_message_history_response::ChatMessage,
+) -> GroupMessage {
     let parsed = model::chat::parse_message(m.message());
     let server_msg = m
         .server_message
@@ -292,10 +350,21 @@ pub fn message_from_history(group_id: GroupChatId, chat_id: ChatRoomId, m: &c_ch
     }
 }
 
-pub fn message_from_notification(me: SteamId, n: &CChatRoomIncomingChatMessageNotification) -> GroupMessage {
-    let raw = if n.message().is_empty() { n.message_no_bbcode() } else { n.message() };
+pub fn message_from_notification(
+    me: SteamId,
+    n: &CChatRoomIncomingChatMessageNotification,
+) -> GroupMessage {
+    let raw = if n.message().is_empty() {
+        n.message_no_bbcode()
+    } else {
+        n.message()
+    };
     let parsed = model::chat::parse_message(raw);
-    let text = if parsed.text.is_empty() && parsed.invite.is_none() && parsed.group_invite.is_none() && parsed.media.is_empty() {
+    let text = if parsed.text.is_empty()
+        && parsed.invite.is_none()
+        && parsed.group_invite.is_none()
+        && parsed.media.is_empty()
+    {
         n.message_no_bbcode().to_string()
     } else {
         parsed.text
@@ -343,13 +412,31 @@ pub fn persona_from_proto(f: &c_msg_client_persona_state::Friend) -> Persona {
     Persona {
         steam_id: id,
         name: f.player_name.clone().unwrap_or_default(),
-        state: f.persona_state.map(PersonaState::from_u32).unwrap_or_default(),
+        state: f
+            .persona_state
+            .map(PersonaState::from_u32)
+            .unwrap_or_default(),
         game_app_id,
         game_name: f.game_name.clone().filter(|s| !s.is_empty()),
-        rich_status: f.rich_presence.iter().find(|kv| kv.key() == "status").map(|kv| kv.value().trim().to_string()).filter(|s| !s.is_empty() && !s.starts_with('#')),
-        connect: f.rich_presence.iter().find(|kv| kv.key() == "connect").map(|kv| kv.value().trim().to_string()).filter(|c| !c.is_empty()),
-        server: match (f.game_server_ip.unwrap_or(0), f.game_server_port.unwrap_or(0)) {
-            (ip, port) if ip != 0 && port != 0 => Some(format!("{}:{port}", std::net::Ipv4Addr::from(ip))),
+        rich_status: f
+            .rich_presence
+            .iter()
+            .find(|kv| kv.key() == "status")
+            .map(|kv| kv.value().trim().to_string())
+            .filter(|s| !s.is_empty() && !s.starts_with('#')),
+        connect: f
+            .rich_presence
+            .iter()
+            .find(|kv| kv.key() == "connect")
+            .map(|kv| kv.value().trim().to_string())
+            .filter(|c| !c.is_empty()),
+        server: match (
+            f.game_server_ip.unwrap_or(0),
+            f.game_server_port.unwrap_or(0),
+        ) {
+            (ip, port) if ip != 0 && port != 0 => {
+                Some(format!("{}:{port}", std::net::Ipv4Addr::from(ip)))
+            }
             _ => None,
         },
         lobby: f.game_lobby_id.filter(|l| *l != 0),
@@ -378,14 +465,19 @@ pub fn request_personas(conn: &Connection, me: SteamId, ids: impl IntoIterator<I
 pub fn load_my_groups(conn: Connection, me: SteamId, active: ActiveGroups, sink: Sink) {
     tokio::spawn(async move {
         let r: Result<CChatRoomGetMyChatRoomGroupsResponse, _> = conn
-            .call("ChatRoom.GetMyChatRoomGroups#1", &CChatRoomGetMyChatRoomGroupsRequest::default())
+            .call(
+                "ChatRoom.GetMyChatRoomGroups#1",
+                &CChatRoomGetMyChatRoomGroupsRequest::default(),
+            )
             .await;
         match r {
             Ok(r) => {
                 let mut groups = Vec::with_capacity(r.chat_room_groups.len());
                 let mut need_personas = HashSet::new();
                 for pair in &r.chat_room_groups {
-                    let Some(summary) = &pair.group_summary else { continue };
+                    let Some(summary) = &pair.group_summary else {
+                        continue;
+                    };
                     let g = group_from_summary(summary, pair.user_chat_group_state.as_ref());
                     need_personas.extend(g.top_members.iter().copied());
                     for ch in &g.rooms {
@@ -409,22 +501,46 @@ pub fn load_my_groups(conn: Connection, me: SteamId, active: ActiveGroups, sink:
     });
 }
 
-pub async fn activate_groups(conn: Connection, me: SteamId, all_ids: Vec<u64>, data_ids: Vec<u64>, sink: Sink) {
+pub async fn activate_groups(
+    conn: Connection,
+    me: SteamId,
+    all_ids: Vec<u64>,
+    data_ids: Vec<u64>,
+    sink: Sink,
+) {
     let req = CChatRoomSetSessionActiveChatRoomGroupsRequest {
         chat_group_ids: all_ids,
         chat_groups_data_requested: data_ids,
         virtualize_members_threshold: Some(100),
     };
-    match conn.call::<_, CChatRoomSetSessionActiveChatRoomGroupsResponse>("ChatRoom.SetSessionActiveChatRoomGroups#1", &req).await {
+    match conn
+        .call::<_, CChatRoomSetSessionActiveChatRoomGroupsResponse>(
+            "ChatRoom.SetSessionActiveChatRoomGroups#1",
+            &req,
+        )
+        .await
+    {
         Ok(resp) => {
-            let virtualized: HashSet<u64> = resp.virtualize_members_chat_group_ids.iter().copied().collect();
+            let virtualized: HashSet<u64> = resp
+                .virtualize_members_chat_group_ids
+                .iter()
+                .copied()
+                .collect();
             let mut need_personas = HashSet::new();
             for st in &resp.chat_states {
-                let gid = st.header_state.as_ref().map(|h| h.chat_group_id()).unwrap_or(0);
+                let gid = st
+                    .header_state
+                    .as_ref()
+                    .map(|h| h.chat_group_id())
+                    .unwrap_or(0);
                 if gid == 0 {
                     continue;
                 }
-                let mut g = ChatGroup { id: gid, virtualized_members: virtualized.contains(&gid), ..Default::default() };
+                let mut g = ChatGroup {
+                    id: gid,
+                    virtualized_members: virtualized.contains(&gid),
+                    ..Default::default()
+                };
                 apply_group_state(&mut g, st, None, me);
                 need_personas.extend(g.members.iter().map(|m| m.steam_id));
                 sink(Event::ChatGroupUpdated(g));
@@ -450,14 +566,27 @@ pub async fn activate_groups(conn: Connection, me: SteamId, all_ids: Vec<u64>, d
     }
 }
 
-pub fn load_group_state(conn: Connection, me: SteamId, group_id: GroupChatId, active: ActiveGroups, sink: Sink) {
+pub fn load_group_state(
+    conn: Connection,
+    me: SteamId,
+    group_id: GroupChatId,
+    active: ActiveGroups,
+    sink: Sink,
+) {
     tokio::spawn(async move {
         let all_active = active_snapshot(&active, Some(group_id));
         activate_groups(conn, me, all_active, vec![group_id], sink).await;
     });
 }
 
-pub fn load_history(conn: Connection, me: SteamId, group_id: GroupChatId, chat_id: ChatRoomId, before: Option<(u32, u32)>, sink: Sink) {
+pub fn load_history(
+    conn: Connection,
+    me: SteamId,
+    group_id: GroupChatId,
+    chat_id: ChatRoomId,
+    before: Option<(u32, u32)>,
+    sink: Sink,
+) {
     tokio::spawn(async move {
         let req = CChatRoomGetMessageHistoryRequest {
             chat_group_id: Some(group_id),
@@ -467,9 +596,16 @@ pub fn load_history(conn: Connection, me: SteamId, group_id: GroupChatId, chat_i
             max_count: Some(50),
             ..Default::default()
         };
-        match conn.call::<_, CChatRoomGetMessageHistoryResponse>("ChatRoom.GetMessageHistory#1", &req).await {
+        match conn
+            .call::<_, CChatRoomGetMessageHistoryResponse>("ChatRoom.GetMessageHistory#1", &req)
+            .await
+        {
             Ok(r) => {
-                let mut messages: Vec<GroupMessage> = r.messages.iter().map(|m| message_from_history(group_id, chat_id, m)).collect();
+                let mut messages: Vec<GroupMessage> = r
+                    .messages
+                    .iter()
+                    .map(|m| message_from_history(group_id, chat_id, m))
+                    .collect();
                 messages.sort_by_key(|m| (m.time, m.ordinal));
                 let senders: Vec<SteamId> = messages.iter().map(|m| m.from).collect();
                 sink(Event::GroupHistory {
@@ -486,7 +622,14 @@ pub fn load_history(conn: Connection, me: SteamId, group_id: GroupChatId, chat_i
     });
 }
 
-pub fn send_message(conn: Connection, me: SteamId, group_id: GroupChatId, chat_id: ChatRoomId, text: String, sink: Sink) {
+pub fn send_message(
+    conn: Connection,
+    me: SteamId,
+    group_id: GroupChatId,
+    chat_id: ChatRoomId,
+    text: String,
+    sink: Sink,
+) {
     tokio::spawn(async move {
         let req = CChatRoomSendChatMessageRequest {
             chat_group_id: Some(group_id),
@@ -494,9 +637,16 @@ pub fn send_message(conn: Connection, me: SteamId, group_id: GroupChatId, chat_i
             message: Some(text.clone()),
             echo_to_sender: Some(true),
         };
-        match conn.call::<_, CChatRoomSendChatMessageResponse>("ChatRoom.SendChatMessage#1", &req).await {
+        match conn
+            .call::<_, CChatRoomSendChatMessageResponse>("ChatRoom.SendChatMessage#1", &req)
+            .await
+        {
             Ok(r) => {
-                let raw = if r.modified_message().is_empty() { &text } else { r.modified_message() };
+                let raw = if r.modified_message().is_empty() {
+                    &text
+                } else {
+                    r.modified_message()
+                };
                 let parsed = model::chat::parse_message(raw);
                 sink(Event::GroupMessage(GroupMessage {
                     group_id,
@@ -519,17 +669,34 @@ pub fn send_message(conn: Connection, me: SteamId, group_id: GroupChatId, chat_i
     });
 }
 
-pub fn create_group(conn: Connection, me: SteamId, active: ActiveGroups, name: Option<String>, invitees: Vec<SteamId>, sink: Sink) {
+pub fn create_group(
+    conn: Connection,
+    me: SteamId,
+    active: ActiveGroups,
+    name: Option<String>,
+    invitees: Vec<SteamId>,
+    sink: Sink,
+) {
     tokio::spawn(async move {
         let req = CChatRoomCreateChatRoomGroupRequest {
-            name: name.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string),
+            name: name
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string),
             steamid_invitees: invitees,
             ..Default::default()
         };
-        match conn.call::<_, CChatRoomCreateChatRoomGroupResponse>("ChatRoom.CreateChatRoomGroup#1", &req).await {
+        match conn
+            .call::<_, CChatRoomCreateChatRoomGroupResponse>("ChatRoom.CreateChatRoomGroup#1", &req)
+            .await
+        {
             Ok(r) => {
                 let gid = r.chat_group_id();
-                let mut g = ChatGroup { id: gid, ..Default::default() };
+                let mut g = ChatGroup {
+                    id: gid,
+                    ..Default::default()
+                };
                 if let Some(st) = &r.state {
                     apply_group_state(&mut g, st, r.user_chat_state.as_ref(), me);
                 }
@@ -537,7 +704,10 @@ pub fn create_group(conn: Connection, me: SteamId, active: ActiveGroups, name: O
                     let _ = conn
                         .call::<_, CChatRoomSaveChatRoomGroupResponse>(
                             "ChatRoom.SaveChatRoomGroup#1",
-                            &CChatRoomSaveChatRoomGroupRequest { chat_group_id: Some(gid), name: Some(save_name.to_string()) },
+                            &CChatRoomSaveChatRoomGroupRequest {
+                                chat_group_id: Some(gid),
+                                name: Some(save_name.to_string()),
+                            },
                         )
                         .await;
                     g.name = save_name.to_string();
@@ -553,7 +723,15 @@ pub fn create_group(conn: Connection, me: SteamId, active: ActiveGroups, name: O
     });
 }
 
-pub fn join_group(conn: Connection, me: SteamId, active: ActiveGroups, group_id: Option<GroupChatId>, chat_id: Option<ChatRoomId>, invite_code: Option<String>, sink: Sink) {
+pub fn join_group(
+    conn: Connection,
+    me: SteamId,
+    active: ActiveGroups,
+    group_id: Option<GroupChatId>,
+    chat_id: Option<ChatRoomId>,
+    invite_code: Option<String>,
+    sink: Sink,
+) {
     tokio::spawn(async move {
         let mut gid = group_id.unwrap_or(0);
         let mut cid = chat_id;
@@ -562,12 +740,18 @@ pub fn join_group(conn: Connection, me: SteamId, active: ActiveGroups, group_id:
                 match conn
                     .call::<_, CChatRoomGetInviteLinkInfoResponse>(
                         "ChatRoom.GetInviteLinkInfo#1",
-                        &CChatRoomGetInviteLinkInfoRequest { invite_code: Some(code.clone()) },
+                        &CChatRoomGetInviteLinkInfoRequest {
+                            invite_code: Some(code.clone()),
+                        },
                     )
                     .await
                 {
                     Ok(info) => {
-                        gid = info.group_summary.as_ref().map(|s| s.chat_group_id()).unwrap_or(0);
+                        gid = info
+                            .group_summary
+                            .as_ref()
+                            .map(|s| s.chat_group_id())
+                            .unwrap_or(0);
                         if cid.is_none() && info.chat_id() != 0 {
                             cid = Some(info.chat_id());
                         }
@@ -588,9 +772,15 @@ pub fn join_group(conn: Connection, me: SteamId, active: ActiveGroups, group_id:
             invite_code,
             chat_id: cid,
         };
-        match conn.call::<_, CChatRoomJoinChatRoomGroupResponse>("ChatRoom.JoinChatRoomGroup#1", &req).await {
+        match conn
+            .call::<_, CChatRoomJoinChatRoomGroupResponse>("ChatRoom.JoinChatRoomGroup#1", &req)
+            .await
+        {
             Ok(r) => {
-                let mut g = ChatGroup { id: gid, ..Default::default() };
+                let mut g = ChatGroup {
+                    id: gid,
+                    ..Default::default()
+                };
                 if let Some(st) = &r.state {
                     apply_group_state(&mut g, st, r.user_chat_state.as_ref(), me);
                 }
@@ -616,13 +806,18 @@ fn invite_info_from_summary(
 ) -> GroupInviteInfo {
     let gid = summary.map(|s| s.chat_group_id()).unwrap_or(0);
     let raw_name = summary.map(|s| s.chat_group_name()).unwrap_or("");
-    let name = if raw_name.trim().is_empty() { format!("Group #{gid}") } else { raw_name.to_string() };
+    let name = if raw_name.trim().is_empty() {
+        format!("Group #{gid}")
+    } else {
+        raw_name.to_string()
+    };
     GroupInviteInfo {
         key,
         group_id: gid,
         chat_id,
         name,
-        avatar_url: summary.and_then(|s| avatar_url(s.chat_group_avatar_sha(), s.avatar_ugc_url(), s.appid())),
+        avatar_url: summary
+            .and_then(|s| avatar_url(s.chat_group_avatar_sha(), s.avatar_ugc_url(), s.appid())),
         member_count: summary.map(|s| s.active_member_count()).unwrap_or(0),
         banned,
         kick_expires,
@@ -638,7 +833,9 @@ pub fn resolve_invite(conn: Connection, me: SteamId, invite: GroupInviteRef, sin
             GroupInviteRef::Link { code } => conn
                 .call::<_, CChatRoomGetInviteLinkInfoResponse>(
                     "ChatRoom.GetInviteLinkInfo#1",
-                    &CChatRoomGetInviteLinkInfoRequest { invite_code: Some(code) },
+                    &CChatRoomGetInviteLinkInfoRequest {
+                        invite_code: Some(code),
+                    },
                 )
                 .await
                 .map(|r| {
@@ -692,7 +889,13 @@ pub fn ack_message(conn: &Connection, group_id: GroupChatId, chat_id: ChatRoomId
     );
 }
 
-pub fn invite_friend(conn: Connection, group_id: GroupChatId, chat_id: Option<ChatRoomId>, friend: SteamId, sink: Sink) {
+pub fn invite_friend(
+    conn: Connection,
+    group_id: GroupChatId,
+    chat_id: Option<ChatRoomId>,
+    friend: SteamId,
+    sink: Sink,
+) {
     tokio::spawn(async move {
         let req = CChatRoomInviteFriendToChatRoomGroupRequest {
             chat_group_id: Some(group_id),
@@ -700,16 +903,29 @@ pub fn invite_friend(conn: Connection, group_id: GroupChatId, chat_id: Option<Ch
             chat_id,
             skip_friendsui_check: Some(true),
         };
-        if let Err(e) = conn.call::<_, CChatRoomInviteFriendToChatRoomGroupResponse>("ChatRoom.InviteFriendToChatRoomGroup#1", &req).await {
-            sink(Event::Error(format!("Couldn't invite friend to group: {e}")));
+        if let Err(e) = conn
+            .call::<_, CChatRoomInviteFriendToChatRoomGroupResponse>(
+                "ChatRoom.InviteFriendToChatRoomGroup#1",
+                &req,
+            )
+            .await
+        {
+            sink(Event::Error(format!(
+                "Couldn't invite friend to group: {e}"
+            )));
         }
     });
 }
 
 pub fn leave_group(conn: Connection, active: ActiveGroups, group_id: GroupChatId, sink: Sink) {
     tokio::spawn(async move {
-        let req = CChatRoomLeaveChatRoomGroupRequest { chat_group_id: Some(group_id) };
-        match conn.call::<_, CChatRoomLeaveChatRoomGroupResponse>("ChatRoom.LeaveChatRoomGroup#1", &req).await {
+        let req = CChatRoomLeaveChatRoomGroupRequest {
+            chat_group_id: Some(group_id),
+        };
+        match conn
+            .call::<_, CChatRoomLeaveChatRoomGroupResponse>("ChatRoom.LeaveChatRoomGroup#1", &req)
+            .await
+        {
             Ok(_) => {
                 remove_active(&active, group_id);
                 sink(Event::ChatGroupRemoved(group_id));
@@ -719,74 +935,168 @@ pub fn leave_group(conn: Connection, active: ActiveGroups, group_id: GroupChatId
     });
 }
 
-pub fn save_group(conn: Connection, me: SteamId, active: ActiveGroups, group_id: GroupChatId, name: String, sink: Sink) {
+pub fn save_group(
+    conn: Connection,
+    me: SteamId,
+    active: ActiveGroups,
+    group_id: GroupChatId,
+    name: String,
+    sink: Sink,
+) {
     tokio::spawn(async move {
-        let req = CChatRoomSaveChatRoomGroupRequest { chat_group_id: Some(group_id), name: Some(name) };
-        match conn.call::<_, CChatRoomSaveChatRoomGroupResponse>("ChatRoom.SaveChatRoomGroup#1", &req).await {
+        let req = CChatRoomSaveChatRoomGroupRequest {
+            chat_group_id: Some(group_id),
+            name: Some(name),
+        };
+        match conn
+            .call::<_, CChatRoomSaveChatRoomGroupResponse>("ChatRoom.SaveChatRoomGroup#1", &req)
+            .await
+        {
             Ok(_) => load_group_state(conn, me, group_id, active, sink),
             Err(e) => sink(Event::Error(format!("Couldn't save group chat: {e}"))),
         }
     });
 }
 
-pub fn rename_group(conn: Connection, me: SteamId, active: ActiveGroups, group_id: GroupChatId, name: String, sink: Sink) {
+pub fn rename_group(
+    conn: Connection,
+    me: SteamId,
+    active: ActiveGroups,
+    group_id: GroupChatId,
+    name: String,
+    sink: Sink,
+) {
     tokio::spawn(async move {
-        let req = CChatRoomRenameChatRoomGroupRequest { chat_group_id: Some(group_id), name: Some(name) };
-        match conn.call::<_, CChatRoomRenameChatRoomGroupResponse>("ChatRoom.RenameChatRoomGroup#1", &req).await {
+        let req = CChatRoomRenameChatRoomGroupRequest {
+            chat_group_id: Some(group_id),
+            name: Some(name),
+        };
+        match conn
+            .call::<_, CChatRoomRenameChatRoomGroupResponse>("ChatRoom.RenameChatRoomGroup#1", &req)
+            .await
+        {
             Ok(_) => load_group_state(conn, me, group_id, active, sink),
             Err(e) => sink(Event::Error(format!("Couldn't rename group chat: {e}"))),
         }
     });
 }
 
-pub fn set_tagline(conn: Connection, me: SteamId, active: ActiveGroups, group_id: GroupChatId, tagline: String, sink: Sink) {
+pub fn set_tagline(
+    conn: Connection,
+    me: SteamId,
+    active: ActiveGroups,
+    group_id: GroupChatId,
+    tagline: String,
+    sink: Sink,
+) {
     tokio::spawn(async move {
-        let req = CChatRoomSetChatRoomGroupTaglineRequest { chat_group_id: Some(group_id), tagline: Some(tagline) };
-        match conn.call::<_, CChatRoomSetChatRoomGroupTaglineResponse>("ChatRoom.SetChatRoomGroupTagline#1", &req).await {
+        let req = CChatRoomSetChatRoomGroupTaglineRequest {
+            chat_group_id: Some(group_id),
+            tagline: Some(tagline),
+        };
+        match conn
+            .call::<_, CChatRoomSetChatRoomGroupTaglineResponse>(
+                "ChatRoom.SetChatRoomGroupTagline#1",
+                &req,
+            )
+            .await
+        {
             Ok(_) => load_group_state(conn, me, group_id, active, sink),
             Err(e) => sink(Event::Error(format!("Couldn't update group tagline: {e}"))),
         }
     });
 }
 
-pub fn create_channel(conn: Connection, me: SteamId, active: ActiveGroups, group_id: GroupChatId, name: String, allow_voice: bool, sink: Sink) {
+pub fn create_channel(
+    conn: Connection,
+    me: SteamId,
+    active: ActiveGroups,
+    group_id: GroupChatId,
+    name: String,
+    allow_voice: bool,
+    sink: Sink,
+) {
     tokio::spawn(async move {
-        let req = CChatRoomCreateChatRoomRequest { chat_group_id: Some(group_id), name: Some(name), allow_voice: Some(allow_voice) };
-        match conn.call::<_, CChatRoomCreateChatRoomResponse>("ChatRoom.CreateChatRoom#1", &req).await {
+        let req = CChatRoomCreateChatRoomRequest {
+            chat_group_id: Some(group_id),
+            name: Some(name),
+            allow_voice: Some(allow_voice),
+        };
+        match conn
+            .call::<_, CChatRoomCreateChatRoomResponse>("ChatRoom.CreateChatRoom#1", &req)
+            .await
+        {
             Ok(_) => load_group_state(conn, me, group_id, active, sink),
             Err(e) => sink(Event::Error(format!("Couldn't create channel: {e}"))),
         }
     });
 }
 
-pub fn rename_channel(conn: Connection, me: SteamId, active: ActiveGroups, group_id: GroupChatId, chat_id: ChatRoomId, name: String, sink: Sink) {
+pub fn rename_channel(
+    conn: Connection,
+    me: SteamId,
+    active: ActiveGroups,
+    group_id: GroupChatId,
+    chat_id: ChatRoomId,
+    name: String,
+    sink: Sink,
+) {
     tokio::spawn(async move {
-        let req = CChatRoomRenameChatRoomRequest { chat_group_id: Some(group_id), chat_id: Some(chat_id), name: Some(name) };
-        match conn.call::<_, CChatRoomRenameChatRoomResponse>("ChatRoom.RenameChatRoom#1", &req).await {
+        let req = CChatRoomRenameChatRoomRequest {
+            chat_group_id: Some(group_id),
+            chat_id: Some(chat_id),
+            name: Some(name),
+        };
+        match conn
+            .call::<_, CChatRoomRenameChatRoomResponse>("ChatRoom.RenameChatRoom#1", &req)
+            .await
+        {
             Ok(_) => load_group_state(conn, me, group_id, active, sink),
             Err(e) => sink(Event::Error(format!("Couldn't rename channel: {e}"))),
         }
     });
 }
 
-pub fn delete_channel(conn: Connection, me: SteamId, active: ActiveGroups, group_id: GroupChatId, chat_id: ChatRoomId, sink: Sink) {
+pub fn delete_channel(
+    conn: Connection,
+    me: SteamId,
+    active: ActiveGroups,
+    group_id: GroupChatId,
+    chat_id: ChatRoomId,
+    sink: Sink,
+) {
     tokio::spawn(async move {
-        let req = CChatRoomDeleteChatRoomRequest { chat_group_id: Some(group_id), chat_id: Some(chat_id) };
-        match conn.call::<_, CChatRoomDeleteChatRoomResponse>("ChatRoom.DeleteChatRoom#1", &req).await {
+        let req = CChatRoomDeleteChatRoomRequest {
+            chat_group_id: Some(group_id),
+            chat_id: Some(chat_id),
+        };
+        match conn
+            .call::<_, CChatRoomDeleteChatRoomResponse>("ChatRoom.DeleteChatRoom#1", &req)
+            .await
+        {
             Ok(_) => load_group_state(conn, me, group_id, active, sink),
             Err(e) => sink(Event::Error(format!("Couldn't delete channel: {e}"))),
         }
     });
 }
 
-pub fn create_invite_link(conn: Connection, group_id: GroupChatId, chat_id: Option<ChatRoomId>, seconds_valid: u32, sink: Sink) {
+pub fn create_invite_link(
+    conn: Connection,
+    group_id: GroupChatId,
+    chat_id: Option<ChatRoomId>,
+    seconds_valid: u32,
+    sink: Sink,
+) {
     tokio::spawn(async move {
         let req = CChatRoomCreateInviteLinkRequest {
             chat_group_id: Some(group_id),
             seconds_valid: Some(seconds_valid),
             chat_id,
         };
-        match conn.call::<_, CChatRoomCreateInviteLinkResponse>("ChatRoom.CreateInviteLink#1", &req).await {
+        match conn
+            .call::<_, CChatRoomCreateInviteLinkResponse>("ChatRoom.CreateInviteLink#1", &req)
+            .await
+        {
             Ok(_) => load_invite_links(conn, group_id, sink),
             Err(e) => sink(Event::Error(format!("Couldn't create invite link: {e}"))),
         }
@@ -795,9 +1105,14 @@ pub fn create_invite_link(conn: Connection, group_id: GroupChatId, chat_id: Opti
 
 pub fn load_invite_links(conn: Connection, group_id: GroupChatId, sink: Sink) {
     tokio::spawn(async move {
-        let req = CChatRoomGetInviteLinksForGroupRequest { chat_group_id: Some(group_id) };
+        let req = CChatRoomGetInviteLinksForGroupRequest {
+            chat_group_id: Some(group_id),
+        };
         let result = conn
-            .call::<_, CChatRoomGetInviteLinksForGroupResponse>("ChatRoom.GetInviteLinksForGroup#1", &req)
+            .call::<_, CChatRoomGetInviteLinksForGroupResponse>(
+                "ChatRoom.GetInviteLinksForGroup#1",
+                &req,
+            )
             .await
             .map(|r| {
                 r.invite_links
@@ -817,31 +1132,59 @@ pub fn load_invite_links(conn: Connection, group_id: GroupChatId, sink: Sink) {
 
 pub fn delete_invite_link(conn: Connection, group_id: GroupChatId, code: String, sink: Sink) {
     tokio::spawn(async move {
-        let req = CChatRoomDeleteInviteLinkRequest { chat_group_id: Some(group_id), invite_code: Some(code) };
-        match conn.call::<_, CChatRoomDeleteInviteLinkResponse>("ChatRoom.DeleteInviteLink#1", &req).await {
+        let req = CChatRoomDeleteInviteLinkRequest {
+            chat_group_id: Some(group_id),
+            invite_code: Some(code),
+        };
+        match conn
+            .call::<_, CChatRoomDeleteInviteLinkResponse>("ChatRoom.DeleteInviteLink#1", &req)
+            .await
+        {
             Ok(_) => load_invite_links(conn, group_id, sink),
             Err(e) => sink(Event::Error(format!("Couldn't delete invite link: {e}"))),
         }
     });
 }
 
-pub fn kick_member(conn: Connection, group_id: GroupChatId, steam_id: SteamId, expiration_secs: i32, sink: Sink) {
+pub fn kick_member(
+    conn: Connection,
+    group_id: GroupChatId,
+    steam_id: SteamId,
+    expiration_secs: i32,
+    sink: Sink,
+) {
     tokio::spawn(async move {
         let req = CChatRoomKickUserRequest {
             chat_group_id: Some(group_id),
             steamid: Some(steam_id),
             expiration: Some(expiration_secs),
         };
-        if let Err(e) = conn.call::<_, CChatRoomKickUserResponse>("ChatRoom.KickUserFromGroup#1", &req).await {
+        if let Err(e) = conn
+            .call::<_, CChatRoomKickUserResponse>("ChatRoom.KickUserFromGroup#1", &req)
+            .await
+        {
             sink(Event::Error(format!("Couldn't kick member: {e}")));
         }
     });
 }
 
-pub fn ban_member(conn: Connection, group_id: GroupChatId, steam_id: SteamId, ban: bool, sink: Sink) {
+pub fn ban_member(
+    conn: Connection,
+    group_id: GroupChatId,
+    steam_id: SteamId,
+    ban: bool,
+    sink: Sink,
+) {
     tokio::spawn(async move {
-        let req = CChatRoomSetUserBanStateRequest { chat_group_id: Some(group_id), steamid: Some(steam_id), ban_state: Some(ban) };
-        match conn.call::<_, CChatRoomSetUserBanStateResponse>("ChatRoom.SetUserBanState#1", &req).await {
+        let req = CChatRoomSetUserBanStateRequest {
+            chat_group_id: Some(group_id),
+            steamid: Some(steam_id),
+            ban_state: Some(ban),
+        };
+        match conn
+            .call::<_, CChatRoomSetUserBanStateResponse>("ChatRoom.SetUserBanState#1", &req)
+            .await
+        {
             Ok(_) => load_ban_list(conn, group_id, sink),
             Err(e) => sink(Event::Error(format!("Couldn't update ban state: {e}"))),
         }
@@ -850,7 +1193,9 @@ pub fn ban_member(conn: Connection, group_id: GroupChatId, steam_id: SteamId, ba
 
 pub fn load_ban_list(conn: Connection, group_id: GroupChatId, sink: Sink) {
     tokio::spawn(async move {
-        let req = CChatRoomGetBanListRequest { chat_group_id: Some(group_id) };
+        let req = CChatRoomGetBanListRequest {
+            chat_group_id: Some(group_id),
+        };
         let result = conn
             .call::<_, CChatRoomGetBanListResponse>("ChatRoom.GetBanList#1", &req)
             .await
@@ -893,7 +1238,13 @@ pub fn update_reaction(
             reaction: Some(reaction.clone()),
             is_add: Some(add),
         };
-        match conn.call::<_, CChatRoomUpdateMessageReactionResponse>("ChatRoom.UpdateMessageReaction#1", &req).await {
+        match conn
+            .call::<_, CChatRoomUpdateMessageReactionResponse>(
+                "ChatRoom.UpdateMessageReaction#1",
+                &req,
+            )
+            .await
+        {
             Ok(_) => sink(Event::GroupMessageReaction {
                 group_id,
                 chat_id,
@@ -909,36 +1260,72 @@ pub fn update_reaction(
     });
 }
 
-pub fn delete_messages(conn: Connection, group_id: GroupChatId, chat_id: ChatRoomId, messages: Vec<(u32, u32)>, sink: Sink) {
+pub fn delete_messages(
+    conn: Connection,
+    group_id: GroupChatId,
+    chat_id: ChatRoomId,
+    messages: Vec<(u32, u32)>,
+    sink: Sink,
+) {
     tokio::spawn(async move {
         let req = CChatRoomDeleteChatMessagesRequest {
             chat_group_id: Some(group_id),
             chat_id: Some(chat_id),
             messages: messages
                 .iter()
-                .map(|&(t, o)| c_chat_room_delete_chat_messages_request::Message { server_timestamp: Some(t), ordinal: Some(o) })
+                .map(
+                    |&(t, o)| c_chat_room_delete_chat_messages_request::Message {
+                        server_timestamp: Some(t),
+                        ordinal: Some(o),
+                    },
+                )
                 .collect(),
         };
-        match conn.call::<_, CChatRoomDeleteChatMessagesResponse>("ChatRoom.DeleteChatMessages#1", &req).await {
-            Ok(_) => sink(Event::GroupMessageDeleted { group_id, chat_id, messages }),
+        match conn
+            .call::<_, CChatRoomDeleteChatMessagesResponse>("ChatRoom.DeleteChatMessages#1", &req)
+            .await
+        {
+            Ok(_) => sink(Event::GroupMessageDeleted {
+                group_id,
+                chat_id,
+                messages,
+            }),
             Err(e) => sink(Event::Error(format!("Couldn't delete messages: {e}"))),
         }
     });
 }
 
-pub fn set_preferences(conn: Connection, me: SteamId, active: ActiveGroups, group_id: GroupChatId, unread_muted: bool, desktop_level: Option<i32>, sink: Sink) {
+pub fn set_preferences(
+    conn: Connection,
+    me: SteamId,
+    active: ActiveGroups,
+    group_id: GroupChatId,
+    unread_muted: bool,
+    desktop_level: Option<i32>,
+    sink: Sink,
+) {
     tokio::spawn(async move {
         let req = CChatRoomSetUserChatGroupPreferencesRequest {
             chat_group_id: Some(group_id),
-            chat_group_preferences: Some(c_chat_room_set_user_chat_group_preferences_request::ChatGroupPreferences {
-                unread_indicator_muted: Some(unread_muted),
-                desktop_notification_level: desktop_level,
-                ..Default::default()
-            }),
+            chat_group_preferences: Some(
+                c_chat_room_set_user_chat_group_preferences_request::ChatGroupPreferences {
+                    unread_indicator_muted: Some(unread_muted),
+                    desktop_notification_level: desktop_level,
+                    ..Default::default()
+                },
+            ),
             ..Default::default()
         };
-        if let Err(e) = conn.call::<_, CChatRoomSetUserChatGroupPreferencesResponse>("ChatRoom.SetUserChatGroupPreferences#1", &req).await {
-            sink(Event::Error(format!("Couldn't save group notification settings: {e}")));
+        if let Err(e) = conn
+            .call::<_, CChatRoomSetUserChatGroupPreferencesResponse>(
+                "ChatRoom.SetUserChatGroupPreferences#1",
+                &req,
+            )
+            .await
+        {
+            sink(Event::Error(format!(
+                "Couldn't save group notification settings: {e}"
+            )));
         } else {
             load_my_groups(conn, me, active, sink);
         }
@@ -953,13 +1340,19 @@ pub fn search_members(conn: Connection, group_id: GroupChatId, query: String, si
             search_text: Some(query),
             max_results: Some(50),
         };
-        if let Ok(resp) = conn.call::<_, CChatRoomSearchMembersResponse>("ChatRoom.SearchMembers#1", &req).await {
+        if let Ok(resp) = conn
+            .call::<_, CChatRoomSearchMembersResponse>("ChatRoom.SearchMembers#1", &req)
+            .await
+        {
             let mut results = Vec::new();
             for m in &resp.matching_members {
                 if let Some(p) = &m.persona {
                     results.push(persona_from_proto(p));
                 } else {
-                    results.push(Persona { steam_id: account_to_steam_id(m.accountid() as u32), ..Default::default() });
+                    results.push(Persona {
+                        steam_id: account_to_steam_id(m.accountid() as u32),
+                        ..Default::default()
+                    });
                 }
             }
             if !results.is_empty() {
@@ -971,7 +1364,14 @@ pub fn search_members(conn: Connection, group_id: GroupChatId, query: String, si
 }
 
 /// Handle incoming `ChatRoomClient.*` service notifications pushed by Steam CM.
-pub fn handle_notification(conn: &Connection, me: SteamId, active: &ActiveGroups, name: &str, p: &net::Packet, sink: &Sink) -> net::Result<()> {
+pub fn handle_notification(
+    conn: &Connection,
+    me: SteamId,
+    active: &ActiveGroups,
+    name: &str,
+    p: &net::Packet,
+    sink: &Sink,
+) -> net::Result<()> {
     if name.starts_with("ChatRoomClient.NotifyIncomingChatMessage") {
         let n: CChatRoomIncomingChatMessageNotification = p.body()?;
         let msg = message_from_notification(me, &n);
@@ -1027,7 +1427,10 @@ pub fn handle_notification(conn: &Connection, me: SteamId, active: &ActiveGroups
     } else if name.starts_with("ChatRoomClient.NotifyChatRoomHeaderStateChange") {
         let n: CChatRoomChatRoomHeaderStateNotification = p.body()?;
         if let Some(h) = &n.header_state {
-            let mut g = ChatGroup { id: h.chat_group_id(), ..Default::default() };
+            let mut g = ChatGroup {
+                id: h.chat_group_id(),
+                ..Default::default()
+            };
             apply_header(&mut g, h);
             sink(Event::GroupHeaderUpdated(g));
         }
@@ -1086,8 +1489,16 @@ pub fn handle_notification(conn: &Connection, me: SteamId, active: &ActiveGroups
             sink(Event::Personas(personas));
         }
         if !members.is_empty() {
-            let total = n.member_summary.as_ref().map(|sum| (sum.ingame() + sum.online() + sum.offline()).max(0) as u32);
-            sink(Event::GroupMembersUpdated { group_id: gid, members, total, virtualized: true });
+            let total = n
+                .member_summary
+                .as_ref()
+                .map(|sum| (sum.ingame() + sum.online() + sum.offline()).max(0) as u32);
+            sink(Event::GroupMembersUpdated {
+                group_id: gid,
+                members,
+                total,
+                virtualized: true,
+            });
         }
     }
     Ok(())
@@ -1102,8 +1513,14 @@ mod tests {
         let trusted = "https://steamusercontent-a.akamaihd.net/ugc/12345/abc/";
         assert_eq!(avatar_url(&[], trusted, 0).as_deref(), Some(trusted));
         // Arbitrary third-party URLs or HTTP URLs must be rejected and fall back.
-        assert_eq!(avatar_url(&[], "https://tracker.evil.example/pixel.png", 0), None);
-        assert_eq!(avatar_url(&[], "http://steamusercontent-a.akamaihd.net/ugc/1/", 0), None);
+        assert_eq!(
+            avatar_url(&[], "https://tracker.evil.example/pixel.png", 0),
+            None
+        );
+        assert_eq!(
+            avatar_url(&[], "http://steamusercontent-a.akamaihd.net/ugc/1/", 0),
+            None
+        );
         assert_eq!(
             avatar_url(&[], "https://tracker.evil.example/pixel.png", 440),
             Some(model::art::header(440))

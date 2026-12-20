@@ -17,7 +17,9 @@ const DEFAULT_SHOT_VK: u32 = 0x7B; // VK_F12
 /// Parse `"<mods>:<vk>"` hotkey env format, falling back cleanly.
 pub fn parse_hotkey_env(s: Option<&str>, default: (u8, u32)) -> (u8, u32) {
     let Some(raw) = s else { return default };
-    let Some((m, k)) = raw.split_once(':') else { return default };
+    let Some((m, k)) = raw.split_once(':') else {
+        return default;
+    };
     match (m.trim().parse::<u8>(), k.trim().parse::<u32>()) {
         (Ok(mods), Ok(vk)) if vk != 0 => (mods & 0x07, vk),
         _ => default,
@@ -64,8 +66,14 @@ pub struct Shared {
 
 impl Shared {
     fn new() -> Self {
-        let ov = parse_hotkey_env(std::env::var("AURORA_OVERLAY_HOTKEY").ok().as_deref(), (DEFAULT_OVERLAY_MODS, DEFAULT_OVERLAY_VK));
-        let sh = parse_hotkey_env(std::env::var("AURORA_SCREENSHOT_KEY").ok().as_deref(), (DEFAULT_SHOT_MODS, DEFAULT_SHOT_VK));
+        let ov = parse_hotkey_env(
+            std::env::var("AURORA_OVERLAY_HOTKEY").ok().as_deref(),
+            (DEFAULT_OVERLAY_MODS, DEFAULT_OVERLAY_VK),
+        );
+        let sh = parse_hotkey_env(
+            std::env::var("AURORA_SCREENSHOT_KEY").ok().as_deref(),
+            (DEFAULT_SHOT_MODS, DEFAULT_SHOT_VK),
+        );
         Self {
             open: AtomicBool::new(false),
             open_cv: (Mutex::new(false), Condvar::new()),
@@ -112,16 +120,23 @@ impl Shared {
     }
 
     pub fn overlay_hotkey(&self) -> (u8, u32) {
-        (self.overlay_mods.load(Ordering::Relaxed), self.overlay_vk.load(Ordering::Relaxed))
+        (
+            self.overlay_mods.load(Ordering::Relaxed),
+            self.overlay_vk.load(Ordering::Relaxed),
+        )
     }
 
     pub fn screenshot_hotkey(&self) -> (u8, u32) {
-        (self.shot_mods.load(Ordering::Relaxed), self.shot_vk.load(Ordering::Relaxed))
+        (
+            self.shot_mods.load(Ordering::Relaxed),
+            self.shot_vk.load(Ordering::Relaxed),
+        )
     }
 
     pub fn set_hotkeys(&self, overlay_mods: u8, overlay_vk: u32, shot_mods: u8, shot_vk: u32) {
         if overlay_vk != 0 {
-            self.overlay_mods.store(overlay_mods & 0x07, Ordering::Relaxed);
+            self.overlay_mods
+                .store(overlay_mods & 0x07, Ordering::Relaxed);
             self.overlay_vk.store(overlay_vk, Ordering::Relaxed);
         }
         if shot_vk != 0 {
@@ -158,7 +173,10 @@ impl Shared {
     pub fn send_screenshot_rgb(&self, width: u32, height: u32, rgb: Vec<u8>) {
         if let Ok(g) = self.out_tx.lock() {
             if let Some(tx) = g.as_ref() {
-                if tx.send(FromGame::ScreenshotStart { width, height }).is_err() {
+                if tx
+                    .send(FromGame::ScreenshotStart { width, height })
+                    .is_err()
+                {
                     return;
                 }
                 for chunk in rgb.chunks(32 * 1024) {
@@ -240,8 +258,12 @@ impl Shared {
             match ts.pos {
                 None => {
                     let prev_bytes = st.shadow.get(&ts.id).map_or(0, |t| t.rgba.len());
-                    let next_total = shadow_bytes.saturating_sub(prev_bytes).saturating_add(ts.rgba.len());
-                    if (st.shadow.contains_key(&ts.id) || st.shadow.len() < MAX_SHADOW_TEXTURES) && next_total <= MAX_SHADOW_BYTES {
+                    let next_total = shadow_bytes
+                        .saturating_sub(prev_bytes)
+                        .saturating_add(ts.rgba.len());
+                    if (st.shadow.contains_key(&ts.id) || st.shadow.len() < MAX_SHADOW_TEXTURES)
+                        && next_total <= MAX_SHADOW_BYTES
+                    {
                         st.shadow.insert(ts.id, ts.clone());
                         shadow_bytes = next_total;
                     } else {
@@ -262,13 +284,15 @@ impl Shared {
                         let py = py as usize;
                         let in_bounds = px.checked_add(sw).is_some_and(|x| x <= dw)
                             && py.checked_add(sh).is_some_and(|y| y <= dh)
-                            && dw.checked_mul(dh).and_then(|n| n.checked_mul(4)) == Some(dst.rgba.len());
+                            && dw.checked_mul(dh).and_then(|n| n.checked_mul(4))
+                                == Some(dst.rgba.len());
                         if in_bounds {
                             let row_bytes = sw * 4;
                             for row in 0..sh {
                                 let src_off = row * row_bytes;
                                 let dst_off = ((py + row) * dw + px) * 4;
-                                dst.rgba[dst_off..dst_off + row_bytes].copy_from_slice(&ts.rgba[src_off..src_off + row_bytes]);
+                                dst.rgba[dst_off..dst_off + row_bytes]
+                                    .copy_from_slice(&ts.rgba[src_off..src_off + row_bytes]);
                             }
                         }
                     }
@@ -354,111 +378,145 @@ pub fn is_enabled() -> bool {
             return false;
         }
         std::env::var_os("AURORA_VK_OVERLAY").is_some_and(|v| v == "1")
-            && std::env::var("AURORA_OVERLAY_PORT").ok().and_then(|s| s.parse::<u16>().ok()).is_some()
+            && std::env::var("AURORA_OVERLAY_PORT")
+                .ok()
+                .and_then(|s| s.parse::<u16>().ok())
+                .is_some()
             && std::env::var_os("AURORA_OVERLAY_TOKEN").is_some_and(|t| !t.is_empty())
     })
 }
 
 fn start_client() {
-    let Some(port) = std::env::var("AURORA_OVERLAY_PORT").ok().and_then(|s| s.parse::<u16>().ok()) else {
+    let Some(port) = std::env::var("AURORA_OVERLAY_PORT")
+        .ok()
+        .and_then(|s| s.parse::<u16>().ok())
+    else {
         shared().started.store(false, Ordering::Release);
         return;
     };
-    let Some(token) = std::env::var("AURORA_OVERLAY_TOKEN").ok().filter(|t| !t.is_empty()) else {
+    let Some(token) = std::env::var("AURORA_OVERLAY_TOKEN")
+        .ok()
+        .filter(|t| !t.is_empty())
+    else {
         shared().started.store(false, Ordering::Release);
         return;
     };
 
-    if std::thread::Builder::new().name("aurora-vk-overlay-net".into()).spawn(move || {
-        struct StartedGuard;
-        impl Drop for StartedGuard {
-            fn drop(&mut self) {
-                shared().started.store(false, Ordering::Release);
+    if std::thread::Builder::new()
+        .name("aurora-vk-overlay-net".into())
+        .spawn(move || {
+            struct StartedGuard;
+            impl Drop for StartedGuard {
+                fn drop(&mut self) {
+                    shared().started.store(false, Ordering::Release);
+                }
             }
-        }
-        let _guard = StartedGuard;
-        let addr: SocketAddr = ([127, 0, 0, 1], port).into();
-        while !shared().is_shutdown() {
-            let stream = match TcpStream::connect_timeout(&addr, Duration::from_secs(3)) {
-                Ok(s) => s,
-                Err(_) => {
-                    std::thread::sleep(Duration::from_secs(2));
-                    continue;
-                }
-            };
-            let _ = stream.set_nodelay(true);
-            let _ = stream.set_read_timeout(None);
-            let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
-
-            let mut reader = match stream.try_clone() {
-                Ok(s) => s,
-                Err(_) => {
-                    std::thread::sleep(Duration::from_secs(2));
-                    continue;
-                }
-            };
-            let mut writer = stream;
-
-            let (width, height) = *shared().size.lock().unwrap_or_else(|e| e.into_inner());
-            let (tx, rx) = mpsc::channel::<FromGame>();
-            let hello = FromGame::Hello { token: token.clone(), pid: std::process::id(), width: width.max(128), height: height.max(128) };
-            if crate::wire::write_message(&mut writer, &hello.encode()).is_err() {
-                std::thread::sleep(Duration::from_secs(2));
-                continue;
-            }
-            *shared().out_tx.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
-
-            let tx_join = std::thread::Builder::new().name("aurora-vk-overlay-tx".into()).spawn(move || {
-                while let Ok(msg) = rx.recv() {
-                    if crate::wire::write_message(&mut writer, &msg.encode()).is_err() {
-                        break;
-                    }
-                }
-            });
-
+            let _guard = StartedGuard;
+            let addr: SocketAddr = ([127, 0, 0, 1], port).into();
             while !shared().is_shutdown() {
-                let Ok(body) = crate::wire::read_message(&mut reader) else {
-                    break;
+                let stream = match TcpStream::connect_timeout(&addr, Duration::from_secs(3)) {
+                    Ok(s) => s,
+                    Err(_) => {
+                        std::thread::sleep(Duration::from_secs(2));
+                        continue;
+                    }
                 };
-                let Ok(msg) = ToGame::decode(&body) else {
-                    break;
+                let _ = stream.set_nodelay(true);
+                let _ = stream.set_read_timeout(None);
+                let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+
+                let mut reader = match stream.try_clone() {
+                    Ok(s) => s,
+                    Err(_) => {
+                        std::thread::sleep(Duration::from_secs(2));
+                        continue;
+                    }
                 };
-                match msg {
-                    ToGame::SetOpen(open) => {
-                        shared().set_open_local(open);
-                    }
-                    ToGame::Config { overlay_mods, overlay_vk, shot_mods, shot_vk } => {
-                        shared().set_hotkeys(overlay_mods, overlay_vk, shot_mods, shot_vk);
-                    }
-                    ToGame::TakeScreenshot => {
-                        shared().request_screenshot();
-                    }
-                    ToGame::Frame { pixels_per_point, cursor: _, set, free, meshes } => {
-                        if !set.is_empty() || !free.is_empty() {
-                            shared().apply_and_queue_tex_ops(set, free);
+                let mut writer = stream;
+
+                let (width, height) = *shared().size.lock().unwrap_or_else(|e| e.into_inner());
+                let (tx, rx) = mpsc::channel::<FromGame>();
+                let hello = FromGame::Hello {
+                    token: token.clone(),
+                    pid: std::process::id(),
+                    width: width.max(128),
+                    height: height.max(128),
+                };
+                if crate::wire::write_message(&mut writer, &hello.encode()).is_err() {
+                    std::thread::sleep(Duration::from_secs(2));
+                    continue;
+                }
+                *shared().out_tx.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
+
+                let tx_join = std::thread::Builder::new()
+                    .name("aurora-vk-overlay-tx".into())
+                    .spawn(move || {
+                        while let Ok(msg) = rx.recv() {
+                            if crate::wire::write_message(&mut writer, &msg.encode()).is_err() {
+                                break;
+                            }
                         }
-                        let frame = if meshes.is_empty() {
-                            None
-                        } else {
-                            Some(Arc::new(Frame { pixels_per_point, meshes }))
-                        };
-                        *shared().frame.lock().unwrap_or_else(|e| e.into_inner()) = frame;
+                    });
+
+                while !shared().is_shutdown() {
+                    let Ok(body) = crate::wire::read_message(&mut reader) else {
+                        break;
+                    };
+                    let Ok(msg) = ToGame::decode(&body) else {
+                        break;
+                    };
+                    match msg {
+                        ToGame::SetOpen(open) => {
+                            shared().set_open_local(open);
+                        }
+                        ToGame::Config {
+                            overlay_mods,
+                            overlay_vk,
+                            shot_mods,
+                            shot_vk,
+                        } => {
+                            shared().set_hotkeys(overlay_mods, overlay_vk, shot_mods, shot_vk);
+                        }
+                        ToGame::TakeScreenshot => {
+                            shared().request_screenshot();
+                        }
+                        ToGame::Frame {
+                            pixels_per_point,
+                            cursor: _,
+                            set,
+                            free,
+                            meshes,
+                        } => {
+                            if !set.is_empty() || !free.is_empty() {
+                                shared().apply_and_queue_tex_ops(set, free);
+                            }
+                            let frame = if meshes.is_empty() {
+                                None
+                            } else {
+                                Some(Arc::new(Frame {
+                                    pixels_per_point,
+                                    meshes,
+                                }))
+                            };
+                            *shared().frame.lock().unwrap_or_else(|e| e.into_inner()) = frame;
+                        }
                     }
                 }
-            }
 
-            // Disconnected: release grabs & stale frames before any reconnect attempt.
-            shared().set_open_local(false);
-            *shared().frame.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            *shared().out_tx.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            if let Ok(h) = tx_join {
-                let _ = h.join();
+                // Disconnected: release grabs & stale frames before any reconnect attempt.
+                shared().set_open_local(false);
+                *shared().frame.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                *shared().out_tx.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                if let Ok(h) = tx_join {
+                    let _ = h.join();
+                }
+                if !shared().is_shutdown() {
+                    std::thread::sleep(Duration::from_secs(2));
+                }
             }
-            if !shared().is_shutdown() {
-                std::thread::sleep(Duration::from_secs(2));
-            }
-        }
-    }).is_err() {
+        })
+        .is_err()
+    {
         shared().started.store(false, Ordering::Release);
     }
 }

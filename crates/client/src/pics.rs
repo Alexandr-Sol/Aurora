@@ -16,7 +16,15 @@ use std::time::Duration;
 type Result<T> = std::result::Result<T, Error>;
 
 /// App types shown in the library.
-const LIBRARY_TYPES: &[&str] = &["game", "demo", "application", "tool", "music", "video", "dlc"];
+const LIBRARY_TYPES: &[&str] = &[
+    "game",
+    "demo",
+    "application",
+    "tool",
+    "music",
+    "video",
+    "dlc",
+];
 
 /// Bump when [`parse_app`] reads something new, so saved libraries are
 /// fetched again in full instead of missing the new field.
@@ -48,23 +56,44 @@ fn cache_path(steam_id: model::SteamId) -> std::path::PathBuf {
 }
 
 fn unix_now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// The library for these licenses. With a saved library, only the packages
 /// and apps that changed since are fetched (falls back to everything).
-pub async fn resolve(conn: &Connection, licenses: &[(u32, u64)], steam_id: model::SteamId) -> Result<Vec<OwnedApp>> {
+pub async fn resolve(
+    conn: &Connection,
+    licenses: &[(u32, u64)],
+    steam_id: model::SteamId,
+) -> Result<Vec<OwnedApp>> {
     let started = std::time::Instant::now();
     let path = cache_path(steam_id);
     let saved: Option<Cache> = crate::offline::read(&path)
-        .filter(|c: &Cache| c.parse_version == PARSE_VERSION && c.app_version == env!("CARGO_PKG_VERSION") && c.change_number != 0)
+        .filter(|c: &Cache| {
+            c.parse_version == PARSE_VERSION
+                && c.app_version == env!("CARGO_PKG_VERSION")
+                && c.change_number != 0
+        })
         .filter(|c| unix_now().saturating_sub(c.full_at) < FULL_EVERY);
     let changes = changes_since(conn, saved.as_ref().map_or(0, |c| c.change_number)).await;
-    let current = changes.as_ref().map(|c| c.current_change_number()).unwrap_or(0);
+    let current = changes
+        .as_ref()
+        .map(|c| c.current_change_number())
+        .unwrap_or(0);
     let (cache, how) = match (saved, changes) {
-        (Some(c), Ok(ch)) if !(ch.force_full_update() || ch.force_full_app_update() || ch.force_full_package_update()) => {
+        (Some(c), Ok(ch))
+            if !(ch.force_full_update()
+                || ch.force_full_app_update()
+                || ch.force_full_package_update()) =>
+        {
             let (c, fetched) = update(conn, licenses, c, &ch).await?;
-            (c, format!("{fetched} changed (change {})", ch.current_change_number()))
+            (
+                c,
+                format!("{fetched} changed (change {})", ch.current_change_number()),
+            )
         }
         _ => (full(conn, licenses).await?, "full refresh".to_string()),
     };
@@ -77,13 +106,28 @@ pub async fn resolve(conn: &Connection, licenses: &[(u32, u64)], steam_id: model
         tokio::task::spawn_blocking(move || crate::offline::write(&path, &cache));
     }
     apps.sort_by_key(|a| a.name.to_lowercase());
-    tracing::info!("library: {} apps in {:.1} s ({how})", apps.len(), started.elapsed().as_secs_f32());
+    tracing::info!(
+        "library: {} apps in {:.1} s ({how})",
+        apps.len(),
+        started.elapsed().as_secs_f32()
+    );
     Ok(apps)
 }
 
-async fn changes_since(conn: &Connection, since: u32) -> Result<CMsgClientPicsChangesSinceResponse> {
-    let req = CMsgClientPicsChangesSinceRequest { since_change_number: Some(since), send_app_info_changes: Some(true), send_package_info_changes: Some(true), ..Default::default() };
-    Ok(conn.request(emsg::CLIENT_PICS_CHANGES_SINCE_REQUEST, &req).await?.body()?)
+async fn changes_since(
+    conn: &Connection,
+    since: u32,
+) -> Result<CMsgClientPicsChangesSinceResponse> {
+    let req = CMsgClientPicsChangesSinceRequest {
+        since_change_number: Some(since),
+        send_app_info_changes: Some(true),
+        send_package_info_changes: Some(true),
+        ..Default::default()
+    };
+    Ok(conn
+        .request(emsg::CLIENT_PICS_CHANGES_SINCE_REQUEST, &req)
+        .await?
+        .body()?)
 }
 
 /// Everything, from scratch.
@@ -91,19 +135,30 @@ async fn full(conn: &Connection, licenses: &[(u32, u64)]) -> Result<Cache> {
     let packages = package_apps(conn, licenses).await?;
     let ids: BTreeSet<AppId> = packages.values().flatten().copied().collect();
     tracing::info!("{} licenses -> {} app ids", licenses.len(), ids.len());
-    let mut cache = Cache { packages, full_at: unix_now(), ..Default::default() };
+    let mut cache = Cache {
+        packages,
+        full_at: unix_now(),
+        ..Default::default()
+    };
     fetch_apps(conn, &mut cache, ids.into_iter().collect()).await?;
     Ok(cache)
 }
 
 /// Only what changed: new or changed packages, then new or changed apps.
-async fn update(conn: &Connection, licenses: &[(u32, u64)], mut cache: Cache, ch: &CMsgClientPicsChangesSinceResponse) -> Result<(Cache, usize)> {
+async fn update(
+    conn: &Connection,
+    licenses: &[(u32, u64)],
+    mut cache: Cache,
+    ch: &CMsgClientPicsChangesSinceResponse,
+) -> Result<(Cache, usize)> {
     let changed_packages: HashSet<u32> = ch.package_changes.iter().map(|p| p.packageid()).collect();
     let stale = stale_packages(&mut cache, licenses, &changed_packages);
     if !stale.is_empty() {
         let fresh = package_apps(conn, &stale).await?;
         for (p, _) in &stale {
-            cache.packages.insert(*p, fresh.get(p).cloned().unwrap_or_default());
+            cache
+                .packages
+                .insert(*p, fresh.get(p).cloned().unwrap_or_default());
         }
     }
     let changed_apps: HashSet<AppId> = ch.app_changes.iter().map(|a| a.appid()).collect();
@@ -116,20 +171,41 @@ async fn update(conn: &Connection, licenses: &[(u32, u64)], mut cache: Cache, ch
 }
 
 /// Forget packages no longer owned; the owned ones that are new or changed.
-fn stale_packages(cache: &mut Cache, licenses: &[(u32, u64)], changed: &HashSet<u32>) -> Vec<(u32, u64)> {
+fn stale_packages(
+    cache: &mut Cache,
+    licenses: &[(u32, u64)],
+    changed: &HashSet<u32>,
+) -> Vec<(u32, u64)> {
     let owned: HashSet<u32> = licenses.iter().map(|l| l.0).collect();
     cache.packages.retain(|p, _| owned.contains(p));
-    licenses.iter().copied().filter(|(p, _)| !cache.packages.contains_key(p) || changed.contains(p)).collect()
+    licenses
+        .iter()
+        .copied()
+        .filter(|(p, _)| !cache.packages.contains_key(p) || changed.contains(p))
+        .collect()
 }
 
 /// Forget apps no longer owned and changed ones; the apps to fetch (new or changed).
 fn apps_to_fetch(cache: &mut Cache, changed: &HashSet<AppId>) -> Vec<AppId> {
     let ids: BTreeSet<AppId> = cache.packages.values().flatten().copied().collect();
-    let known: HashSet<AppId> = cache.apps.iter().map(|a| a.app_id).chain(cache.others.iter().copied()).collect();
-    let fetch: Vec<AppId> = ids.iter().copied().filter(|id| !known.contains(id) || changed.contains(id)).collect();
+    let known: HashSet<AppId> = cache
+        .apps
+        .iter()
+        .map(|a| a.app_id)
+        .chain(cache.others.iter().copied())
+        .collect();
+    let fetch: Vec<AppId> = ids
+        .iter()
+        .copied()
+        .filter(|id| !known.contains(id) || changed.contains(id))
+        .collect();
     let refetch: HashSet<AppId> = fetch.iter().copied().collect();
-    cache.apps.retain(|a| ids.contains(&a.app_id) && !refetch.contains(&a.app_id));
-    cache.others.retain(|id| ids.contains(id) && !refetch.contains(id));
+    cache
+        .apps
+        .retain(|a| ids.contains(&a.app_id) && !refetch.contains(&a.app_id));
+    cache
+        .others
+        .retain(|id| ids.contains(id) && !refetch.contains(id));
     fetch
 }
 
@@ -146,7 +222,9 @@ async fn fetch_apps(conn: &Connection, cache: &mut Cache, ids: Vec<AppId>) -> Re
             cache.others.insert(a.app_id);
         }
     }
-    cache.others.extend(ids.into_iter().filter(|id| !got.contains(id)));
+    cache
+        .others
+        .extend(ids.into_iter().filter(|id| !got.contains(id)));
     Ok(())
 }
 
@@ -164,16 +242,21 @@ async fn product_info(
 }
 
 /// Each package's app ids.
-async fn package_apps(conn: &Connection, licenses: &[(u32, u64)]) -> Result<BTreeMap<u32, Vec<AppId>>> {
+async fn package_apps(
+    conn: &Connection,
+    licenses: &[(u32, u64)],
+) -> Result<BTreeMap<u32, Vec<AppId>>> {
     let mut out: BTreeMap<u32, Vec<AppId>> = BTreeMap::new();
     for chunk in licenses.chunks(500) {
         let req = CMsgClientPicsProductInfoRequest {
             packages: chunk
                 .iter()
-                .map(|&(id, token)| c_msg_client_pics_product_info_request::PackageInfo {
-                    packageid: Some(id),
-                    access_token: Some(token),
-                })
+                .map(
+                    |&(id, token)| c_msg_client_pics_product_info_request::PackageInfo {
+                        packageid: Some(id),
+                        access_token: Some(token),
+                    },
+                )
                 .collect(),
             ..Default::default()
         };
@@ -181,12 +264,21 @@ async fn package_apps(conn: &Connection, licenses: &[(u32, u64)]) -> Result<BTre
             for pkg in resp.packages {
                 // Buffer is a u32 package id followed by binary KV.
                 let id = pkg.packageid();
-                let Some(buf) = pkg.buffer.filter(|b| b.len() > 4) else { continue };
-                let Ok(kv) = vdf::binary::parse(&buf[4..]) else { continue };
+                let Some(buf) = pkg.buffer.filter(|b| b.len() > 4) else {
+                    continue;
+                };
+                let Ok(kv) = vdf::binary::parse(&buf[4..]) else {
+                    continue;
+                };
                 let list = out.entry(id).or_default();
                 for (_, v) in kv.iter() {
-                    let Some(apps) = v.get("appids").and_then(|a| a.as_obj()) else { continue };
-                    list.extend(apps.iter().filter_map(|(_, a)| a.as_str()?.parse::<AppId>().ok()));
+                    let Some(apps) = v.get("appids").and_then(|a| a.as_obj()) else {
+                        continue;
+                    };
+                    list.extend(
+                        apps.iter()
+                            .filter_map(|(_, a)| a.as_str()?.parse::<AppId>().ok()),
+                    );
                 }
             }
         }
@@ -200,11 +292,18 @@ async fn app_tokens(conn: &Connection, ids: &[AppId]) -> Result<HashMap<AppId, u
         let reply = conn
             .request(
                 emsg::CLIENT_PICS_ACCESS_TOKEN_REQUEST,
-                &CMsgClientPicsAccessTokenRequest { appids: chunk.to_vec(), packageids: vec![] },
+                &CMsgClientPicsAccessTokenRequest {
+                    appids: chunk.to_vec(),
+                    packageids: vec![],
+                },
             )
             .await?;
         let resp: CMsgClientPicsAccessTokenResponse = reply.body()?;
-        out.extend(resp.app_access_tokens.iter().map(|t| (t.appid(), t.access_token())));
+        out.extend(
+            resp.app_access_tokens
+                .iter()
+                .map(|t| (t.appid(), t.access_token())),
+        );
     }
     Ok(out)
 }
@@ -247,7 +346,9 @@ async fn app_info(
             let id = app.appid();
             match app.buffer.as_deref().filter(|b| !b.is_empty()) {
                 Some(buf) => {
-                    if let Some(a) = parse_app(id, String::from_utf8_lossy(buf).trim_end_matches('\0')) {
+                    if let Some(a) =
+                        parse_app(id, String::from_utf8_lossy(buf).trim_end_matches('\0'))
+                    {
                         out.push(a);
                     }
                 }
@@ -263,7 +364,11 @@ async fn app_info(
     // Those downloads run 16 at a time instead of one by one.
     let fetched: Vec<Option<OwnedApp>> = stream::iter(remote.into_iter().map(|(id, h, sha)| {
         let http = http.clone();
-        async move { fetch_http(&http, &h, id, &sha).await.and_then(|t| parse_app(id, t.trim_end_matches('\0'))) }
+        async move {
+            fetch_http(&http, &h, id, &sha)
+                .await
+                .and_then(|t| parse_app(id, t.trim_end_matches('\0')))
+        }
     }))
     .buffer_unordered(16)
     .collect()
@@ -276,7 +381,11 @@ async fn app_info(
 pub async fn raw_app_info(conn: &Connection, id: AppId) -> Option<vdf::Obj> {
     let tokens = app_tokens(conn, &[id]).await.unwrap_or_default();
     let req = CMsgClientPicsProductInfoRequest {
-        apps: vec![c_msg_client_pics_product_info_request::AppInfo { appid: Some(id), access_token: tokens.get(&id).copied(), only_public_obsolete: None }],
+        apps: vec![c_msg_client_pics_product_info_request::AppInfo {
+            appid: Some(id),
+            access_token: tokens.get(&id).copied(),
+            only_public_obsolete: None,
+        }],
         ..Default::default()
     };
     let http = crate::http();
@@ -287,7 +396,10 @@ pub async fn raw_app_info(conn: &Connection, id: AppId) -> Option<vdf::Obj> {
                 Some(buf) => String::from_utf8_lossy(buf).into_owned(),
                 None => fetch_http(&http, host.as_deref()?, id, app.sha.as_deref()?).await?,
             };
-            return vdf::parse(text.trim_end_matches('\0')).ok()?.obj("appinfo").cloned();
+            return vdf::parse(text.trim_end_matches('\0'))
+                .ok()?
+                .obj("appinfo")
+                .cloned();
         }
     }
     None
@@ -297,13 +409,20 @@ pub async fn raw_app_info(conn: &Connection, id: AppId) -> Option<vdf::Obj> {
 pub async fn names(conn: &Connection, ids: &[AppId]) -> Result<Vec<(AppId, String)>> {
     let tokens = app_tokens(conn, ids).await.unwrap_or_default();
     let apps = app_info(conn, ids, &tokens).await?;
-    Ok(apps.into_iter().filter(|a| a.name != "Unknown").map(|a| (a.app_id, a.name)).collect())
+    Ok(apps
+        .into_iter()
+        .filter(|a| a.name != "Unknown")
+        .map(|a| (a.app_id, a.name))
+        .collect())
 }
 
 /// `(dlc, parent game, name)` for the DLC among `ids`, from their public info.
 pub async fn dlc_parents(conn: &Connection, ids: &[AppId]) -> Result<Vec<(AppId, AppId, String)>> {
     let apps = app_info(conn, ids, &HashMap::new()).await?;
-    Ok(apps.into_iter().filter_map(|a| a.parent.map(|p| (a.app_id, p, a.name))).collect())
+    Ok(apps
+        .into_iter()
+        .filter_map(|a| a.parent.map(|p| (a.app_id, p, a.name)))
+        .collect())
 }
 
 const MAX_PICS_COMPRESSED_BYTES: usize = 32 * 1024 * 1024;
@@ -313,7 +432,10 @@ fn is_valid_http_host(host: &str) -> bool {
     if host.is_empty() || host.len() > 255 {
         return false;
     }
-    if !host.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b':' | b'-')) {
+    if !host
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b':' | b'-'))
+    {
         return false;
     }
     let name = match host.split_once(':') {
@@ -331,7 +453,8 @@ fn is_valid_http_host(host: &str) -> bool {
     if name.is_empty() || name.starts_with('.') || name.ends_with('.') || name.contains("..") {
         return false;
     }
-    name.split('.').all(|label| !label.is_empty() && !label.starts_with('-') && !label.ends_with('-'))
+    name.split('.')
+        .all(|label| !label.is_empty() && !label.starts_with('-') && !label.ends_with('-'))
 }
 
 fn decode_and_verify_pics(bytes: &[u8], expected_sha: &[u8]) -> Option<String> {
@@ -340,7 +463,8 @@ fn decode_and_verify_pics(bytes: &[u8], expected_sha: &[u8]) -> Option<String> {
     }
     let mut decoded = Vec::new();
     if bytes.starts_with(&[0x1f, 0x8b]) {
-        let mut gz = flate2::read::GzDecoder::new(bytes).take((MAX_PICS_DECOMPRESSED_BYTES + 1) as u64);
+        let mut gz =
+            flate2::read::GzDecoder::new(bytes).take((MAX_PICS_DECOMPRESSED_BYTES + 1) as u64);
         gz.read_to_end(&mut decoded).ok()?;
         if decoded.len() > MAX_PICS_DECOMPRESSED_BYTES {
             return None;
@@ -385,12 +509,23 @@ async fn fetch_http(http: &reqwest::Client, host: &str, id: AppId, sha: &[u8]) -
     if resp.url().scheme() != "https" {
         return None;
     }
-    if resp.content_length().is_some_and(|len| len > MAX_PICS_COMPRESSED_BYTES as u64) {
+    if resp
+        .content_length()
+        .is_some_and(|len| len > MAX_PICS_COMPRESSED_BYTES as u64)
+    {
         return None;
     }
     let mut bytes = Vec::with_capacity(resp.content_length().unwrap_or(0).min(256 * 1024) as usize);
-    while let Some(chunk) = tokio::time::timeout(Duration::from_secs(30), resp.chunk()).await.ok()?.ok()? {
-        if bytes.len().checked_add(chunk.len()).is_none_or(|n| n > MAX_PICS_COMPRESSED_BYTES) {
+    while let Some(chunk) = tokio::time::timeout(Duration::from_secs(30), resp.chunk())
+        .await
+        .ok()?
+        .ok()?
+    {
+        if bytes
+            .len()
+            .checked_add(chunk.len())
+            .is_none_or(|n| n > MAX_PICS_COMPRESSED_BYTES)
+        {
             return None;
         }
         bytes.extend_from_slice(&chunk);
@@ -428,28 +563,65 @@ fn parse_app(id: AppId, text: &str) -> Option<OwnedApp> {
                 .collect()
         })
         .unwrap_or_default();
-    let categories: Vec<u32> = common.obj("category").map(|c| c.iter().filter_map(|(k, _)| k.strip_prefix("category_")?.parse().ok()).collect()).unwrap_or_default();
+    let categories: Vec<u32> = common
+        .obj("category")
+        .map(|c| {
+            c.iter()
+                .filter_map(|(k, _)| k.strip_prefix("category_")?.parse().ok())
+                .collect()
+        })
+        .unwrap_or_default();
     Some(OwnedApp {
         app_id: id,
         name: common.str("name").unwrap_or("Unknown").to_string(),
         kind: common.str("type").unwrap_or_default().to_lowercase(),
         launch,
-        icon: common.str("icon").or(common.str("clienticon")).filter(|s| !s.is_empty()).map(String::from),
+        icon: common
+            .str("icon")
+            .or(common.str("clienticon"))
+            .filter(|s| !s.is_empty())
+            .map(String::from),
         parent: common.u64("parent").map(|p| p as AppId).filter(|p| *p != 0),
-        install_dir: info.path(&["config"]).and_then(|c| c.str("installdir")).unwrap_or_default().to_string(),
-        install_script: info.path(&["extended"]).and_then(|e| e.str("installscript")).filter(|s| !s.is_empty()).map(String::from),
+        install_dir: info
+            .path(&["config"])
+            .and_then(|c| c.str("installdir"))
+            .unwrap_or_default()
+            .to_string(),
+        install_script: info
+            .path(&["extended"])
+            .and_then(|e| e.str("installscript"))
+            .filter(|s| !s.is_empty())
+            .map(String::from),
         depots: parse_depots(info),
         branches: parse_branches(info),
         cloud: parse_cloud(info),
-        store_assets: common.obj("header_image").is_some() || common.str("store_asset_mtime").is_some() || common.obj("library_assets").is_some(),
+        store_assets: common.obj("header_image").is_some()
+            || common.str("store_asset_mtime").is_some()
+            || common.obj("library_assets").is_some(),
         community_hub: common.u64("community_hub_visible").is_some_and(|v| v != 0),
-        workshop: common.u64("workshop_visible").map(|v| v != 0).unwrap_or_else(|| categories.contains(&30)),
-        achievements: common.u64("community_visible_stats").map(|v| v != 0).unwrap_or_else(|| categories.contains(&22)),
+        workshop: common
+            .u64("workshop_visible")
+            .map(|v| v != 0)
+            .unwrap_or_else(|| categories.contains(&30)),
+        achievements: common
+            .u64("community_visible_stats")
+            .map(|v| v != 0)
+            .unwrap_or_else(|| categories.contains(&22)),
         market: common.u64("market_presence").is_some_and(|v| v != 0) || categories.contains(&29),
         art: art_paths(common),
         categories,
-        genres: common.obj("genres").map(|g| g.iter().filter_map(|(_, v)| v.as_str()?.parse().ok()).collect()).unwrap_or_default(),
-        deck: common.obj("steam_deck_compatibility").and_then(|d| d.u64("category")).unwrap_or(0) as u8,
+        genres: common
+            .obj("genres")
+            .map(|g| {
+                g.iter()
+                    .filter_map(|(_, v)| v.as_str()?.parse().ok())
+                    .collect()
+            })
+            .unwrap_or_default(),
+        deck: common
+            .obj("steam_deck_compatibility")
+            .and_then(|d| d.u64("category"))
+            .unwrap_or(0) as u8,
     })
 }
 
@@ -459,7 +631,9 @@ fn art_paths(common: &vdf::Obj) -> Vec<String> {
     fn walk(o: &vdf::Obj, english: bool, out: &mut Vec<(bool, String)>) {
         for (k, v) in o.iter() {
             match v {
-                vdf::Value::Str(s) if s.contains('/') => out.push((english || k == "english", s.clone())),
+                vdf::Value::Str(s) if s.contains('/') => {
+                    out.push((english || k == "english", s.clone()))
+                }
                 vdf::Value::Obj(inner) => walk(inner, english || k == "english", out),
                 _ => {}
             }
@@ -474,7 +648,11 @@ fn art_paths(common: &vdf::Obj) -> Vec<String> {
     // English versions win when a file has several languages.
     found.sort_by_key(|(english, _)| !*english);
     let mut seen = std::collections::HashSet::new();
-    found.into_iter().filter(|(_, p)| seen.insert(p.rsplit('/').next().unwrap_or("").to_string())).map(|(_, p)| p).collect()
+    found
+        .into_iter()
+        .filter(|(_, p)| seen.insert(p.rsplit('/').next().unwrap_or("").to_string()))
+        .map(|(_, p)| p)
+        .collect()
 }
 
 /// The `ufs` section: Steam Cloud quota and Auto-Cloud save folders.
@@ -488,8 +666,17 @@ fn parse_cloud(info: &vdf::Obj) -> Option<model::CloudConfig> {
                 .filter_map(|(_, v)| {
                     let o = v.as_obj()?;
                     // Skip rules for other systems.
-                    let platforms: Vec<String> = o.obj("platforms").map(|p| p.iter().filter_map(|(_, v)| v.as_str().map(|s| s.to_lowercase())).collect()).unwrap_or_default();
-                    if !platforms.is_empty() && !platforms.iter().any(|p| p == "windows" || p == "all") {
+                    let platforms: Vec<String> = o
+                        .obj("platforms")
+                        .map(|p| {
+                            p.iter()
+                                .filter_map(|(_, v)| v.as_str().map(|s| s.to_lowercase()))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    if !platforms.is_empty()
+                        && !platforms.iter().any(|p| p == "windows" || p == "all")
+                    {
                         return None;
                     }
                     Some(model::SaveRule {
@@ -502,24 +689,37 @@ fn parse_cloud(info: &vdf::Obj) -> Option<model::CloudConfig> {
                 .collect()
         })
         .unwrap_or_default();
-    (quota > 0 || !save_files.is_empty()).then_some(model::CloudConfig { quota, max_files: ufs.u64("maxnumfiles").unwrap_or(0) as u32, save_files })
+    (quota > 0 || !save_files.is_empty()).then_some(model::CloudConfig {
+        quota,
+        max_files: ufs.u64("maxnumfiles").unwrap_or(0) as u32,
+        save_files,
+    })
 }
 
 fn parse_depots(info: &vdf::Obj) -> Vec<model::DepotInfo> {
-    let Some(depots) = info.obj("depots") else { return Vec::new() };
+    let Some(depots) = info.obj("depots") else {
+        return Vec::new();
+    };
     depots
         .iter()
         .filter_map(|(id, v)| {
             let id: u32 = id.parse().ok()?;
             let o = v.as_obj()?;
             let config = o.obj("config");
-            let c = |k: &str| config.and_then(|c| c.str(k)).unwrap_or_default().to_string();
+            let c = |k: &str| {
+                config
+                    .and_then(|c| c.str(k))
+                    .unwrap_or_default()
+                    .to_string()
+            };
             let mut manifests = Vec::new();
             if let Some(m) = o.obj("manifests") {
                 for (branch, val) in m.iter() {
                     // New format: { "gid": .., "size": .. }; old: plain gid.
                     let (gid, size) = match val {
-                        vdf::Value::Obj(x) => (x.u64("gid").unwrap_or(0), x.u64("size").unwrap_or(0)),
+                        vdf::Value::Obj(x) => {
+                            (x.u64("gid").unwrap_or(0), x.u64("size").unwrap_or(0))
+                        }
                         vdf::Value::Str(s) => (s.parse().unwrap_or(0), 0),
                     };
                     if gid != 0 {
@@ -535,7 +735,8 @@ fn parse_depots(info: &vdf::Obj) -> Vec<model::DepotInfo> {
                 realm: c("realm"),
                 low_violence: c("lowviolence") == "1",
                 dlc_app: o.u64("dlcappid").map(|d| d as AppId),
-                shared_install: o.str("sharedinstall") == Some("1") || o.u64("depotfromapp").is_some(),
+                shared_install: o.str("sharedinstall") == Some("1")
+                    || o.u64("depotfromapp").is_some(),
                 manifests,
             })
         })
@@ -543,7 +744,9 @@ fn parse_depots(info: &vdf::Obj) -> Vec<model::DepotInfo> {
 }
 
 fn parse_branches(info: &vdf::Obj) -> Vec<model::Branch> {
-    let Some(branches) = info.path(&["depots", "branches"]) else { return Vec::new() };
+    let Some(branches) = info.path(&["depots", "branches"]) else {
+        return Vec::new();
+    };
     let mut out: Vec<model::Branch> = branches
         .iter()
         .filter_map(|(name, v)| {
@@ -571,11 +774,20 @@ mod tests {
             "library_assets_full" { "library_capsule" { "image" { "english" "ac2f/library_600x900.jpg" } }
                 "library_logo" { "image" { "english" "logo.png" } } } } }"#;
         let app = super::parse_app(3891560, text).unwrap();
-        assert_eq!(app.art, vec!["3833/header.jpg".to_string(), "ac2f/library_600x900.jpg".to_string()]);
+        assert_eq!(
+            app.art,
+            vec![
+                "3833/header.jpg".to_string(),
+                "ac2f/library_600x900.jpg".to_string()
+            ]
+        );
         for p in &app.art {
             model::art::remember(3891560, p);
         }
-        assert!(model::art::header(3891560).ends_with("/store_item_assets/steam/apps/3891560/3833/header.jpg"));
+        assert!(
+            model::art::header(3891560)
+                .ends_with("/store_item_assets/steam/apps/3891560/3833/header.jpg")
+        );
         // Old-style apps keep the classic address.
         assert!(model::art::logo(3891560).ends_with("/steam/apps/3891560/logo.png"));
     }
@@ -664,7 +876,11 @@ mod cache_tests {
     use super::*;
 
     fn app(id: AppId) -> OwnedApp {
-        OwnedApp { app_id: id, kind: "game".into(), ..Default::default() }
+        OwnedApp {
+            app_id: id,
+            kind: "game".into(),
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -688,13 +904,21 @@ mod cache_tests {
         let fetch = apps_to_fetch(&mut cache, &HashSet::from([11, 99]));
         assert_eq!(fetch, vec![11, 21, 40]);
         let kept: Vec<AppId> = cache.apps.iter().map(|a| a.app_id).collect();
-        assert_eq!(kept, vec![10, 20], "30 is gone with its package, 11 is fetched again");
+        assert_eq!(
+            kept,
+            vec![10, 20],
+            "30 is gone with its package, 11 is fetched again"
+        );
         assert_eq!(cache.others, BTreeSet::from([12]));
     }
 
     #[test]
     fn nothing_changed_fetches_nothing() {
-        let mut cache = Cache { packages: BTreeMap::from([(1, vec![10])]), apps: vec![app(10)], ..Default::default() };
+        let mut cache = Cache {
+            packages: BTreeMap::from([(1, vec![10])]),
+            apps: vec![app(10)],
+            ..Default::default()
+        };
         assert!(stale_packages(&mut cache, &[(1, 0)], &HashSet::new()).is_empty());
         assert!(apps_to_fetch(&mut cache, &HashSet::new()).is_empty());
         assert_eq!(cache.apps.len(), 1);
@@ -731,10 +955,12 @@ mod cache_tests {
         let pics_sha: [u8; 20] = Sha1::digest(vdf_body).into();
         let gz_sha: [u8; 20] = Sha1::digest(&gz_bytes).into();
 
-        let decoded = decode_and_verify_pics(&gz_bytes, &pics_sha).expect("valid Valve PICS .txt.gz should verify");
+        let decoded = decode_and_verify_pics(&gz_bytes, &pics_sha)
+            .expect("valid Valve PICS .txt.gz should verify");
         assert_eq!(decoded.trim_end_matches('\0').as_bytes(), vdf_body);
 
-        let decoded_gz_sha = decode_and_verify_pics(&gz_bytes, &gz_sha).expect("direct .txt.gz SHA-1 should also verify");
+        let decoded_gz_sha = decode_and_verify_pics(&gz_bytes, &gz_sha)
+            .expect("direct .txt.gz SHA-1 should also verify");
         assert_eq!(decoded_gz_sha.trim_end_matches('\0').as_bytes(), vdf_body);
 
         // Empty, short, or mismatched SHA-1 MUST be rejected.
@@ -746,15 +972,24 @@ mod cache_tests {
 
         // Tampered .txt.gz MUST be rejected.
         let mut tampered_enc = GzEncoder::new(Vec::new(), Compression::default());
-        tampered_enc.write_all(b"\"appinfo\"\n{\n\t\"appid\"\t\"666\"\n}\n\0").unwrap();
+        tampered_enc
+            .write_all(b"\"appinfo\"\n{\n\t\"appid\"\t\"666\"\n}\n\0")
+            .unwrap();
         let tampered_gz = tampered_enc.finish().unwrap();
         assert!(decode_and_verify_pics(&tampered_gz, &pics_sha).is_none());
 
         // `fetch_http` rejects invalid host or non-20-byte sha before touching the network.
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         rt.block_on(async {
             let client = reqwest::Client::new();
-            assert!(fetch_http(&client, "evil.com/escape", 440, &pics_sha).await.is_none());
+            assert!(
+                fetch_http(&client, "evil.com/escape", 440, &pics_sha)
+                    .await
+                    .is_none()
+            );
             assert!(fetch_http(&client, "127.0.0.1:1", 440, &[]).await.is_none());
         });
     }

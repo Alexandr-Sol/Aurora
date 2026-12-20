@@ -16,8 +16,8 @@ use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
 
@@ -214,7 +214,9 @@ pub fn validate_rel_path(rel: &str) -> Result<PathBuf> {
         out.push(seg);
     }
     if out.as_os_str().is_empty()
-        || !out.components().all(|c| matches!(c, Component::Normal(s) if !s.is_empty()))
+        || !out
+            .components()
+            .all(|c| matches!(c, Component::Normal(s) if !s.is_empty()))
     {
         return Err(Error::Format(format!("unsafe manifest path: {rel:?}")));
     }
@@ -224,9 +226,10 @@ pub fn validate_rel_path(rel: &str) -> Result<PathBuf> {
 /// Verify `dir` (if it already exists) is a real directory, not a symlink/reparse point.
 pub fn ensure_real_dir(dir: &Path) -> Result<()> {
     match fs::symlink_metadata(dir) {
-        Ok(m) if is_symlink_or_reparse(&m) => {
-            Err(Error::Format(format!("refusing symlink directory: {}", dir.display())))
-        }
+        Ok(m) if is_symlink_or_reparse(&m) => Err(Error::Format(format!(
+            "refusing symlink directory: {}",
+            dir.display()
+        ))),
         Ok(m) if !m.is_dir() => Err(Error::Format(format!("not a directory: {}", dir.display()))),
         Ok(_) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -236,9 +239,10 @@ pub fn ensure_real_dir(dir: &Path) -> Result<()> {
 
 fn ensure_not_symlink(path: &Path) -> Result<()> {
     match fs::symlink_metadata(path) {
-        Ok(m) if is_symlink_or_reparse(&m) => {
-            Err(Error::Format(format!("refusing symlink target: {}", path.display())))
-        }
+        Ok(m) if is_symlink_or_reparse(&m) => Err(Error::Format(format!(
+            "refusing symlink target: {}",
+            path.display()
+        ))),
         Ok(_) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(Error::Io(e)),
@@ -258,7 +262,9 @@ pub fn resolve_inside(dir: &Path, rel: &str) -> Result<PathBuf> {
         match fs::symlink_metadata(&cur) {
             Ok(m) => {
                 if is_symlink_or_reparse(&m) {
-                    return Err(Error::Format(format!("refusing symlink path component in {rel:?}")));
+                    return Err(Error::Format(format!(
+                        "refusing symlink path component in {rel:?}"
+                    )));
                 }
                 if !is_last && !m.is_dir() {
                     return Err(Error::Format(format!("non-directory ancestor in {rel:?}")));
@@ -276,7 +282,12 @@ pub fn resolve_inside(dir: &Path, rel: &str) -> Result<PathBuf> {
     Ok(cur)
 }
 
-pub async fn install(cdn: Arc<Cdn>, dir: &Path, jobs: Vec<DepotJob>, progress: Arc<Progress>) -> Result<Report> {
+pub async fn install(
+    cdn: Arc<Cdn>,
+    dir: &Path,
+    jobs: Vec<DepotJob>,
+    progress: Arc<Progress>,
+) -> Result<Report> {
     progress.set_phase(Phase::Checking);
     let dir_buf = dir.to_path_buf();
     let progress_plan = progress.clone();
@@ -317,8 +328,15 @@ pub async fn install(cdn: Arc<Cdn>, dir: &Path, jobs: Vec<DepotJob>, progress: A
             let mut old_files: HashMap<String, &FileEntry> = HashMap::new();
             // Index of every verified chunk in the installed version, for reuse.
             let mut old_chunks: HashMap<&[u8], (PathBuf, u64)> = HashMap::new();
-            for f in job.old.iter().flat_map(|m| &m.files).filter(|f| !f.directory && f.link.is_none()) {
-                let Ok(old_path) = resolve_inside(dir, &f.name) else { continue };
+            for f in job
+                .old
+                .iter()
+                .flat_map(|m| &m.files)
+                .filter(|f| !f.directory && f.link.is_none())
+            {
+                let Ok(old_path) = resolve_inside(dir, &f.name) else {
+                    continue;
+                };
                 let is_reg = fs::symlink_metadata(&old_path)
                     .map(|m| !is_symlink_or_reparse(&m) && m.is_file())
                     .unwrap_or(false);
@@ -328,7 +346,9 @@ pub async fn install(cdn: Arc<Cdn>, dir: &Path, jobs: Vec<DepotJob>, progress: A
                 old_files.insert(key_of(&f.name), f);
                 for c in &f.chunks {
                     if c.sha.len() == 20 {
-                        old_chunks.entry(c.sha.as_slice()).or_insert_with(|| (old_path.clone(), c.offset));
+                        old_chunks
+                            .entry(c.sha.as_slice())
+                            .or_insert_with(|| (old_path.clone(), c.offset));
                     }
                 }
             }
@@ -343,14 +363,22 @@ pub async fn install(cdn: Arc<Cdn>, dir: &Path, jobs: Vec<DepotJob>, progress: A
                 if f.link.is_some() || owner.get(&fkey) != Some(&job_index) {
                     continue;
                 }
-                progress_plan.disk_total.fetch_add(f.size, Ordering::Relaxed);
+                progress_plan
+                    .disk_total
+                    .fetch_add(f.size, Ordering::Relaxed);
                 report.files += 1;
                 // Unchanged since the installed version and the size matches: trust it.
-                let same_as_old = old_files.get(&fkey).is_some_and(|o| f.sha.len() == 20 && o.sha == f.sha);
+                let same_as_old = old_files
+                    .get(&fkey)
+                    .is_some_and(|o| f.sha.len() == 20 && o.sha == f.sha);
                 let size_ok = fs::symlink_metadata(&path)
                     .map(|m| !is_symlink_or_reparse(&m) && m.is_file() && m.len() == f.size)
                     .unwrap_or(false);
-                if size_ok && (same_as_old || sha1_file_with_buf(&path, &mut hash_buf).is_some_and(|h| f.sha.len() == 20 && h == f.sha)) {
+                if size_ok
+                    && (same_as_old
+                        || sha1_file_with_buf(&path, &mut hash_buf)
+                            .is_some_and(|h| f.sha.len() == 20 && h == f.sha))
+                {
                     report.skipped += 1;
                     progress_plan.disk_done.fetch_add(f.size, Ordering::Relaxed);
                     continue;
@@ -363,14 +391,24 @@ pub async fn install(cdn: Arc<Cdn>, dir: &Path, jobs: Vec<DepotJob>, progress: A
                         None
                     };
                     if reuse_from.is_none() {
-                        progress_plan.download_total.fetch_add(c.compressed as u64, Ordering::Relaxed);
+                        progress_plan
+                            .download_total
+                            .fetch_add(c.compressed as u64, Ordering::Relaxed);
                     }
-                    work.push(Work { file: idx, depot: job.depot, key: key.clone(), chunk: c.clone(), reuse_from });
+                    work.push(Work {
+                        file: idx,
+                        depot: job.depot,
+                        key: key.clone(),
+                        chunk: c.clone(),
+                        reuse_from,
+                    });
                 }
                 files.push((path, f.name.clone(), f.clone()));
             }
         }
-        progress_plan.files_total.store(files.len(), Ordering::Relaxed);
+        progress_plan
+            .files_total
+            .store(files.len(), Ordering::Relaxed);
 
         // Pre-allocate partial files.
         for (path, rel, f) in &files {
@@ -380,7 +418,11 @@ pub async fn install(cdn: Arc<Cdn>, dir: &Path, jobs: Vec<DepotJob>, progress: A
             let checked = resolve_inside(dir, rel)?;
             let part = part_path(&checked);
             ensure_not_symlink(&part)?;
-            let file = OpenOptions::new().create(true).write(true).truncate(false).open(&part)?;
+            let file = OpenOptions::new()
+                .create(true)
+                .write(true)
+                .truncate(false)
+                .open(&part)?;
             file.set_len(f.size)?;
         }
         // Empty files are complete immediately.
@@ -399,7 +441,13 @@ pub async fn install(cdn: Arc<Cdn>, dir: &Path, jobs: Vec<DepotJob>, progress: A
     let remaining: Arc<Vec<AtomicUsize>> = Arc::new(
         files
             .iter()
-            .map(|(_, _, f)| AtomicUsize::new(if f.chunks.is_empty() { usize::MAX } else { f.chunks.len() }))
+            .map(|(_, _, f)| {
+                AtomicUsize::new(if f.chunks.is_empty() {
+                    usize::MAX
+                } else {
+                    f.chunks.len()
+                })
+            })
             .collect(),
     );
 
@@ -452,7 +500,9 @@ pub async fn install(cdn: Arc<Cdn>, dir: &Path, jobs: Vec<DepotJob>, progress: A
                             d
                         }
                         None => {
-                            progress.download_total.fetch_add(w.chunk.compressed as u64, Ordering::Relaxed);
+                            progress
+                                .download_total
+                                .fetch_add(w.chunk.compressed as u64, Ordering::Relaxed);
                             download(&cdn, &w, &progress, started).await?
                         }
                     }
@@ -462,7 +512,10 @@ pub async fn install(cdn: Arc<Cdn>, dir: &Path, jobs: Vec<DepotJob>, progress: A
             let data_len = data.len() as u64;
             let file_idx = w.file;
             let chunk_offset = w.chunk.offset;
-            let permit = writes.acquire_owned().await.expect("write semaphore is never closed");
+            let permit = writes
+                .acquire_owned()
+                .await
+                .expect("write semaphore is never closed");
             tokio::task::spawn_blocking(move || -> Result<()> {
                 let _permit = permit;
                 if progress.cancel.load(Ordering::Relaxed) {
@@ -517,7 +570,10 @@ pub async fn install(cdn: Arc<Cdn>, dir: &Path, jobs: Vec<DepotJob>, progress: A
     // A dropped spawn_blocking handle does not stop its writes. Wait before
     // returning so cancellation cleanup or a retry cannot race a part-file write.
     if let Some(error) = failure {
-        let _drained = writes.acquire_many(concurrency as u32).await.expect("write semaphore is never closed");
+        let _drained = writes
+            .acquire_many(concurrency as u32)
+            .await
+            .expect("write semaphore is never closed");
         return Err(error);
     }
     open_handles.lock().unwrap().clear();
@@ -531,8 +587,13 @@ pub async fn install(cdn: Arc<Cdn>, dir: &Path, jobs: Vec<DepotJob>, progress: A
         let mut removed = 0usize;
         for job in &jobs {
             if let Some(old) = &job.old {
-                let keep: std::collections::HashSet<String> = job.manifest.files.iter().map(|f| key_of(&f.name)).collect();
-                for f in old.files.iter().filter(|f| !f.directory && !keep.contains(&key_of(&f.name))) {
+                let keep: std::collections::HashSet<String> =
+                    job.manifest.files.iter().map(|f| key_of(&f.name)).collect();
+                for f in old
+                    .files
+                    .iter()
+                    .filter(|f| !f.directory && !keep.contains(&key_of(&f.name)))
+                {
                     if let Ok(path) = resolve_inside(dir, &f.name)
                         && fs::remove_file(path).is_ok()
                     {
@@ -543,7 +604,12 @@ pub async fn install(cdn: Arc<Cdn>, dir: &Path, jobs: Vec<DepotJob>, progress: A
         }
         #[cfg(unix)]
         for job in &jobs {
-            for f in job.manifest.files.iter().filter(|f| !f.directory && f.link.is_none()) {
+            for f in job
+                .manifest
+                .files
+                .iter()
+                .filter(|f| !f.directory && f.link.is_none())
+            {
                 match resolve_inside(dir, &f.name) {
                     Ok(p) if f.executable || looks_executable(&p) => {
                         if let Err(e) = make_executable(&p) {
@@ -590,7 +656,12 @@ async fn download(cdn: &Cdn, w: &Work, progress: &Progress, started: Instant) ->
                 throttle(progress, total, started).await;
                 return Ok(data);
             }
-            Ok(None) => last = Some(Error::Format(format!("chunk {} failed verification", chunk::hex(&w.chunk.sha)))),
+            Ok(None) => {
+                last = Some(Error::Format(format!(
+                    "chunk {} failed verification",
+                    chunk::hex(&w.chunk.sha)
+                )))
+            }
             Err(e) => last = Some(e),
         }
     }
@@ -696,7 +767,10 @@ fn make_executable(path: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     let meta = fs::symlink_metadata(path)?;
     if is_symlink_or_reparse(&meta) || !meta.is_file() {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "refusing non-regular file"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "refusing non-regular file",
+        ));
     }
     let mode = meta.permissions().mode();
     let want = mode | ((mode & 0o444) >> 2);
@@ -728,7 +802,10 @@ mod exec_tests {
         std::fs::write(&p, b"x").unwrap();
         std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o644)).unwrap();
         super::make_executable(&p).unwrap();
-        assert_eq!(std::fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o755);
+        assert_eq!(
+            std::fs::metadata(&p).unwrap().permissions().mode() & 0o777,
+            0o755
+        );
         let _ = std::fs::remove_file(p);
     }
 
@@ -782,7 +859,11 @@ mod exec_tests {
         let elf_bytes = b"\x7fELF\x02\x01\x01\x00";
         let script_bytes = b"#!/bin/sh\necho hi\n";
         let txt_bytes = b"plain text";
-        for (name, bytes) in [("Celeste.bin.x86_64", &elf_bytes[..]), ("Celeste", &script_bytes[..]), ("readme.txt", &txt_bytes[..])] {
+        for (name, bytes) in [
+            ("Celeste.bin.x86_64", &elf_bytes[..]),
+            ("Celeste", &script_bytes[..]),
+            ("readme.txt", &txt_bytes[..]),
+        ] {
             let p = dir.join(name);
             fs::write(&p, bytes).unwrap();
             fs::set_permissions(&p, fs::Permissions::from_mode(0o644)).unwrap();
@@ -807,12 +888,45 @@ mod exec_tests {
             ],
             ..Default::default()
         };
-        let job = DepotJob { depot: 1, manifest: m, key: vec![0; 32], old: None };
-        install(Arc::new(Cdn::new(vec![])), &dir, vec![job], Arc::new(Progress::default())).await.unwrap();
+        let job = DepotJob {
+            depot: 1,
+            manifest: m,
+            key: vec![0; 32],
+            old: None,
+        };
+        install(
+            Arc::new(Cdn::new(vec![])),
+            &dir,
+            vec![job],
+            Arc::new(Progress::default()),
+        )
+        .await
+        .unwrap();
 
-        assert_eq!(fs::metadata(dir.join("Celeste.bin.x86_64")).unwrap().permissions().mode() & 0o777, 0o755);
-        assert_eq!(fs::metadata(dir.join("Celeste")).unwrap().permissions().mode() & 0o777, 0o755);
-        assert_eq!(fs::metadata(dir.join("readme.txt")).unwrap().permissions().mode() & 0o777, 0o644);
+        assert_eq!(
+            fs::metadata(dir.join("Celeste.bin.x86_64"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o755
+        );
+        assert_eq!(
+            fs::metadata(dir.join("Celeste"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o755
+        );
+        assert_eq!(
+            fs::metadata(dir.join("readme.txt"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o644
+        );
 
         let _ = fs::remove_dir_all(&root);
     }
@@ -859,8 +973,18 @@ mod security_tests {
             "game.exe.sirpart",
             "GAME.EXE.SIRPART",
         ] {
-            let m = Manifest { depot: 1, gid: 1, files: vec![empty_file(bad)], ..Default::default() };
-            let job = DepotJob { depot: 1, manifest: m, key: vec![0; 32], old: None };
+            let m = Manifest {
+                depot: 1,
+                gid: 1,
+                files: vec![empty_file(bad)],
+                ..Default::default()
+            };
+            let job = DepotJob {
+                depot: 1,
+                manifest: m,
+                key: vec![0; 32],
+                old: None,
+            };
             let res = install(cdn.clone(), &dir, vec![job], Arc::new(Progress::default())).await;
             assert!(res.is_err(), "expected {bad:?} to be rejected");
         }
@@ -883,34 +1007,101 @@ mod security_tests {
         symlink(&outside, dir.join("sub")).unwrap();
 
         let cdn = Arc::new(Cdn::new(vec![]));
-        let m = Manifest { depot: 1, gid: 2, files: vec![empty_file("sub/pwned.txt")], ..Default::default() };
-        let job = DepotJob { depot: 1, manifest: m, key: vec![0; 32], old: None };
-        assert!(install(cdn.clone(), &dir, vec![job], Arc::new(Progress::default())).await.is_err());
+        let m = Manifest {
+            depot: 1,
+            gid: 2,
+            files: vec![empty_file("sub/pwned.txt")],
+            ..Default::default()
+        };
+        let job = DepotJob {
+            depot: 1,
+            manifest: m,
+            key: vec![0; 32],
+            old: None,
+        };
+        assert!(
+            install(cdn.clone(), &dir, vec![job], Arc::new(Progress::default()))
+                .await
+                .is_err()
+        );
         assert!(!outside.join("pwned.txt").exists());
 
         // Old manifest removal must not delete ../victim.txt or traverse symlink dir/sub.
-        let new_m = Manifest { depot: 1, gid: 3, files: vec![empty_file("ok.txt")], ..Default::default() };
+        let new_m = Manifest {
+            depot: 1,
+            gid: 3,
+            files: vec![empty_file("ok.txt")],
+            ..Default::default()
+        };
         let old_m = Manifest {
             depot: 1,
             gid: 1,
-            files: vec![empty_file("../victim.txt"), empty_file("sub/sym_victim.txt")],
+            files: vec![
+                empty_file("../victim.txt"),
+                empty_file("sub/sym_victim.txt"),
+            ],
             ..Default::default()
         };
-        let job2 = DepotJob { depot: 1, manifest: new_m, key: vec![0; 32], old: Some(old_m) };
-        install(cdn.clone(), &dir, vec![job2], Arc::new(Progress::default())).await.unwrap();
+        let job2 = DepotJob {
+            depot: 1,
+            manifest: new_m,
+            key: vec![0; 32],
+            old: Some(old_m),
+        };
+        install(cdn.clone(), &dir, vec![job2], Arc::new(Progress::default()))
+            .await
+            .unwrap();
         assert!(root.join("victim.txt").exists());
         assert!(outside.join("sym_victim.txt").exists());
 
         // Symlinked .sirpart or top-level install dir must also be refused.
         symlink(outside.join("sym_victim.txt"), dir.join("evil.txt.sirpart")).unwrap();
-        let m3 = Manifest { depot: 1, gid: 4, files: vec![empty_file("evil.txt")], ..Default::default() };
-        assert!(install(cdn.clone(), &dir, vec![DepotJob { depot: 1, manifest: m3, key: vec![0; 32], old: None }], Arc::new(Progress::default())).await.is_err());
+        let m3 = Manifest {
+            depot: 1,
+            gid: 4,
+            files: vec![empty_file("evil.txt")],
+            ..Default::default()
+        };
+        assert!(
+            install(
+                cdn.clone(),
+                &dir,
+                vec![DepotJob {
+                    depot: 1,
+                    manifest: m3,
+                    key: vec![0; 32],
+                    old: None
+                }],
+                Arc::new(Progress::default())
+            )
+            .await
+            .is_err()
+        );
         assert_eq!(fs::read(outside.join("sym_victim.txt")).unwrap(), b"keep");
 
         let sym_game = root.join("sym_game");
         symlink(&outside, &sym_game).unwrap();
-        let m4 = Manifest { depot: 1, gid: 5, files: vec![empty_file("ok.txt")], ..Default::default() };
-        assert!(install(cdn, &sym_game, vec![DepotJob { depot: 1, manifest: m4, key: vec![0; 32], old: None }], Arc::new(Progress::default())).await.is_err());
+        let m4 = Manifest {
+            depot: 1,
+            gid: 5,
+            files: vec![empty_file("ok.txt")],
+            ..Default::default()
+        };
+        assert!(
+            install(
+                cdn,
+                &sym_game,
+                vec![DepotJob {
+                    depot: 1,
+                    manifest: m4,
+                    key: vec![0; 32],
+                    old: None
+                }],
+                Arc::new(Progress::default())
+            )
+            .await
+            .is_err()
+        );
         assert!(!outside.join("ok.txt").exists());
         let _ = fs::remove_dir_all(&root);
     }
@@ -927,14 +1118,35 @@ mod security_tests {
             name: "tampered.bin".into(),
             size: 4,
             sha: vec![],
-            chunks: vec![Chunk { sha: vec![], offset: 0, size: 4, compressed: 4 }],
+            chunks: vec![Chunk {
+                sha: vec![],
+                offset: 0,
+                size: 4,
+                compressed: 4,
+            }],
             directory: false,
             executable: false,
             link: None,
         };
-        let m = Manifest { depot: 1, gid: 2, files: vec![f], ..Default::default() };
-        let job = DepotJob { depot: 1, manifest: m, key: vec![0; 32], old: None };
-        let res = install(Arc::new(Cdn::new(vec![])), &dir, vec![job], Arc::new(Progress::default())).await;
+        let m = Manifest {
+            depot: 1,
+            gid: 2,
+            files: vec![f],
+            ..Default::default()
+        };
+        let job = DepotJob {
+            depot: 1,
+            manifest: m,
+            key: vec![0; 32],
+            old: None,
+        };
+        let res = install(
+            Arc::new(Cdn::new(vec![])),
+            &dir,
+            vec![job],
+            Arc::new(Progress::default()),
+        )
+        .await;
         assert!(res.is_err(), "empty SHA must not skip verification");
         let _ = fs::remove_dir_all(&root);
     }

@@ -27,13 +27,21 @@ pub struct InstalledDepot {
 }
 
 fn manifest_file(game: &InstalledGame) -> PathBuf {
-    game.library.join("steamapps").join(format!("appmanifest_{}.acf", game.app_id))
+    game.library
+        .join("steamapps")
+        .join(format!("appmanifest_{}.acf", game.app_id))
 }
 
 pub fn installed_depots(game: &InstalledGame) -> Vec<InstalledDepot> {
-    let Ok(text) = fs::read_to_string(manifest_file(game)) else { return Vec::new() };
-    let Ok(doc) = vdf::parse(&text) else { return Vec::new() };
-    let Some(depots) = doc.path(&["AppState", "InstalledDepots"]) else { return Vec::new() };
+    let Ok(text) = fs::read_to_string(manifest_file(game)) else {
+        return Vec::new();
+    };
+    let Ok(doc) = vdf::parse(&text) else {
+        return Vec::new();
+    };
+    let Some(depots) = doc.path(&["AppState", "InstalledDepots"]) else {
+        return Vec::new();
+    };
     depots
         .iter()
         .filter_map(|(id, v)| {
@@ -50,7 +58,10 @@ pub fn installed_depots(game: &InstalledGame) -> Vec<InstalledDepot> {
 
 /// DLC app ids that have content installed for this game.
 pub fn installed_dlc(game: &InstalledGame) -> Vec<AppId> {
-    let mut v: Vec<AppId> = installed_depots(game).into_iter().filter_map(|d| d.dlc_app).collect();
+    let mut v: Vec<AppId> = installed_depots(game)
+        .into_iter()
+        .filter_map(|d| d.dlc_app)
+        .collect();
     v.sort();
     v.dedup();
     v
@@ -74,7 +85,10 @@ pub fn read_manifest(data: &[u8]) -> Result<Option<Vec<FileEntry>>, String> {
     let mut pos = 0;
     let mut payload = None;
     let mut encrypted = false;
-    let u32_at = |p: usize| data.get(p..p + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap()));
+    let u32_at = |p: usize| {
+        data.get(p..p + 4)
+            .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+    };
     while let Some(magic) = u32_at(pos) {
         pos += 4;
         if magic == END_MAGIC {
@@ -82,12 +96,19 @@ pub fn read_manifest(data: &[u8]) -> Result<Option<Vec<FileEntry>>, String> {
         }
         let len = u32_at(pos).ok_or("truncated manifest")? as usize;
         pos += 4;
-        let body = data.get(pos..pos + len).ok_or("truncated manifest section")?;
+        let body = data
+            .get(pos..pos + len)
+            .ok_or("truncated manifest section")?;
         pos += len;
         match magic {
-            PAYLOAD_MAGIC => payload = Some(proto::ContentManifestPayload::decode(body).map_err(|e| e.to_string())?),
+            PAYLOAD_MAGIC => {
+                payload =
+                    Some(proto::ContentManifestPayload::decode(body).map_err(|e| e.to_string())?)
+            }
             METADATA_MAGIC => {
-                encrypted = proto::ContentManifestMetadata::decode(body).map(|m| m.filenames_encrypted()).unwrap_or(false);
+                encrypted = proto::ContentManifestMetadata::decode(body)
+                    .map(|m| m.filenames_encrypted())
+                    .unwrap_or(false);
             }
             SIGNATURE_MAGIC => {}
             other => return Err(format!("unknown manifest section {other:#x}")),
@@ -103,7 +124,11 @@ pub fn read_manifest(data: &[u8]) -> Result<Option<Vec<FileEntry>>, String> {
             .mappings
             .into_iter()
             .filter(|m| m.flags() & DIRECTORY == 0 && m.linktarget().is_empty())
-            .map(|m| FileEntry { path: m.filename().replace('\\', "/"), size: m.size(), sha1: m.sha_content().to_vec() })
+            .map(|m| FileEntry {
+                path: m.filename().replace('\\', "/"),
+                size: m.size(),
+                sha1: m.sha_content().to_vec(),
+            })
             .collect(),
     ))
 }
@@ -145,15 +170,22 @@ pub fn verify(steam_root: &Path, game: &InstalledGame, progress: &Progress) -> V
     let mut report = VerifyReport::default();
     let mut work: Vec<FileEntry> = Vec::new();
     for d in installed_depots(game) {
-        let path = steam_root.join("depotcache").join(format!("{}_{}.manifest", d.depot, d.manifest));
-        match fs::read(&path).map_err(|e| e.to_string()).and_then(|b| read_manifest(&b)) {
+        let path = steam_root
+            .join("depotcache")
+            .join(format!("{}_{}.manifest", d.depot, d.manifest));
+        match fs::read(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|b| read_manifest(&b))
+        {
             Ok(Some(files)) => work.extend(files),
             Ok(None) | Err(_) => report.unchecked_depots.push(d.depot),
         }
     }
     work.sort_by(|a, b| a.path.cmp(&b.path));
     work.dedup_by(|a, b| a.path == b.path);
-    progress.total_bytes.store(work.iter().map(|f| f.size).sum(), Ordering::Relaxed);
+    progress
+        .total_bytes
+        .store(work.iter().map(|f| f.size).sum(), Ordering::Relaxed);
     report.files = work.len();
 
     let canon_install = ensure_real_dir(&game.install_dir, "install_dir").ok();
@@ -239,7 +271,11 @@ pub fn uninstall_with(game: &InstalledGame, progress: &Progress) -> Result<(), S
     match fs::symlink_metadata(&common) {
         Ok(cm) => {
             if crate::is_symlink_or_reparse(&cm) || !cm.is_dir() {
-                return Err(format!("refusing to delete {}: {} is not a real directory", dir.display(), common.display()));
+                return Err(format!(
+                    "refusing to delete {}: {} is not a real directory",
+                    dir.display(),
+                    common.display()
+                ));
             }
             match fs::symlink_metadata(dir) {
                 Ok(dm) if crate::is_symlink_or_reparse(&dm) => {
@@ -254,7 +290,9 @@ pub fn uninstall_with(game: &InstalledGame, progress: &Progress) -> Result<(), S
                     let canon_dir = dir
                         .canonicalize()
                         .map_err(|e| format!("could not resolve {}: {e}", dir.display()))?;
-                    if canon_dir == canon_common || canon_dir.parent() != Some(canon_common.as_path()) {
+                    if canon_dir == canon_common
+                        || canon_dir.parent() != Some(canon_common.as_path())
+                    {
                         return Err(format!(
                             "refusing to delete {}: canonical path escapes {}",
                             dir.display(),
@@ -266,14 +304,20 @@ pub fn uninstall_with(game: &InstalledGame, progress: &Progress) -> Result<(), S
                     let mut files = Vec::new();
                     let mut stack = vec![dir.clone()];
                     while let Some(d) = stack.pop() {
-                        let Ok(dm) = fs::symlink_metadata(&d) else { continue };
+                        let Ok(dm) = fs::symlink_metadata(&d) else {
+                            continue;
+                        };
                         if crate::is_symlink_or_reparse(&dm) || !dm.is_dir() {
                             continue;
                         }
-                        let Ok(entries) = fs::read_dir(&d) else { continue };
+                        let Ok(entries) = fs::read_dir(&d) else {
+                            continue;
+                        };
                         for e in entries.flatten() {
                             let p = e.path();
-                            let Ok(em) = fs::symlink_metadata(&p) else { continue };
+                            let Ok(em) = fs::symlink_metadata(&p) else {
+                                continue;
+                            };
                             if crate::is_symlink_or_reparse(&em) {
                                 files.push((p, 0, true));
                             } else if em.is_dir() {
@@ -283,7 +327,10 @@ pub fn uninstall_with(game: &InstalledGame, progress: &Progress) -> Result<(), S
                             }
                         }
                     }
-                    progress.total_bytes.store(files.iter().map(|f| f.1).sum::<u64>().max(1), Ordering::Relaxed);
+                    progress.total_bytes.store(
+                        files.iter().map(|f| f.1).sum::<u64>().max(1),
+                        Ordering::Relaxed,
+                    );
                     for (path, size, is_link) in files {
                         if is_link {
                             if let Ok(m) = fs::symlink_metadata(&path)
@@ -305,10 +352,14 @@ pub fn uninstall_with(game: &InstalledGame, progress: &Progress) -> Result<(), S
                         }
                         progress.done_bytes.fetch_add(size, Ordering::Relaxed);
                     }
-                    fs::remove_dir_all(dir).map_err(|e| format!("could not delete {}: {e}", dir.display()))?;
+                    fs::remove_dir_all(dir)
+                        .map_err(|e| format!("could not delete {}: {e}", dir.display()))?;
                 }
                 Ok(_) => {
-                    return Err(format!("refusing to delete {}: not a directory", dir.display()));
+                    return Err(format!(
+                        "refusing to delete {}: not a directory",
+                        dir.display()
+                    ));
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
                 Err(e) => return Err(format!("could not inspect {}: {e}", dir.display())),
@@ -320,7 +371,8 @@ pub fn uninstall_with(game: &InstalledGame, progress: &Progress) -> Result<(), S
 
     let manifest = manifest_file(game);
     if fs::symlink_metadata(&manifest).is_ok() {
-        fs::remove_file(&manifest).map_err(|e| format!("could not delete {}: {e}", manifest.display()))?;
+        fs::remove_file(&manifest)
+            .map_err(|e| format!("could not delete {}: {e}", manifest.display()))?;
     }
     Ok(())
 }
@@ -441,54 +493,83 @@ fn is_valid_sha256_hex(s: &str) -> bool {
 
 fn ensure_safe_input_path(path: &Path, what: &str) -> Result<(), String> {
     if !crate::has_only_normal_components(path) {
-        return Err(format!("refusing {what}: unsafe path components in {}", path.display()));
+        return Err(format!(
+            "refusing {what}: unsafe path components in {}",
+            path.display()
+        ));
     }
     Ok(())
 }
 
 fn ensure_real_dir(path: &Path, what: &str) -> Result<PathBuf, String> {
-    let meta = fs::symlink_metadata(path).map_err(|e| format!("could not inspect {what} {}: {e}", path.display()))?;
+    let meta = fs::symlink_metadata(path)
+        .map_err(|e| format!("could not inspect {what} {}: {e}", path.display()))?;
     if crate::is_symlink_or_reparse(&meta) || !meta.is_dir() {
-        return Err(format!("refusing {what} {}: not a real directory", path.display()));
+        return Err(format!(
+            "refusing {what} {}: not a real directory",
+            path.display()
+        ));
     }
-    path.canonicalize().map_err(|e| format!("could not resolve {what} {}: {e}", path.display()))
+    path.canonicalize()
+        .map_err(|e| format!("could not resolve {what} {}: {e}", path.display()))
 }
 
 fn ensure_real_file(path: &Path, what: &str) -> Result<PathBuf, String> {
-    let meta = fs::symlink_metadata(path).map_err(|e| format!("could not inspect {what} {}: {e}", path.display()))?;
+    let meta = fs::symlink_metadata(path)
+        .map_err(|e| format!("could not inspect {what} {}: {e}", path.display()))?;
     if crate::is_symlink_or_reparse(&meta) || !meta.is_file() {
-        return Err(format!("refusing {what} {}: not a regular file", path.display()));
+        return Err(format!(
+            "refusing {what} {}: not a regular file",
+            path.display()
+        ));
     }
-    path.canonicalize().map_err(|e| format!("could not resolve {what} {}: {e}", path.display()))
+    path.canonicalize()
+        .map_err(|e| format!("could not resolve {what} {}: {e}", path.display()))
 }
 
 fn ensure_not_exists_or_symlink(path: &Path, what: &str) -> Result<(), String> {
     match fs::symlink_metadata(path) {
-        Ok(m) if crate::is_symlink_or_reparse(&m) => Err(format!("refusing {what} {}: path is a symlink", path.display())),
+        Ok(m) if crate::is_symlink_or_reparse(&m) => Err(format!(
+            "refusing {what} {}: path is a symlink",
+            path.display()
+        )),
         Ok(_) => Err(format!("{what} already exists at {}", path.display())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(format!("could not inspect {what} {}: {e}", path.display())),
     }
 }
 
-fn ensure_real_subdir(parent: &Path, canon_parent: &Path, name: &str, what: &str) -> Result<(PathBuf, PathBuf), String> {
+fn ensure_real_subdir(
+    parent: &Path,
+    canon_parent: &Path,
+    name: &str,
+    what: &str,
+) -> Result<(PathBuf, PathBuf), String> {
     if !crate::is_valid_folder_name(name) {
         return Err(format!("unsafe folder name {name:?} for {what}"));
     }
     let child = parent.join(name);
     match fs::symlink_metadata(&child) {
         Ok(m) if crate::is_symlink_or_reparse(&m) || !m.is_dir() => {
-            return Err(format!("refusing {what} {}: not a real directory", child.display()));
+            return Err(format!(
+                "refusing {what} {}: not a real directory",
+                child.display()
+            ));
         }
         Ok(_) => {}
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            fs::create_dir(&child).map_err(|e| format!("could not create {what} {}: {e}", child.display()))?;
+            fs::create_dir(&child)
+                .map_err(|e| format!("could not create {what} {}: {e}", child.display()))?;
         }
         Err(e) => return Err(format!("could not inspect {what} {}: {e}", child.display())),
     }
     let canon_child = ensure_real_dir(&child, what)?;
     if canon_child == *canon_parent || canon_child.parent() != Some(canon_parent) {
-        return Err(format!("refusing {what} {}: canonical path escapes {}", child.display(), parent.display()));
+        return Err(format!(
+            "refusing {what} {}: canonical path escapes {}",
+            child.display(),
+            parent.display()
+        ));
     }
     Ok((child, canon_child))
 }
@@ -505,13 +586,21 @@ fn validate_rel_path(rel: &str) -> Result<PathBuf, String> {
         }
         out.push(seg);
     }
-    if out.as_os_str().is_empty() || !out.components().all(|c| matches!(c, Component::Normal(s) if !s.is_empty())) {
+    if out.as_os_str().is_empty()
+        || !out
+            .components()
+            .all(|c| matches!(c, Component::Normal(s) if !s.is_empty()))
+    {
         return Err(format!("unsafe relative path {rel:?}"));
     }
     Ok(out)
 }
 
-fn resolve_inside_no_symlinks(root: &Path, canon_root: &Path, rel: &Path) -> Result<PathBuf, String> {
+fn resolve_inside_no_symlinks(
+    root: &Path,
+    canon_root: &Path,
+    rel: &Path,
+) -> Result<PathBuf, String> {
     let mut cur = root.to_path_buf();
     let mut comps = rel.components().peekable();
     while let Some(c) = comps.next() {
@@ -528,7 +617,9 @@ fn resolve_inside_no_symlinks(root: &Path, canon_root: &Path, rel: &Path) -> Res
                 if !is_last && !m.is_dir() {
                     return Err(format!("non-directory ancestor at {}", cur.display()));
                 }
-                let canon = cur.canonicalize().map_err(|e| format!("could not resolve {}: {e}", cur.display()))?;
+                let canon = cur
+                    .canonicalize()
+                    .map_err(|e| format!("could not resolve {}: {e}", cur.display()))?;
                 if !canon.starts_with(canon_root) || canon == *canon_root {
                     return Err(format!("path escapes root: {}", cur.display()));
                 }
@@ -557,15 +648,21 @@ fn create_dirs_inside(root: &Path, canon_root: &Path, rel: &Path) -> Result<Path
         cur.push(seg);
         match fs::symlink_metadata(&cur) {
             Ok(m) if crate::is_symlink_or_reparse(&m) || !m.is_dir() => {
-                return Err(format!("refusing non-directory or symlink at {}", cur.display()));
+                return Err(format!(
+                    "refusing non-directory or symlink at {}",
+                    cur.display()
+                ));
             }
             Ok(_) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                fs::create_dir(&cur).map_err(|e| format!("could not create directory {}: {e}", cur.display()))?;
+                fs::create_dir(&cur)
+                    .map_err(|e| format!("could not create directory {}: {e}", cur.display()))?;
             }
             Err(e) => return Err(format!("could not inspect {}: {e}", cur.display())),
         }
-        let canon = cur.canonicalize().map_err(|e| format!("could not resolve {}: {e}", cur.display()))?;
+        let canon = cur
+            .canonicalize()
+            .map_err(|e| format!("could not resolve {}: {e}", cur.display()))?;
         if !canon.starts_with(canon_root) || canon == *canon_root {
             return Err(format!("directory escapes target root: {}", cur.display()));
         }
@@ -592,23 +689,35 @@ fn walk_dir_no_symlinks(root: &Path) -> Result<WalkedTree, String> {
         if canon_dir != canon_root && !canon_dir.starts_with(&canon_root) {
             return Err(format!("directory escapes root: {}", abs_dir.display()));
         }
-        let entries = fs::read_dir(&abs_dir).map_err(|e| format!("could not read {}: {e}", abs_dir.display()))?;
+        let entries = fs::read_dir(&abs_dir)
+            .map_err(|e| format!("could not read {}: {e}", abs_dir.display()))?;
         for entry in entries {
-            let entry = entry.map_err(|e| format!("could not read entry in {}: {e}", abs_dir.display()))?;
+            let entry =
+                entry.map_err(|e| format!("could not read entry in {}: {e}", abs_dir.display()))?;
             let name = entry.file_name();
             let Some(name_str) = name.to_str() else {
                 return Err(format!("non-UTF8 file name in {}", abs_dir.display()));
             };
             if !crate::is_valid_folder_name(name_str) {
-                return Err(format!("unsafe file or folder name {name_str:?} in {}", abs_dir.display()));
+                return Err(format!(
+                    "unsafe file or folder name {name_str:?} in {}",
+                    abs_dir.display()
+                ));
             }
             let abs_path = entry.path();
-            let rel_path = if rel_dir.as_os_str().is_empty() { PathBuf::from(name_str) } else { rel_dir.join(name_str) };
-            let meta = fs::symlink_metadata(&abs_path).map_err(|e| format!("could not inspect {}: {e}", abs_path.display()))?;
+            let rel_path = if rel_dir.as_os_str().is_empty() {
+                PathBuf::from(name_str)
+            } else {
+                rel_dir.join(name_str)
+            };
+            let meta = fs::symlink_metadata(&abs_path)
+                .map_err(|e| format!("could not inspect {}: {e}", abs_path.display()))?;
             if crate::is_symlink_or_reparse(&meta) {
                 return Err(format!("refusing symlink at {}", abs_path.display()));
             }
-            let canon_entry = abs_path.canonicalize().map_err(|e| format!("could not resolve {}: {e}", abs_path.display()))?;
+            let canon_entry = abs_path
+                .canonicalize()
+                .map_err(|e| format!("could not resolve {}: {e}", abs_path.display()))?;
             if canon_entry == canon_root || !canon_entry.starts_with(&canon_root) {
                 return Err(format!("entry escapes root: {}", abs_path.display()));
             }
@@ -624,17 +733,26 @@ fn walk_dir_no_symlinks(root: &Path) -> Result<WalkedTree, String> {
                 };
                 #[cfg(not(unix))]
                 let executable = false;
-                total_bytes = total_bytes.checked_add(len).ok_or("directory size overflow")?;
+                total_bytes = total_bytes
+                    .checked_add(len)
+                    .ok_or("directory size overflow")?;
                 files.push((rel_path, len, executable));
             } else {
-                return Err(format!("refusing non-regular file at {}", abs_path.display()));
+                return Err(format!(
+                    "refusing non-regular file at {}",
+                    abs_path.display()
+                ));
             }
         }
     }
 
     dirs.sort();
     files.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(WalkedTree { dirs, files, total_bytes })
+    Ok(WalkedTree {
+        dirs,
+        files,
+        total_bytes,
+    })
 }
 
 const IO_BUF_BYTES: usize = 256 * 1024;
@@ -645,15 +763,22 @@ fn sha256_file(path: &Path) -> Result<(u64, String), String> {
 }
 
 fn sha256_file_with_buf(path: &Path, buf: &mut [u8]) -> Result<(u64, String), String> {
-    let meta = fs::symlink_metadata(path).map_err(|e| format!("could not inspect {}: {e}", path.display()))?;
+    let meta = fs::symlink_metadata(path)
+        .map_err(|e| format!("could not inspect {}: {e}", path.display()))?;
     if crate::is_symlink_or_reparse(&meta) || !meta.is_file() {
-        return Err(format!("refusing non-regular file or symlink at {}", path.display()));
+        return Err(format!(
+            "refusing non-regular file or symlink at {}",
+            path.display()
+        ));
     }
-    let mut f = fs::File::open(path).map_err(|e| format!("could not open {}: {e}", path.display()))?;
+    let mut f =
+        fs::File::open(path).map_err(|e| format!("could not open {}: {e}", path.display()))?;
     let mut hasher = Sha256::new();
     let mut len = 0u64;
     loop {
-        let n = f.read(buf).map_err(|e| format!("could not read {}: {e}", path.display()))?;
+        let n = f
+            .read(buf)
+            .map_err(|e| format!("could not read {}: {e}", path.display()))?;
         if n == 0 {
             break;
         }
@@ -674,14 +799,23 @@ fn copy_file_verified_with_buf(
     if progress.cancel.load(Ordering::Relaxed) {
         return Err("Operation cancelled.".into());
     }
-    let src_meta = fs::symlink_metadata(src).map_err(|e| format!("could not inspect {}: {e}", src.display()))?;
+    let src_meta = fs::symlink_metadata(src)
+        .map_err(|e| format!("could not inspect {}: {e}", src.display()))?;
     if crate::is_symlink_or_reparse(&src_meta) || !src_meta.is_file() {
-        return Err(format!("refusing symlink or non-regular file {}", src.display()));
+        return Err(format!(
+            "refusing symlink or non-regular file {}",
+            src.display()
+        ));
     }
     if src_meta.len() != expected_len {
-        return Err(format!("file size changed for {} (expected {expected_len}, found {})", src.display(), src_meta.len()));
+        return Err(format!(
+            "file size changed for {} (expected {expected_len}, found {})",
+            src.display(),
+            src_meta.len()
+        ));
     }
-    let mut src_file = fs::File::open(src).map_err(|e| format!("could not open {}: {e}", src.display()))?;
+    let mut src_file =
+        fs::File::open(src).map_err(|e| format!("could not open {}: {e}", src.display()))?;
     let mut dst_file = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -696,16 +830,22 @@ fn copy_file_verified_with_buf(
             let _ = fs::remove_file(dst);
             return Err("Operation cancelled.".into());
         }
-        let n = src_file.read(buf).map_err(|e| format!("could not read {}: {e}", src.display()))?;
+        let n = src_file
+            .read(buf)
+            .map_err(|e| format!("could not read {}: {e}", src.display()))?;
         if n == 0 {
             break;
         }
-        dst_file.write_all(&buf[..n]).map_err(|e| format!("could not write {}: {e}", dst.display()))?;
+        dst_file
+            .write_all(&buf[..n])
+            .map_err(|e| format!("could not write {}: {e}", dst.display()))?;
         hasher.update(&buf[..n]);
         copied += n as u64;
         progress.done_bytes.fetch_add(n as u64, Ordering::Relaxed);
     }
-    dst_file.flush().map_err(|e| format!("could not flush {}: {e}", dst.display()))?;
+    dst_file
+        .flush()
+        .map_err(|e| format!("could not flush {}: {e}", dst.display()))?;
     drop(dst_file);
 
     #[cfg(unix)]
@@ -722,13 +862,19 @@ fn copy_file_verified_with_buf(
 
     if copied != expected_len {
         let _ = fs::remove_file(dst);
-        return Err(format!("short copy for {} ({copied} of {expected_len} bytes)", dst.display()));
+        return Err(format!(
+            "short copy for {} ({copied} of {expected_len} bytes)",
+            dst.display()
+        ));
     }
     let src_sha = hex_encode(&hasher.finalize());
     let (dst_len, dst_sha) = sha256_file_with_buf(dst, buf)?;
     if dst_len != expected_len || dst_sha != src_sha {
         let _ = fs::remove_file(dst);
-        return Err(format!("destination verification failed for {}", dst.display()));
+        return Err(format!(
+            "destination verification failed for {}",
+            dst.display()
+        ));
     }
     Ok(src_sha)
 }
@@ -739,8 +885,10 @@ fn write_bytes_new_verified(dst: &Path, bytes: &[u8]) -> Result<String, String> 
         .create_new(true)
         .open(dst)
         .map_err(|e| format!("could not create {}: {e}", dst.display()))?;
-    f.write_all(bytes).map_err(|e| format!("could not write {}: {e}", dst.display()))?;
-    f.sync_all().map_err(|e| format!("could not sync {}: {e}", dst.display()))?;
+    f.write_all(bytes)
+        .map_err(|e| format!("could not write {}: {e}", dst.display()))?;
+    f.sync_all()
+        .map_err(|e| format!("could not sync {}: {e}", dst.display()))?;
     drop(f);
     let expected = hex_encode(&Sha256::digest(bytes));
     let (len, got) = sha256_file(dst)?;
@@ -755,29 +903,44 @@ fn remove_tree_safe(root: &Path) -> Result<(), String> {
     match fs::symlink_metadata(root) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(format!("could not inspect {}: {e}", root.display())),
-        Ok(m) if crate::is_symlink_or_reparse(&m) => return Err(format!("refusing to remove symlink {}", root.display())),
-        Ok(m) if !m.is_dir() => return Err(format!("refusing to remove non-directory {}", root.display())),
+        Ok(m) if crate::is_symlink_or_reparse(&m) => {
+            return Err(format!("refusing to remove symlink {}", root.display()));
+        }
+        Ok(m) if !m.is_dir() => {
+            return Err(format!(
+                "refusing to remove non-directory {}",
+                root.display()
+            ));
+        }
         Ok(_) => {}
     }
-    let canon_root = root.canonicalize().map_err(|e| format!("could not resolve {}: {e}", root.display()))?;
+    let canon_root = root
+        .canonicalize()
+        .map_err(|e| format!("could not resolve {}: {e}", root.display()))?;
     let mut dirs = vec![root.to_path_buf()];
     let mut post_order = Vec::new();
     while let Some(d) = dirs.pop() {
-        let dm = fs::symlink_metadata(&d).map_err(|e| format!("could not inspect {}: {e}", d.display()))?;
+        let dm = fs::symlink_metadata(&d)
+            .map_err(|e| format!("could not inspect {}: {e}", d.display()))?;
         if crate::is_symlink_or_reparse(&dm) || !dm.is_dir() {
             continue;
         }
-        let canon_d = d.canonicalize().map_err(|e| format!("could not resolve {}: {e}", d.display()))?;
+        let canon_d = d
+            .canonicalize()
+            .map_err(|e| format!("could not resolve {}: {e}", d.display()))?;
         if canon_d != canon_root && !canon_d.starts_with(&canon_root) {
             return Err(format!("refusing directory outside root: {}", d.display()));
         }
         post_order.push(d.clone());
-        let entries = fs::read_dir(&d).map_err(|e| format!("could not read {}: {e}", d.display()))?;
+        let entries =
+            fs::read_dir(&d).map_err(|e| format!("could not read {}: {e}", d.display()))?;
         for e in entries.flatten() {
             let p = e.path();
-            let em = fs::symlink_metadata(&p).map_err(|err| format!("could not inspect {}: {err}", p.display()))?;
+            let em = fs::symlink_metadata(&p)
+                .map_err(|err| format!("could not inspect {}: {err}", p.display()))?;
             if crate::is_symlink_or_reparse(&em) {
-                crate::unlink_symlink_or_junction(&p, &em).map_err(|err| format!("could not unlink {}: {err}", p.display()))?;
+                crate::unlink_symlink_or_junction(&p, &em)
+                    .map_err(|err| format!("could not unlink {}: {err}", p.display()))?;
             } else if em.is_dir() {
                 dirs.push(p);
             } else if fs::remove_file(&p).is_err() {
@@ -785,7 +948,8 @@ fn remove_tree_safe(root: &Path) -> Result<(), String> {
                 #[allow(clippy::permissions_set_readonly_false)]
                 perms.set_readonly(false);
                 let _ = fs::set_permissions(&p, perms);
-                fs::remove_file(&p).map_err(|err| format!("could not remove {}: {err}", p.display()))?;
+                fs::remove_file(&p)
+                    .map_err(|err| format!("could not remove {}: {err}", p.display()))?;
             }
         }
     }
@@ -850,23 +1014,45 @@ struct ValidatedSource {
     ws_content: Option<(PathBuf, WalkedTree)>,
 }
 
-fn parse_and_validate_acf(path: &Path, expected_app: Option<AppId>) -> Result<(AppId, String, String, u64, InstallState, Vec<u8>), String> {
+fn parse_and_validate_acf(
+    path: &Path,
+    expected_app: Option<AppId>,
+) -> Result<(AppId, String, String, u64, InstallState, Vec<u8>), String> {
     let _ = ensure_real_file(path, "appmanifest")?;
     let bytes = fs::read(path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
-    let text = std::str::from_utf8(&bytes).map_err(|_| format!("{} is not valid UTF-8", path.display()))?;
+    let text = std::str::from_utf8(&bytes)
+        .map_err(|_| format!("{} is not valid UTF-8", path.display()))?;
     let doc = vdf::parse(text).map_err(|e| format!("could not parse {}: {e}", path.display()))?;
-    let app = doc.obj("AppState").ok_or_else(|| format!("{} has no AppState section", path.display()))?;
-    let app_id = app.u64("appid").and_then(|v| AppId::try_from(v).ok()).ok_or_else(|| format!("{} has no valid appid", path.display()))?;
+    let app = doc
+        .obj("AppState")
+        .ok_or_else(|| format!("{} has no AppState section", path.display()))?;
+    let app_id = app
+        .u64("appid")
+        .and_then(|v| AppId::try_from(v).ok())
+        .ok_or_else(|| format!("{} has no valid appid", path.display()))?;
     if let Some(exp) = expected_app
         && app_id != exp
     {
-        return Err(format!("{} appid mismatch (expected {exp}, found {app_id})", path.display()));
+        return Err(format!(
+            "{} appid mismatch (expected {exp}, found {app_id})",
+            path.display()
+        ));
     }
-    let installdir = app.str("installdir").ok_or_else(|| format!("{} has no installdir", path.display()))?.to_string();
+    let installdir = app
+        .str("installdir")
+        .ok_or_else(|| format!("{} has no installdir", path.display()))?
+        .to_string();
     if !crate::is_valid_folder_name(&installdir) {
-        return Err(format!("{} has unsafe installdir {installdir:?}", path.display()));
+        return Err(format!(
+            "{} has unsafe installdir {installdir:?}",
+            path.display()
+        ));
     }
-    let name = app.str("name").filter(|s| !s.is_empty()).unwrap_or("Unknown").to_string();
+    let name = app
+        .str("name")
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Unknown")
+        .to_string();
     let build_id = app.u64("buildid").unwrap_or(0);
     let state = InstallState::from_flags(app.u64("StateFlags").unwrap_or(0));
     Ok((app_id, name, installdir, build_id, state, bytes))
@@ -898,17 +1084,29 @@ fn validate_game_source(game: &InstalledGame) -> Result<ValidatedSource, String>
         || canon_common.parent() != Some(canon_steamapps.as_path())
         || canon_dir.parent() != Some(canon_common.as_path())
     {
-        return Err(format!("refusing {}: canonical path escapes {}", game.install_dir.display(), game.library.display()));
+        return Err(format!(
+            "refusing {}: canonical path escapes {}",
+            game.install_dir.display(),
+            game.library.display()
+        ));
     }
 
     let src_manifest = src_steamapps.join(format!("appmanifest_{}.acf", game.app_id));
-    let (_, acf_name, acf_dir, build_id, acf_state, manifest_bytes) = parse_and_validate_acf(&src_manifest, Some(game.app_id))?;
+    let (_, acf_name, acf_dir, build_id, acf_state, manifest_bytes) =
+        parse_and_validate_acf(&src_manifest, Some(game.app_id))?;
     if acf_state == InstallState::Downloading {
         return Err("Wait for the download to finish before modifying this game.".into());
     }
-    let dir_matches = if cfg!(windows) { acf_dir.eq_ignore_ascii_case(&folder_name) } else { acf_dir == folder_name };
+    let dir_matches = if cfg!(windows) {
+        acf_dir.eq_ignore_ascii_case(&folder_name)
+    } else {
+        acf_dir == folder_name
+    };
     if !dir_matches {
-        return Err(format!("manifest installdir {acf_dir:?} does not match {}", game.install_dir.display()));
+        return Err(format!(
+            "manifest installdir {acf_dir:?} does not match {}",
+            game.install_dir.display()
+        ));
     }
     let game_tree = walk_dir_no_symlinks(&game.install_dir)?;
 
@@ -917,14 +1115,18 @@ fn validate_game_source(game: &InstalledGame) -> Result<ValidatedSource, String>
     let mut ws_content = None;
     match fs::symlink_metadata(&src_ws) {
         Ok(m) if crate::is_symlink_or_reparse(&m) || !m.is_dir() => {
-            return Err(format!("refusing workshop symlink or non-directory {}", src_ws.display()));
+            return Err(format!(
+                "refusing workshop symlink or non-directory {}",
+                src_ws.display()
+            ));
         }
         Ok(_) => {
             let acf_p = src_ws.join(format!("appworkshop_{}.acf", game.app_id));
             match fs::symlink_metadata(&acf_p) {
                 Ok(_) => {
                     let _ = ensure_real_file(&acf_p, "workshop manifest")?;
-                    let bytes = fs::read(&acf_p).map_err(|e| format!("could not read {}: {e}", acf_p.display()))?;
+                    let bytes = fs::read(&acf_p)
+                        .map_err(|e| format!("could not read {}: {e}", acf_p.display()))?;
                     ws_acf = Some((acf_p, bytes));
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -933,7 +1135,10 @@ fn validate_game_source(game: &InstalledGame) -> Result<ValidatedSource, String>
             let content_root = src_ws.join("content");
             match fs::symlink_metadata(&content_root) {
                 Ok(cm) if crate::is_symlink_or_reparse(&cm) || !cm.is_dir() => {
-                    return Err(format!("refusing workshop content symlink {}", content_root.display()));
+                    return Err(format!(
+                        "refusing workshop content symlink {}",
+                        content_root.display()
+                    ));
                 }
                 Ok(_) => {
                     let app_ws = content_root.join(game.app_id.to_string());
@@ -943,7 +1148,9 @@ fn validate_game_source(game: &InstalledGame) -> Result<ValidatedSource, String>
                             ws_content = Some((app_ws, tree));
                         }
                         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                        Err(e) => return Err(format!("could not inspect {}: {e}", app_ws.display())),
+                        Err(e) => {
+                            return Err(format!("could not inspect {}: {e}", app_ws.display()));
+                        }
                     }
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -962,7 +1169,11 @@ fn validate_game_source(game: &InstalledGame) -> Result<ValidatedSource, String>
         src_manifest,
         manifest_bytes,
         build_id,
-        game_name: if game.name.is_empty() { acf_name } else { game.name.clone() },
+        game_name: if game.name.is_empty() {
+            acf_name
+        } else {
+            game.name.clone()
+        },
         game_tree,
         ws_acf,
         ws_content,
@@ -1016,35 +1227,56 @@ fn prepare_dst_targets(
     has_ws_acf: bool,
     has_ws_content: bool,
 ) -> Result<DstTargets, String> {
-    let (dst_steamapps, canon_dst_steamapps) = ensure_real_subdir(dst_library, canon_dst_lib, "steamapps", "destination steamapps")?;
-    let (dst_common, canon_dst_common) = ensure_real_subdir(&dst_steamapps, &canon_dst_steamapps, "common", "destination common")?;
+    let (dst_steamapps, canon_dst_steamapps) = ensure_real_subdir(
+        dst_library,
+        canon_dst_lib,
+        "steamapps",
+        "destination steamapps",
+    )?;
+    let (dst_common, canon_dst_common) = ensure_real_subdir(
+        &dst_steamapps,
+        &canon_dst_steamapps,
+        "common",
+        "destination common",
+    )?;
     let dst_dir = dst_common.join(folder_name);
     crate::validate_common_child(&dst_common, &dst_dir)?;
     ensure_not_exists_or_symlink(&dst_dir, "destination game folder")?;
     let dst_manifest = dst_steamapps.join(format!("appmanifest_{app_id}.acf"));
     ensure_not_exists_or_symlink(&dst_manifest, "destination appmanifest")?;
 
-    let (dst_ws_root, dst_ws_content_parent, dst_ws_acf, dst_ws_content) = if has_ws_acf || has_ws_content {
-        let (ws_root, canon_ws) = ensure_real_subdir(&dst_steamapps, &canon_dst_steamapps, "workshop", "destination workshop")?;
-        let acf_dst = if has_ws_acf {
-            let p = ws_root.join(format!("appworkshop_{app_id}.acf"));
-            ensure_not_exists_or_symlink(&p, "destination workshop manifest")?;
-            Some(p)
+    let (dst_ws_root, dst_ws_content_parent, dst_ws_acf, dst_ws_content) =
+        if has_ws_acf || has_ws_content {
+            let (ws_root, canon_ws) = ensure_real_subdir(
+                &dst_steamapps,
+                &canon_dst_steamapps,
+                "workshop",
+                "destination workshop",
+            )?;
+            let acf_dst = if has_ws_acf {
+                let p = ws_root.join(format!("appworkshop_{app_id}.acf"));
+                ensure_not_exists_or_symlink(&p, "destination workshop manifest")?;
+                Some(p)
+            } else {
+                None
+            };
+            let (content_parent, content_dst) = if has_ws_content {
+                let (cp, _) = ensure_real_subdir(
+                    &ws_root,
+                    &canon_ws,
+                    "content",
+                    "destination workshop content",
+                )?;
+                let cd = cp.join(app_id.to_string());
+                ensure_not_exists_or_symlink(&cd, "destination workshop folder")?;
+                (Some(cp), Some(cd))
+            } else {
+                (None, None)
+            };
+            (Some(ws_root), content_parent, acf_dst, content_dst)
         } else {
-            None
+            (None, None, None, None)
         };
-        let (content_parent, content_dst) = if has_ws_content {
-            let (cp, _) = ensure_real_subdir(&ws_root, &canon_ws, "content", "destination workshop content")?;
-            let cd = cp.join(app_id.to_string());
-            ensure_not_exists_or_symlink(&cd, "destination workshop folder")?;
-            (Some(cp), Some(cd))
-        } else {
-            (None, None)
-        };
-        (Some(ws_root), content_parent, acf_dst, content_dst)
-    } else {
-        (None, None, None, None)
-    };
 
     Ok(DstTargets {
         dst_steamapps,
@@ -1067,13 +1299,31 @@ struct StagedInstall {
 }
 
 impl StagedInstall {
-    fn new(targets: &DstTargets, prefix: &str, app_id: AppId, has_ws_content: bool, has_ws_acf: bool) -> Self {
+    fn new(
+        targets: &DstTargets,
+        prefix: &str,
+        app_id: AppId,
+        has_ws_content: bool,
+        has_ws_acf: bool,
+    ) -> Self {
         let tag = next_temp_tag();
         Self {
-            stage_game: targets.dst_common.join(format!(".aurora-{prefix}-{app_id}-{tag}")),
-            stage_ws: targets.dst_ws_content_parent.as_ref().filter(|_| has_ws_content).map(|p| p.join(format!(".aurora-{prefix}-ws-{app_id}-{tag}"))),
-            stage_ws_acf: targets.dst_ws_root.as_ref().filter(|_| has_ws_acf).map(|p| p.join(format!(".aurora-{prefix}-wsacf-{app_id}-{tag}.tmp"))),
-            stage_manifest: targets.dst_steamapps.join(format!(".aurora-{prefix}-acf-{app_id}-{tag}.tmp")),
+            stage_game: targets
+                .dst_common
+                .join(format!(".aurora-{prefix}-{app_id}-{tag}")),
+            stage_ws: targets
+                .dst_ws_content_parent
+                .as_ref()
+                .filter(|_| has_ws_content)
+                .map(|p| p.join(format!(".aurora-{prefix}-ws-{app_id}-{tag}"))),
+            stage_ws_acf: targets
+                .dst_ws_root
+                .as_ref()
+                .filter(|_| has_ws_acf)
+                .map(|p| p.join(format!(".aurora-{prefix}-wsacf-{app_id}-{tag}.tmp"))),
+            stage_manifest: targets
+                .dst_steamapps
+                .join(format!(".aurora-{prefix}-acf-{app_id}-{tag}.tmp")),
         }
     }
 
@@ -1091,14 +1341,20 @@ impl StagedInstall {
     fn commit(self, targets: &DstTargets) -> Result<(), String> {
         if let Err(e) = fs::rename(&self.stage_game, &targets.dst_dir) {
             self.cleanup();
-            return Err(format!("could not finalize {}: {e}", targets.dst_dir.display()));
+            return Err(format!(
+                "could not finalize {}: {e}",
+                targets.dst_dir.display()
+            ));
         }
         if let (Some(sws), Some(dws)) = (&self.stage_ws, &targets.dst_ws_content)
             && let Err(e) = fs::rename(sws, dws)
         {
             let _ = remove_tree_safe(&targets.dst_dir);
             self.cleanup();
-            return Err(format!("could not finalize workshop {}: {e}", dws.display()));
+            return Err(format!(
+                "could not finalize workshop {}: {e}",
+                dws.display()
+            ));
         }
         if let (Some(sws_acf), Some(dws_acf)) = (&self.stage_ws_acf, &targets.dst_ws_acf)
             && let Err(e) = fs::rename(sws_acf, dws_acf)
@@ -1108,7 +1364,10 @@ impl StagedInstall {
             }
             let _ = remove_tree_safe(&targets.dst_dir);
             self.cleanup();
-            return Err(format!("could not finalize workshop manifest {}: {e}", dws_acf.display()));
+            return Err(format!(
+                "could not finalize workshop manifest {}: {e}",
+                dws_acf.display()
+            ));
         }
         if let Err(e) = fs::rename(&self.stage_manifest, &targets.dst_manifest) {
             if let Some(dws_acf) = &targets.dst_ws_acf {
@@ -1119,18 +1378,30 @@ impl StagedInstall {
             }
             let _ = remove_tree_safe(&targets.dst_dir);
             self.cleanup();
-            return Err(format!("could not finalize manifest {}: {e}", targets.dst_manifest.display()));
+            return Err(format!(
+                "could not finalize manifest {}: {e}",
+                targets.dst_manifest.display()
+            ));
         }
         Ok(())
     }
 }
 
 /// Move an installed game (plus its manifest and any workshop content) to `dst_library`.
-pub fn move_game(game: &InstalledGame, dst_library: &Path, progress: &Progress) -> Result<MoveReport, String> {
+pub fn move_game(
+    game: &InstalledGame,
+    dst_library: &Path,
+    progress: &Progress,
+) -> Result<MoveReport, String> {
     move_game_impl(game, dst_library, progress, true)
 }
 
-fn move_game_impl(game: &InstalledGame, dst_library: &Path, progress: &Progress, allow_rename: bool) -> Result<MoveReport, String> {
+fn move_game_impl(
+    game: &InstalledGame,
+    dst_library: &Path,
+    progress: &Progress,
+    allow_rename: bool,
+) -> Result<MoveReport, String> {
     let src = validate_game_source(game)?;
     ensure_safe_input_path(dst_library, "destination library")?;
     let canon_dst_lib = ensure_real_dir(dst_library, "destination library")?;
@@ -1152,16 +1423,24 @@ fn move_game_impl(game: &InstalledGame, dst_library: &Path, progress: &Progress,
     let has_ws = src.ws_acf.is_some() || src.ws_content.is_some();
 
     let ws_bytes = src.ws_content.as_ref().map_or(0, |(_, t)| t.total_bytes);
-    let acf_bytes = src.manifest_bytes.len() as u64 + src.ws_acf.as_ref().map_or(0, |(_, b)| b.len() as u64);
-    let total_bytes = src.game_tree.total_bytes.saturating_add(ws_bytes).saturating_add(acf_bytes);
-    progress.total_bytes.store(total_bytes.max(1), Ordering::Relaxed);
+    let acf_bytes =
+        src.manifest_bytes.len() as u64 + src.ws_acf.as_ref().map_or(0, |(_, b)| b.len() as u64);
+    let total_bytes = src
+        .game_tree
+        .total_bytes
+        .saturating_add(ws_bytes)
+        .saturating_add(acf_bytes);
+    progress
+        .total_bytes
+        .store(total_bytes.max(1), Ordering::Relaxed);
     progress.done_bytes.store(0, Ordering::Relaxed);
 
     if progress.cancel.load(Ordering::Relaxed) {
         return Err("Operation cancelled.".into());
     }
 
-    let files_moved = src.game_tree.files.len() + src.ws_content.as_ref().map_or(0, |(_, t)| t.files.len());
+    let files_moved =
+        src.game_tree.files.len() + src.ws_content.as_ref().map_or(0, |(_, t)| t.files.len());
 
     let ws_same_fs = targets
         .dst_ws_content_parent
@@ -1173,17 +1452,28 @@ fn move_game_impl(game: &InstalledGame, dst_library: &Path, progress: &Progress,
         match fs::rename(&game.install_dir, &targets.dst_dir) {
             Ok(()) => {
                 let res = (|| -> Result<(), String> {
-                    if let (Some((src_ws_dir, _)), Some(dst_ws_dir)) = (&src.ws_content, &targets.dst_ws_content)
+                    if let (Some((src_ws_dir, _)), Some(dst_ws_dir)) =
+                        (&src.ws_content, &targets.dst_ws_content)
                         && let Err(e) = fs::rename(src_ws_dir, dst_ws_dir)
                     {
                         let _ = fs::rename(&targets.dst_dir, &game.install_dir);
                         return Err(format!("could not move workshop content: {e}"));
                     }
-                    if let (Some((src_ws_acf, ws_bytes)), Some(dst_acf_p)) = (&src.ws_acf, &targets.dst_ws_acf) {
-                        let tmp = targets.dst_ws_root.as_ref().unwrap().join(format!(".aurora-move-wsacf-{}.tmp", next_temp_tag()));
-                        if let Err(e) = write_bytes_new_verified(&tmp, ws_bytes).and_then(|_| fs::rename(&tmp, dst_acf_p).map_err(|e| e.to_string())) {
+                    if let (Some((src_ws_acf, ws_bytes)), Some(dst_acf_p)) =
+                        (&src.ws_acf, &targets.dst_ws_acf)
+                    {
+                        let tmp = targets
+                            .dst_ws_root
+                            .as_ref()
+                            .unwrap()
+                            .join(format!(".aurora-move-wsacf-{}.tmp", next_temp_tag()));
+                        if let Err(e) = write_bytes_new_verified(&tmp, ws_bytes)
+                            .and_then(|_| fs::rename(&tmp, dst_acf_p).map_err(|e| e.to_string()))
+                        {
                             let _ = fs::remove_file(&tmp);
-                            if let (Some((src_ws_dir, _)), Some(dst_ws_dir)) = (&src.ws_content, &targets.dst_ws_content) {
+                            if let (Some((src_ws_dir, _)), Some(dst_ws_dir)) =
+                                (&src.ws_content, &targets.dst_ws_content)
+                            {
                                 let _ = fs::rename(dst_ws_dir, src_ws_dir);
                             }
                             let _ = fs::rename(&targets.dst_dir, &game.install_dir);
@@ -1191,23 +1481,38 @@ fn move_game_impl(game: &InstalledGame, dst_library: &Path, progress: &Progress,
                         }
                         let _ = fs::remove_file(src_ws_acf);
                     }
-                    let tmp_acf = targets.dst_steamapps.join(format!(".aurora-move-acf-{}.tmp", next_temp_tag()));
-                    if let Err(e) = write_bytes_new_verified(&tmp_acf, &src.manifest_bytes).and_then(|_| fs::rename(&tmp_acf, &targets.dst_manifest).map_err(|e| e.to_string())) {
+                    let tmp_acf = targets
+                        .dst_steamapps
+                        .join(format!(".aurora-move-acf-{}.tmp", next_temp_tag()));
+                    if let Err(e) = write_bytes_new_verified(&tmp_acf, &src.manifest_bytes)
+                        .and_then(|_| {
+                            fs::rename(&tmp_acf, &targets.dst_manifest).map_err(|e| e.to_string())
+                        })
+                    {
                         let _ = fs::remove_file(&tmp_acf);
                         if let Some(dst_acf_p) = &targets.dst_ws_acf {
                             let _ = fs::remove_file(dst_acf_p);
                         }
-                        if let (Some((src_ws_dir, _)), Some(dst_ws_dir)) = (&src.ws_content, &targets.dst_ws_content) {
+                        if let (Some((src_ws_dir, _)), Some(dst_ws_dir)) =
+                            (&src.ws_content, &targets.dst_ws_content)
+                        {
                             let _ = fs::rename(dst_ws_dir, src_ws_dir);
                         }
                         let _ = fs::rename(&targets.dst_dir, &game.install_dir);
                         return Err(e);
                     }
-                    fs::remove_file(&src.src_manifest).map_err(|e| format!("could not remove old manifest {}: {e}", src.src_manifest.display()))?;
+                    fs::remove_file(&src.src_manifest).map_err(|e| {
+                        format!(
+                            "could not remove old manifest {}: {e}",
+                            src.src_manifest.display()
+                        )
+                    })?;
                     Ok(())
                 })();
                 res?;
-                progress.done_bytes.store(total_bytes.max(1), Ordering::Relaxed);
+                progress
+                    .done_bytes
+                    .store(total_bytes.max(1), Ordering::Relaxed);
                 return Ok(MoveReport {
                     app_id: game.app_id,
                     from_library: game.library.clone(),
@@ -1220,7 +1525,12 @@ fn move_game_impl(game: &InstalledGame, dst_library: &Path, progress: &Progress,
                 });
             }
             Err(e) if is_cross_device_err(&e) => {}
-            Err(e) => return Err(format!("could not move {}: {e}", game.install_dir.display())),
+            Err(e) => {
+                return Err(format!(
+                    "could not move {}: {e}",
+                    game.install_dir.display()
+                ));
+            }
         }
     }
 
@@ -1228,24 +1538,47 @@ fn move_game_impl(game: &InstalledGame, dst_library: &Path, progress: &Progress,
     if let Some(avail) = available_space(&targets.canon_dst_common)
         && avail < total_bytes
     {
-        return Err(format!("Not enough free space in destination library (need {total_bytes} bytes, {avail} available)."));
+        return Err(format!(
+            "Not enough free space in destination library (need {total_bytes} bytes, {avail} available)."
+        ));
     }
 
-    let staged = StagedInstall::new(&targets, "move", game.app_id, src.ws_content.is_some(), src.ws_acf.is_some());
+    let staged = StagedInstall::new(
+        &targets,
+        "move",
+        game.app_id,
+        src.ws_content.is_some(),
+        src.ws_acf.is_some(),
+    );
     let stage_res = (|| -> Result<(), String> {
-        fs::create_dir(&staged.stage_game).map_err(|e| format!("could not create staging dir {}: {e}", staged.stage_game.display()))?;
-        copy_walked_tree(&game.install_dir, &staged.stage_game, &src.game_tree, progress)?;
+        fs::create_dir(&staged.stage_game).map_err(|e| {
+            format!(
+                "could not create staging dir {}: {e}",
+                staged.stage_game.display()
+            )
+        })?;
+        copy_walked_tree(
+            &game.install_dir,
+            &staged.stage_game,
+            &src.game_tree,
+            progress,
+        )?;
 
         if let (Some((src_ws_dir, ws_tree)), Some(sws)) = (&src.ws_content, &staged.stage_ws) {
-            fs::create_dir(sws).map_err(|e| format!("could not create workshop staging {}: {e}", sws.display()))?;
+            fs::create_dir(sws)
+                .map_err(|e| format!("could not create workshop staging {}: {e}", sws.display()))?;
             copy_walked_tree(src_ws_dir, sws, ws_tree, progress)?;
         }
         if let (Some((_, ws_bytes)), Some(sws_acf)) = (&src.ws_acf, &staged.stage_ws_acf) {
             write_bytes_new_verified(sws_acf, ws_bytes)?;
-            progress.done_bytes.fetch_add(ws_bytes.len() as u64, Ordering::Relaxed);
+            progress
+                .done_bytes
+                .fetch_add(ws_bytes.len() as u64, Ordering::Relaxed);
         }
         write_bytes_new_verified(&staged.stage_manifest, &src.manifest_bytes)?;
-        progress.done_bytes.fetch_add(src.manifest_bytes.len() as u64, Ordering::Relaxed);
+        progress
+            .done_bytes
+            .fetch_add(src.manifest_bytes.len() as u64, Ordering::Relaxed);
 
         if progress.cancel.load(Ordering::Relaxed) {
             return Err("Operation cancelled.".into());
@@ -1266,9 +1599,19 @@ fn move_game_impl(game: &InstalledGame, dst_library: &Path, progress: &Progress,
     }
 
     // Remove source only after destination succeeded and verified.
-    fs::remove_file(&src.src_manifest).map_err(|e| format!("moved game, but could not remove {}: {e}", src.src_manifest.display()))?;
+    fs::remove_file(&src.src_manifest).map_err(|e| {
+        format!(
+            "moved game, but could not remove {}: {e}",
+            src.src_manifest.display()
+        )
+    })?;
     if let Some((src_ws_acf, _)) = &src.ws_acf {
-        fs::remove_file(src_ws_acf).map_err(|e| format!("moved game, but could not remove {}: {e}", src_ws_acf.display()))?;
+        fs::remove_file(src_ws_acf).map_err(|e| {
+            format!(
+                "moved game, but could not remove {}: {e}",
+                src_ws_acf.display()
+            )
+        })?;
     }
     if let Some((src_ws_dir, _)) = &src.ws_content {
         remove_tree_safe(src_ws_dir)?;
@@ -1293,21 +1636,40 @@ fn move_game_impl(game: &InstalledGame, dst_library: &Path, progress: &Progress,
 
 /// Back up an installed game (`appmanifest_<id>.acf`, `common/<installdir>`, and `aurora-backup.json`)
 /// into `backup_dir`.
-pub fn backup_game(game: &InstalledGame, backup_dir: &Path, progress: &Progress) -> Result<BackupReport, String> {
+pub fn backup_game(
+    game: &InstalledGame,
+    backup_dir: &Path,
+    progress: &Progress,
+) -> Result<BackupReport, String> {
     let src = validate_game_source(game)?;
     ensure_safe_input_path(backup_dir, "backup folder")?;
 
     match fs::symlink_metadata(backup_dir) {
         Ok(m) if crate::is_symlink_or_reparse(&m) || !m.is_dir() => {
-            return Err(format!("refusing backup folder {}: not a real directory", backup_dir.display()));
+            return Err(format!(
+                "refusing backup folder {}: not a real directory",
+                backup_dir.display()
+            ));
         }
         Ok(_) => {}
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            let parent = backup_dir.parent().ok_or_else(|| format!("backup folder {} has no parent", backup_dir.display()))?;
+            let parent = backup_dir
+                .parent()
+                .ok_or_else(|| format!("backup folder {} has no parent", backup_dir.display()))?;
             let _ = ensure_real_dir(parent, "backup parent folder")?;
-            fs::create_dir(backup_dir).map_err(|e| format!("could not create backup folder {}: {e}", backup_dir.display()))?;
+            fs::create_dir(backup_dir).map_err(|e| {
+                format!(
+                    "could not create backup folder {}: {e}",
+                    backup_dir.display()
+                )
+            })?;
         }
-        Err(e) => return Err(format!("could not inspect backup folder {}: {e}", backup_dir.display())),
+        Err(e) => {
+            return Err(format!(
+                "could not inspect backup folder {}: {e}",
+                backup_dir.display()
+            ));
+        }
     }
 
     let canon_backup = ensure_real_dir(backup_dir, "backup folder")?;
@@ -1322,7 +1684,12 @@ pub fn backup_game(game: &InstalledGame, backup_dir: &Path, progress: &Progress)
         }
     }
     let lock = backup_dir.join(".aurora-backup.lock");
-    fs::create_dir(&lock).map_err(|e| format!("could not reserve backup destination {}: {e}", lock.display()))?;
+    fs::create_dir(&lock).map_err(|e| {
+        format!(
+            "could not reserve backup destination {}: {e}",
+            lock.display()
+        )
+    })?;
     let _reservation = Reservation(lock);
 
     let final_meta = backup_dir.join("aurora-backup.json");
@@ -1344,27 +1711,47 @@ pub fn backup_game(game: &InstalledGame, backup_dir: &Path, progress: &Progress)
     }
 
     let ws_bytes = src.ws_content.as_ref().map_or(0, |(_, t)| t.total_bytes);
-    let acf_bytes = src.manifest_bytes.len() as u64 + src.ws_acf.as_ref().map_or(0, |(_, b)| b.len() as u64);
-    let total_bytes = src.game_tree.total_bytes.saturating_add(ws_bytes).saturating_add(acf_bytes);
+    let acf_bytes =
+        src.manifest_bytes.len() as u64 + src.ws_acf.as_ref().map_or(0, |(_, b)| b.len() as u64);
+    let total_bytes = src
+        .game_tree
+        .total_bytes
+        .saturating_add(ws_bytes)
+        .saturating_add(acf_bytes);
     if let Some(avail) = available_space(&canon_backup)
         && avail < total_bytes
     {
-        return Err(format!("Not enough free space in backup folder (need {total_bytes} bytes, {avail} available)."));
+        return Err(format!(
+            "Not enough free space in backup folder (need {total_bytes} bytes, {avail} available)."
+        ));
     }
 
-    progress.total_bytes.store(total_bytes.max(1), Ordering::Relaxed);
+    progress
+        .total_bytes
+        .store(total_bytes.max(1), Ordering::Relaxed);
     progress.done_bytes.store(0, Ordering::Relaxed);
 
-    let stage_root = backup_dir.join(format!(".aurora-backup-{}-{}", game.app_id, next_temp_tag()));
-    fs::create_dir(&stage_root).map_err(|e| format!("could not create staging dir {}: {e}", stage_root.display()))?;
+    let stage_root = backup_dir.join(format!(
+        ".aurora-backup-{}-{}",
+        game.app_id,
+        next_temp_tag()
+    ));
+    fs::create_dir(&stage_root)
+        .map_err(|e| format!("could not create staging dir {}: {e}", stage_root.display()))?;
     let cleanup = || {
         let _ = remove_tree_safe(&stage_root);
     };
 
     let stage_res = (|| -> Result<BackupManifest, String> {
         let canon_stage = ensure_real_dir(&stage_root, "backup staging")?;
-        let (stage_common, canon_stage_common) = ensure_real_subdir(&stage_root, &canon_stage, "common", "staging common")?;
-        let (stage_game, canon_stage_game) = ensure_real_subdir(&stage_common, &canon_stage_common, &src.folder_name, "staging game")?;
+        let (stage_common, canon_stage_common) =
+            ensure_real_subdir(&stage_root, &canon_stage, "common", "staging common")?;
+        let (stage_game, canon_stage_game) = ensure_real_subdir(
+            &stage_common,
+            &canon_stage_common,
+            &src.folder_name,
+            "staging game",
+        )?;
 
         let mut dirs = Vec::with_capacity(src.game_tree.dirs.len());
         for rel_dir in &src.game_tree.dirs {
@@ -1385,7 +1772,14 @@ pub fn backup_game(game: &InstalledGame, backup_dir: &Path, progress: &Progress)
             }
             let src_file = game.install_dir.join(rel_file);
             let dst_file = resolve_inside_no_symlinks(&stage_game, &canon_stage_game, rel_file)?;
-            let sha256 = copy_file_verified_with_buf(&src_file, &dst_file, *size, *exec, progress, &mut io_buf)?;
+            let sha256 = copy_file_verified_with_buf(
+                &src_file,
+                &dst_file,
+                *size,
+                *exec,
+                progress,
+                &mut io_buf,
+            )?;
             files.push(BackupFile {
                 path: rel_file.to_string_lossy().replace('\\', "/"),
                 size: *size,
@@ -1399,17 +1793,30 @@ pub fn backup_game(game: &InstalledGame, backup_dir: &Path, progress: &Progress)
         let mut workshop_dirs = Vec::new();
         let mut workshop_files = Vec::new();
         if has_ws {
-            let (stage_ws, canon_stage_ws) = ensure_real_subdir(&stage_root, &canon_stage, "workshop", "staging workshop")?;
+            let (stage_ws, canon_stage_ws) =
+                ensure_real_subdir(&stage_root, &canon_stage, "workshop", "staging workshop")?;
             if let Some((_, ws_acf_bytes)) = &src.ws_acf {
                 let ws_acf_name = format!("appworkshop_{}.acf", game.app_id);
                 let sha = write_bytes_new_verified(&stage_ws.join(&ws_acf_name), ws_acf_bytes)?;
-                progress.done_bytes.fetch_add(ws_acf_bytes.len() as u64, Ordering::Relaxed);
+                progress
+                    .done_bytes
+                    .fetch_add(ws_acf_bytes.len() as u64, Ordering::Relaxed);
                 appworkshop = Some(ws_acf_name);
                 appworkshop_sha256 = Some(sha);
             }
             if let Some((src_ws_dir, ws_tree)) = &src.ws_content {
-                let (stage_ws_content, canon_ws_content) = ensure_real_subdir(&stage_ws, &canon_stage_ws, "content", "staging workshop content")?;
-                let (stage_ws_app, canon_ws_app) = ensure_real_subdir(&stage_ws_content, &canon_ws_content, &game.app_id.to_string(), "staging workshop app")?;
+                let (stage_ws_content, canon_ws_content) = ensure_real_subdir(
+                    &stage_ws,
+                    &canon_stage_ws,
+                    "content",
+                    "staging workshop content",
+                )?;
+                let (stage_ws_app, canon_ws_app) = ensure_real_subdir(
+                    &stage_ws_content,
+                    &canon_ws_content,
+                    &game.app_id.to_string(),
+                    "staging workshop app",
+                )?;
                 for rel_dir in &ws_tree.dirs {
                     create_dirs_inside(&stage_ws_app, &canon_ws_app, rel_dir)?;
                     workshop_dirs.push(rel_dir.to_string_lossy().replace('\\', "/"));
@@ -1421,8 +1828,16 @@ pub fn backup_game(game: &InstalledGame, backup_dir: &Path, progress: &Progress)
                         create_dirs_inside(&stage_ws_app, &canon_ws_app, p)?;
                     }
                     let src_file = src_ws_dir.join(rel_file);
-                    let dst_file = resolve_inside_no_symlinks(&stage_ws_app, &canon_ws_app, rel_file)?;
-                    let sha256 = copy_file_verified_with_buf(&src_file, &dst_file, *size, *exec, progress, &mut io_buf)?;
+                    let dst_file =
+                        resolve_inside_no_symlinks(&stage_ws_app, &canon_ws_app, rel_file)?;
+                    let sha256 = copy_file_verified_with_buf(
+                        &src_file,
+                        &dst_file,
+                        *size,
+                        *exec,
+                        progress,
+                        &mut io_buf,
+                    )?;
                     workshop_files.push(BackupFile {
                         path: rel_file.to_string_lossy().replace('\\', "/"),
                         size: *size,
@@ -1433,25 +1848,37 @@ pub fn backup_game(game: &InstalledGame, backup_dir: &Path, progress: &Progress)
             }
         }
 
-        let appmanifest_sha256 = write_bytes_new_verified(&stage_root.join(&acf_name), &src.manifest_bytes)?;
-        progress.done_bytes.fetch_add(src.manifest_bytes.len() as u64, Ordering::Relaxed);
+        let appmanifest_sha256 =
+            write_bytes_new_verified(&stage_root.join(&acf_name), &src.manifest_bytes)?;
+        progress
+            .done_bytes
+            .fetch_add(src.manifest_bytes.len() as u64, Ordering::Relaxed);
 
         let mut seen_files = HashSet::with_capacity(files.len());
         for f in &files {
             let rel = validate_rel_path(&f.path)?;
             if !seen_files.insert(dedup_rel_key(&rel)) {
-                return Err(format!("cannot create cross-platform backup: case-colliding file path {:?}", f.path));
+                return Err(format!(
+                    "cannot create cross-platform backup: case-colliding file path {:?}",
+                    f.path
+                ));
             }
         }
         let mut seen_ws = HashSet::with_capacity(workshop_files.len());
         for f in &workshop_files {
             let rel = validate_rel_path(&f.path)?;
             if !seen_ws.insert(dedup_rel_key(&rel)) {
-                return Err(format!("cannot create cross-platform backup: case-colliding workshop path {:?}", f.path));
+                return Err(format!(
+                    "cannot create cross-platform backup: case-colliding workshop path {:?}",
+                    f.path
+                ));
             }
         }
 
-        let created_at = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let created_at = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
         let manifest = BackupManifest {
             version: 1,
             app_id: game.app_id,
@@ -1469,9 +1896,13 @@ pub fn backup_game(game: &InstalledGame, backup_dir: &Path, progress: &Progress)
             workshop_dirs,
             workshop_files,
         };
-        let json = serde_json::to_vec_pretty(&manifest).map_err(|e| format!("could not serialize backup manifest: {e}"))?;
+        let json = serde_json::to_vec_pretty(&manifest)
+            .map_err(|e| format!("could not serialize backup manifest: {e}"))?;
         if json.len() as u64 > MAX_BACKUP_MANIFEST_BYTES {
-            return Err(format!("backup manifest exceeds {} byte limit", MAX_BACKUP_MANIFEST_BYTES));
+            return Err(format!(
+                "backup manifest exceeds {} byte limit",
+                MAX_BACKUP_MANIFEST_BYTES
+            ));
         }
         write_bytes_new_verified(&stage_root.join("aurora-backup.json"), &json)?;
 
@@ -1490,20 +1921,33 @@ pub fn backup_game(game: &InstalledGame, backup_dir: &Path, progress: &Progress)
     };
 
     // Move staged artifacts into backup_dir cleanly.
-    let (_, canon_backup_common) = match ensure_real_subdir(backup_dir, &canon_backup, "common", "backup common") {
-        Ok(x) => x,
-        Err(e) => {
-            cleanup();
-            return Err(e);
-        }
-    };
+    let (_, canon_backup_common) =
+        match ensure_real_subdir(backup_dir, &canon_backup, "common", "backup common") {
+            Ok(x) => x,
+            Err(e) => {
+                cleanup();
+                return Err(e);
+            }
+        };
     let _ = canon_backup_common;
-    let mut artifacts = vec![(stage_root.join("common").join(&src.folder_name), final_game_dir, true)];
+    let mut artifacts = vec![(
+        stage_root.join("common").join(&src.folder_name),
+        final_game_dir,
+        true,
+    )];
     if has_ws {
-        artifacts.push((stage_root.join("workshop"), backup_dir.join("workshop"), true));
+        artifacts.push((
+            stage_root.join("workshop"),
+            backup_dir.join("workshop"),
+            true,
+        ));
     }
     artifacts.push((stage_root.join(&acf_name), final_acf, false));
-    artifacts.push((stage_root.join("aurora-backup.json"), final_meta.clone(), false));
+    artifacts.push((
+        stage_root.join("aurora-backup.json"),
+        final_meta.clone(),
+        false,
+    ));
     let published = publish_backup(&artifacts);
     cleanup();
     published?;
@@ -1567,29 +2011,44 @@ fn dedup_rel_key(rel: &Path) -> String {
 fn read_and_validate_aurora_backup(backup_dir: &Path) -> Result<BackupLayout, String> {
     let meta_path = backup_dir.join("aurora-backup.json");
     let _ = ensure_real_file(&meta_path, "aurora-backup.json")?;
-    let file = fs::File::open(&meta_path).map_err(|e| format!("could not read aurora-backup.json: {e}"))?;
+    let file = fs::File::open(&meta_path)
+        .map_err(|e| format!("could not read aurora-backup.json: {e}"))?;
     let mut raw_bytes = Vec::new();
     file.take(MAX_BACKUP_MANIFEST_BYTES + 1)
         .read_to_end(&mut raw_bytes)
         .map_err(|e| format!("could not read aurora-backup.json: {e}"))?;
     if raw_bytes.len() as u64 > MAX_BACKUP_MANIFEST_BYTES {
-        return Err(format!("aurora-backup.json exceeds {} byte limit", MAX_BACKUP_MANIFEST_BYTES));
+        return Err(format!(
+            "aurora-backup.json exceeds {} byte limit",
+            MAX_BACKUP_MANIFEST_BYTES
+        ));
     }
-    let raw = String::from_utf8(raw_bytes).map_err(|e| format!("invalid UTF-8 in aurora-backup.json: {e}"))?;
-    let manifest: BackupManifest = serde_json::from_str(&raw).map_err(|e| format!("invalid aurora-backup.json: {e}"))?;
+    let raw = String::from_utf8(raw_bytes)
+        .map_err(|e| format!("invalid UTF-8 in aurora-backup.json: {e}"))?;
+    let manifest: BackupManifest =
+        serde_json::from_str(&raw).map_err(|e| format!("invalid aurora-backup.json: {e}"))?;
 
     if manifest.version != 1 {
-        return Err(format!("unsupported backup manifest version {}", manifest.version));
+        return Err(format!(
+            "unsupported backup manifest version {}",
+            manifest.version
+        ));
     }
     if manifest.app_id == 0 {
         return Err("invalid app_id in aurora-backup.json".into());
     }
     if !crate::is_valid_folder_name(&manifest.install_dir) {
-        return Err(format!("unsafe install_dir {:?} in aurora-backup.json", manifest.install_dir));
+        return Err(format!(
+            "unsafe install_dir {:?} in aurora-backup.json",
+            manifest.install_dir
+        ));
     }
     let expected_acf = format!("appmanifest_{}.acf", manifest.app_id);
     if manifest.appmanifest != expected_acf {
-        return Err(format!("unsafe appmanifest {:?} in aurora-backup.json", manifest.appmanifest));
+        return Err(format!(
+            "unsafe appmanifest {:?} in aurora-backup.json",
+            manifest.appmanifest
+        ));
     }
     if !is_valid_sha256_hex(&manifest.appmanifest_sha256) {
         return Err("invalid appmanifest_sha256 in aurora-backup.json".into());
@@ -1627,16 +2086,25 @@ fn read_and_validate_aurora_backup(backup_dir: &Path) -> Result<BackupLayout, St
     for f in &manifest.files {
         let rel = validate_rel_path(&f.path)?;
         if !is_valid_sha256_hex(&f.sha256) {
-            return Err(format!("invalid sha256 for {:?} in aurora-backup.json", f.path));
+            return Err(format!(
+                "invalid sha256 for {:?} in aurora-backup.json",
+                f.path
+            ));
         }
         if !seen.insert(dedup_rel_key(&rel)) {
-            return Err(format!("duplicate file entry {:?} in aurora-backup.json", f.path));
+            return Err(format!(
+                "duplicate file entry {:?} in aurora-backup.json",
+                f.path
+            ));
         }
     }
 
     let mut ws_acf_path = None;
     let mut ws_content_dir = None;
-    if manifest.appworkshop.is_some() || !manifest.workshop_files.is_empty() || !manifest.workshop_dirs.is_empty() {
+    if manifest.appworkshop.is_some()
+        || !manifest.workshop_files.is_empty()
+        || !manifest.workshop_dirs.is_empty()
+    {
         let ws_root = backup_dir.join("workshop");
         let _ = ensure_real_dir(&ws_root, "backup workshop")?;
         if let Some(ws_acf_name) = &manifest.appworkshop {
@@ -1644,7 +2112,10 @@ fn read_and_validate_aurora_backup(backup_dir: &Path) -> Result<BackupLayout, St
             if ws_acf_name != &expected_ws {
                 return Err(format!("unsafe appworkshop name {ws_acf_name:?}"));
             }
-            let sha_want = manifest.appworkshop_sha256.as_deref().ok_or("missing appworkshop_sha256")?;
+            let sha_want = manifest
+                .appworkshop_sha256
+                .as_deref()
+                .ok_or("missing appworkshop_sha256")?;
             if !is_valid_sha256_hex(sha_want) {
                 return Err("invalid appworkshop_sha256".into());
             }
@@ -1677,7 +2148,13 @@ fn read_and_validate_aurora_backup(backup_dir: &Path) -> Result<BackupLayout, St
         }
     }
 
-    Ok(BackupLayout::Aurora { manifest, game_dir, acf_path, ws_acf_path, ws_content_dir })
+    Ok(BackupLayout::Aurora {
+        manifest,
+        game_dir,
+        acf_path,
+        ws_acf_path,
+        ws_content_dir,
+    })
 }
 
 fn find_standard_backup(backup_dir: &Path) -> Result<BackupLayout, String> {
@@ -1694,23 +2171,33 @@ fn find_standard_backup(backup_dir: &Path) -> Result<BackupLayout, String> {
     }
 
     for root in search_roots {
-        let entries = fs::read_dir(&root).map_err(|e| format!("could not read {}: {e}", root.display()))?;
+        let entries =
+            fs::read_dir(&root).map_err(|e| format!("could not read {}: {e}", root.display()))?;
         for entry in entries.flatten() {
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            let Some(id_str) = name.strip_prefix("appmanifest_").and_then(|s| s.strip_suffix(".acf")) else {
+            let Some(id_str) = name
+                .strip_prefix("appmanifest_")
+                .and_then(|s| s.strip_suffix(".acf"))
+            else {
                 continue;
             };
-            let Ok(id) = id_str.parse::<AppId>() else { continue };
+            let Ok(id) = id_str.parse::<AppId>() else {
+                continue;
+            };
             let acf_path = entry.path();
-            let (parsed_id, game_name, install_dir, build_id, _, acf_bytes) = parse_and_validate_acf(&acf_path, Some(id))?;
+            let (parsed_id, game_name, install_dir, build_id, _, acf_bytes) =
+                parse_and_validate_acf(&acf_path, Some(id))?;
             let common_candidate = root.join("common").join(&install_dir);
             let direct_candidate = root.join(&install_dir);
             let game_dir = if fs::symlink_metadata(&common_candidate).is_ok() {
                 if let Ok(cm) = fs::symlink_metadata(&root.join("common"))
                     && (crate::is_symlink_or_reparse(&cm) || !cm.is_dir())
                 {
-                    return Err(format!("refusing symlink common directory in {}", root.display()));
+                    return Err(format!(
+                        "refusing symlink common directory in {}",
+                        root.display()
+                    ));
                 }
                 let _ = ensure_real_dir(&common_candidate, "backup game folder")?;
                 common_candidate
@@ -1772,7 +2259,10 @@ fn find_standard_backup(backup_dir: &Path) -> Result<BackupLayout, String> {
             }
         }
         1 => Ok(candidates.into_iter().next().unwrap()),
-        _ => Err("Multiple game backups found in this folder; choose a specific game backup folder.".into()),
+        _ => Err(
+            "Multiple game backups found in this folder; choose a specific game backup folder."
+                .into(),
+        ),
     }
 }
 
@@ -1798,7 +2288,14 @@ pub fn inspect_backup(backup_dir: &Path) -> Result<BackupInfo, String> {
             is_aurora: true,
             file_count: manifest.files.len(),
         }),
-        BackupLayout::Standard { app_id, name, install_dir, build_id, estimated_bytes, .. } => Ok(BackupInfo {
+        BackupLayout::Standard {
+            app_id,
+            name,
+            install_dir,
+            build_id,
+            estimated_bytes,
+            ..
+        } => Ok(BackupInfo {
             app_id,
             name,
             install_dir,
@@ -1811,14 +2308,24 @@ pub fn inspect_backup(backup_dir: &Path) -> Result<BackupInfo, String> {
 }
 
 /// Restore a game backup (Aurora `aurora-backup.json` or standard Steam `.acf` + game files) into `dst_library`.
-pub fn restore_game(backup_dir: &Path, dst_library: &Path, progress: &Progress) -> Result<RestoreReport, String> {
+pub fn restore_game(
+    backup_dir: &Path,
+    dst_library: &Path,
+    progress: &Progress,
+) -> Result<RestoreReport, String> {
     let layout = inspect_backup_layout(backup_dir)?;
     ensure_safe_input_path(dst_library, "destination library")?;
     let canon_backup = ensure_real_dir(backup_dir, "backup folder")?;
     let canon_dst_lib = ensure_real_dir(dst_library, "destination library")?;
 
     match layout {
-        BackupLayout::Aurora { manifest, game_dir, acf_path, ws_acf_path, ws_content_dir } => {
+        BackupLayout::Aurora {
+            manifest,
+            game_dir,
+            acf_path,
+            ws_acf_path,
+            ws_content_dir,
+        } => {
             // Reject any symlinks or unsafe entries inside the backup tree before copying.
             let _ = walk_dir_no_symlinks(&game_dir)?;
             if let Some(ws_dir) = &ws_content_dir {
@@ -1833,13 +2340,20 @@ pub fn restore_game(backup_dir: &Path, dst_library: &Path, progress: &Progress) 
                 ws_acf_path.is_some(),
                 ws_content_dir.is_some(),
             )?;
-            if targets.canon_dst_common.starts_with(&canon_backup) || canon_backup.starts_with(&targets.canon_dst_common) {
-                return Err("Backup folder and destination library common folder cannot overlap.".into());
+            if targets.canon_dst_common.starts_with(&canon_backup)
+                || canon_backup.starts_with(&targets.canon_dst_common)
+            {
+                return Err(
+                    "Backup folder and destination library common folder cannot overlap.".into(),
+                );
             }
 
-            let acf_bytes = fs::read(&acf_path).map_err(|e| format!("could not read {}: {e}", acf_path.display()))?;
+            let acf_bytes = fs::read(&acf_path)
+                .map_err(|e| format!("could not read {}: {e}", acf_path.display()))?;
             let ws_acf_bytes = match &ws_acf_path {
-                Some(p) => Some(fs::read(p).map_err(|e| format!("could not read {}: {e}", p.display()))?),
+                Some(p) => {
+                    Some(fs::read(p).map_err(|e| format!("could not read {}: {e}", p.display()))?)
+                }
                 None => None,
             };
             let total_bytes = manifest
@@ -1853,16 +2367,31 @@ pub fn restore_game(backup_dir: &Path, dst_library: &Path, progress: &Progress) 
             if let Some(avail) = available_space(&targets.canon_dst_common)
                 && avail < total_bytes
             {
-                return Err(format!("Not enough free space in destination library (need {total_bytes} bytes, {avail} available)."));
+                return Err(format!(
+                    "Not enough free space in destination library (need {total_bytes} bytes, {avail} available)."
+                ));
             }
 
-            progress.total_bytes.store(total_bytes.max(1), Ordering::Relaxed);
+            progress
+                .total_bytes
+                .store(total_bytes.max(1), Ordering::Relaxed);
             progress.done_bytes.store(0, Ordering::Relaxed);
 
-            let staged = StagedInstall::new(&targets, "restore", manifest.app_id, ws_content_dir.is_some(), ws_acf_bytes.is_some());
+            let staged = StagedInstall::new(
+                &targets,
+                "restore",
+                manifest.app_id,
+                ws_content_dir.is_some(),
+                ws_acf_bytes.is_some(),
+            );
             let canon_backup_game = ensure_real_dir(&game_dir, "backup game folder")?;
             let stage_res = (|| -> Result<(), String> {
-                fs::create_dir(&staged.stage_game).map_err(|e| format!("could not create staging dir {}: {e}", staged.stage_game.display()))?;
+                fs::create_dir(&staged.stage_game).map_err(|e| {
+                    format!(
+                        "could not create staging dir {}: {e}",
+                        staged.stage_game.display()
+                    )
+                })?;
                 let canon_stage = ensure_real_dir(&staged.stage_game, "restore staging")?;
                 for d in &manifest.dirs {
                     let rel = validate_rel_path(d)?;
@@ -1877,15 +2406,28 @@ pub fn restore_game(backup_dir: &Path, dst_library: &Path, progress: &Progress) 
                         create_dirs_inside(&staged.stage_game, &canon_stage, p)?;
                     }
                     let src_file = resolve_inside_no_symlinks(&game_dir, &canon_backup_game, &rel)?;
-                    let dst_file = resolve_inside_no_symlinks(&staged.stage_game, &canon_stage, &rel)?;
-                    let got_sha = copy_file_verified_with_buf(&src_file, &dst_file, f.size, f.executable, progress, &mut io_buf)?;
+                    let dst_file =
+                        resolve_inside_no_symlinks(&staged.stage_game, &canon_stage, &rel)?;
+                    let got_sha = copy_file_verified_with_buf(
+                        &src_file,
+                        &dst_file,
+                        f.size,
+                        f.executable,
+                        progress,
+                        &mut io_buf,
+                    )?;
                     if !got_sha.eq_ignore_ascii_case(&f.sha256) {
-                        return Err(format!("Backup integrity check failed for {}: SHA-256 mismatch.", f.path));
+                        return Err(format!(
+                            "Backup integrity check failed for {}: SHA-256 mismatch.",
+                            f.path
+                        ));
                     }
                 }
                 if let (Some(src_ws_dir), Some(sws)) = (&ws_content_dir, &staged.stage_ws) {
                     let canon_ws_src = ensure_real_dir(src_ws_dir, "backup workshop content")?;
-                    fs::create_dir(sws).map_err(|e| format!("could not create workshop staging {}: {e}", sws.display()))?;
+                    fs::create_dir(sws).map_err(|e| {
+                        format!("could not create workshop staging {}: {e}", sws.display())
+                    })?;
                     let canon_sws = ensure_real_dir(sws, "workshop staging")?;
                     for d in &manifest.workshop_dirs {
                         let rel = validate_rel_path(d)?;
@@ -1900,24 +2442,42 @@ pub fn restore_game(backup_dir: &Path, dst_library: &Path, progress: &Progress) 
                         }
                         let src_file = resolve_inside_no_symlinks(src_ws_dir, &canon_ws_src, &rel)?;
                         let dst_file = resolve_inside_no_symlinks(sws, &canon_sws, &rel)?;
-                        let got_sha = copy_file_verified_with_buf(&src_file, &dst_file, f.size, f.executable, progress, &mut io_buf)?;
+                        let got_sha = copy_file_verified_with_buf(
+                            &src_file,
+                            &dst_file,
+                            f.size,
+                            f.executable,
+                            progress,
+                            &mut io_buf,
+                        )?;
                         if !got_sha.eq_ignore_ascii_case(&f.sha256) {
-                            return Err(format!("Backup integrity check failed for workshop {}: SHA-256 mismatch.", f.path));
+                            return Err(format!(
+                                "Backup integrity check failed for workshop {}: SHA-256 mismatch.",
+                                f.path
+                            ));
                         }
                     }
                 }
                 if let (Some(bytes), Some(sws_acf)) = (&ws_acf_bytes, &staged.stage_ws_acf) {
                     let got = write_bytes_new_verified(sws_acf, bytes)?;
-                    if !got.eq_ignore_ascii_case(manifest.appworkshop_sha256.as_deref().unwrap_or("")) {
-                        return Err("Backup integrity check failed for appworkshop manifest.".into());
+                    if !got
+                        .eq_ignore_ascii_case(manifest.appworkshop_sha256.as_deref().unwrap_or(""))
+                    {
+                        return Err(
+                            "Backup integrity check failed for appworkshop manifest.".into()
+                        );
                     }
-                    progress.done_bytes.fetch_add(bytes.len() as u64, Ordering::Relaxed);
+                    progress
+                        .done_bytes
+                        .fetch_add(bytes.len() as u64, Ordering::Relaxed);
                 }
                 let got_acf = write_bytes_new_verified(&staged.stage_manifest, &acf_bytes)?;
                 if !got_acf.eq_ignore_ascii_case(&manifest.appmanifest_sha256) {
                     return Err("Backup integrity check failed for appmanifest.".into());
                 }
-                progress.done_bytes.fetch_add(acf_bytes.len() as u64, Ordering::Relaxed);
+                progress
+                    .done_bytes
+                    .fetch_add(acf_bytes.len() as u64, Ordering::Relaxed);
                 if progress.cancel.load(Ordering::Relaxed) {
                     return Err("Operation cancelled.".into());
                 }
@@ -1944,7 +2504,16 @@ pub fn restore_game(backup_dir: &Path, dst_library: &Path, progress: &Progress) 
                 verified_aurora: true,
             })
         }
-        BackupLayout::Standard { app_id, name, install_dir, acf_bytes, game_dir, ws_acf, ws_content_dir, .. } => {
+        BackupLayout::Standard {
+            app_id,
+            name,
+            install_dir,
+            acf_bytes,
+            game_dir,
+            ws_acf,
+            ws_content_dir,
+            ..
+        } => {
             let game_tree = walk_dir_no_symlinks(&game_dir)?;
             let ws_tree = match &ws_content_dir {
                 Some(p) => Some((p.clone(), walk_dir_no_symlinks(p)?)),
@@ -1959,8 +2528,12 @@ pub fn restore_game(backup_dir: &Path, dst_library: &Path, progress: &Progress) 
                 ws_acf.is_some(),
                 ws_tree.is_some(),
             )?;
-            if targets.canon_dst_common.starts_with(&canon_backup) || canon_backup.starts_with(&targets.canon_dst_common) {
-                return Err("Backup folder and destination library common folder cannot overlap.".into());
+            if targets.canon_dst_common.starts_with(&canon_backup)
+                || canon_backup.starts_with(&targets.canon_dst_common)
+            {
+                return Err(
+                    "Backup folder and destination library common folder cannot overlap.".into(),
+                );
             }
 
             let total_bytes = game_tree
@@ -1971,26 +2544,47 @@ pub fn restore_game(backup_dir: &Path, dst_library: &Path, progress: &Progress) 
             if let Some(avail) = available_space(&targets.canon_dst_common)
                 && avail < total_bytes
             {
-                return Err(format!("Not enough free space in destination library (need {total_bytes} bytes, {avail} available)."));
+                return Err(format!(
+                    "Not enough free space in destination library (need {total_bytes} bytes, {avail} available)."
+                ));
             }
 
-            progress.total_bytes.store(total_bytes.max(1), Ordering::Relaxed);
+            progress
+                .total_bytes
+                .store(total_bytes.max(1), Ordering::Relaxed);
             progress.done_bytes.store(0, Ordering::Relaxed);
 
-            let staged = StagedInstall::new(&targets, "restore", app_id, ws_tree.is_some(), ws_acf.is_some());
+            let staged = StagedInstall::new(
+                &targets,
+                "restore",
+                app_id,
+                ws_tree.is_some(),
+                ws_acf.is_some(),
+            );
             let stage_res = (|| -> Result<(), String> {
-                fs::create_dir(&staged.stage_game).map_err(|e| format!("could not create staging dir {}: {e}", staged.stage_game.display()))?;
+                fs::create_dir(&staged.stage_game).map_err(|e| {
+                    format!(
+                        "could not create staging dir {}: {e}",
+                        staged.stage_game.display()
+                    )
+                })?;
                 copy_walked_tree(&game_dir, &staged.stage_game, &game_tree, progress)?;
                 if let (Some((src_ws_dir, wt)), Some(sws)) = (&ws_tree, &staged.stage_ws) {
-                    fs::create_dir(sws).map_err(|e| format!("could not create workshop staging {}: {e}", sws.display()))?;
+                    fs::create_dir(sws).map_err(|e| {
+                        format!("could not create workshop staging {}: {e}", sws.display())
+                    })?;
                     copy_walked_tree(src_ws_dir, sws, wt, progress)?;
                 }
                 if let (Some((_, bytes)), Some(sws_acf)) = (&ws_acf, &staged.stage_ws_acf) {
                     write_bytes_new_verified(sws_acf, bytes)?;
-                    progress.done_bytes.fetch_add(bytes.len() as u64, Ordering::Relaxed);
+                    progress
+                        .done_bytes
+                        .fetch_add(bytes.len() as u64, Ordering::Relaxed);
                 }
                 write_bytes_new_verified(&staged.stage_manifest, &acf_bytes)?;
-                progress.done_bytes.fetch_add(acf_bytes.len() as u64, Ordering::Relaxed);
+                progress
+                    .done_bytes
+                    .fetch_add(acf_bytes.len() as u64, Ordering::Relaxed);
                 if progress.cancel.load(Ordering::Relaxed) {
                     return Err("Operation cancelled.".into());
                 }
@@ -2007,7 +2601,8 @@ pub fn restore_game(backup_dir: &Path, dst_library: &Path, progress: &Progress) 
                 progress.done_bytes.store(1, Ordering::Relaxed);
             }
 
-            let files_restored = game_tree.files.len() + ws_tree.as_ref().map_or(0, |(_, t)| t.files.len());
+            let files_restored =
+                game_tree.files.len() + ws_tree.as_ref().map_or(0, |(_, t)| t.files.len());
             Ok(RestoreReport {
                 app_id,
                 name,
@@ -2029,8 +2624,17 @@ mod tests {
     fn parses_a_manifest() {
         let payload = proto::ContentManifestPayload {
             mappings: vec![
-                proto::content_manifest_payload::FileMapping { filename: Some("bin\\game.exe".into()), size: Some(3), sha_content: Some(vec![1; 20]), ..Default::default() },
-                proto::content_manifest_payload::FileMapping { filename: Some("bin".into()), flags: Some(64), ..Default::default() },
+                proto::content_manifest_payload::FileMapping {
+                    filename: Some("bin\\game.exe".into()),
+                    size: Some(3),
+                    sha_content: Some(vec![1; 20]),
+                    ..Default::default()
+                },
+                proto::content_manifest_payload::FileMapping {
+                    filename: Some("bin".into()),
+                    flags: Some(64),
+                    ..Default::default()
+                },
             ],
         };
         let body = payload.encode_to_vec();
@@ -2072,7 +2676,11 @@ mod tests {
         let save = compat.join("precious.sav");
         fs::write(&save, b"important save").unwrap();
 
-        for bad_dir in [common.join(".."), common.join("."), common.join("sub").join("..")] {
+        for bad_dir in [
+            common.join(".."),
+            common.join("."),
+            common.join("sub").join(".."),
+        ] {
             let g = InstalledGame {
                 app_id: 99,
                 name: "Evil".into(),
@@ -2086,13 +2694,17 @@ mod tests {
                 last_update_bytes: None,
             };
             assert!(uninstall(&g).is_err(), "accepted {bad_dir:?}");
-            assert!(save.exists(), "deleted steamapps/compatdata via {bad_dir:?}!");
+            assert!(
+                save.exists(),
+                "deleted steamapps/compatdata via {bad_dir:?}!"
+            );
             assert!(common.exists(), "deleted steamapps/common via {bad_dir:?}!");
         }
 
         #[cfg(unix)]
         {
-            let outside = std::env::temp_dir().join(format!("sir-uninstall-ext-{}", std::process::id()));
+            let outside =
+                std::env::temp_dir().join(format!("sir-uninstall-ext-{}", std::process::id()));
             let _ = fs::remove_dir_all(&outside);
             fs::create_dir_all(&outside).unwrap();
             let victim = outside.join("victim.txt");
@@ -2114,8 +2726,14 @@ mod tests {
                 last_update_bytes: None,
             };
             uninstall(&g).unwrap();
-            assert!(victim.exists(), "uninstall followed top-level symlink and deleted target!");
-            assert!(fs::symlink_metadata(&sym_game).is_err(), "symlink itself should be unlinked");
+            assert!(
+                victim.exists(),
+                "uninstall followed top-level symlink and deleted target!"
+            );
+            assert!(
+                fs::symlink_metadata(&sym_game).is_err(),
+                "symlink itself should be unlinked"
+            );
             assert!(!apps.join("appmanifest_77.acf").exists());
             let _ = fs::remove_dir_all(&outside);
         }
@@ -2124,13 +2742,23 @@ mod tests {
     }
 
     fn temp_root(tag: &str) -> PathBuf {
-        let p = std::env::temp_dir().join(format!("aurora-manage-{tag}-{}-{}", std::process::id(), next_temp_tag()));
+        let p = std::env::temp_dir().join(format!(
+            "aurora-manage-{tag}-{}-{}",
+            std::process::id(),
+            next_temp_tag()
+        ));
         let _ = fs::remove_dir_all(&p);
         fs::create_dir_all(&p).unwrap();
         p
     }
 
-    fn make_test_game(lib: &Path, app_id: AppId, folder: &str, name: &str, with_workshop: bool) -> InstalledGame {
+    fn make_test_game(
+        lib: &Path,
+        app_id: AppId,
+        folder: &str,
+        name: &str,
+        with_workshop: bool,
+    ) -> InstalledGame {
         let apps = lib.join("steamapps");
         let common = apps.join("common");
         let dir = common.join(folder);
@@ -2141,7 +2769,11 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(dir.join("bin").join("run.sh"), fs::Permissions::from_mode(0o755)).unwrap();
+            fs::set_permissions(
+                dir.join("bin").join("run.sh"),
+                fs::Permissions::from_mode(0o755),
+            )
+            .unwrap();
         }
         let acf = format!(
             "\"AppState\"\n{{\n\t\"appid\"\t\t\"{app_id}\"\n\t\"name\"\t\t\"{name}\"\n\t\"installdir\"\t\t\"{folder}\"\n\t\"buildid\"\t\t\"4242\"\n\t\"SizeOnDisk\"\t\t\"30\"\n\t\"StateFlags\"\t\t\"4\"\n}}\n"
@@ -2197,14 +2829,26 @@ mod tests {
         assert!(!lib1.join("steamapps/workshop/appworkshop_620.acf").exists());
         assert!(!lib1.join("steamapps/workshop/content/620").exists());
 
-        assert_eq!(fs::read(lib2.join("steamapps/common/Portal 2/readme.txt")).unwrap(), b"hello aurora");
+        assert_eq!(
+            fs::read(lib2.join("steamapps/common/Portal 2/readme.txt")).unwrap(),
+            b"hello aurora"
+        );
         assert!(lib2.join("steamapps/common/Portal 2/empty_sub").is_dir());
-        assert_eq!(fs::read(lib2.join("steamapps/workshop/content/620/9001/mod.pak")).unwrap(), b"workshop-payload");
-        assert!(lib2.join("steamapps/workshop/appworkshop_620.acf").is_file());
+        assert_eq!(
+            fs::read(lib2.join("steamapps/workshop/content/620/9001/mod.pak")).unwrap(),
+            b"workshop-payload"
+        );
+        assert!(
+            lib2.join("steamapps/workshop/appworkshop_620.acf")
+                .is_file()
+        );
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mode = fs::metadata(lib2.join("steamapps/common/Portal 2/bin/run.sh")).unwrap().permissions().mode();
+            let mode = fs::metadata(lib2.join("steamapps/common/Portal 2/bin/run.sh"))
+                .unwrap()
+                .permissions()
+                .mode();
             assert_ne!(mode & 0o111, 0, "executable bit should be preserved");
         }
         let scanned2 = crate::scan_library(&lib2);
@@ -2221,8 +2865,14 @@ mod tests {
         assert!((p_ren.fraction() - 1.0).abs() < 0.001);
         assert!(!lib2.join("steamapps/appmanifest_620.acf").exists());
         assert!(!lib2.join("steamapps/common/Portal 2").exists());
-        assert_eq!(fs::read(lib3.join("steamapps/common/Portal 2/bin/run.sh")).unwrap(), b"#!/bin/sh\necho ok\n");
-        assert_eq!(fs::read(lib3.join("steamapps/workshop/content/620/9001/mod.pak")).unwrap(), b"workshop-payload");
+        assert_eq!(
+            fs::read(lib3.join("steamapps/common/Portal 2/bin/run.sh")).unwrap(),
+            b"#!/bin/sh\necho ok\n"
+        );
+        assert_eq!(
+            fs::read(lib3.join("steamapps/workshop/content/620/9001/mod.pak")).unwrap(),
+            b"workshop-payload"
+        );
         assert_eq!(crate::scan_library(&lib3).len(), 1);
 
         let _ = fs::remove_dir_all(&root);
@@ -2259,7 +2909,10 @@ mod tests {
         assert!(game.install_dir.join("readme.txt").exists());
         assert!(lib1.join("steamapps/appmanifest_440.acf").exists());
         assert!(!lib2.join("steamapps/appmanifest_440.acf").exists());
-        let left: Vec<_> = fs::read_dir(lib2.join("steamapps/common")).unwrap().flatten().collect();
+        let left: Vec<_> = fs::read_dir(lib2.join("steamapps/common"))
+            .unwrap()
+            .flatten()
+            .collect();
         assert!(left.is_empty(), "staging should be cleaned up: {left:?}");
 
         let _ = fs::remove_dir_all(&root);
@@ -2272,7 +2925,11 @@ mod tests {
         let game = make_test_game(&lib, 730, "CS2", "CS2", false);
         let dest = root.join("dest");
         fs::create_dir_all(dest.join(".aurora-backup.lock")).unwrap();
-        assert!(backup_game(&game, &dest, &Progress::default()).unwrap_err().contains("reserve"));
+        assert!(
+            backup_game(&game, &dest, &Progress::default())
+                .unwrap_err()
+                .contains("reserve")
+        );
         assert!(dest.join(".aurora-backup.lock").is_dir());
         fs::write(root.join("source"), b"new").unwrap();
         fs::write(dest.join("other"), b"previous").unwrap();
@@ -2322,7 +2979,8 @@ mod tests {
 
             // Clean backup first, then plant a symlink inside the backup and verify restore rejects it.
             backup_game(&game, &bkp, &Progress::default()).unwrap();
-            std::os::unix::fs::symlink(outside.join("secret.txt"), bkp.join("common/CS2/planted")).unwrap();
+            std::os::unix::fs::symlink(outside.join("secret.txt"), bkp.join("common/CS2/planted"))
+                .unwrap();
             assert!(restore_game(&bkp, &lib2, &Progress::default()).is_err());
             assert!(!lib2.join("steamapps/common/CS2").exists());
 
@@ -2370,7 +3028,10 @@ mod tests {
         backup_game(&game, &bad_bkp, &p_corrupt).unwrap();
         fs::write(bad_bkp.join("common/Hades/readme.txt"), b"TAMPERED!!!!").unwrap();
         let err = restore_game(&bad_bkp, &lib2, &Progress::default()).unwrap_err();
-        assert!(err.contains("SHA-256") || err.contains("mismatch") || err.contains("size"), "unexpected err: {err}");
+        assert!(
+            err.contains("SHA-256") || err.contains("mismatch") || err.contains("size"),
+            "unexpected err: {err}"
+        );
         assert!(!lib2.join("steamapps/common/Hades").exists());
         assert!(!lib2.join("steamapps/appmanifest_1145360.acf").exists());
 
@@ -2381,7 +3042,10 @@ mod tests {
         acf_text.push_str("\n// tampered\n");
         fs::write(bad_acf_bkp.join("appmanifest_1145360.acf"), acf_text).unwrap();
         let err = restore_game(&bad_acf_bkp, &lib2, &Progress::default()).unwrap_err();
-        assert!(err.contains("SHA-256") || err.contains("mismatch"), "unexpected err: {err}");
+        assert!(
+            err.contains("SHA-256") || err.contains("mismatch"),
+            "unexpected err: {err}"
+        );
 
         // Valid round-trip restore into lib2.
         uninstall(&game).unwrap();
@@ -2394,14 +3058,27 @@ mod tests {
         assert_eq!(rrep.files_restored, 3);
         assert!((p_res.fraction() - 1.0).abs() < 0.001);
 
-        assert_eq!(fs::read(lib2.join("steamapps/common/Hades/readme.txt")).unwrap(), b"hello aurora");
+        assert_eq!(
+            fs::read(lib2.join("steamapps/common/Hades/readme.txt")).unwrap(),
+            b"hello aurora"
+        );
         assert!(lib2.join("steamapps/common/Hades/empty_sub").is_dir());
-        assert_eq!(fs::read(lib2.join("steamapps/workshop/content/1145360/9001/mod.pak")).unwrap(), b"workshop-payload");
+        assert_eq!(
+            fs::read(lib2.join("steamapps/workshop/content/1145360/9001/mod.pak")).unwrap(),
+            b"workshop-payload"
+        );
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mode = fs::metadata(lib2.join("steamapps/common/Hades/bin/run.sh")).unwrap().permissions().mode();
-            assert_ne!(mode & 0o111, 0, "executable bit should be preserved on restore");
+            let mode = fs::metadata(lib2.join("steamapps/common/Hades/bin/run.sh"))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_ne!(
+                mode & 0o111,
+                0,
+                "executable bit should be preserved on restore"
+            );
         }
         let scanned = crate::scan_library(&lib2);
         assert_eq!(scanned.len(), 1);
@@ -2430,7 +3107,10 @@ mod tests {
         assert_eq!(info_a.app_id, 101);
         let rep_a = restore_game(&bkp_a, &lib_a, &Progress::default()).unwrap();
         assert!(!rep_a.verified_aurora);
-        assert_eq!(fs::read(lib_a.join("steamapps/common/GameA/data.bin")).unwrap(), b"payload-a");
+        assert_eq!(
+            fs::read(lib_a.join("steamapps/common/GameA/data.bin")).unwrap(),
+            b"payload-a"
+        );
         assert_eq!(crate::scan_library(&lib_a).len(), 1);
 
         // Layout B: <bkp>/steamapps/appmanifest_<id>.acf + <bkp>/steamapps/common/<installdir>
@@ -2445,7 +3125,10 @@ mod tests {
         let lib_b = root.join("lib_b");
         fs::create_dir_all(&lib_b).unwrap();
         restore_game(&bkp_b, &lib_b, &Progress::default()).unwrap();
-        assert_eq!(fs::read(lib_b.join("steamapps/common/GameB/data.bin")).unwrap(), b"payload-b");
+        assert_eq!(
+            fs::read(lib_b.join("steamapps/common/GameB/data.bin")).unwrap(),
+            b"payload-b"
+        );
         assert_eq!(crate::scan_library(&lib_b)[0].app_id, 102);
 
         // Layout C: <bkp>/appmanifest_<id>.acf + <bkp>/<installdir>
@@ -2460,13 +3143,20 @@ mod tests {
         let lib_c = root.join("lib_c");
         fs::create_dir_all(&lib_c).unwrap();
         restore_game(&bkp_c, &lib_c, &Progress::default()).unwrap();
-        assert_eq!(fs::read(lib_c.join("steamapps/common/GameC/data.bin")).unwrap(), b"payload-c");
+        assert_eq!(
+            fs::read(lib_c.join("steamapps/common/GameC/data.bin")).unwrap(),
+            b"payload-c"
+        );
         assert_eq!(crate::scan_library(&lib_c)[0].app_id, 103);
 
         // Tampered aurora-backup.json traversal rejected.
         let bkp_bad_json = root.join("bad_json");
         fs::create_dir_all(bkp_bad_json.join("common/Evil")).unwrap();
-        fs::write(bkp_bad_json.join("appmanifest_104.acf"), "\"AppState\" { \"appid\" \"104\" \"installdir\" \"Evil\" }").unwrap();
+        fs::write(
+            bkp_bad_json.join("appmanifest_104.acf"),
+            "\"AppState\" { \"appid\" \"104\" \"installdir\" \"Evil\" }",
+        )
+        .unwrap();
         fs::write(
             bkp_bad_json.join("aurora-backup.json"),
             r#"{"version":1,"app_id":104,"name":"Evil","install_dir":"../Evil","build_id":1,"created_at":1,"total_bytes":0,"appmanifest":"appmanifest_104.acf","appmanifest_sha256":"0000000000000000000000000000000000000000000000000000000000000000","files":[]}"#,
@@ -2476,7 +3166,10 @@ mod tests {
 
         // Refuses restoring onto an existing installation without clobbering it.
         assert!(restore_game(&bkp_c, &lib_c, &Progress::default()).is_err());
-        assert_eq!(fs::read(lib_c.join("steamapps/common/GameC/data.bin")).unwrap(), b"payload-c");
+        assert_eq!(
+            fs::read(lib_c.join("steamapps/common/GameC/data.bin")).unwrap(),
+            b"payload-c"
+        );
 
         // Refuses symlink inside a standard Steam backup folder.
         #[cfg(unix)]
@@ -2508,8 +3201,16 @@ pub struct WorkshopItem {
 /// A value parsed from a file, re-read only when the file changes (its size
 /// or modification time): pages call these every frame, and a workshop
 /// manifest can list thousands of mods.
-fn cached_read<T: Clone + Send + 'static>(cache: &'static std::sync::Mutex<Option<std::collections::HashMap<PathBuf, (Option<std::time::SystemTime>, u64, T)>>>, path: &Path, parse: impl FnOnce(Option<String>) -> T) -> T {
-    let stamp = fs::metadata(path).ok().map(|m| (m.modified().ok(), m.len()));
+fn cached_read<T: Clone + Send + 'static>(
+    cache: &'static std::sync::Mutex<
+        Option<std::collections::HashMap<PathBuf, (Option<std::time::SystemTime>, u64, T)>>,
+    >,
+    path: &Path,
+    parse: impl FnOnce(Option<String>) -> T,
+) -> T {
+    let stamp = fs::metadata(path)
+        .ok()
+        .map(|m| (m.modified().ok(), m.len()));
     let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
     let map = guard.get_or_insert_with(Default::default);
     if let (Some((modified, len)), Some((m, l, v))) = (stamp, map.get(path)) {
@@ -2530,15 +3231,28 @@ fn cached_read<T: Clone + Send + 'static>(cache: &'static std::sync::Mutex<Optio
 }
 
 pub fn workshop_items(game: &InstalledGame) -> Vec<WorkshopItem> {
-    static CACHE: std::sync::Mutex<Option<std::collections::HashMap<PathBuf, (Option<std::time::SystemTime>, u64, Vec<WorkshopItem>)>>> = std::sync::Mutex::new(None);
+    static CACHE: std::sync::Mutex<
+        Option<
+            std::collections::HashMap<
+                PathBuf,
+                (Option<std::time::SystemTime>, u64, Vec<WorkshopItem>),
+            >,
+        >,
+    > = std::sync::Mutex::new(None);
     let ws = game.library.join("steamapps").join("workshop");
     let acf = ws.join(format!("appworkshop_{}.acf", game.app_id));
     cached_read(&CACHE, &acf, |text| parse_workshop_items(game, &ws, text))
 }
 
-fn parse_workshop_items(game: &InstalledGame, ws: &Path, text: Option<String>) -> Vec<WorkshopItem> {
+fn parse_workshop_items(
+    game: &InstalledGame,
+    ws: &Path,
+    text: Option<String>,
+) -> Vec<WorkshopItem> {
     let Some(text) = text else { return Vec::new() };
-    let Ok(doc) = vdf::parse(&text) else { return Vec::new() };
+    let Ok(doc) = vdf::parse(&text) else {
+        return Vec::new();
+    };
     let content = ws.join("content").join(game.app_id.to_string());
     let mut items: Vec<WorkshopItem> = doc
         .path(&["AppWorkshop", "WorkshopItemsInstalled"])
@@ -2547,7 +3261,12 @@ fn parse_workshop_items(game: &InstalledGame, ws: &Path, text: Option<String>) -
                 .filter_map(|(id, v)| {
                     let o = v.as_obj()?;
                     let id: u64 = id.parse().ok()?;
-                    Some(WorkshopItem { id, size: o.u64("size").unwrap_or(0), updated: o.u64("timeupdated").unwrap_or(0), folder: content.join(id.to_string()) })
+                    Some(WorkshopItem {
+                        id,
+                        size: o.u64("size").unwrap_or(0),
+                        updated: o.u64("timeupdated").unwrap_or(0),
+                        folder: content.join(id.to_string()),
+                    })
                 })
                 .collect()
         })
@@ -2563,13 +3282,18 @@ pub fn delete_workshop_files(item: &WorkshopItem) -> Result<(), String> {
     if !crate::has_only_normal_components(&item.folder) {
         return Err("unexpected workshop folder".into());
     }
-    let named_right = item.folder.file_name().is_some_and(|n| n.to_string_lossy() == item.id.to_string());
+    let named_right = item
+        .folder
+        .file_name()
+        .is_some_and(|n| n.to_string_lossy() == item.id.to_string());
     let Some(app_dir) = item.folder.parent() else {
         return Err("unexpected workshop folder".into());
     };
-    let in_content = app_dir
-        .parent()
-        .is_some_and(|p| p.file_name().is_some_and(|n| n == "content") && p.parent().is_some_and(|w| w.file_name().is_some_and(|n| n == "workshop")));
+    let in_content = app_dir.parent().is_some_and(|p| {
+        p.file_name().is_some_and(|n| n == "content")
+            && p.parent()
+                .is_some_and(|w| w.file_name().is_some_and(|n| n == "workshop"))
+    });
     if !named_right || !in_content {
         return Err("unexpected workshop folder".into());
     }
@@ -2607,16 +3331,29 @@ pub fn installed_branch_for(app_id: AppId, install_dir: &Path) -> String {
 }
 
 fn installed_build_manifest(path: &Path) -> (u64, String) {
-    static CACHE: std::sync::Mutex<Option<std::collections::HashMap<PathBuf, (Option<std::time::SystemTime>, u64, (u64, String))>>> = std::sync::Mutex::new(None);
+    static CACHE: std::sync::Mutex<
+        Option<
+            std::collections::HashMap<PathBuf, (Option<std::time::SystemTime>, u64, (u64, String))>,
+        >,
+    > = std::sync::Mutex::new(None);
     cached_read(&CACHE, path, parse_installed_build)
 }
 
 fn parse_installed_build(text: Option<String>) -> (u64, String) {
-    let Some(text) = text else { return (0, "public".into()) };
-    let Ok(doc) = vdf::parse(&text) else { return (0, "public".into()) };
+    let Some(text) = text else {
+        return (0, "public".into());
+    };
+    let Ok(doc) = vdf::parse(&text) else {
+        return (0, "public".into());
+    };
     let app = doc.obj("AppState");
     let build = app.and_then(|a| a.u64("buildid")).unwrap_or(0);
-    let branch = app.and_then(|a| a.path(&["UserConfig"])).and_then(|u| u.str("BetaKey")).filter(|b| !b.is_empty()).unwrap_or("public").to_string();
+    let branch = app
+        .and_then(|a| a.path(&["UserConfig"]))
+        .and_then(|u| u.str("BetaKey"))
+        .filter(|b| !b.is_empty())
+        .unwrap_or("public")
+        .to_string();
     (build, branch)
 }
 
@@ -2626,15 +3363,21 @@ mod cached_read_tests {
 
     #[test]
     fn rereads_only_when_the_file_changes() {
-        static CACHE: std::sync::Mutex<Option<std::collections::HashMap<PathBuf, (Option<std::time::SystemTime>, u64, String)>>> = std::sync::Mutex::new(None);
+        static CACHE: std::sync::Mutex<
+            Option<
+                std::collections::HashMap<PathBuf, (Option<std::time::SystemTime>, u64, String)>,
+            >,
+        > = std::sync::Mutex::new(None);
         let dir = std::env::temp_dir().join(format!("sir-cached-read-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("a.acf");
         fs::write(&path, "one").unwrap();
-        let read = |calls: &mut u32| cached_read(&CACHE, &path, |t| {
-            *calls += 1;
-            t.unwrap_or_default()
-        });
+        let read = |calls: &mut u32| {
+            cached_read(&CACHE, &path, |t| {
+                *calls += 1;
+                t.unwrap_or_default()
+            })
+        };
         let mut calls = 0;
         assert_eq!(read(&mut calls), "one");
         assert_eq!(read(&mut calls), "one");

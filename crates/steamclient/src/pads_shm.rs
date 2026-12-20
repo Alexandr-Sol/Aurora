@@ -82,7 +82,9 @@ pub fn valid_mapping_name(name: &str) -> bool {
     let Some(rest) = name.strip_prefix(SHM_PREFIX) else {
         return false;
     };
-    !rest.is_empty() && rest.len() <= 128 && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    !rest.is_empty()
+        && rest.len() <= 128
+        && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
 #[repr(C)]
@@ -146,10 +148,18 @@ pub struct State {
 
 impl State {
     pub fn accel(&self) -> [f32; 3] {
-        [f32::from_bits(self.accel_bits[0]), f32::from_bits(self.accel_bits[1]), f32::from_bits(self.accel_bits[2])]
+        [
+            f32::from_bits(self.accel_bits[0]),
+            f32::from_bits(self.accel_bits[1]),
+            f32::from_bits(self.accel_bits[2]),
+        ]
     }
     pub fn gyro(&self) -> [f32; 3] {
-        [f32::from_bits(self.gyro_bits[0]), f32::from_bits(self.gyro_bits[1]), f32::from_bits(self.gyro_bits[2])]
+        [
+            f32::from_bits(self.gyro_bits[0]),
+            f32::from_bits(self.gyro_bits[1]),
+            f32::from_bits(self.gyro_bits[2]),
+        ]
     }
     pub fn set_motion(&mut self, accel: [f32; 3], gyro: [f32; 3]) {
         self.has_motion = true;
@@ -188,10 +198,26 @@ impl Default for PadCalibration {
 
 impl PadCalibration {
     pub fn clamped(mut self) -> Self {
-        self.left_deadzone = if self.left_deadzone.is_finite() { self.left_deadzone.clamp(0.0, 0.50) } else { 0.15 };
-        self.right_deadzone = if self.right_deadzone.is_finite() { self.right_deadzone.clamp(0.0, 0.50) } else { 0.15 };
-        self.trigger_threshold = if self.trigger_threshold.is_finite() { self.trigger_threshold.clamp(0.0, 0.50) } else { 0.10 };
-        self.gyro_sensitivity = if self.gyro_sensitivity.is_finite() { self.gyro_sensitivity.clamp(0.1, 4.0) } else { 1.0 };
+        self.left_deadzone = if self.left_deadzone.is_finite() {
+            self.left_deadzone.clamp(0.0, 0.50)
+        } else {
+            0.15
+        };
+        self.right_deadzone = if self.right_deadzone.is_finite() {
+            self.right_deadzone.clamp(0.0, 0.50)
+        } else {
+            0.15
+        };
+        self.trigger_threshold = if self.trigger_threshold.is_finite() {
+            self.trigger_threshold.clamp(0.0, 0.50)
+        } else {
+            0.10
+        };
+        self.gyro_sensitivity = if self.gyro_sensitivity.is_finite() {
+            self.gyro_sensitivity.clamp(0.1, 4.0)
+        } else {
+            1.0
+        };
         self
     }
 
@@ -251,8 +277,16 @@ impl PadCalibration {
             s.gyro_bits = [0; 3];
         } else if s.has_motion && (c.gyro_sensitivity - 1.0).abs() > f32::EPSILON {
             let g = s.gyro();
-            let scaled = [g[0] * c.gyro_sensitivity, g[1] * c.gyro_sensitivity, g[2] * c.gyro_sensitivity];
-            s.gyro_bits = [scaled[0].to_bits(), scaled[1].to_bits(), scaled[2].to_bits()];
+            let scaled = [
+                g[0] * c.gyro_sensitivity,
+                g[1] * c.gyro_sensitivity,
+                g[2] * c.gyro_sensitivity,
+            ];
+            s.gyro_bits = [
+                scaled[0].to_bits(),
+                scaled[1].to_bits(),
+                scaled[2].to_bits(),
+            ];
         }
         s.calibrated = true;
         s
@@ -285,7 +319,11 @@ pub fn apply_stick_deadzone(x: i16, y: i16, deadzone: f32) -> (i16, i16) {
 pub fn apply_trigger_f32(v: f32, threshold: f32) -> f32 {
     let th = threshold.clamp(0.0, 0.95);
     let v = v.clamp(0.0, 1.0);
-    if v <= th { 0.0 } else { ((v - th) / (1.0 - th)).clamp(0.0, 1.0) }
+    if v <= th {
+        0.0
+    } else {
+        ((v - th) / (1.0 - th)).clamp(0.0, 1.0)
+    }
 }
 
 pub fn apply_trigger_threshold(v: u8, threshold: f32) -> u8 {
@@ -303,10 +341,18 @@ pub fn swap_nintendo_buttons(buttons: u16) -> u16 {
     const X: u16 = 0x4000;
     const Y: u16 = 0x8000;
     let mut out = buttons & !(A | B | X | Y);
-    if buttons & A != 0 { out |= B; }
-    if buttons & B != 0 { out |= A; }
-    if buttons & X != 0 { out |= Y; }
-    if buttons & Y != 0 { out |= X; }
+    if buttons & A != 0 {
+        out |= B;
+    }
+    if buttons & B != 0 {
+        out |= A;
+    }
+    if buttons & X != 0 {
+        out |= Y;
+    }
+    if buttons & Y != 0 {
+        out |= X;
+    }
     out
 }
 
@@ -332,7 +378,10 @@ pub fn parse_family_mask(raw: Option<&str>) -> u32 {
 }
 
 pub fn steam_input_env_enabled(raw: Option<&str>) -> bool {
-    !matches!(raw.map(str::trim), Some("0" | "false" | "FALSE" | "off" | "OFF"))
+    !matches!(
+        raw.map(str::trim),
+        Some("0" | "false" | "FALSE" | "off" | "OFF")
+    )
 }
 
 fn pair(a: i16, b: i16) -> u32 {
@@ -349,16 +398,21 @@ impl Slot {
         let was_connected = self.connected.load(Ordering::Relaxed) != 0;
         if was_connected != s.is_some() || self.device_id.load(Ordering::Relaxed) != s0.device_id {
             let generation = self.rumble_generation().wrapping_add(1);
-            self.rumble.store(u64::from(generation) << 32, Ordering::Release);
+            self.rumble
+                .store(u64::from(generation) << 32, Ordering::Release);
         }
         self.device_id.store(s0.device_id, Ordering::Relaxed);
         self.connected.store(s.is_some() as u32, Ordering::Relaxed);
         self.packet.store(s0.packet, Ordering::Relaxed);
         self.buttons.store(s0.buttons as u32, Ordering::Relaxed);
-        self.triggers.store(s0.lt as u32 | (s0.rt as u32) << 8, Ordering::Relaxed);
+        self.triggers
+            .store(s0.lt as u32 | (s0.rt as u32) << 8, Ordering::Relaxed);
         self.left.store(pair(s0.lx, s0.ly), Ordering::Relaxed);
         self.right.store(pair(s0.rx, s0.ry), Ordering::Relaxed);
-        let flags = (s0.has_motion as u32) | ((s0.calibrated as u32) << 1) | ((s0.family as u32) << 8) | ((u32::from(s0.paddles) & 15) << 16);
+        let flags = (s0.has_motion as u32)
+            | ((s0.calibrated as u32) << 1)
+            | ((s0.family as u32) << 8)
+            | ((u32::from(s0.paddles) & 15) << 16);
         self.motion_flags.store(flags, Ordering::Relaxed);
         for i in 0..3 {
             self.accel[i].store(s0.accel_bits[i], Ordering::Relaxed);
@@ -376,7 +430,11 @@ impl Slot {
                 continue;
             }
             let connected = self.connected.load(Ordering::Relaxed) != 0;
-            let (t, l, r) = (self.triggers.load(Ordering::Relaxed), self.left.load(Ordering::Relaxed), self.right.load(Ordering::Relaxed));
+            let (t, l, r) = (
+                self.triggers.load(Ordering::Relaxed),
+                self.left.load(Ordering::Relaxed),
+                self.right.load(Ordering::Relaxed),
+            );
             let flags = self.motion_flags.load(Ordering::Relaxed);
             let s = State {
                 device_id: self.device_id.load(Ordering::Relaxed),
@@ -417,9 +475,12 @@ impl Slot {
 
     pub fn set_rumble_for(&self, generation: u32, low: u16, high: u16) {
         let motors = u64::from(low) | (u64::from(high) << 16);
-        let _ = self.rumble.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
-            ((current >> 32) as u32 == generation).then_some((u64::from(generation) << 32) | motors)
-        });
+        let _ = self
+            .rumble
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+                ((current >> 32) as u32 == generation)
+                    .then_some((u64::from(generation) << 32) | motors)
+            });
     }
 
     pub fn set_rumble(&self, low: u16, high: u16) {
@@ -433,13 +494,17 @@ impl Slot {
 }
 
 pub fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 impl Shared {
     /// The pads, if the app is still publishing them.
     pub fn live(&self) -> bool {
-        self.magic.load(Ordering::Acquire) == MAGIC && now_ms().saturating_sub(self.heartbeat.load(Ordering::Relaxed)) < STALE_MS
+        self.magic.load(Ordering::Acquire) == MAGIC
+            && now_ms().saturating_sub(self.heartbeat.load(Ordering::Relaxed)) < STALE_MS
     }
 }
 
@@ -465,9 +530,22 @@ mod win_shm {
 
     #[link(name = "kernel32")]
     unsafe extern "system" {
-        fn CreateFileMappingW(file: isize, attrs: *const c_void, protect: u32, size_hi: u32, size_lo: u32, name: *const u16) -> *mut c_void;
+        fn CreateFileMappingW(
+            file: isize,
+            attrs: *const c_void,
+            protect: u32,
+            size_hi: u32,
+            size_lo: u32,
+            name: *const u16,
+        ) -> *mut c_void;
         fn OpenFileMappingW(access: u32, inherit: i32, name: *const u16) -> *mut c_void;
-        fn MapViewOfFile(map: *mut c_void, access: u32, off_hi: u32, off_lo: u32, bytes: usize) -> *mut c_void;
+        fn MapViewOfFile(
+            map: *mut c_void,
+            access: u32,
+            off_hi: u32,
+            off_lo: u32,
+            bytes: usize,
+        ) -> *mut c_void;
         fn UnmapViewOfFile(view: *const c_void) -> i32;
         fn CloseHandle(h: *mut c_void) -> i32;
         fn GetLastError() -> u32;
@@ -507,7 +585,14 @@ mod win_shm {
             let size = std::mem::size_of::<Shared>();
             let (h, err) = unsafe {
                 SetLastError(0);
-                let h = CreateFileMappingW(-1, std::ptr::null(), PAGE_READWRITE, 0, size as u32, wide_name.as_ptr());
+                let h = CreateFileMappingW(
+                    -1,
+                    std::ptr::null(),
+                    PAGE_READWRITE,
+                    0,
+                    size as u32,
+                    wide_name.as_ptr(),
+                );
                 let err = GetLastError();
                 (h, err)
             };
@@ -525,7 +610,11 @@ mod win_shm {
             }
             let shared = unsafe { &*view };
             shared.magic.store(MAGIC, Ordering::Release);
-            Some(Self { handle: h, view, name: name.to_owned() })
+            Some(Self {
+                handle: h,
+                view,
+                name: name.to_owned(),
+            })
         }
 
         pub fn shared(&self) -> &Shared {
@@ -558,13 +647,17 @@ mod win_shm {
         }
         let wide_name = wide(name);
         let mut last_err = 0u32;
-        for (access, writable) in [(FILE_MAP_READ | FILE_MAP_WRITE, true), (FILE_MAP_READ, false)] {
+        for (access, writable) in [
+            (FILE_MAP_READ | FILE_MAP_WRITE, true),
+            (FILE_MAP_READ, false),
+        ] {
             let h = unsafe { OpenFileMappingW(access, 0, wide_name.as_ptr()) };
             if h.is_null() {
                 last_err = unsafe { GetLastError() };
                 continue;
             }
-            let view = unsafe { MapViewOfFile(h, access, 0, 0, std::mem::size_of::<Shared>()) } as *const Shared;
+            let view = unsafe { MapViewOfFile(h, access, 0, 0, std::mem::size_of::<Shared>()) }
+                as *const Shared;
             if view.is_null() {
                 last_err = unsafe { GetLastError() };
                 unsafe { CloseHandle(h) };
@@ -611,7 +704,18 @@ mod tests {
     fn slot_round_trip() {
         let slot: Slot = unsafe { std::mem::zeroed() };
         assert_eq!(slot.read(), None);
-        let s = State { device_id: 73, packet: 7, buttons: 0x1000 | GUIDE, lt: 255, rt: 1, lx: -32768, ly: 32767, rx: -1, ry: 0, ..Default::default() };
+        let s = State {
+            device_id: 73,
+            packet: 7,
+            buttons: 0x1000 | GUIDE,
+            lt: 255,
+            rt: 1,
+            lx: -32768,
+            ly: 32767,
+            rx: -1,
+            ry: 0,
+            ..Default::default()
+        };
         slot.write(Some(s));
         assert_eq!(slot.read(), Some(s));
         let original = slot.rumble_generation();
@@ -632,8 +736,14 @@ mod tests {
 
     #[test]
     fn shared_pads_fill_free_slots() {
-        assert_eq!(seats([true, false, false, false], &[2]), [None, Some(2), None, None]);
-        assert_eq!(seats([false, true, false, true], &[0, 1, 3]), [Some(0), None, Some(1), None]);
+        assert_eq!(
+            seats([true, false, false, false], &[2]),
+            [None, Some(2), None, None]
+        );
+        assert_eq!(
+            seats([false, true, false, true], &[0, 1, 3]),
+            [Some(0), None, Some(1), None]
+        );
         assert_eq!(seats([true; 4], &[0]), [None; 4]);
     }
 
@@ -642,9 +752,15 @@ mod tests {
         let n1 = new_mapping_name(4242);
         let n2 = new_mapping_name(4242);
         assert_ne!(n1, n2, "random 128-bit suffix must differ across calls");
-        let suffix = n1.strip_prefix("Local\\sir-pads-4242-").expect("expected Local\\sir-pads-<pid>-<hex>");
+        let suffix = n1
+            .strip_prefix("Local\\sir-pads-4242-")
+            .expect("expected Local\\sir-pads-<pid>-<hex>");
         assert_eq!(suffix.len(), 32);
-        assert!(suffix.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
+        assert!(
+            suffix
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        );
         assert!(valid_mapping_name(&n1));
         assert!(valid_mapping_name("Local\\sir-pads-test-1234"));
 
@@ -670,8 +786,21 @@ mod tests {
 
         #[link(name = "kernel32")]
         unsafe extern "system" {
-            fn CreateFileMappingW(file: isize, attrs: *const c_void, protect: u32, size_hi: u32, size_lo: u32, name: *const u16) -> *mut c_void;
-            fn MapViewOfFile(map: *mut c_void, access: u32, off_hi: u32, off_lo: u32, bytes: usize) -> *mut c_void;
+            fn CreateFileMappingW(
+                file: isize,
+                attrs: *const c_void,
+                protect: u32,
+                size_hi: u32,
+                size_lo: u32,
+                name: *const u16,
+            ) -> *mut c_void;
+            fn MapViewOfFile(
+                map: *mut c_void,
+                access: u32,
+                off_hi: u32,
+                off_lo: u32,
+                bytes: usize,
+            ) -> *mut c_void;
             fn UnmapViewOfFile(view: *const c_void) -> i32;
             fn CloseHandle(h: *mut c_void) -> i32;
         }
@@ -679,7 +808,16 @@ mod tests {
         let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain([0]).collect() };
         let squat_name = format!("Local\\sir-pads-squat-{}", std::process::id());
         let size = std::mem::size_of::<Shared>();
-        let squatter = unsafe { CreateFileMappingW(-1, std::ptr::null(), 0x04, 0, size as u32, wide(&squat_name).as_ptr()) };
+        let squatter = unsafe {
+            CreateFileMappingW(
+                -1,
+                std::ptr::null(),
+                0x04,
+                0,
+                size as u32,
+                wide(&squat_name).as_ptr(),
+            )
+        };
         assert!(!squatter.is_null());
         let squatter_view = unsafe { MapViewOfFile(squatter, 0xF001F, 0, 0, size) } as *mut Shared;
         assert!(!squatter_view.is_null());
@@ -687,7 +825,10 @@ mod tests {
 
         // Pre-squatted mapping must fail closed and leave squatter's mapping untouched.
         assert!(Shm::create_named(&squat_name).is_none());
-        assert_eq!(unsafe { (*squatter_view).magic.load(Ordering::SeqCst) }, 0xDEAD_BEEF);
+        assert_eq!(
+            unsafe { (*squatter_view).magic.load(Ordering::SeqCst) },
+            0xDEAD_BEEF
+        );
 
         unsafe {
             UnmapViewOfFile(squatter_view.cast());
@@ -701,7 +842,8 @@ mod tests {
         // Random Shm::create() round-trips through open_shm.
         let rand_shm = Shm::create().expect("random Shm::create");
         assert!(valid_mapping_name(rand_shm.name()));
-        let opened = open_shm_with_error(rand_shm.name()).expect("open_shm accepts valid Local\\sir-pads- name");
+        let opened = open_shm_with_error(rand_shm.name())
+            .expect("open_shm accepts valid Local\\sir-pads- name");
         assert!(opened.writable);
         assert_eq!(opened.shared.magic.load(Ordering::Acquire), MAGIC);
 
@@ -712,7 +854,11 @@ mod tests {
     #[test]
     fn slot_motion_round_trip() {
         let slot: Slot = unsafe { std::mem::zeroed() };
-        let mut s = State { packet: 7, buttons: 0x1000, ..Default::default() };
+        let mut s = State {
+            packet: 7,
+            buttons: 0x1000,
+            ..Default::default()
+        };
         s.set_motion([0.0, 9.80665, 0.5], [0.25, -0.5, 1.0]);
         slot.write(Some(s));
         let got = slot.read().expect("slot should be connected");
@@ -745,7 +891,7 @@ mod tests {
         // Apply swaps A/B and X/Y, zeros inside deadzone/trigger threshold, strips motion when disabled.
         let mut raw = State {
             buttons: 0x1000 | 0x4000 | 0x0010, // A | X | START
-            lx: 4000, // ~0.122 < 0.25 deadzone -> 0
+            lx: 4000,                          // ~0.122 < 0.25 deadzone -> 0
             ly: 0,
             rx: 32767,
             ry: 0,
@@ -773,8 +919,14 @@ mod tests {
         assert!(!steam_input_env_enabled(Some("0")));
         assert!(!steam_input_env_enabled(Some("false")));
         assert_eq!(parse_family_mask(None), FAMILY_ALL);
-        assert_eq!(parse_family_mask(Some("0x6")), FAMILY_PLAYSTATION | FAMILY_SWITCH_PRO);
-        assert_eq!(parse_family_mask(Some("5")), FAMILY_XBOX | FAMILY_SWITCH_PRO);
+        assert_eq!(
+            parse_family_mask(Some("0x6")),
+            FAMILY_PLAYSTATION | FAMILY_SWITCH_PRO
+        );
+        assert_eq!(
+            parse_family_mask(Some("5")),
+            FAMILY_XBOX | FAMILY_SWITCH_PRO
+        );
         assert!(family_allowed(FAMILY_PLAYSTATION, SLOT_FAMILY_PLAYSTATION));
         assert!(!family_allowed(FAMILY_PLAYSTATION, SLOT_FAMILY_XBOX));
         assert!(!family_allowed(FAMILY_PLAYSTATION, SLOT_FAMILY_SWITCH_PRO));

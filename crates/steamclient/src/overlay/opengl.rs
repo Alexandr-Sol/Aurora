@@ -14,8 +14,8 @@ use crate::overlay::wire::VERTEX_SIZE;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::ffi::{CString, c_char, c_int, c_uint, c_void};
-use std::sync::{LazyLock, Mutex};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{LazyLock, Mutex};
 use windows::Win32::Foundation::{HMODULE, HWND, RECT};
 use windows::Win32::Graphics::Gdi::{HDC, WindowFromDC};
 use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
@@ -64,14 +64,24 @@ pub fn install_if_loaded() -> bool {
         let mut table = Vec::new();
         let mut skip = vec![opengl32];
         if let Some(p) = GetProcAddress(opengl32, s!("wglSwapBuffers")) {
-            REAL_WGL_SWAP.compare_exchange(0, p as usize, Ordering::AcqRel, Ordering::Acquire).ok();
-            table.push((REAL_WGL_SWAP.load(Ordering::Acquire), hook_wgl_swap_buffers as *const () as usize));
+            REAL_WGL_SWAP
+                .compare_exchange(0, p as usize, Ordering::AcqRel, Ordering::Acquire)
+                .ok();
+            table.push((
+                REAL_WGL_SWAP.load(Ordering::Acquire),
+                hook_wgl_swap_buffers as *const () as usize,
+            ));
         }
         if let Ok(gdi32) = GetModuleHandleW(w!("gdi32.dll")) {
             skip.push(gdi32);
             if let Some(p) = GetProcAddress(gdi32, s!("SwapBuffers")) {
-                REAL_GDI_SWAP.compare_exchange(0, p as usize, Ordering::AcqRel, Ordering::Acquire).ok();
-                table.push((REAL_GDI_SWAP.load(Ordering::Acquire), hook_gdi_swap_buffers as *const () as usize));
+                REAL_GDI_SWAP
+                    .compare_exchange(0, p as usize, Ordering::AcqRel, Ordering::Acquire)
+                    .ok();
+                table.push((
+                    REAL_GDI_SWAP.load(Ordering::Acquire),
+                    hook_gdi_swap_buffers as *const () as usize,
+                ));
             }
         }
         if let Some(p) = GetProcAddress(opengl32, s!("wglDeleteContext")) {
@@ -99,13 +109,16 @@ unsafe extern "system" fn hook_gdi_swap_buffers(hdc: *mut c_void) -> BOOL {
 }
 
 unsafe extern "system" fn hook_delete_context(ctx: *mut c_void) -> BOOL {
-    let real: unsafe extern "system" fn(*mut c_void) -> BOOL = unsafe { std::mem::transmute(REAL_DELETE_CTX.load(Ordering::Acquire)) };
+    let real: unsafe extern "system" fn(*mut c_void) -> BOOL =
+        unsafe { std::mem::transmute(REAL_DELETE_CTX.load(Ordering::Acquire)) };
     let mut cache = RENDERERS.lock().unwrap_or_else(|e| e.into_inner());
     if ctx == unsafe { current_gl_context() } {
         cache.contexts.remove(&(ctx as usize));
     }
     let deleted = unsafe { real(ctx) };
-    if deleted.as_bool() { cache.contexts.remove(&(ctx as usize)); }
+    if deleted.as_bool() {
+        cache.contexts.remove(&(ctx as usize));
+    }
     deleted
 }
 
@@ -143,55 +156,89 @@ unsafe fn swap_inner(hdc: *mut c_void) {
     if unsafe { GetClientRect(hwnd, &mut rect) }.is_err() {
         return;
     }
-    let size = ((rect.right - rect.left).max(0) as u32, (rect.bottom - rect.top).max(0) as u32);
+    let size = (
+        (rect.right - rect.left).max(0) as u32,
+        (rect.bottom - rect.top).max(0) as u32,
+    );
     if size.0 == 0 || size.1 == 0 {
         return;
     }
 
-    let Ok(mut cache) = RENDERERS.lock() else { return };
-    if !util::claim_backend(Backend::OpenGl) { return; }
+    let Ok(mut cache) = RENDERERS.lock() else {
+        return;
+    };
+    if !util::claim_backend(Backend::OpenGl) {
+        return;
+    }
     super::input::attach(hwnd);
-    if !shared::with(|s| s.hooked) { super::hooked(size); }
-    if shared::with(|s| s.size != size) { super::resized(size); }
+    if !shared::with(|s| s.hooked) {
+        super::hooked(size);
+    }
+    if shared::with(|s| s.size != size) {
+        super::resized(size);
+    }
     let (ops, frame) = shared::take_for_present();
     let key = ctx as usize;
     let Renderers { contexts, textures } = &mut *cache;
     for op in ops {
-        let id = match &op { TexOp::Set(t) => t.id, TexOp::Free(id) => *id };
+        let id = match &op {
+            TexOp::Set(t) => t.id,
+            TexOp::Free(id) => *id,
+        };
         for (&context, r) in contexts.iter_mut() {
-            if context != key { r.dirty.insert(id); }
+            if context != key {
+                r.dirty.insert(id);
+            }
         }
         match &op {
-            TexOp::Free(id) => { textures.remove(id); }
+            TexOp::Free(id) => {
+                textures.remove(id);
+            }
             TexOp::Set(t) if util::validate_tex_rgba(t.size, t.rgba.len()).is_some() => {
-                if let Some([x,y]) = t.pos {
+                if let Some([x, y]) = t.pos {
                     if let Some(full) = textures.get_mut(&id)
-                        && util::validate_tex_subrect([x,y], t.size, full.size) {
+                        && util::validate_tex_subrect([x, y], t.size, full.size)
+                    {
                         full.linear = t.linear;
-                        for (row, bytes) in t.rgba.chunks_exact(t.size[0] as usize * 4).enumerate() {
-                            let offset = ((y as usize + row) * full.size[0] as usize + x as usize) * 4;
-                            full.rgba[offset..offset+bytes.len()].copy_from_slice(bytes);
+                        for (row, bytes) in t.rgba.chunks_exact(t.size[0] as usize * 4).enumerate()
+                        {
+                            let offset =
+                                ((y as usize + row) * full.size[0] as usize + x as usize) * 4;
+                            full.rgba[offset..offset + bytes.len()].copy_from_slice(bytes);
                         }
                     }
-                } else { textures.insert(id, t.clone()); }
+                } else {
+                    textures.insert(id, t.clone());
+                }
             }
             _ => {}
         }
         if let Some(r) = contexts.get_mut(&key) {
-            if !r.dirty.contains(&id) { unsafe { r.apply(op) }; }
+            if !r.dirty.contains(&id) {
+                unsafe { r.apply(op) };
+            }
         }
     }
-    if frame.as_ref().is_none_or(|f| f.meshes.is_empty()) { return; }
+    if frame.as_ref().is_none_or(|f| f.meshes.is_empty()) {
+        return;
+    }
     if !contexts.contains_key(&key) {
-        if contexts.len() >= 8 { return; }
-        let Ok(mut renderer) = (unsafe { GlRenderer::new(key, hwnd, size) }) else { return };
+        if contexts.len() >= 8 {
+            return;
+        }
+        let Ok(mut renderer) = (unsafe { GlRenderer::new(key, hwnd, size) }) else {
+            return;
+        };
         renderer.dirty.extend(textures.keys().copied());
         contexts.insert(key, renderer);
     }
     let r = contexts.get_mut(&key).unwrap();
     r.size = size;
     for id in std::mem::take(&mut r.dirty) {
-        let op = textures.get(&id).cloned().map_or(TexOp::Free(id), TexOp::Set);
+        let op = textures
+            .get(&id)
+            .cloned()
+            .map_or(TexOp::Free(id), TexOp::Set);
         unsafe { r.apply(op) };
     }
     if let Some(frame) = frame.filter(|f| !f.meshes.is_empty()) {
@@ -274,8 +321,28 @@ struct GlFns {
     delete_textures: unsafe extern "system" fn(c_int, *const c_uint),
     bind_texture: unsafe extern "system" fn(c_uint, c_uint),
     tex_parameteri: unsafe extern "system" fn(c_uint, c_uint, c_int),
-    tex_image_2d: unsafe extern "system" fn(c_uint, c_int, c_int, c_int, c_int, c_int, c_uint, c_uint, *const c_void),
-    tex_sub_image_2d: unsafe extern "system" fn(c_uint, c_int, c_int, c_int, c_int, c_int, c_uint, c_uint, *const c_void),
+    tex_image_2d: unsafe extern "system" fn(
+        c_uint,
+        c_int,
+        c_int,
+        c_int,
+        c_int,
+        c_int,
+        c_uint,
+        c_uint,
+        *const c_void,
+    ),
+    tex_sub_image_2d: unsafe extern "system" fn(
+        c_uint,
+        c_int,
+        c_int,
+        c_int,
+        c_int,
+        c_int,
+        c_uint,
+        c_uint,
+        *const c_void,
+    ),
     pixel_storei: unsafe extern "system" fn(c_uint, c_int),
     draw_elements: unsafe extern "system" fn(c_uint, c_int, c_uint, *const c_void),
     active_texture: unsafe extern "system" fn(c_uint),
@@ -301,7 +368,8 @@ struct GlFns {
     bind_buffer: unsafe extern "system" fn(c_uint, c_uint),
     buffer_data: unsafe extern "system" fn(c_uint, isize, *const c_void, c_uint),
     enable_vertex_attrib_array: unsafe extern "system" fn(c_uint),
-    vertex_attrib_pointer: unsafe extern "system" fn(c_uint, c_int, c_uint, u8, c_int, *const c_void),
+    vertex_attrib_pointer:
+        unsafe extern "system" fn(c_uint, c_int, c_uint, u8, c_int, *const c_void),
     // Optional (GL 3.0+ / 3.3+)
     gen_vertex_arrays: Option<unsafe extern "system" fn(c_int, *mut c_uint)>,
     delete_vertex_arrays: Option<unsafe extern "system" fn(c_int, *const c_uint)>,
@@ -325,7 +393,9 @@ unsafe fn gl_proc(name: &str) -> Option<*mut c_void> {
     }
     let m = OPENGL_MODULE.load(Ordering::Acquire);
     if m != 0 {
-        if let Some(p) = unsafe { GetProcAddress(HMODULE(m as *mut c_void), PCSTR(cstr.as_ptr() as *const u8)) } {
+        if let Some(p) =
+            unsafe { GetProcAddress(HMODULE(m as *mut c_void), PCSTR(cstr.as_ptr() as *const u8)) }
+        {
             return Some(p as *mut c_void);
         }
     }
@@ -468,11 +538,17 @@ unsafe impl Send for GlRenderer {}
 
 impl Drop for GlRenderer {
     fn drop(&mut self) {
-        if unsafe { current_gl_context() } as usize != self.hglrc { return; }
+        if unsafe { current_gl_context() } as usize != self.hglrc {
+            return;
+        }
         unsafe {
-            for tex in self.textures.values() { (self.gl.delete_textures)(1, &tex.id); }
+            for tex in self.textures.values() {
+                (self.gl.delete_textures)(1, &tex.id);
+            }
             (self.gl.delete_buffers)(2, [self.vbo, self.ebo].as_ptr());
-            if let Some(delete) = self.gl.delete_vertex_arrays { delete(1, &self.vao); }
+            if let Some(delete) = self.gl.delete_vertex_arrays {
+                delete(1, &self.vao);
+            }
             (self.gl.delete_program)(self.program);
         }
     }
@@ -608,7 +684,17 @@ impl GlRenderer {
                                 (gl.bind_texture)(GL_TEXTURE_2D, tex.id);
                                 (gl.tex_parameteri)(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
                                 (gl.tex_parameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
-                                (gl.tex_sub_image_2d)(GL_TEXTURE_2D, 0, x as c_int, y as c_int, w as c_int, h as c_int, GL_RGBA, GL_UNSIGNED_BYTE, t.rgba.as_ptr().cast());
+                                (gl.tex_sub_image_2d)(
+                                    GL_TEXTURE_2D,
+                                    0,
+                                    x as c_int,
+                                    y as c_int,
+                                    w as c_int,
+                                    h as c_int,
+                                    GL_RGBA,
+                                    GL_UNSIGNED_BYTE,
+                                    t.rgba.as_ptr().cast(),
+                                );
                             }
                         }
                     }
@@ -625,8 +711,25 @@ impl GlRenderer {
                         (gl.tex_parameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
                         (gl.tex_parameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
                         (gl.tex_parameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-                        (gl.tex_image_2d)(GL_TEXTURE_2D, 0, GL_RGBA as c_int, w as c_int, h as c_int, 0, GL_RGBA, GL_UNSIGNED_BYTE, t.rgba.as_ptr().cast());
-                        self.textures.insert(t.id, GlTex { id: gl_id, size: t.size, linear: t.linear });
+                        (gl.tex_image_2d)(
+                            GL_TEXTURE_2D,
+                            0,
+                            GL_RGBA as c_int,
+                            w as c_int,
+                            h as c_int,
+                            0,
+                            GL_RGBA,
+                            GL_UNSIGNED_BYTE,
+                            t.rgba.as_ptr().cast(),
+                        );
+                        self.textures.insert(
+                            t.id,
+                            GlTex {
+                                id: gl_id,
+                                size: t.size,
+                                linear: t.linear,
+                            },
+                        );
                     }
                 }
 
@@ -708,7 +811,12 @@ impl GlRenderer {
             }
             (gl.enable)(GL_BLEND);
             (gl.blend_equation_separate)(GL_FUNC_ADD, GL_FUNC_ADD);
-            (gl.blend_func_separate)(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE_MINUS_DST_ALPHA, GL_ONE);
+            (gl.blend_func_separate)(
+                GL_ONE,
+                GL_ONE_MINUS_SRC_ALPHA,
+                GL_ONE_MINUS_DST_ALPHA,
+                GL_ONE,
+            );
             (gl.enable)(GL_SCISSOR_TEST);
             (gl.disable)(GL_DEPTH_TEST);
             (gl.disable)(GL_STENCIL_TEST);
@@ -720,7 +828,11 @@ impl GlRenderer {
             let ppp = frame.pixels_per_point.max(0.1);
             (gl.viewport)(0, 0, w, h);
             (gl.use_program)(self.program);
-            (gl.uniform2f)(self.u_screen, self.size.0 as f32 / ppp, self.size.1 as f32 / ppp);
+            (gl.uniform2f)(
+                self.u_screen,
+                self.size.0 as f32 / ppp,
+                self.size.1 as f32 / ppp,
+            );
             (gl.uniform1i)(self.u_tex, 0);
 
             if let Some(bind_vao) = gl.bind_vertex_array {
@@ -729,25 +841,65 @@ impl GlRenderer {
             (gl.bind_buffer)(GL_ARRAY_BUFFER, self.vbo);
             (gl.bind_buffer)(GL_ELEMENT_ARRAY_BUFFER, self.ebo);
             (gl.enable_vertex_attrib_array)(self.a_pos);
-            (gl.vertex_attrib_pointer)(self.a_pos, 2, GL_FLOAT, GL_FALSE, VERTEX_SIZE as c_int, std::ptr::null());
+            (gl.vertex_attrib_pointer)(
+                self.a_pos,
+                2,
+                GL_FLOAT,
+                GL_FALSE,
+                VERTEX_SIZE as c_int,
+                std::ptr::null(),
+            );
             (gl.enable_vertex_attrib_array)(self.a_uv);
-            (gl.vertex_attrib_pointer)(self.a_uv, 2, GL_FLOAT, GL_FALSE, VERTEX_SIZE as c_int, 8usize as *const c_void);
+            (gl.vertex_attrib_pointer)(
+                self.a_uv,
+                2,
+                GL_FLOAT,
+                GL_FALSE,
+                VERTEX_SIZE as c_int,
+                8usize as *const c_void,
+            );
             (gl.enable_vertex_attrib_array)(self.a_col);
-            (gl.vertex_attrib_pointer)(self.a_col, 4, GL_UNSIGNED_BYTE, 1, VERTEX_SIZE as c_int, 16usize as *const c_void);
+            (gl.vertex_attrib_pointer)(
+                self.a_col,
+                4,
+                GL_UNSIGNED_BYTE,
+                1,
+                VERTEX_SIZE as c_int,
+                16usize as *const c_void,
+            );
 
             for m in &frame.meshes {
                 if m.indices.is_empty() || m.vertices.is_empty() {
                     continue;
                 }
-                let Some([sx, sy, sw, sh]) = util::gl_scissor_rect(m.clip, ppp, self.size.0, self.size.1) else {
+                let Some([sx, sy, sw, sh]) =
+                    util::gl_scissor_rect(m.clip, ppp, self.size.0, self.size.1)
+                else {
                     continue;
                 };
-                let Some(tex) = self.textures.get(&m.texture) else { continue };
+                let Some(tex) = self.textures.get(&m.texture) else {
+                    continue;
+                };
                 (gl.scissor)(sx, sy, sw, sh);
                 (gl.bind_texture)(GL_TEXTURE_2D, tex.id);
-                (gl.buffer_data)(GL_ARRAY_BUFFER, m.vertices.len() as isize, m.vertices.as_ptr().cast(), GL_STREAM_DRAW);
-                (gl.buffer_data)(GL_ELEMENT_ARRAY_BUFFER, (m.indices.len() * 4) as isize, m.indices.as_ptr().cast(), GL_STREAM_DRAW);
-                (gl.draw_elements)(GL_TRIANGLES, m.indices.len() as c_int, GL_UNSIGNED_INT, std::ptr::null());
+                (gl.buffer_data)(
+                    GL_ARRAY_BUFFER,
+                    m.vertices.len() as isize,
+                    m.vertices.as_ptr().cast(),
+                    GL_STREAM_DRAW,
+                );
+                (gl.buffer_data)(
+                    GL_ELEMENT_ARRAY_BUFFER,
+                    (m.indices.len() * 4) as isize,
+                    m.indices.as_ptr().cast(),
+                    GL_STREAM_DRAW,
+                );
+                (gl.draw_elements)(
+                    GL_TRIANGLES,
+                    m.indices.len() as c_int,
+                    GL_UNSIGNED_INT,
+                    std::ptr::null(),
+                );
             }
 
             // Restore GL state.
@@ -767,10 +919,20 @@ impl GlRenderer {
                 bind_fbo(GL_READ_FRAMEBUFFER, prev_read_fbo as c_uint);
             }
             (gl.viewport)(prev_vp[0], prev_vp[1], prev_vp[2], prev_vp[3]);
-            (gl.scissor)(prev_scissor[0], prev_scissor[1], prev_scissor[2], prev_scissor[3]);
+            (gl.scissor)(
+                prev_scissor[0],
+                prev_scissor[1],
+                prev_scissor[2],
+                prev_scissor[3],
+            );
             (gl.polygon_mode)(GL_FRONT_AND_BACK, prev_poly[0] as c_uint);
             (gl.blend_equation_separate)(prev_eq_rgb as c_uint, prev_eq_a as c_uint);
-            (gl.blend_func_separate)(prev_src_rgb as c_uint, prev_dst_rgb as c_uint, prev_src_a as c_uint, prev_dst_a as c_uint);
+            (gl.blend_func_separate)(
+                prev_src_rgb as c_uint,
+                prev_dst_rgb as c_uint,
+                prev_src_a as c_uint,
+                prev_dst_a as c_uint,
+            );
             let restore_cap = |cap, on| {
                 if on {
                     (gl.enable)(cap);

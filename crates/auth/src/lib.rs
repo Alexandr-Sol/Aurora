@@ -81,7 +81,10 @@ impl std::fmt::Debug for Tokens {
             .field("steam_id", &self.steam_id)
             .field("refresh_token", &"[REDACTED]")
             .field("access_token", &"[REDACTED]")
-            .field("guard_data", &self.guard_data.as_ref().map(|_| "[REDACTED]"))
+            .field(
+                "guard_data",
+                &self.guard_data.as_ref().map(|_| "[REDACTED]"),
+            )
             .finish()
     }
 }
@@ -123,7 +126,11 @@ pub async fn begin_qr(conn: &Connection, device: &Device) -> Result<PendingAuth>
         request_id: resp.request_id().to_vec(),
         steam_id: 0,
         interval: poll_interval(resp.interval()),
-        guards: resp.allowed_confirmations.iter().filter_map(Guard::from_proto).collect(),
+        guards: resp
+            .allowed_confirmations
+            .iter()
+            .filter_map(Guard::from_proto)
+            .collect(),
         challenge_url: Some(resp.challenge_url().to_string()),
     })
 }
@@ -200,7 +207,11 @@ pub async fn begin(
         request_id: resp.request_id().to_vec(),
         steam_id: resp.steamid(),
         interval: poll_interval(resp.interval()),
-        guards: resp.allowed_confirmations.iter().filter_map(Guard::from_proto).collect(),
+        guards: resp
+            .allowed_confirmations
+            .iter()
+            .filter_map(Guard::from_proto)
+            .collect(),
         challenge_url: None,
     })
 }
@@ -288,7 +299,11 @@ impl PendingAuth {
             return Ok(None);
         }
         // QR logins learn the SteamID from the token itself.
-        let steam_id = if self.steam_id != 0 { self.steam_id } else { steam_id_from_jwt(r.refresh_token()).unwrap_or(0) };
+        let steam_id = if self.steam_id != 0 {
+            self.steam_id
+        } else {
+            steam_id_from_jwt(r.refresh_token()).unwrap_or(0)
+        };
         Ok(Some(Tokens {
             account_name: r.account_name().to_string(),
             steam_id,
@@ -330,7 +345,8 @@ mod tests {
     #[test]
     fn reads_sub_from_jwt() {
         use base64::Engine;
-        let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(r#"{"iss":"steam","sub":"76561197960287930","aud":["client"]}"#);
+        let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(r#"{"iss":"steam","sub":"76561197960287930","aud":["client"]}"#);
         let token = format!("eyJhbGciOiJFZERTQSJ9.{payload}.sig");
         assert_eq!(super::steam_id_from_jwt(&token), Some(76561197960287930));
     }
@@ -353,8 +369,17 @@ mod tests {
         let dbg = format!("{t:?}");
         assert!(dbg.contains("alice"));
         assert!(dbg.contains("76561197960287930"));
-        assert!(!dbg.contains("secret_refresh_jwt"), "refresh_token leaked in Debug: {dbg}");
-        assert!(!dbg.contains("secret_access_jwt"), "access_token leaked in Debug: {dbg}");
-        assert!(!dbg.contains("secret_guard_blob"), "guard_data leaked in Debug: {dbg}");
+        assert!(
+            !dbg.contains("secret_refresh_jwt"),
+            "refresh_token leaked in Debug: {dbg}"
+        );
+        assert!(
+            !dbg.contains("secret_access_jwt"),
+            "access_token leaked in Debug: {dbg}"
+        );
+        assert!(
+            !dbg.contains("secret_guard_blob"),
+            "guard_data leaked in Debug: {dbg}"
+        );
     }
 }

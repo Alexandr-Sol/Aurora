@@ -2,7 +2,10 @@
 //! has (`Player.GetProfileCustomization`), plus what their slots point at:
 //! workshop files and screenshots, the favorite group, and achievements.
 
-use model::{AppId, Showcase, ShowcaseAchievement, ShowcaseFile, ShowcaseGame, ShowcaseGroup, ShowcaseSlot, SteamId, showcase as kind};
+use model::{
+    AppId, Showcase, ShowcaseAchievement, ShowcaseFile, ShowcaseGame, ShowcaseGroup, ShowcaseSlot,
+    SteamId, showcase as kind,
+};
 use net::Connection;
 use proto::*;
 use std::collections::{BTreeSet, HashMap};
@@ -11,11 +14,19 @@ const CLAN_BASE: u64 = 103582791429521408;
 /// Games whose achievements are looked up per profile.
 const MAX_GAMES: usize = 8;
 
-pub async fn load(conn: &Connection, steam_id: SteamId, language: &str) -> Result<Vec<Showcase>, String> {
+pub async fn load(
+    conn: &Connection,
+    steam_id: SteamId,
+    language: &str,
+) -> Result<Vec<Showcase>, String> {
     let r: CPlayerGetProfileCustomizationResponse = conn
         .call(
             "Player.GetProfileCustomization#1",
-            &CPlayerGetProfileCustomizationRequest { steamid: Some(steam_id), include_inactive_customizations: Some(false), include_purchased_customizations: Some(false) },
+            &CPlayerGetProfileCustomizationRequest {
+                steamid: Some(steam_id),
+                include_inactive_customizations: Some(false),
+                include_purchased_customizations: Some(false),
+            },
         )
         .await
         .map_err(|e| e.to_string())?;
@@ -31,7 +42,10 @@ pub async fn load(conn: &Connection, steam_id: SteamId, language: &str) -> Resul
                 .iter()
                 .map(|s| ShowcaseSlot {
                     app_id: s.appid(),
-                    file: (s.publishedfileid() != 0).then(|| ShowcaseFile { id: s.publishedfileid(), ..Default::default() }),
+                    file: (s.publishedfileid() != 0).then(|| ShowcaseFile {
+                        id: s.publishedfileid(),
+                        ..Default::default()
+                    }),
                     asset_id: s.item_assetid(),
                     context_id: s.item_contextid(),
                     title: s.title().to_string(),
@@ -48,24 +62,54 @@ pub async fn load(conn: &Connection, steam_id: SteamId, language: &str) -> Resul
         .collect();
 
     // Files: screenshots, artwork, workshop items, guides.
-    let ids: Vec<u64> = list.iter().flat_map(|s| s.slots.iter().filter_map(|x| x.file.as_ref().map(|f| f.id))).collect::<BTreeSet<_>>().into_iter().collect();
+    let ids: Vec<u64> = list
+        .iter()
+        .flat_map(|s| s.slots.iter().filter_map(|x| x.file.as_ref().map(|f| f.id)))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
     if !ids.is_empty() {
-        let req = CPublishedFileGetDetailsRequest { publishedfileids: ids, short_description: Some(true), ..Default::default() };
-        match conn.call::<_, CPublishedFileGetDetailsResponse>("PublishedFile.GetDetails#1", &req).await {
+        let req = CPublishedFileGetDetailsRequest {
+            publishedfileids: ids,
+            short_description: Some(true),
+            ..Default::default()
+        };
+        match conn
+            .call::<_, CPublishedFileGetDetailsResponse>("PublishedFile.GetDetails#1", &req)
+            .await
+        {
             Ok(d) => {
-                let found: HashMap<u64, &PublishedFileDetails> = d.publishedfiledetails.iter().filter(|f| f.result() == 1).map(|f| (f.publishedfileid(), f)).collect();
+                let found: HashMap<u64, &PublishedFileDetails> = d
+                    .publishedfiledetails
+                    .iter()
+                    .filter(|f| f.result() == 1)
+                    .map(|f| (f.publishedfileid(), f))
+                    .collect();
                 for s in list.iter_mut() {
                     // Artwork and screenshots: the picture itself at its own
                     // shape (and still animated), fit to the showcase width
                     // like Steam's page; other files: their preview.
-                    let full = matches!(s.kind, kind::ARTWORK | kind::SINGLE_ARTWORK | kind::SCREENSHOTS);
+                    let full = matches!(
+                        s.kind,
+                        kind::ARTWORK | kind::SINGLE_ARTWORK | kind::SCREENSHOTS
+                    );
                     for slot in s.slots.iter_mut() {
-                        let Some(file) = slot.file.as_mut() else { continue };
+                        let Some(file) = slot.file.as_mut() else {
+                            continue;
+                        };
                         if let Some(d) = found.get(&file.id) {
                             file.title = d.title().to_string();
                             file.app_id = d.consumer_appid();
-                            let fitted = full.then(|| d.file_url()).filter(|u| u.starts_with("https://")).map(fit_width);
-                            file.image = fitted.or_else(|| [d.preview_url(), d.file_url()].into_iter().find(|u| u.starts_with("https://")).map(String::from));
+                            let fitted = full
+                                .then(|| d.file_url())
+                                .filter(|u| u.starts_with("https://"))
+                                .map(fit_width);
+                            file.image = fitted.or_else(|| {
+                                [d.preview_url(), d.file_url()]
+                                    .into_iter()
+                                    .find(|u| u.starts_with("https://"))
+                                    .map(String::from)
+                            });
                         }
                     }
                 }
@@ -84,7 +128,13 @@ pub async fn load(conn: &Connection, steam_id: SteamId, language: &str) -> Resul
     // Achievements: favorite game, achievement and completionist showcases.
     let mut apps: Vec<AppId> = Vec::new();
     for s in &list {
-        if matches!(s.kind, kind::FAVORITE_GAME | kind::RARE_ACHIEVEMENTS | kind::ACHIEVEMENTS | kind::COMPLETIONIST) {
+        if matches!(
+            s.kind,
+            kind::FAVORITE_GAME
+                | kind::RARE_ACHIEVEMENTS
+                | kind::ACHIEVEMENTS
+                | kind::COMPLETIONIST
+        ) {
             for a in s.slots.iter().map(|x| x.app_id).filter(|a| *a != 0) {
                 if !apps.contains(&a) && apps.len() < MAX_GAMES {
                     apps.push(a);
@@ -92,7 +142,8 @@ pub async fn load(conn: &Connection, steam_id: SteamId, language: &str) -> Resul
             }
         }
     }
-    let mut by_app: HashMap<AppId, (ShowcaseGame, HashMap<String, ShowcaseAchievement>)> = HashMap::new();
+    let mut by_app: HashMap<AppId, (ShowcaseGame, HashMap<String, ShowcaseAchievement>)> =
+        HashMap::new();
     for app in apps {
         if let Some(found) = achievements(conn, steam_id, app, language).await {
             by_app.insert(app, found);
@@ -101,11 +152,15 @@ pub async fn load(conn: &Connection, steam_id: SteamId, language: &str) -> Resul
     for s in &mut list {
         let mut games = Vec::new();
         for slot in &mut s.slots {
-            let Some((game, named)) = by_app.get(&slot.app_id) else { continue };
+            let Some((game, named)) = by_app.get(&slot.app_id) else {
+                continue;
+            };
             if !slot.title.is_empty() {
                 slot.achievement = named.get(&slot.title).cloned();
             }
-            if matches!(s.kind, kind::FAVORITE_GAME | kind::COMPLETIONIST) && !games.iter().any(|g: &ShowcaseGame| g.app_id == slot.app_id) {
+            if matches!(s.kind, kind::FAVORITE_GAME | kind::COMPLETIONIST)
+                && !games.iter().any(|g: &ShowcaseGame| g.app_id == slot.app_id)
+            {
                 games.push(game.clone());
             }
         }
@@ -123,16 +178,55 @@ fn fit_width(url: &str) -> String {
 
 /// A game's achievements for one profile: progress, and each achievement by
 /// its API name.
-async fn achievements(conn: &Connection, steam_id: SteamId, app_id: AppId, language: &str) -> Option<(ShowcaseGame, HashMap<String, ShowcaseAchievement>)> {
+async fn achievements(
+    conn: &Connection,
+    steam_id: SteamId,
+    app_id: AppId,
+    language: &str,
+) -> Option<(ShowcaseGame, HashMap<String, ShowcaseAchievement>)> {
     let schema: CPlayerGetGameAchievementsResponse = conn
-        .call("Player.GetGameAchievements#1", &CPlayerGetGameAchievementsRequest { appid: Some(app_id), language: Some(language.to_string()), hash_only: Some(false) })
+        .call(
+            "Player.GetGameAchievements#1",
+            &CPlayerGetGameAchievementsRequest {
+                appid: Some(app_id),
+                language: Some(language.to_string()),
+                hash_only: Some(false),
+            },
+        )
         .await
         .ok()?;
-    let theirs: Option<CPlayerGetUserAchievementsResponse> =
-        conn.call("Player.GetUserAchievements#1", &CPlayerGetUserAchievementsRequest { steamid: Some(steam_id), appid: Some(app_id) }).await.ok();
-    let unlocked: HashMap<u32, u64> = theirs.map(|m| m.achievements.iter().filter(|a| a.unlocked()).map(|a| (a.internal_key(), a.unlock_time() as u64)).collect()).unwrap_or_default();
-    let image = |file: &str| if file.is_empty() { String::new() } else { format!("https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/{app_id}/{file}") };
-    let mut game = ShowcaseGame { app_id, ..Default::default() };
+    let theirs: Option<CPlayerGetUserAchievementsResponse> = conn
+        .call(
+            "Player.GetUserAchievements#1",
+            &CPlayerGetUserAchievementsRequest {
+                steamid: Some(steam_id),
+                appid: Some(app_id),
+            },
+        )
+        .await
+        .ok();
+    let unlocked: HashMap<u32, u64> = theirs
+        .map(|m| {
+            m.achievements
+                .iter()
+                .filter(|a| a.unlocked())
+                .map(|a| (a.internal_key(), a.unlock_time() as u64))
+                .collect()
+        })
+        .unwrap_or_default();
+    let image = |file: &str| {
+        if file.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/{app_id}/{file}"
+            )
+        }
+    };
+    let mut game = ShowcaseGame {
+        app_id,
+        ..Default::default()
+    };
     let mut named = HashMap::new();
     let mut got: Vec<(f32, ShowcaseAchievement)> = Vec::new();
     for a in schema.achievements.iter().filter(|a| !a.archived()) {
@@ -141,7 +235,11 @@ async fn achievements(conn: &Connection, steam_id: SteamId, app_id: AppId, langu
         let entry = ShowcaseAchievement {
             name: a.localized_name().to_string(),
             description: a.localized_desc().to_string(),
-            icon: image(if has || a.icon_gray().is_empty() { a.icon() } else { a.icon_gray() }),
+            icon: image(if has || a.icon_gray().is_empty() {
+                a.icon()
+            } else {
+                a.icon_gray()
+            }),
             percent,
         };
         game.total += 1;
@@ -152,7 +250,13 @@ async fn achievements(conn: &Connection, steam_id: SteamId, app_id: AppId, langu
             }
             got.push((percent, entry.clone()));
         }
-        named.insert(a.internal_name().to_string(), ShowcaseAchievement { icon: image(a.icon()), ..entry });
+        named.insert(
+            a.internal_name().to_string(),
+            ShowcaseAchievement {
+                icon: image(a.icon()),
+                ..entry
+            },
+        );
     }
     got.sort_by(|a, b| a.0.total_cmp(&b.0));
     game.recent = got.into_iter().take(6).map(|g| g.1).collect();
@@ -162,7 +266,9 @@ async fn achievements(conn: &Connection, steam_id: SteamId, app_id: AppId, langu
 /// A Steam group's name, avatar and member counts (its public XML).
 async fn group(gid: u64) -> Option<ShowcaseGroup> {
     let body = crate::http()
-        .get(format!("https://steamcommunity.com/gid/{gid}/memberslistxml/?xml=1"))
+        .get(format!(
+            "https://steamcommunity.com/gid/{gid}/memberslistxml/?xml=1"
+        ))
         .send()
         .await
         .ok()?
@@ -177,23 +283,40 @@ fn xml_field(body: &str, tag: &str) -> Option<String> {
     let start = body.find(&open)? + open.len();
     let end = body[start..].find(&format!("</{tag}>"))? + start;
     let raw = body[start..end].trim();
-    let raw = raw.strip_prefix("<![CDATA[").and_then(|r| r.strip_suffix("]]>")).unwrap_or(raw);
+    let raw = raw
+        .strip_prefix("<![CDATA[")
+        .and_then(|r| r.strip_suffix("]]>"))
+        .unwrap_or(raw);
     Some(decode_entities(raw.trim()))
 }
 
 /// Steam HTML-escapes group names even inside CDATA ("yanna &lt;3").
 fn decode_entities(s: &str) -> String {
     let mut out = s.to_string();
-    for (from, to) in [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&#039;", "'"), ("&apos;", "'"), ("&nbsp;", " ")] {
+    for (from, to) in [
+        ("&lt;", "<"),
+        ("&gt;", ">"),
+        ("&quot;", "\""),
+        ("&#39;", "'"),
+        ("&#039;", "'"),
+        ("&apos;", "'"),
+        ("&nbsp;", " "),
+    ] {
         out = out.replace(from, to);
     }
     out.replace("&amp;", "&")
 }
 
 fn parse_group(body: &str) -> Option<ShowcaseGroup> {
-    let num = |tag: &str| xml_field(body, tag).and_then(|v| v.replace(',', "").parse().ok()).unwrap_or(0);
+    let num = |tag: &str| {
+        xml_field(body, tag)
+            .and_then(|v| v.replace(',', "").parse().ok())
+            .unwrap_or(0)
+    };
     let name = xml_field(body, "groupName").filter(|n| !n.is_empty())?;
-    let url = xml_field(body, "groupURL").map(|u| format!("https://steamcommunity.com/groups/{u}")).unwrap_or_default();
+    let url = xml_field(body, "groupURL")
+        .map(|u| format!("https://steamcommunity.com/groups/{u}"))
+        .unwrap_or_default();
     Some(ShowcaseGroup {
         name,
         headline: xml_field(body, "headline").unwrap_or_default(),
@@ -214,7 +337,10 @@ mod tests {
         let g = super::parse_group(xml).unwrap();
         assert_eq!(g.name, "yanna <3");
         assert_eq!(g.url, "https://steamcommunity.com/groups/yannaa");
-        assert_eq!(g.avatar.as_deref(), Some("https://avatars.example/x_full.jpg"));
+        assert_eq!(
+            g.avatar.as_deref(),
+            Some("https://avatars.example/x_full.jpg")
+        );
         assert_eq!((g.members, g.in_game, g.online, g.in_chat), (2, 0, 2, 0));
         assert!(super::parse_group("<memberList></memberList>").is_none());
         // Steam escapes names inside CDATA too.

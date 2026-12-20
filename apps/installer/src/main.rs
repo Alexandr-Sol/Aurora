@@ -22,7 +22,9 @@ pub enum Mode {
 
 fn arg_value(name: &str) -> Option<String> {
     let args: Vec<String> = std::env::args().collect();
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned())
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1).cloned())
 }
 
 fn main() -> eframe::Result {
@@ -35,10 +37,16 @@ fn main() -> eframe::Result {
     } else {
         Mode::Install
     };
-    let here = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)).unwrap_or_default();
+    let here = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(PathBuf::from))
+        .unwrap_or_default();
     let dir = match mode {
         Mode::Uninstall => here,
-        Mode::Update => arg_value("--dir").map(PathBuf::from).or_else(work::installed_dir).unwrap_or_else(work::default_dir),
+        Mode::Update => arg_value("--dir")
+            .map(PathBuf::from)
+            .or_else(work::installed_dir)
+            .unwrap_or_else(work::default_dir),
         Mode::Install => work::installed_dir().unwrap_or_else(work::default_dir),
     };
 
@@ -49,20 +57,42 @@ fn main() -> eframe::Result {
         return Ok(());
     }
 
-    let icon = Arc::new(egui::IconData { rgba: ui::brand::icon_rgba(256), width: 256, height: 256 });
+    let icon = Arc::new(egui::IconData {
+        rgba: ui::brand::icon_rgba(256),
+        width: 256,
+        height: 256,
+    });
     let viewport = match mode {
         // Steam's updater: a small borderless dark window.
-        Mode::Update => egui::ViewportBuilder::default().with_title(format!("Updating {}", i18n::BRAND)).with_inner_size([420.0, 150.0]).with_resizable(false).with_decorations(false).with_icon(icon),
+        Mode::Update => egui::ViewportBuilder::default()
+            .with_title(format!("Updating {}", i18n::BRAND))
+            .with_inner_size([420.0, 150.0])
+            .with_resizable(false)
+            .with_decorations(false)
+            .with_icon(icon),
         // The wizard: a normal window with the Windows title bar.
         _ => egui::ViewportBuilder::default()
-            .with_title(format!("{} {}", i18n::BRAND, if mode == Mode::Uninstall { "Uninstall" } else { "Setup" }))
+            .with_title(format!(
+                "{} {}",
+                i18n::BRAND,
+                if mode == Mode::Uninstall {
+                    "Uninstall"
+                } else {
+                    "Setup"
+                }
+            ))
             .with_inner_size([500.0, 390.0])
             .with_resizable(false)
             .with_maximize_button(false)
             .with_icon(icon),
     };
     // Fixed sizes: never reuse a size remembered from an earlier run.
-    let options = eframe::NativeOptions { viewport, centered: true, persist_window: false, ..Default::default() };
+    let options = eframe::NativeOptions {
+        viewport,
+        centered: true,
+        persist_window: false,
+        ..Default::default()
+    };
     let progress = Arc::new(Mutex::new(Progress::default()));
     ui::native::run(
         "Aurora Setup",

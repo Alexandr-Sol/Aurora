@@ -68,7 +68,12 @@ pub fn claim_backend(backend: Backend) -> bool {
         return false;
     }
     ACTIVE_BACKEND
-        .compare_exchange(Backend::None as u8, want, Ordering::AcqRel, Ordering::Acquire)
+        .compare_exchange(
+            Backend::None as u8,
+            want,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        )
         .is_ok()
         || ACTIVE_BACKEND.load(Ordering::Acquire) == want
 }
@@ -110,7 +115,11 @@ pub fn gl_scissor_rect(clip: [f32; 4], ppp: f32, width: u32, height: u32) -> Opt
     let y = (height as i32).saturating_sub(bottom).max(0);
     let w = right - left;
     let h = bottom - top;
-    if w > 0 && h > 0 { Some([x, y, w, h]) } else { None }
+    if w > 0 && h > 0 {
+        Some([x, y, w, h])
+    } else {
+        None
+    }
 }
 
 /// Swizzle premultiplied RGBA bytes into little-endian D3D9 `D3DFMT_A8R8G8B8`
@@ -141,10 +150,22 @@ pub fn ortho_d3d9(screen_w: f32, screen_h: f32, fb_w: f32, fb_h: f32) -> [f32; 1
     let tx = -1.0 - 1.0 / fw;
     let ty = 1.0 + 1.0 / fh;
     [
-        2.0 / sw, 0.0,       0.0, 0.0,
-        0.0,      -2.0 / sh, 0.0, 0.0,
-        0.0,      0.0,       0.5, 0.0,
-        tx,       ty,        0.5, 1.0,
+        2.0 / sw,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        -2.0 / sh,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.5,
+        0.0,
+        tx,
+        ty,
+        0.5,
+        1.0,
     ]
 }
 
@@ -203,7 +224,10 @@ pub fn checked_grow_capacity(need: usize, min_cap: usize) -> Option<usize> {
 /// Validate vertex alignment and checked byte/element totals for a list of
 /// overlay meshes before copying into mapped GPU buffers.
 /// Returns `Some((total_vbytes, total_ibytes))` if every mesh is well-formed.
-pub fn validate_mesh_totals(meshes: &[super::wire::Mesh], vertex_size: usize) -> Option<(usize, usize)> {
+pub fn validate_mesh_totals(
+    meshes: &[super::wire::Mesh],
+    vertex_size: usize,
+) -> Option<(usize, usize)> {
     if vertex_size == 0 {
         return None;
     }
@@ -260,7 +284,14 @@ impl TexShadow {
 
     /// Apply a full texture upload or sub-rectangle patch. Returns `true` if
     /// the shadow store was updated.
-    pub fn set(&mut self, id: u64, pos: Option<[u32; 2]>, size: [u32; 2], linear: bool, rgba: &[u8]) -> bool {
+    pub fn set(
+        &mut self,
+        id: u64,
+        pos: Option<[u32; 2]>,
+        size: [u32; 2],
+        linear: bool,
+        rgba: &[u8],
+    ) -> bool {
         let [w, h] = size;
         if w == 0 || h == 0 {
             return false;
@@ -271,13 +302,24 @@ impl TexShadow {
         }
         match pos {
             None => {
-                self.entries.insert(id, ShadowTex { size, linear, rgba: rgba.to_vec() });
+                self.entries.insert(
+                    id,
+                    ShadowTex {
+                        size,
+                        linear,
+                        rgba: rgba.to_vec(),
+                    },
+                );
                 true
             }
             Some([px, py]) => {
-                let Some(entry) = self.entries.get_mut(&id) else { return false };
+                let Some(entry) = self.entries.get_mut(&id) else {
+                    return false;
+                };
                 let [ew, eh] = entry.size;
-                if px.checked_add(w).is_none_or(|r| r > ew) || py.checked_add(h).is_none_or(|b| b > eh) {
+                if px.checked_add(w).is_none_or(|r| r > ew)
+                    || py.checked_add(h).is_none_or(|b| b > eh)
+                {
                     return false;
                 }
                 entry.linear = linear;
@@ -286,7 +328,8 @@ impl TexShadow {
                 for row in 0..(h as usize) {
                     let src_off = row * row_bytes;
                     let dst_off = ((py as usize) + row) * dst_stride + (px as usize) * 4;
-                    entry.rgba[dst_off..dst_off + row_bytes].copy_from_slice(&rgba[src_off..src_off + row_bytes]);
+                    entry.rgba[dst_off..dst_off + row_bytes]
+                        .copy_from_slice(&rgba[src_off..src_off + row_bytes]);
                 }
                 true
             }
@@ -332,7 +375,12 @@ float4 ps(PI i) : SV_Target {
 /// W^X-safe vtable slot patch (writes only to the data vtable pointer using
 /// temporary `PAGE_READWRITE`, then restores the original page protection).
 #[cfg(windows)]
-pub unsafe fn patch_vtable(vtable: *mut usize, slot: usize, ours: usize, real: &std::sync::atomic::AtomicUsize) -> bool {
+pub unsafe fn patch_vtable(
+    vtable: *mut usize,
+    slot: usize,
+    ours: usize,
+    real: &std::sync::atomic::AtomicUsize,
+) -> bool {
     use std::ffi::c_void;
     use windows::Win32::System::Memory::{PAGE_PROTECTION_FLAGS, PAGE_READWRITE, VirtualProtect};
     unsafe {
@@ -341,7 +389,14 @@ pub unsafe fn patch_vtable(vtable: *mut usize, slot: usize, ours: usize, real: &
             return true;
         }
         let mut old = PAGE_PROTECTION_FLAGS(0);
-        if VirtualProtect(p as *const c_void, size_of::<usize>(), PAGE_READWRITE, &mut old).is_err() {
+        if VirtualProtect(
+            p as *const c_void,
+            size_of::<usize>(),
+            PAGE_READWRITE,
+            &mut old,
+        )
+        .is_err()
+        {
             crate::log!("overlay: VirtualProtect failed for vtable slot {slot}");
             return false;
         }
@@ -355,10 +410,14 @@ pub unsafe fn patch_vtable(vtable: *mut usize, slot: usize, ours: usize, real: &
 /// Patch matching IAT slots across all loaded modules except our own DLL and
 /// any modules in `skip`. Preserves W^X (only data IAT slots are updated).
 #[cfg(windows)]
-pub unsafe fn patch_all_modules(table: &[(usize, usize)], skip: &[windows::Win32::Foundation::HMODULE]) -> usize {
+pub unsafe fn patch_all_modules(
+    table: &[(usize, usize)],
+    skip: &[windows::Win32::Foundation::HMODULE],
+) -> usize {
     use windows::Win32::Foundation::HMODULE;
     use windows::Win32::System::LibraryLoader::{
-        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, GetModuleHandleExW,
+        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+        GetModuleHandleExW,
     };
     use windows::Win32::System::ProcessStatus::EnumProcessModules;
     use windows::Win32::System::Threading::GetCurrentProcess;
@@ -374,7 +433,14 @@ pub unsafe fn patch_all_modules(table: &[(usize, usize)], skip: &[windows::Win32
         );
         let mut modules = vec![HMODULE::default(); 1024];
         let mut needed = 0u32;
-        if EnumProcessModules(GetCurrentProcess(), modules.as_mut_ptr(), (modules.len() * size_of::<HMODULE>()) as u32, &mut needed).is_err() {
+        if EnumProcessModules(
+            GetCurrentProcess(),
+            modules.as_mut_ptr(),
+            (modules.len() * size_of::<HMODULE>()) as u32,
+            &mut needed,
+        )
+        .is_err()
+        {
             return 0;
         }
         modules.truncate((needed as usize / size_of::<HMODULE>()).min(modules.len()));
@@ -392,7 +458,11 @@ pub unsafe fn patch_all_modules(table: &[(usize, usize)], skip: &[windows::Win32
 /// Compile one HLSL entry point with `d3dcompiler_47.dll` (loaded on demand so
 /// games that never draw the overlay don't load it).
 #[cfg(windows)]
-pub unsafe fn compile_hlsl(source: &str, entry: windows::core::PCSTR, target: windows::core::PCSTR) -> windows::core::Result<Vec<u8>> {
+pub unsafe fn compile_hlsl(
+    source: &str,
+    entry: windows::core::PCSTR,
+    target: windows::core::PCSTR,
+) -> windows::core::Result<Vec<u8>> {
     use std::ffi::c_void;
     use windows::Win32::Graphics::Direct3D::ID3DBlob;
     use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
@@ -432,12 +502,16 @@ pub unsafe fn compile_hlsl(source: &str, entry: windows::core::PCSTR, target: wi
         );
         if !errors.is_null() {
             let e = ID3DBlob::from_raw(errors);
-            let text = std::slice::from_raw_parts(e.GetBufferPointer() as *const u8, e.GetBufferSize());
+            let text =
+                std::slice::from_raw_parts(e.GetBufferPointer() as *const u8, e.GetBufferSize());
             crate::log!("overlay: shader: {}", String::from_utf8_lossy(text));
         }
         hr.ok()?;
         let code = ID3DBlob::from_raw(code);
-        Ok(std::slice::from_raw_parts(code.GetBufferPointer() as *const u8, code.GetBufferSize()).to_vec())
+        Ok(
+            std::slice::from_raw_parts(code.GetBufferPointer() as *const u8, code.GetBufferSize())
+                .to_vec(),
+        )
     }
 }
 
@@ -467,19 +541,34 @@ mod tests {
     #[test]
     fn clip_rect_and_gl_scissor_conversion() {
         // 1920x1080 framebuffer, ppp = 2.0, clip [10, 20, 110, 70] -> [20, 40, 220, 140]
-        assert_eq!(clip_rect_pixels([10.0, 20.0, 110.0, 70.0], 2.0, 1920, 1080), Some([20, 40, 220, 140]));
+        assert_eq!(
+            clip_rect_pixels([10.0, 20.0, 110.0, 70.0], 2.0, 1920, 1080),
+            Some([20, 40, 220, 140])
+        );
         // OpenGL y = 1080 - 140 = 940, w = 200, h = 100
-        assert_eq!(gl_scissor_rect([10.0, 20.0, 110.0, 70.0], 2.0, 1920, 1080), Some([20, 940, 200, 100]));
+        assert_eq!(
+            gl_scissor_rect([10.0, 20.0, 110.0, 70.0], 2.0, 1920, 1080),
+            Some([20, 940, 200, 100])
+        );
         // Empty or out-of-bounds clips return None
-        assert_eq!(clip_rect_pixels([100.0, 100.0, 100.0, 200.0], 1.0, 800, 600), None);
-        assert_eq!(gl_scissor_rect([-50.0, -50.0, -10.0, -10.0], 1.0, 800, 600), None);
+        assert_eq!(
+            clip_rect_pixels([100.0, 100.0, 100.0, 200.0], 1.0, 800, 600),
+            None
+        );
+        assert_eq!(
+            gl_scissor_rect([-50.0, -50.0, -10.0, -10.0], 1.0, 800, 600),
+            None
+        );
         assert_eq!(clip_rect_pixels([0.0, 0.0, 10.0, 10.0], 1.0, 0, 600), None);
     }
 
     #[test]
     fn d3d9_color_and_ortho_helpers() {
         assert_eq!(rgba_to_d3dcolor([0x11, 0x22, 0x33, 0x44]), 0x4411_2233);
-        assert_eq!(rgba_to_bgra(&[1, 2, 3, 4, 10, 20, 30, 40]), vec![3, 2, 1, 4, 30, 20, 10, 40]);
+        assert_eq!(
+            rgba_to_bgra(&[1, 2, 3, 4, 10, 20, 30, 40]),
+            vec![3, 2, 1, 4, 30, 20, 10, 40]
+        );
         let m = ortho_d3d9(1280.0, 720.0, 1280.0, 720.0);
         // Top-left (0, 0) maps to (-1 - 1/1280, 1 + 1/720)
         assert!((m[0] - 2.0 / 1280.0).abs() < 1e-6);
@@ -495,7 +584,10 @@ mod tests {
             raw.extend_from_slice(&f.to_le_bytes());
         }
         raw.extend_from_slice(&[200, 150, 100, 255]);
-        assert_eq!(unpack_egui_vertex(&raw), Some((12.5, 34.25, 0.25, 0.75, [200, 150, 100, 255])));
+        assert_eq!(
+            unpack_egui_vertex(&raw),
+            Some((12.5, 34.25, 0.25, 0.75, [200, 150, 100, 255]))
+        );
         assert_eq!(unpack_egui_vertex(&raw[..19]), None);
     }
 
@@ -503,7 +595,13 @@ mod tests {
     fn tex_shadow_full_patch_and_bounds() {
         let mut s = TexShadow::new();
         // 2x2 texture
-        assert!(s.set(7, None, [2, 2], true, &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]));
+        assert!(s.set(
+            7,
+            None,
+            [2, 2],
+            true,
+            &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        ));
         // Patch bottom-right pixel (1, 1)
         assert!(s.set(7, Some([1, 1]), [1, 1], false, &[99, 98, 97, 96]));
         let t = s.get(7).unwrap();
@@ -532,11 +630,29 @@ mod tests {
         let mut out = Vec::new();
         to_rgb(PixelKind::Rgba8, &[1, 2, 3, 255], &mut out);
         to_rgb(PixelKind::Bgra8, &[1, 2, 3, 255], &mut out);
-        to_rgb(PixelKind::Rgb10a2, &(1023u32 | (512 << 20)).to_le_bytes(), &mut out);
-        to_rgb(PixelKind::Bgr10a2, &(1023u32 | (512 << 20)).to_le_bytes(), &mut out);
-        to_rgb(PixelKind::Half, &[0x00, 0x3C, 0x00, 0x00, 0x00, 0x38, 0x00, 0x3C], &mut out);
-        assert_eq!(out, vec![1, 2, 3, 3, 2, 1, 255, 0, 128, 128, 0, 255, 255, 0, 188]);
-        assert_eq!(gl_rgba_flip_to_rgb(&[1, 2, 3, 255, 4, 5, 6, 255], 1, 2), vec![4, 5, 6, 1, 2, 3]);
+        to_rgb(
+            PixelKind::Rgb10a2,
+            &(1023u32 | (512 << 20)).to_le_bytes(),
+            &mut out,
+        );
+        to_rgb(
+            PixelKind::Bgr10a2,
+            &(1023u32 | (512 << 20)).to_le_bytes(),
+            &mut out,
+        );
+        to_rgb(
+            PixelKind::Half,
+            &[0x00, 0x3C, 0x00, 0x00, 0x00, 0x38, 0x00, 0x3C],
+            &mut out,
+        );
+        assert_eq!(
+            out,
+            vec![1, 2, 3, 3, 2, 1, 255, 0, 128, 128, 0, 255, 255, 0, 188]
+        );
+        assert_eq!(
+            gl_rgba_flip_to_rgb(&[1, 2, 3, 255, 4, 5, 6, 255], 1, 2),
+            vec![4, 5, 6, 1, 2, 3]
+        );
         assert_eq!(parse_hotkey_env(Some("2:120"), (1, 9)), (2, 120));
         assert_eq!(parse_hotkey_env(Some("bad"), (1, 9)), (1, 9));
     }
@@ -555,19 +671,34 @@ pub enum PixelKind {
 
 pub fn to_rgb(kind: PixelKind, row: &[u8], out: &mut Vec<u8>) {
     match kind {
-        PixelKind::Rgba8 => row.chunks_exact(4).for_each(|p| out.extend_from_slice(&p[..3])),
-        PixelKind::Bgra8 => row.chunks_exact(4).for_each(|p| out.extend_from_slice(&[p[2], p[1], p[0]])),
+        PixelKind::Rgba8 => row
+            .chunks_exact(4)
+            .for_each(|p| out.extend_from_slice(&p[..3])),
+        PixelKind::Bgra8 => row
+            .chunks_exact(4)
+            .for_each(|p| out.extend_from_slice(&[p[2], p[1], p[0]])),
         PixelKind::Rgb10a2 => row.chunks_exact(4).for_each(|p| {
             let v = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
-            out.extend_from_slice(&[((v & 0x3FF) >> 2) as u8, (((v >> 10) & 0x3FF) >> 2) as u8, (((v >> 20) & 0x3FF) >> 2) as u8]);
+            out.extend_from_slice(&[
+                ((v & 0x3FF) >> 2) as u8,
+                (((v >> 10) & 0x3FF) >> 2) as u8,
+                (((v >> 20) & 0x3FF) >> 2) as u8,
+            ]);
         }),
         PixelKind::Bgr10a2 => row.chunks_exact(4).for_each(|p| {
             let v = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
-            out.extend_from_slice(&[(((v >> 20) & 0x3FF) >> 2) as u8, (((v >> 10) & 0x3FF) >> 2) as u8, ((v & 0x3FF) >> 2) as u8]);
+            out.extend_from_slice(&[
+                (((v >> 20) & 0x3FF) >> 2) as u8,
+                (((v >> 10) & 0x3FF) >> 2) as u8,
+                ((v & 0x3FF) >> 2) as u8,
+            ]);
         }),
         PixelKind::Half => row.chunks_exact(8).for_each(|p| {
             for c in 0..3 {
-                out.push(linear_to_srgb8(half_to_f32(u16::from_le_bytes([p[c * 2], p[c * 2 + 1]]))));
+                out.push(linear_to_srgb8(half_to_f32(u16::from_le_bytes([
+                    p[c * 2],
+                    p[c * 2 + 1],
+                ]))));
             }
         }),
     }
@@ -576,7 +707,11 @@ pub fn to_rgb(kind: PixelKind, row: &[u8], out: &mut Vec<u8>) {
 /// Flip bottom-up GL RGBA pixels into tightly packed top-down RGB.
 pub fn gl_rgba_flip_to_rgb(rgba: &[u8], width: u32, height: u32) -> Vec<u8> {
     let row_bytes = (width as usize).saturating_mul(4);
-    let mut out = Vec::with_capacity((width as usize).saturating_mul(height as usize).saturating_mul(3));
+    let mut out = Vec::with_capacity(
+        (width as usize)
+            .saturating_mul(height as usize)
+            .saturating_mul(3),
+    );
     if row_bytes == 0 {
         return out;
     }
@@ -603,14 +738,20 @@ pub fn half_to_f32(h: u16) -> f32 {
 
 pub fn linear_to_srgb8(v: f32) -> u8 {
     let v = if v.is_nan() { 0.0 } else { v.clamp(0.0, 1.0) };
-    let s = if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+    let s = if v <= 0.003_130_8 {
+        v * 12.92
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    };
     (s * 255.0 + 0.5) as u8
 }
 
 /// Parse `"<mods>:<vk>"` hotkey configuration strings.
 pub fn parse_hotkey_env(s: Option<&str>, default: (u8, u32)) -> (u8, u32) {
     let Some(raw) = s else { return default };
-    let Some((m, k)) = raw.split_once(':') else { return default };
+    let Some((m, k)) = raw.split_once(':') else {
+        return default;
+    };
     match (m.trim().parse::<u8>(), k.trim().parse::<u32>()) {
         (Ok(mods), Ok(vk)) if vk != 0 => (mods & 0x07, vk),
         _ => default,
@@ -625,7 +766,10 @@ pub struct FpsCounter {
 
 impl FpsCounter {
     pub fn new() -> Self {
-        Self { frames: 0, since: std::time::Instant::now() }
+        Self {
+            frames: 0,
+            since: std::time::Instant::now(),
+        }
     }
 
     pub fn tick(&mut self) -> Option<u32> {
@@ -644,8 +788,8 @@ impl FpsCounter {
 
 #[cfg(test)]
 mod sec_validation_tests {
-    use super::*;
     use super::super::wire::Mesh;
+    use super::*;
 
     #[test]
     fn tex_rgba_and_subrect_reject_overflow_and_short_buffers() {
@@ -661,13 +805,28 @@ mod sec_validation_tests {
 
     #[test]
     fn mesh_totals_reject_misaligned_vertices_and_overflow() {
-        let good = Mesh { texture: 1, clip: [0.0; 4], vertices: vec![0u8; 60], indices: vec![0, 1, 2] };
+        let good = Mesh {
+            texture: 1,
+            clip: [0.0; 4],
+            vertices: vec![0u8; 60],
+            indices: vec![0, 1, 2],
+        };
         assert_eq!(validate_mesh_totals(&[good], 20), Some((60, 12)));
 
-        let bad_align = Mesh { texture: 1, clip: [0.0; 4], vertices: vec![0u8; 21], indices: vec![0, 1, 2] };
+        let bad_align = Mesh {
+            texture: 1,
+            clip: [0.0; 4],
+            vertices: vec![0u8; 21],
+            indices: vec![0, 1, 2],
+        };
         assert_eq!(validate_mesh_totals(&[bad_align], 20), None);
 
-        let bad_index = Mesh { texture: 1, clip: [0.0; 4], vertices: vec![0u8; 40], indices: vec![0, 1, 2] };
+        let bad_index = Mesh {
+            texture: 1,
+            clip: [0.0; 4],
+            vertices: vec![0u8; 40],
+            indices: vec![0, 1, 2],
+        };
         assert_eq!(validate_mesh_totals(&[bad_index], 20), None);
 
         assert_eq!(checked_grow_capacity(100, 64 * 1024), Some(64 * 1024));

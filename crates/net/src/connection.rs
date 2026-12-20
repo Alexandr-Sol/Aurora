@@ -153,7 +153,12 @@ impl Connection {
     }
 
     /// Send with a custom header (fields left at defaults are filled in).
-    pub fn send_with(&self, emsg: u32, mut header: CMsgProtoBufHeader, body: &impl Message) -> Result<()> {
+    pub fn send_with(
+        &self,
+        emsg: u32,
+        mut header: CMsgProtoBufHeader,
+        body: &impl Message,
+    ) -> Result<()> {
         let base = self.header();
         header.steamid = header.steamid.or(base.steamid);
         header.client_sessionid = header.client_sessionid.or(base.client_sessionid);
@@ -168,12 +173,20 @@ impl Connection {
         let id = self.inner.next_job.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = mpsc::unbounded_channel();
         self.inner.jobs.lock().unwrap().insert(id, tx);
-        (id, rx, JobGuard { inner: self.inner.clone(), id })
+        (
+            id,
+            rx,
+            JobGuard {
+                inner: self.inner.clone(),
+                id,
+            },
+        )
     }
 
     /// Send a message and wait for the reply that targets its job id.
     pub async fn request(&self, emsg: u32, body: &impl Message) -> Result<Packet> {
-        self.request_with(emsg, CMsgProtoBufHeader::default(), body).await
+        self.request_with(emsg, CMsgProtoBufHeader::default(), body)
+            .await
     }
 
     pub async fn request_with(
@@ -205,7 +218,10 @@ impl Connection {
         const MAX_MULTI_PACKETS: usize = 256;
         const MAX_MULTI_BYTES: usize = 128 * 1024 * 1024;
         let (id, mut rx, _guard) = self.start_job();
-        let header = CMsgProtoBufHeader { jobid_source: Some(id), ..Default::default() };
+        let header = CMsgProtoBufHeader {
+            jobid_source: Some(id),
+            ..Default::default()
+        };
         self.send_with(emsg, header, body)?;
         let total_deadline = tokio::time::Instant::now() + MAX_MULTI_TIMEOUT;
         let mut out = Vec::new();
@@ -244,7 +260,10 @@ impl Connection {
         const MAX_MULTI_PACKETS: usize = 256;
         const MAX_MULTI_BYTES: usize = 128 * 1024 * 1024;
         let (id, mut rx, _guard) = self.start_job();
-        let header = CMsgProtoBufHeader { jobid_source: Some(id), ..Default::default() };
+        let header = CMsgProtoBufHeader {
+            jobid_source: Some(id),
+            ..Default::default()
+        };
         self.send_with(emsg, header, body)?;
         let total_deadline = tokio::time::Instant::now() + MAX_MULTI_TIMEOUT;
         let mut out = Vec::new();
@@ -276,15 +295,25 @@ impl Connection {
     /// Call a service method that has no reply (Steam's "notification"
     /// methods, e.g. `SteamNotification.MarkNotificationsRead#1`).
     pub fn notify_service<Req: Message>(&self, method: &str, req: &Req) -> Result<()> {
-        let header = CMsgProtoBufHeader { target_job_name: Some(method.to_string()), ..Default::default() };
+        let header = CMsgProtoBufHeader {
+            target_job_name: Some(method.to_string()),
+            ..Default::default()
+        };
         self.send_with(emsg::SERVICE_METHOD_CALL_FROM_CLIENT, header, req)
     }
 
     /// Like [`call`](Self::call) but returns the raw reply, for methods that
     /// report errors in the body as well as the header.
     pub async fn call_packet<Req: Message>(&self, method: &str, req: &Req) -> Result<Packet> {
-        let emsg = if self.is_logged_on() { emsg::SERVICE_METHOD_CALL_FROM_CLIENT } else { emsg::SERVICE_METHOD_CALL_FROM_CLIENT_NON_AUTHED };
-        let header = CMsgProtoBufHeader { target_job_name: Some(method.to_string()), ..Default::default() };
+        let emsg = if self.is_logged_on() {
+            emsg::SERVICE_METHOD_CALL_FROM_CLIENT
+        } else {
+            emsg::SERVICE_METHOD_CALL_FROM_CLIENT_NON_AUTHED
+        };
+        let header = CMsgProtoBufHeader {
+            target_job_name: Some(method.to_string()),
+            ..Default::default()
+        };
         self.request_with(emsg, header, req).await
     }
 
@@ -312,7 +341,9 @@ impl Connection {
 /// `STEAMINRUST_PROXY` (`http://host:port`). Opt-in, so a system-wide
 /// `HTTPS_PROXY` doesn't change how the app reaches Steam.
 fn proxy() -> Option<String> {
-    let raw = std::env::var("STEAMINRUST_PROXY").ok().filter(|v| !v.trim().is_empty())?;
+    let raw = std::env::var("STEAMINRUST_PROXY")
+        .ok()
+        .filter(|v| !v.trim().is_empty())?;
     let rest = raw.trim().strip_prefix("http://").unwrap_or(raw.trim());
     let host = rest.split('/').next().unwrap_or(rest);
     (!host.is_empty() && !rest.starts_with("socks")).then(|| host.to_string())
@@ -322,18 +353,29 @@ fn proxy() -> Option<String> {
 async fn tunnel(proxy: &str, endpoint: &str) -> Result<tokio::net::TcpStream> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let mut tcp = tokio::net::TcpStream::connect(proxy).await?;
-    tcp.write_all(format!("CONNECT {endpoint} HTTP/1.1\r\nHost: {endpoint}\r\n\r\n").as_bytes()).await?;
+    tcp.write_all(format!("CONNECT {endpoint} HTTP/1.1\r\nHost: {endpoint}\r\n\r\n").as_bytes())
+        .await?;
     let mut head = Vec::new();
     let mut byte = [0u8; 1];
     while !head.ends_with(b"\r\n\r\n") {
         if tcp.read(&mut byte).await? == 0 || head.len() > 8192 {
-            return Err(Error::Io(std::io::Error::new(std::io::ErrorKind::ConnectionAborted, "proxy closed the connection")));
+            return Err(Error::Io(std::io::Error::new(
+                std::io::ErrorKind::ConnectionAborted,
+                "proxy closed the connection",
+            )));
         }
         head.push(byte[0]);
     }
     let status = String::from_utf8_lossy(&head);
-    if !status.lines().next().is_some_and(|l| l.split_whitespace().nth(1) == Some("200")) {
-        return Err(Error::Io(std::io::Error::new(std::io::ErrorKind::ConnectionRefused, format!("proxy refused: {}", status.lines().next().unwrap_or("")))));
+    if !status
+        .lines()
+        .next()
+        .is_some_and(|l| l.split_whitespace().nth(1) == Some("200"))
+    {
+        return Err(Error::Io(std::io::Error::new(
+            std::io::ErrorKind::ConnectionRefused,
+            format!("proxy refused: {}", status.lines().next().unwrap_or("")),
+        )));
     }
     Ok(tcp)
 }

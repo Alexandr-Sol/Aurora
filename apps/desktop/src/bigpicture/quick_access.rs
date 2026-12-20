@@ -3,8 +3,8 @@
 use super::focus::{Dir, Focus, Place, Scroller};
 use super::input::Press;
 use super::menu::{
-    DrawerRows, active_downloads, avatar, clipped_child, drawer_extent, drawer_panel, friend_is_online, friend_unread,
-    game_name, running_game, scroll_body,
+    DrawerRows, active_downloads, avatar, clipped_child, drawer_extent, drawer_panel,
+    friend_is_online, friend_unread, game_name, running_game, scroll_body,
 };
 use super::{BigPicture, ChatTarget, Frame, Page, Tab, paint, settings};
 use crate::builtin::settings::FpsCorner;
@@ -19,9 +19,19 @@ use ui::{Theme, icons, widgets as w};
 
 const OPEN_SECS: f32 = 0.24;
 const STOP_CONFIRM_SECS: f64 = 4.0;
-const SECTIONS: [Section; 4] = [Section::System, Section::Performance, Section::Notifications, Section::Friends];
-const STATUSES: [PersonaState; 5] =
-    [PersonaState::Online, PersonaState::Away, PersonaState::Busy, PersonaState::Invisible, PersonaState::Offline];
+const SECTIONS: [Section; 4] = [
+    Section::System,
+    Section::Performance,
+    Section::Notifications,
+    Section::Friends,
+];
+const STATUSES: [PersonaState; 5] = [
+    PersonaState::Online,
+    PersonaState::Away,
+    PersonaState::Busy,
+    PersonaState::Invisible,
+    PersonaState::Offline,
+];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Section {
@@ -79,7 +89,8 @@ struct StopConfirmation(Option<(AppId, f64)>);
 
 impl StopConfirmation {
     fn armed(&self, id: AppId, now: f64) -> bool {
-        self.0.is_some_and(|(app, expires)| id == app && now < expires)
+        self.0
+            .is_some_and(|(app, expires)| id == app && now < expires)
     }
 
     fn select(&mut self, id: AppId, now: f64) -> bool {
@@ -137,7 +148,11 @@ impl QuickAccess {
         let current = self.sections[previous.index()].focus.current;
         let index = previous.index() as i32 + delta;
         let count = SECTIONS.len() as i32;
-        let next = if wrap { index.rem_euclid(count) } else { index.clamp(0, count - 1) };
+        let next = if wrap {
+            index.rem_euclid(count)
+        } else {
+            index.clamp(0, count - 1)
+        };
         self.select(SECTIONS[next as usize]);
         if self.section != previous && current.is_some_and(is_qa_tab) {
             let focus = &mut self.sections[self.section.index()].focus;
@@ -153,7 +168,10 @@ impl QuickAccess {
         for (p, _) in presses {
             match p {
                 Press::Move(d @ (Dir::Left | Dir::Right))
-                    if self.sections[self.section.index()].focus.current.is_some_and(is_qa_tab) =>
+                    if self.sections[self.section.index()]
+                        .focus
+                        .current
+                        .is_some_and(is_qa_tab) =>
                 {
                     self.step_section(if *d == Dir::Left { -1 } else { 1 }, false);
                 }
@@ -207,11 +225,16 @@ pub fn show(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, screen: Rect) {
     let active = drawer.closing.is_none();
     let pad = (32.0 * s).min(width * 0.1);
     let span = Rangef::new(panel.left() + pad, panel.right() - pad);
-    let tabs = Rect::from_min_size(pos2(span.min, panel.top() + 68.0 * s), vec2(span.span(), 66.0 * s));
+    let tabs = Rect::from_min_size(
+        pos2(span.min, panel.top() + 68.0 * s),
+        vec2(span.span(), 66.0 * s),
+    );
     let section = &mut drawer.sections[drawer.section.index()];
     let input = std::mem::take(&mut drawer.pending);
     let current = section.focus.current;
-    let available_tab = current.filter(|id| is_qa_tab(*id)).unwrap_or_else(|| qa_tab_id(drawer.section));
+    let available_tab = current
+        .filter(|id| is_qa_tab(*id))
+        .unwrap_or_else(|| qa_tab_id(drawer.section));
     let (nav, horizontal) = match input.dir.filter(|_| active) {
         Some(Dir::Left) => (None, -1),
         Some(Dir::Right) => (None, 1),
@@ -221,19 +244,40 @@ pub fn show(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, screen: Rect) {
         item: current.filter(|_| section.focus.current_place() == Some(Place::Page)),
         delta: horizontal,
     };
-    section.focus.begin_drawer(ui, nav, active && input.press, |id| is_qa_tab(id) && id != available_tab, false);
+    section.focus.begin_drawer(
+        ui,
+        nav,
+        active && input.press,
+        |id| is_qa_tab(id) && id != available_tab,
+        false,
+    );
     let mut header_ui = clipped_child(ui, panel, panel.intersect(screen));
     let pad_mode = bp.effective_pad_mode(f.app.prefs.bigpicture_hints);
-    let (header_close, tab_clicked) = draw_header(drawer.section, &mut section.focus, &mut header_ui, f, panel, tabs, active, pad_mode);
+    let (header_close, tab_clicked) = draw_header(
+        drawer.section,
+        &mut section.focus,
+        &mut header_ui,
+        f,
+        panel,
+        tabs,
+        active,
+        pad_mode,
+    );
     let active = active && !header_close && tab_clicked.is_none();
 
     let playing = f.app.state.playing;
     let download = if playing.is_none() {
-        active_downloads(&f.app.state).min_by_key(|d| (d.paused, d.app_id)).cloned()
+        active_downloads(&f.app.state)
+            .min_by_key(|d| (d.paused, d.app_id))
+            .cloned()
     } else {
         None
     };
-    if drawer.stop.0.is_some_and(|(id, _)| playing != Some(id) || !drawer.stop.armed(id, now)) {
+    if drawer
+        .stop
+        .0
+        .is_some_and(|(id, _)| playing != Some(id) || !drawer.stop.armed(id, now))
+    {
         drawer.stop.0 = None;
     }
 
@@ -241,17 +285,25 @@ pub fn show(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, screen: Rect) {
     let banner_height = if playing.is_some() {
         208.0 * s
     } else {
-        download.as_ref().map_or(0.0, |d| if d.verifying() { 82.0 * s } else { 146.0 * s })
+        download
+            .as_ref()
+            .map_or(0.0, |d| if d.verifying() { 82.0 * s } else { 146.0 * s })
     };
     let pinned = banner_height > 0.0 && panel.bottom() - banner_top - banner_height >= 140.0 * s;
     let footer = (16.0 * s).min((panel.bottom() - banner_top) * 0.1);
     let body_top = banner_top + if pinned { banner_height } else { 0.0 };
-    let viewport = Rect::from_min_max(pos2(panel.left(), body_top), pos2(panel.right(), panel.bottom() - footer));
+    let viewport = Rect::from_min_max(
+        pos2(panel.left(), body_top),
+        pos2(panel.right(), panel.bottom() - footer),
+    );
     let body_clip = viewport.intersect(screen);
     let body_ui = clipped_child(ui, viewport, body_clip);
     let mut close = header_close;
     if pinned {
-        let bounds = Rect::from_min_max(pos2(panel.left(), banner_top), pos2(panel.right(), body_top));
+        let bounds = Rect::from_min_max(
+            pos2(panel.left(), banner_top),
+            pos2(panel.right(), body_top),
+        );
         let clip = bounds.intersect(screen);
         let banner_ui = clipped_child(ui, bounds, clip);
         let mut rows = DrawerRows {
@@ -266,7 +318,14 @@ pub fn show(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, screen: Rect) {
             place: Place::Bar,
             open_style: true,
         };
-        close |= live_banner(&mut rows, bp, f, &mut drawer.stop, playing, download.as_ref());
+        close |= live_banner(
+            &mut rows,
+            bp,
+            f,
+            &mut drawer.stop,
+            playing,
+            download.as_ref(),
+        );
     }
     let top = viewport.top() - section.scroll.pos;
     let mut rows = DrawerRows {
@@ -282,7 +341,14 @@ pub fn show(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, screen: Rect) {
         open_style: true,
     };
     if !pinned {
-        close |= live_banner(&mut rows, bp, f, &mut drawer.stop, playing, download.as_ref());
+        close |= live_banner(
+            &mut rows,
+            bp,
+            f,
+            &mut drawer.stop,
+            playing,
+            download.as_ref(),
+        );
         rows.active &= !close;
     }
     close |= match drawer.section {
@@ -324,7 +390,14 @@ pub fn show(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, screen: Rect) {
 }
 
 fn draw_header(
-    section: Section, focus: &mut Focus, ui: &mut Ui, f: &Frame<'_>, panel: Rect, tabs: Rect, active: bool, pad_mode: bool,
+    section: Section,
+    focus: &mut Focus,
+    ui: &mut Ui,
+    f: &Frame<'_>,
+    panel: Rect,
+    tabs: Rect,
+    active: bool,
+    pad_mode: bool,
 ) -> (bool, Option<Section>) {
     let s = f.s;
     let p = ui.painter().with_clip_rect(panel);
@@ -337,10 +410,27 @@ fn draw_header(
         f.t.text,
         (tabs.width() - 64.0 * s).max(0.0),
     );
-    let close = Rect::from_center_size(pos2(tabs.right() - 22.0 * s, panel.top() + 36.0 * s), vec2(40.0 * s, 40.0 * s));
-    p.circle_filled(close.center(), 19.0 * s, egui::Color32::from_white_alpha(12));
-    p.text(close.center(), Align2::CENTER_CENTER, icons::X, w::font(21.0 * s), f.t.text_dim);
-    let clip = if active { ui.clip_rect() } else { Rect::NOTHING };
+    let close = Rect::from_center_size(
+        pos2(tabs.right() - 22.0 * s, panel.top() + 36.0 * s),
+        vec2(40.0 * s, 40.0 * s),
+    );
+    p.circle_filled(
+        close.center(),
+        19.0 * s,
+        egui::Color32::from_white_alpha(12),
+    );
+    p.text(
+        close.center(),
+        Align2::CENTER_CENTER,
+        icons::X,
+        w::font(21.0 * s),
+        f.t.text_dim,
+    );
+    let clip = if active {
+        ui.clip_rect()
+    } else {
+        Rect::NOTHING
+    };
     let close_hit = focus.item(ui, qa_id("close"), close, clip, Place::Bar);
     if let Some(response) = close_hit.response {
         response.on_hover_text(t!("Close"));
@@ -362,7 +452,15 @@ fn draw_header(
     let (left, right) = if pad_mode { ("LB", "RB") } else { ("Q", "E") };
     let left_badge = paint::glyph(&p, &f.t, tabs.left_center(), left, false, badge_scale, 0.0);
     let right_width = paint::glyph_width(&p, right, false, badge_scale);
-    let right_badge = paint::glyph(&p, &f.t, tabs.right_center() - vec2(right_width, 0.0), right, false, badge_scale, 0.0);
+    let right_badge = paint::glyph(
+        &p,
+        &f.t,
+        tabs.right_center() - vec2(right_width, 0.0),
+        right,
+        false,
+        badge_scale,
+        0.0,
+    );
     let gap = (8.0 * s).min(tabs.width() * 0.025);
     let start = left_badge.right() + gap;
     let stride = (right_badge.left() - gap - start).max(0.0) / SECTIONS.len() as f32;
@@ -420,7 +518,14 @@ fn draw_header(
             _ => 0,
         };
         if unread > 0 {
-            count_badge(&p, &f.t, rect.right_top() + vec2(-5.0 * s, 4.0 * s), Align2::RIGHT_TOP, unread, s * 0.78);
+            count_badge(
+                &p,
+                &f.t,
+                rect.right_top() + vec2(-5.0 * s, 4.0 * s),
+                Align2::RIGHT_TOP,
+                unread,
+                s * 0.78,
+            );
         }
     }
     p.hline(
@@ -441,9 +546,19 @@ fn live_banner(
 ) -> bool {
     if let Some(id) = playing {
         running_game(rows, f, id);
-        let view = rows.button(Id::unique(("bp-qa-view", id)), icons::PLAY, t!("View game"), "", false);
+        let view = rows.button(
+            Id::unique(("bp-qa-view", id)),
+            icons::PLAY,
+            t!("View game"),
+            "",
+            false,
+        );
         let armed = stop.armed(id, f.now);
-        let label = if armed { t!("Select again to stop") } else { t!("Stop game") };
+        let label = if armed {
+            t!("Select again to stop")
+        } else {
+            t!("Stop game")
+        };
         let pressed = rows.button(Id::unique(("bp-qa-stop", id)), icons::STOP, label, "", true);
         if view {
             bp.open(Page::Game(id), f.now);
@@ -456,7 +571,9 @@ fn live_banner(
             rows.ui.ctx().request_repaint();
         }
         if let Some((_, expires)) = stop.0 {
-            rows.ui.ctx().request_repaint_after(Duration::from_secs_f64((expires - f.now).max(0.0)));
+            rows.ui
+                .ctx()
+                .request_repaint_after(Duration::from_secs_f64((expires - f.now).max(0.0)));
         }
     } else if let Some(d) = download {
         let s = rows.s;
@@ -489,11 +606,21 @@ fn live_banner(
         if !d.verifying() {
             let app_id = d.app_id;
             let (icon, label, command) = if d.paused {
-                (icons::PLAY, t!("Resume"), Command::ResumeDownload { app_id })
+                (
+                    icons::PLAY,
+                    t!("Resume"),
+                    Command::ResumeDownload { app_id },
+                )
             } else {
                 (icons::STOP, t!("Pause"), Command::PauseDownload { app_id })
             };
-            if rows.button(Id::unique(("bp-qa-download", app_id)), icon, label, "", false) {
+            if rows.button(
+                Id::unique(("bp-qa-download", app_id)),
+                icon,
+                label,
+                "",
+                false,
+            ) {
                 f.app.client.send(command);
             }
         }
@@ -524,40 +651,83 @@ fn stepped<T: Copy + PartialEq>(choices: &[T], value: T, delta: i32) -> T {
     choices[settings::step_index(choices.len(), index, delta, delta > 1)]
 }
 
-fn choice(rows: &mut DrawerRows<'_>, step: Step, item: Id, icon: &str, label: &str, value: &str) -> i32 {
+fn choice(
+    rows: &mut DrawerRows<'_>,
+    step: Step,
+    item: Id,
+    icon: &str,
+    label: &str,
+    value: &str,
+) -> i32 {
     let rect = rows.next_rect(56.0);
     let hit = rows.tile(item, rect);
     let value = format!("{}  {value}  {}", icons::CARET_LEFT, icons::CARET_RIGHT);
     rows.button_text(rect, icon, label, &value, rows.theme.text);
-    if rows.active && rect.intersect(rows.clip).is_positive() { step.for_item(item, hit.activated) } else { 0 }
+    if rows.active && rect.intersect(rows.clip).is_positive() {
+        step.for_item(item, hit.activated)
+    } else {
+        0
+    }
 }
 
 fn toggle_value(on: bool) -> &'static str {
     if on { t!("On") } else { t!("Off") }
 }
 
-fn system_rows(rows: &mut DrawerRows<'_>, bp: &mut BigPicture, f: &mut Frame<'_>, step: Step) -> bool {
+fn system_rows(
+    rows: &mut DrawerRows<'_>,
+    bp: &mut BigPicture,
+    f: &mut Frame<'_>,
+    step: Step,
+) -> bool {
     let sys = &bp.sys_status;
-    let has_device = sys.can_set_volume || sys.volume_percent.is_some() || sys.brightness_percent.is_some() || sys.battery_percent.is_some();
+    let has_device = sys.can_set_volume
+        || sys.volume_percent.is_some()
+        || sys.brightness_percent.is_some()
+        || sys.battery_percent.is_some();
     if has_device {
         rows.caption(t!("System"));
     }
     if sys.can_set_volume || sys.volume_percent.is_some() {
-        let icon = if sys.volume_muted { icons::SPEAKER_X } else { icons::SPEAKER_HIGH };
-        if let Some(pct) = level(rows, step, "volume", icon, t!("Volume"), sys.volume_percent, 0, true) {
+        let icon = if sys.volume_muted {
+            icons::SPEAKER_X
+        } else {
+            icons::SPEAKER_HIGH
+        };
+        if let Some(pct) = level(
+            rows,
+            step,
+            "volume",
+            icon,
+            t!("Volume"),
+            sys.volume_percent,
+            0,
+            true,
+        ) {
             bp.system.set_volume(pct, Some(rows.ui.ctx().clone()));
             rows.ui.ctx().request_repaint();
         }
-        let (icon, label) =
-            if sys.volume_muted { (icons::SPEAKER_X, t!("Unmute")) } else { (icons::SPEAKER_HIGH, t!("Mute")) };
+        let (icon, label) = if sys.volume_muted {
+            (icons::SPEAKER_X, t!("Unmute"))
+        } else {
+            (icons::SPEAKER_HIGH, t!("Mute"))
+        };
         if rows.button(qa_id("mute"), icon, label, "", false) {
             bp.system.toggle_mute(Some(rows.ui.ctx().clone()));
             rows.ui.ctx().request_repaint();
         }
     }
     if let Some(brightness) = sys.brightness_percent
-        && let Some(pct) =
-            level(rows, step, "brightness", icons::SPARKLE, t!("Brightness"), Some(brightness), 5, sys.can_set_brightness)
+        && let Some(pct) = level(
+            rows,
+            step,
+            "brightness",
+            icons::SPARKLE,
+            t!("Brightness"),
+            Some(brightness),
+            5,
+            sys.can_set_brightness,
+        )
     {
         bp.system.set_brightness(pct, Some(rows.ui.ctx().clone()));
         rows.ui.ctx().request_repaint();
@@ -574,24 +744,51 @@ fn system_rows(rows: &mut DrawerRows<'_>, bp: &mut BigPicture, f: &mut Frame<'_>
         rows.separator();
     }
     rows.caption(t!("Account"));
-    if rows.button(qa_id("fullscreen"), icons::MONITOR, t!("Fullscreen"), toggle_value(!bp.is_windowed()), false) {
+    if rows.button(
+        qa_id("fullscreen"),
+        icons::MONITOR,
+        t!("Fullscreen"),
+        toggle_value(!bp.is_windowed()),
+        false,
+    ) {
         bp.toggle_fullscreen(rows.ui.ctx());
     }
-    if rows.button(qa_id("leave"), icons::DESKTOP, t!("Exit Big Picture"), "", false) {
+    if rows.button(
+        qa_id("leave"),
+        icons::DESKTOP,
+        t!("Exit Big Picture"),
+        "",
+        false,
+    ) {
         bp.leave(rows.ui.ctx());
         return true;
     }
     if !f.app.demo {
         let online = f.app.state.online();
-        let label = if online { t!("Go offline") } else { t!("Go online") };
+        let label = if online {
+            t!("Go offline")
+        } else {
+            t!("Go online")
+        };
         if rows.button(qa_id("offline"), icons::GLOBE, label, "", false) {
             f.app.prefs.wants_offline = online;
-            f.app.client.send(if online { Command::GoOffline } else { Command::GoOnline });
+            f.app.client.send(if online {
+                Command::GoOffline
+            } else {
+                Command::GoOnline
+            });
         }
     }
     let status = f.app.state.me().map_or(PersonaState::Online, |p| p.state);
     let item = qa_id("status");
-    let delta = choice(rows, step, item, icons::USER_CIRCLE, t!("Status"), &i18n::tr_dyn(status.label()));
+    let delta = choice(
+        rows,
+        step,
+        item,
+        icons::USER_CIRCLE,
+        t!("Status"),
+        &i18n::tr_dyn(status.label()),
+    );
     if delta != 0 {
         let next = stepped(&STATUSES, status, delta);
         if next != status {
@@ -600,12 +797,24 @@ fn system_rows(rows: &mut DrawerRows<'_>, bp: &mut BigPicture, f: &mut Frame<'_>
     }
     rows.gap(6.0);
     if f.app.state.steam_id != 0
-        && rows.button(qa_id("profile"), icons::USER_CIRCLE, t!("Profile"), icons::CARET_RIGHT, false)
+        && rows.button(
+            qa_id("profile"),
+            icons::USER_CIRCLE,
+            t!("Profile"),
+            icons::CARET_RIGHT,
+            false,
+        )
     {
         bp.open(Page::Profile(f.app.state.steam_id), f.now);
         return true;
     }
-    if rows.button(qa_id("settings"), icons::GEAR, t!("Settings"), icons::CARET_RIGHT, false) {
+    if rows.button(
+        qa_id("settings"),
+        icons::GEAR,
+        t!("Settings"),
+        icons::CARET_RIGHT,
+        false,
+    ) {
         bp.open_settings_at(settings::GENERAL, f.now);
         return true;
     }
@@ -628,10 +837,20 @@ fn level(
     let hit = writable.then(|| rows.tile(item, rect));
     let p = rows.ui.painter();
     if !writable {
-        p.rect_filled(rect, paint::radius(12.0 * s), egui::Color32::from_white_alpha(9));
+        p.rect_filled(
+            rect,
+            paint::radius(12.0 * s),
+            egui::Color32::from_white_alpha(9),
+        );
     }
     let pad = 18.0 * s;
-    p.text(rect.min + vec2(pad, 24.0 * s), Align2::LEFT_CENTER, icon, w::font(22.0 * s), rows.theme.accent);
+    p.text(
+        rect.min + vec2(pad, 24.0 * s),
+        Align2::LEFT_CENTER,
+        icon,
+        w::font(22.0 * s),
+        rows.theme.accent,
+    );
     paint::line(
         p,
         rect.min + vec2(pad + 34.0 * s, 24.0 * s),
@@ -653,23 +872,39 @@ fn level(
         rect.left_bottom() + vec2(pad, -24.0 * s),
         vec2((rect.width() - pad * 2.0).max(1.0), 9.0 * s),
     );
-    paint::level_bar(p, rows.theme, bar, f32::from(current.unwrap_or(0)) / 100.0, writable);
+    paint::level_bar(
+        p,
+        rows.theme,
+        bar,
+        f32::from(current.unwrap_or(0)) / 100.0,
+        writable,
+    );
     let hit = hit.filter(|_| rows.active && rect.intersect(rows.clip).is_positive())?;
     let delta = step.for_item(item, hit.activated);
     if delta == 0 {
         return None;
     }
-    if let Some(pointer) = hit.response.as_ref().filter(|r| r.clicked()).and_then(|r| r.interact_pointer_pos())
+    if let Some(pointer) = hit
+        .response
+        .as_ref()
+        .filter(|r| r.clicked())
+        .and_then(|r| r.interact_pointer_pos())
         && bar.expand2(vec2(0.0, 12.0 * s)).contains(pointer)
     {
         let percent = ((pointer.x - bar.left()) / bar.width() * 100.0).round() as u8;
         return Some(percent.clamp(minimum, 100)).filter(|pct| Some(*pct) != current);
     }
-    let pct = (i32::from(current.unwrap_or(0)) + 5 * delta.signum()).clamp(i32::from(minimum), 100) as u8;
+    let pct =
+        (i32::from(current.unwrap_or(0)) + 5 * delta.signum()).clamp(i32::from(minimum), 100) as u8;
     Some(pct).filter(|pct| Some(*pct) != current)
 }
 
-fn performance_rows(rows: &mut DrawerRows<'_>, bp: &mut BigPicture, f: &mut Frame<'_>, step: Step) -> bool {
+fn performance_rows(
+    rows: &mut DrawerRows<'_>,
+    bp: &mut BigPicture,
+    f: &mut Frame<'_>,
+    step: Step,
+) -> bool {
     let shared = f.app.shared_flags();
     let flags = *shared.lock().unwrap();
     rows.caption(t!("In-game overlay"));
@@ -683,9 +918,18 @@ fn performance_rows(rows: &mut DrawerRows<'_>, bp: &mut BigPicture, f: &mut Fram
         shared.lock().unwrap().overlay_enabled = !flags.overlay_enabled;
         rows.ui.ctx().request_repaint();
     }
-    rows.note(t!("Open in supported games with Shift+Tab or Guide. Applies on the next game launch."));
+    rows.note(t!(
+        "Open in supported games with Shift+Tab or Guide. Applies on the next game launch."
+    ));
     let item = qa_id("fps");
-    let delta = choice(rows, step, item, icons::CHART_BAR, t!("FPS counter"), flags.fps_counter.label());
+    let delta = choice(
+        rows,
+        step,
+        item,
+        icons::CHART_BAR,
+        t!("FPS counter"),
+        flags.fps_counter.label(),
+    );
     if delta != 0 {
         let next = stepped(&FpsCorner::ALL, flags.fps_counter, delta);
         if next != flags.fps_counter {
@@ -705,7 +949,13 @@ fn performance_rows(rows: &mut DrawerRows<'_>, bp: &mut BigPicture, f: &mut Fram
         shared.lock().unwrap().fps_high_contrast = !flags.fps_high_contrast;
         rows.ui.ctx().request_repaint();
     }
-    if rows.button(qa_id("preview"), icons::EYE, t!("Preview overlay"), "", false) {
+    if rows.button(
+        qa_id("preview"),
+        icons::EYE,
+        t!("Preview overlay"),
+        "",
+        false,
+    ) {
         f.actions.push(Action::ToggleOverlay);
     }
     #[cfg(target_os = "linux")]
@@ -726,8 +976,18 @@ fn performance_rows(rows: &mut DrawerRows<'_>, bp: &mut BigPicture, f: &mut Fram
     }
     rows.separator();
     for (key, label, icon, section) in [
-        ("controller-settings", t!("Controller settings"), icons::CONTROLLER, settings::CONTROLLER),
-        ("overlay-settings", t!("In-game overlay"), icons::MONITOR, settings::OVERLAY),
+        (
+            "controller-settings",
+            t!("Controller settings"),
+            icons::CONTROLLER,
+            settings::CONTROLLER,
+        ),
+        (
+            "overlay-settings",
+            t!("In-game overlay"),
+            icons::MONITOR,
+            settings::OVERLAY,
+        ),
     ] {
         if rows.button(qa_id(key), icon, label, icons::CARET_RIGHT, false) {
             bp.open_settings_at(section, f.now);
@@ -742,8 +1002,19 @@ fn notification_rows(rows: &mut DrawerRows<'_>, bp: &mut BigPicture, f: &mut Fra
     let unread = data.map_or(0, |n| n.unread);
     rows.heading(&t!("{n} unread", n = unread));
     rows.gap(4.0);
-    if unread > 0 && !f.app.demo && rows.button(qa_id("mark-all"), icons::CHECK, t!("Mark all as read"), "", false) {
-        f.app.client.send(Command::MarkNotificationsRead { ids: vec![] });
+    if unread > 0
+        && !f.app.demo
+        && rows.button(
+            qa_id("mark-all"),
+            icons::CHECK,
+            t!("Mark all as read"),
+            "",
+            false,
+        )
+    {
+        f.app
+            .client
+            .send(Command::MarkNotificationsRead { ids: vec![] });
     }
     let shared = f.app.shared_flags();
     let flags = *shared.lock().unwrap();
@@ -767,26 +1038,53 @@ fn notification_rows(rows: &mut DrawerRows<'_>, bp: &mut BigPicture, f: &mut Fra
         shared.lock().unwrap().toast_messages = !flags.toast_messages;
         rows.ui.ctx().request_repaint();
     }
-    if rows.button(qa_id("notifications-page"), icons::BELL, t!("Notifications"), icons::CARET_RIGHT, false) {
+    if rows.button(
+        qa_id("notifications-page"),
+        icons::BELL,
+        t!("Notifications"),
+        icons::CARET_RIGHT,
+        false,
+    ) {
         bp.open(Page::Notifications, f.now);
         return true;
     }
     if let Some(d) = data {
         let mut summary = Vec::new();
         if d.pending_gifts > 0 {
-            summary.push(("gifts", icons::GIFT, t!("{n} gifts waiting for you", n = d.pending_gifts), 2));
+            summary.push((
+                "gifts",
+                icons::GIFT,
+                t!("{n} gifts waiting for you", n = d.pending_gifts),
+                2,
+            ));
         }
         if d.pending_friends > 0 {
-            summary.push(("friends", icons::USER_PLUS, t!("{n} friend requests", n = d.pending_friends), 5));
+            summary.push((
+                "friends",
+                icons::USER_PLUS,
+                t!("{n} friend requests", n = d.pending_friends),
+                5,
+            ));
         }
         if d.confirmations > 0 {
-            summary.push(("confirmations", icons::SHIELD, t!("{n} confirmations waiting in the Steam Mobile app", n = d.confirmations), 26));
+            summary.push((
+                "confirmations",
+                icons::SHIELD,
+                t!(
+                    "{n} confirmations waiting in the Steam Mobile app",
+                    n = d.confirmations
+                ),
+                26,
+            ));
         }
         if !summary.is_empty() {
             rows.gap(6.0);
             for (key, icon, text, kind) in summary {
                 if rows.button(qa_id(key), icon, &text, icons::CARET_RIGHT, false) {
-                    let row = model::Notification { kind, ..Default::default() };
+                    let row = model::Notification {
+                        kind,
+                        ..Default::default()
+                    };
                     crate::shell::open_notification(&f.app.state, &row, f.actions);
                     return true;
                 }
@@ -803,8 +1101,19 @@ fn notification_rows(rows: &mut DrawerRows<'_>, bp: &mut BigPicture, f: &mut Fra
             let hit = rows.tile(Id::unique(("bp-qa-notification", n.id)), rect);
             if rect.intersects(rows.clip) {
                 let color = if n.read { f.t.text_dim } else { f.t.text };
-                let pic = Rect::from_center_size(rect.left_center() + vec2(38.0 * s, 0.0), vec2(50.0 * s, 50.0 * s));
-                crate::shell::notification_picture_scaled(rows.ui, &f.t, &f.app.state, n, icon, pic, s);
+                let pic = Rect::from_center_size(
+                    rect.left_center() + vec2(38.0 * s, 0.0),
+                    vec2(50.0 * s, 50.0 * s),
+                );
+                crate::shell::notification_picture_scaled(
+                    rows.ui,
+                    &f.t,
+                    &f.app.state,
+                    n,
+                    icon,
+                    pic,
+                    s,
+                );
                 let p = rows.ui.painter();
                 let x = pic.right() + 16.0 * s;
                 let text_w = (rect.right() - x - 26.0 * s).max(40.0);
@@ -827,12 +1136,18 @@ fn notification_rows(rows: &mut DrawerRows<'_>, bp: &mut BigPicture, f: &mut Fra
                     text_w,
                 );
                 if !n.read {
-                    p.circle_filled(rect.right_center() - vec2(14.0 * s, 0.0), 4.5 * s, f.t.accent);
+                    p.circle_filled(
+                        rect.right_center() - vec2(14.0 * s, 0.0),
+                        4.5 * s,
+                        f.t.accent,
+                    );
                 }
             }
             if hit.activated && !navigated {
                 if !n.read && !f.app.demo {
-                    f.app.client.send(Command::MarkNotificationsRead { ids: vec![n.id] });
+                    f.app
+                        .client
+                        .send(Command::MarkNotificationsRead { ids: vec![n.id] });
                 }
                 let queued = f.actions.len();
                 crate::shell::open_notification(&f.app.state, n, f.actions);
@@ -849,13 +1164,23 @@ fn notification_rows(rows: &mut DrawerRows<'_>, bp: &mut BigPicture, f: &mut Fra
         }
         navigated
     } else {
-        rows.note(if data.is_some() { t!("You're all caught up.") } else { t!("Notifications unavailable") });
+        rows.note(if data.is_some() {
+            t!("You're all caught up.")
+        } else {
+            t!("Notifications unavailable")
+        });
         false
     }
 }
 
 fn friend_rows(rows: &mut DrawerRows<'_>, bp: &mut BigPicture, f: &Frame<'_>) -> bool {
-    if rows.button(qa_id("friends-page"), icons::USERS, t!("Friends"), icons::CARET_RIGHT, false) {
+    if rows.button(
+        qa_id("friends-page"),
+        icons::USERS,
+        t!("Friends"),
+        icons::CARET_RIGHT,
+        false,
+    ) {
         bp.switch_tab(Tab::Friends, f.now, true);
         return true;
     }
@@ -863,7 +1188,12 @@ fn friend_rows(rows: &mut DrawerRows<'_>, bp: &mut BigPicture, f: &Frame<'_>) ->
     let state = &f.app.state;
     let mut friends = state.friend_list();
     friends.retain(friend_is_online);
-    friends.sort_by_key(|p| (Reverse(p.in_game()), Reverse(friend_unread(state, p.steam_id))));
+    friends.sort_by_key(|p| {
+        (
+            Reverse(p.in_game()),
+            Reverse(friend_unread(state, p.steam_id)),
+        )
+    });
     if friends.is_empty() {
         rows.note(t!("No friends online"));
     }
@@ -875,13 +1205,25 @@ fn friend_rows(rows: &mut DrawerRows<'_>, bp: &mut BigPicture, f: &Frame<'_>) ->
         let hit = rows.tile(Id::unique(("bp-qa-friend", id)), rect);
         let color = crate::shell::status_color(&f.t, friend);
         if rect.intersects(rows.clip) {
-            let av = Rect::from_center_size(rect.left_center() + vec2(38.0 * s, 0.0), vec2(46.0 * s, 46.0 * s));
+            let av = Rect::from_center_size(
+                rect.left_center() + vec2(38.0 * s, 0.0),
+                vec2(46.0 * s, 46.0 * s),
+            );
             avatar(rows.ui, &f.t, av, friend.avatar_hash.as_deref(), color, s);
             let unread = friend_unread(state, id);
             let p = rows.ui.painter();
             let right = rect.right() - 16.0 * s;
             let right = if unread > 0 {
-                count_badge(p, &f.t, pos2(right, rect.center().y), Align2::RIGHT_CENTER, unread, s).left() - 10.0 * s
+                count_badge(
+                    p,
+                    &f.t,
+                    pos2(right, rect.center().y),
+                    Align2::RIGHT_CENTER,
+                    unread,
+                    s,
+                )
+                .left()
+                    - 10.0 * s
             } else {
                 right
             };
@@ -916,8 +1258,19 @@ fn friend_rows(rows: &mut DrawerRows<'_>, bp: &mut BigPicture, f: &Frame<'_>) ->
     false
 }
 
-fn count_badge(p: &egui::Painter, theme: &Theme, pos: egui::Pos2, align: Align2, count: usize, s: f32) -> Rect {
-    let label = if count > 99 { "99+".to_owned() } else { count.to_string() };
+fn count_badge(
+    p: &egui::Painter,
+    theme: &Theme,
+    pos: egui::Pos2,
+    align: Align2,
+    count: usize,
+    s: f32,
+) -> Rect {
+    let label = if count > 99 {
+        "99+".to_owned()
+    } else {
+        count.to_string()
+    };
     paint::badge(p, pos, align, &label, s, theme.accent, theme.on_accent)
 }
 
@@ -986,10 +1339,16 @@ fn arrows_switch_sections_only_when_a_tab_has_focus() {
     drawer.sections[0].focus.current = Some(qa_tab_id(Section::System));
     drawer.input(&[(Press::Move(Dir::Right), false)], 2.0);
     assert_eq!(drawer.section, Section::Performance);
-    assert_eq!(drawer.sections[1].focus.current, Some(qa_tab_id(Section::Performance)));
+    assert_eq!(
+        drawer.sections[1].focus.current,
+        Some(qa_tab_id(Section::Performance))
+    );
     drawer.input(&[(Press::Rb, false)], 3.0);
     assert_eq!(drawer.section, Section::Notifications);
-    assert_eq!(drawer.sections[2].focus.current, Some(qa_tab_id(Section::Notifications)));
+    assert_eq!(
+        drawer.sections[2].focus.current,
+        Some(qa_tab_id(Section::Notifications))
+    );
     drawer.input(&[(Press::Move(Dir::Left), false)], 4.0);
     assert_eq!(drawer.section, Section::Performance);
 }

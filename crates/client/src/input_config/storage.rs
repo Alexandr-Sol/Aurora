@@ -21,7 +21,9 @@ pub(super) fn is_link(meta: &Metadata) -> bool {
 fn bounded(file: File) -> io::Result<String> {
     let meta = file.metadata()?;
     if !meta.is_file() || is_link(&meta) || meta.len() > MAX_BYTES as u64 {
-        return Err(invalid("expected a regular controller layout of at most 4 MiB"));
+        return Err(invalid(
+            "expected a regular controller layout of at most 4 MiB",
+        ));
     }
     let mut bytes = Vec::new();
     file.take((MAX_BYTES + 1) as u64).read_to_end(&mut bytes)?;
@@ -125,14 +127,18 @@ impl Directory {
         {
             use rustix::fs::{AtFlags, Mode, OFlags, openat, renameat, statat, unlinkat};
             let mut f = File::from(openat(
-                &self.fd, temp.as_str(), OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC,
+                &self.fd,
+                temp.as_str(),
+                OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC,
                 Mode::from_bits_truncate(0o600),
             )?);
             let result = (|| {
                 f.write_all(bytes)?;
                 f.sync_all()?;
                 match statat(&self.fd, name, AtFlags::SYMLINK_NOFOLLOW) {
-                    Ok(meta) if rustix::fs::FileType::from_raw_mode(meta.st_mode) == rustix::fs::FileType::RegularFile => {}
+                    Ok(meta)
+                        if rustix::fs::FileType::from_raw_mode(meta.st_mode)
+                            == rustix::fs::FileType::RegularFile => {}
                     Err(rustix::io::Errno::NOENT) => {}
                     _ => return Err(invalid("unsafe controller layout destination")),
                 }
@@ -147,7 +153,10 @@ impl Directory {
         #[cfg(not(unix))]
         {
             let temp = self.path.join(temp);
-            let mut f = OpenOptions::new().write(true).create_new(true).open(&temp)?;
+            let mut f = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&temp)?;
             let destination = self.path.join(name);
             let result = (|| {
                 f.write_all(bytes)?;
@@ -171,8 +180,11 @@ impl Directory {
 #[cfg(windows)]
 fn lock_directory(path: &Path) -> io::Result<File> {
     use std::os::windows::fs::OpenOptionsExt;
-    let dir = OpenOptions::new().access_mode(0x80).share_mode(3)
-        .custom_flags(0x02000000 | 0x00200000).open(path)?; // BACKUP_SEMANTICS | OPEN_REPARSE_POINT
+    let dir = OpenOptions::new()
+        .access_mode(0x80)
+        .share_mode(3)
+        .custom_flags(0x02000000 | 0x00200000)
+        .open(path)?; // BACKUP_SEMANTICS | OPEN_REPARSE_POINT
     let meta = dir.metadata()?;
     if !meta.is_dir() || is_link(&meta) {
         return Err(invalid("unsafe controller layout directory"));

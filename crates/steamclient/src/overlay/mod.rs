@@ -71,8 +71,14 @@ static HOTKEYS_INIT: std::sync::Once = std::sync::Once::new();
 
 fn init_hotkeys() {
     HOTKEYS_INIT.call_once(|| {
-        let ov = util::parse_hotkey_env(std::env::var("AURORA_OVERLAY_HOTKEY").ok().as_deref(), (wire::MOD_SHIFT, 0x09));
-        let sh = util::parse_hotkey_env(std::env::var("AURORA_SCREENSHOT_KEY").ok().as_deref(), (0, 0x7B));
+        let ov = util::parse_hotkey_env(
+            std::env::var("AURORA_OVERLAY_HOTKEY").ok().as_deref(),
+            (wire::MOD_SHIFT, 0x09),
+        );
+        let sh = util::parse_hotkey_env(
+            std::env::var("AURORA_SCREENSHOT_KEY").ok().as_deref(),
+            (0, 0x7B),
+        );
         set_hotkeys(ov.0, ov.1, sh.0, sh.1);
     });
 }
@@ -91,13 +97,19 @@ pub fn set_hotkeys(overlay_mods: u8, overlay_vk: u32, shot_mods: u8, shot_vk: u3
 #[cfg(windows)]
 pub fn overlay_hotkey() -> (u8, u32) {
     init_hotkeys();
-    (OVERLAY_MODS.load(Ordering::Relaxed), OVERLAY_VK.load(Ordering::Relaxed))
+    (
+        OVERLAY_MODS.load(Ordering::Relaxed),
+        OVERLAY_VK.load(Ordering::Relaxed),
+    )
 }
 
 #[cfg(windows)]
 pub fn screenshot_hotkey() -> (u8, u32) {
     init_hotkeys();
-    (SHOT_MODS.load(Ordering::Relaxed), SHOT_VK.load(Ordering::Relaxed))
+    (
+        SHOT_MODS.load(Ordering::Relaxed),
+        SHOT_VK.load(Ordering::Relaxed),
+    )
 }
 
 /// The screenshot hotkey was pressed: hooked games get `ScreenshotRequested`,
@@ -157,21 +169,25 @@ pub fn start() {
                 return;
             }
             init_hotkeys();
-            let Some((pipe, token)) = crate::ipc::target() else { return };
+            let Some((pipe, token)) = crate::ipc::target() else {
+                return;
+            };
             // Proton games reach the Linux app over loopback; an older app
             // without an overlay port can't draw it.
             if pipe.starts_with("tcp:") && !pipe.contains('/') {
                 crate::log!("overlay: the app has no overlay socket");
                 return;
             }
-            let _ = std::thread::Builder::new().name("sir-overlay".into()).spawn(move || {
-                // Install DXGI (D3D11 + D3D12) up front, and probe any already-loaded
-                // D3D9 / D3D12 / OpenGL / Vulkan modules; `shared::run` keeps polling
-                // for late-loaded graphics DLLs until one renderer hooks a frame.
-                let _ = d3d11::install();
-                install_pending_hooks();
-                shared::run(wire::pipe_name(&pipe), token);
-            });
+            let _ = std::thread::Builder::new()
+                .name("sir-overlay".into())
+                .spawn(move || {
+                    // Install DXGI (D3D11 + D3D12) up front, and probe any already-loaded
+                    // D3D9 / D3D12 / OpenGL / Vulkan modules; `shared::run` keeps polling
+                    // for late-loaded graphics DLLs until one renderer hooks a frame.
+                    let _ = d3d11::install();
+                    install_pending_hooks();
+                    shared::run(wire::pipe_name(&pipe), token);
+                });
         });
     }
 }
@@ -202,7 +218,10 @@ fn resized(size: (u32, u32)) {
     shared::with(|s| {
         s.size = size;
         if s.connected {
-            s.out.push(wire::FromGame::Resize { width: size.0, height: size.1 });
+            s.out.push(wire::FromGame::Resize {
+                width: size.0,
+                height: size.1,
+            });
         }
     });
     input::set_size(size);
@@ -335,7 +354,11 @@ mod shared {
                     Err(e) => crate::log!("overlay: can't reach the app at {addr}: {e}"),
                 }
             } else {
-                match std::fs::OpenOptions::new().read(true).write(true).open(&pipe) {
+                match std::fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(&pipe)
+                {
                     Ok(f) => ended(serve(&f, &token)),
                     Err(e) => crate::log!("overlay: can't reach the app at {pipe}: {e}"),
                 }
@@ -358,14 +381,28 @@ mod shared {
     /// Apply one message from the app.
     fn handle(msg: &[u8]) -> std::io::Result<()> {
         match ToGame::decode(msg)? {
-            ToGame::Frame { pixels_per_point, cursor, set, free, meshes } => with(|s| {
+            ToGame::Frame {
+                pixels_per_point,
+                cursor,
+                set,
+                free,
+                meshes,
+            } => with(|s| {
                 s.tex_ops.extend(set.into_iter().map(TexOp::Set));
                 s.tex_ops.extend(free.into_iter().map(TexOp::Free));
                 s.cursor = cursor;
-                s.frame = Some(Arc::new(Frame { pixels_per_point, meshes }));
+                s.frame = Some(Arc::new(Frame {
+                    pixels_per_point,
+                    meshes,
+                }));
             }),
             ToGame::SetOpen(open) => set_open(open, false, false),
-            ToGame::Config { overlay_mods, overlay_vk, shot_mods, shot_vk } => super::set_hotkeys(overlay_mods, overlay_vk, shot_mods, shot_vk),
+            ToGame::Config {
+                overlay_mods,
+                overlay_vk,
+                shot_mods,
+                shot_vk,
+            } => super::set_hotkeys(overlay_mods, overlay_vk, shot_mods, shot_vk),
             ToGame::TakeScreenshot => super::screenshot_key(),
         }
         Ok(())
@@ -373,17 +410,32 @@ mod shared {
 
     /// Send what's queued for the app, then wait a little for more.
     fn send_queued(w: &mut impl std::io::Write) -> std::io::Result<()> {
-        let (out, input, modifiers) = with(|s| (std::mem::take(&mut s.out), std::mem::take(&mut s.input), s.modifiers));
+        let (out, input, modifiers) = with(|s| {
+            (
+                std::mem::take(&mut s.out),
+                std::mem::take(&mut s.input),
+                s.modifiers,
+            )
+        });
         for m in out {
             wire::write_message(w, &m.encode())?;
         }
         if !input.is_empty() {
-            wire::write_message(w, &FromGame::Input { modifiers, events: input }.encode())?;
+            wire::write_message(
+                w,
+                &FromGame::Input {
+                    modifiers,
+                    events: input,
+                }
+                .encode(),
+            )?;
         }
         // Wake right away for input, else check every few ms.
         let g = lock();
         let open = g.as_ref().is_some_and(|s| s.open);
-        let pending = g.as_ref().is_some_and(|s| !s.input.is_empty() || !s.out.is_empty());
+        let pending = g
+            .as_ref()
+            .is_some_and(|s| !s.input.is_empty() || !s.out.is_empty());
         if !pending {
             let _ = WAKE.wait_timeout(g, Duration::from_millis(if open { 4 } else { 12 }));
         }
@@ -395,20 +447,31 @@ mod shared {
     fn serve_tcp(stream: std::net::TcpStream, token: &str) -> std::io::Result<()> {
         use std::sync::atomic::{AtomicBool, Ordering};
         let (width, height) = with(|s| s.size);
-        wire::write_message(&mut &stream, &FromGame::Hello { token: token.into(), pid: std::process::id(), width, height }.encode())?;
+        wire::write_message(
+            &mut &stream,
+            &FromGame::Hello {
+                token: token.into(),
+                pid: std::process::id(),
+                width,
+                height,
+            }
+            .encode(),
+        )?;
         with(|s| s.connected = true);
         crate::log!("overlay: connected to the app (loopback)");
         let mut reader = stream.try_clone()?;
         let done = Arc::new(AtomicBool::new(false));
         let flag = done.clone();
-        let read = std::thread::Builder::new().name("sir-overlay-read".into()).spawn(move || {
-            let r: std::io::Result<()> = (|| loop {
-                handle(&wire::read_message(&mut reader)?)?;
-            })();
-            flag.store(true, Ordering::Release);
-            WAKE.notify_one();
-            r
-        })?;
+        let read = std::thread::Builder::new()
+            .name("sir-overlay-read".into())
+            .spawn(move || {
+                let r: std::io::Result<()> = (|| loop {
+                    handle(&wire::read_message(&mut reader)?)?;
+                })();
+                flag.store(true, Ordering::Release);
+                WAKE.notify_one();
+                r
+            })?;
         let mut sent: std::io::Result<()> = Ok(());
         while !done.load(Ordering::Acquire) {
             if let Err(e) = send_queued(&mut &stream) {
@@ -417,7 +480,9 @@ mod shared {
             }
         }
         let _ = stream.shutdown(std::net::Shutdown::Both);
-        let received = read.join().unwrap_or_else(|_| Err(std::io::Error::other("reader panicked")));
+        let received = read
+            .join()
+            .unwrap_or_else(|_| Err(std::io::Error::other("reader panicked")));
         sent.and(received)
     }
 
@@ -426,7 +491,8 @@ mod shared {
         use windows::Win32::Foundation::HANDLE;
         use windows::Win32::System::Pipes::PeekNamedPipe;
         let mut n = 0u32;
-        unsafe { PeekNamedPipe(HANDLE(f.as_raw_handle()), None, 0, None, Some(&mut n), None) }.map_err(std::io::Error::other)?;
+        unsafe { PeekNamedPipe(HANDLE(f.as_raw_handle()), None, 0, None, Some(&mut n), None) }
+            .map_err(std::io::Error::other)?;
         Ok(n)
     }
 
@@ -435,7 +501,16 @@ mod shared {
     /// writes what's queued.
     fn serve(f: &std::fs::File, token: &str) -> std::io::Result<()> {
         let (width, height) = with(|s| s.size);
-        wire::write_message(&mut &*f, &FromGame::Hello { token: token.into(), pid: std::process::id(), width, height }.encode())?;
+        wire::write_message(
+            &mut &*f,
+            &FromGame::Hello {
+                token: token.into(),
+                pid: std::process::id(),
+                width,
+                height,
+            }
+            .encode(),
+        )?;
         with(|s| s.connected = true);
         crate::log!("overlay: connected to the app");
         loop {

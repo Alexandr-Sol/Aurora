@@ -7,14 +7,25 @@ use std::sync::{Arc, Mutex, mpsc};
 
 fn main() {
     tracing_subscriber::fmt().with_env_filter("info").init();
-    let app_id: u32 = std::env::args().nth(1).expect("app id").parse().expect("app id");
-    let account = client::store::load().into_iter().next().expect("a saved account").account_name;
+    let app_id: u32 = std::env::args()
+        .nth(1)
+        .expect("app id")
+        .parse()
+        .expect("app id");
+    let account = client::store::load()
+        .into_iter()
+        .next()
+        .expect("a saved account")
+        .account_name;
     let rt = tokio::runtime::Runtime::new().unwrap();
     let (tx, rx) = mpsc::channel();
     let tx = Mutex::new(tx);
-    let c = Client::spawn(rt.handle(), Arc::new(move |e| {
-        let _ = tx.lock().unwrap().send(e);
-    }));
+    let c = Client::spawn(
+        rt.handle(),
+        Arc::new(move |e| {
+            let _ = tx.lock().unwrap().send(e);
+        }),
+    );
     c.send(Command::LoginSaved { account });
     while let Ok(e) = rx.recv_timeout(std::time::Duration::from_secs(600)) {
         match e {

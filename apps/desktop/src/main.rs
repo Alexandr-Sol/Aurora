@@ -9,8 +9,9 @@ mod chrome;
 mod demo;
 mod desktop_notify;
 mod friends_window;
+#[cfg(target_os = "linux")]
+mod hyprland;
 mod image_cache;
-mod sized_images;
 mod ingame;
 mod launch_popup;
 mod links;
@@ -18,10 +19,9 @@ mod login;
 mod offline_ui;
 mod overlay;
 mod shell;
+mod sized_images;
 mod taskbar;
 mod theme_renderer;
-#[cfg(target_os = "linux")]
-mod hyprland;
 mod tray;
 #[cfg(target_os = "linux")]
 mod tray_linux;
@@ -46,7 +46,10 @@ fn main() -> eframe::Result {
     let activation_token = std::env::var("XDG_ACTIVATION_TOKEN").ok();
     #[cfg(not(target_os = "linux"))]
     let activation_token: Option<String> = None;
-    let request = link.as_deref().or_else(|| links::big_picture_request(std::env::args().skip(1))).unwrap_or("show");
+    let request = link
+        .as_deref()
+        .or_else(|| links::big_picture_request(std::env::args().skip(1)))
+        .unwrap_or("show");
     if !separate && links::forward_to_running(request, activation_token.as_deref()) {
         return Ok(());
     }
@@ -73,7 +76,11 @@ fn main() -> eframe::Result {
     };
     // "SteamInRust" names the settings folder (and Wayland app id): kept so
     // existing settings carry over to Aurora.
-    ui::native::run("SteamInRust", options, Box::new(move |cc| Ok(Box::new(app::SteamApp::new(cc, link)))))
+    ui::native::run(
+        "SteamInRust",
+        options,
+        Box::new(move |cc| Ok(Box::new(app::SteamApp::new(cc, link)))),
+    )
 }
 
 /// glibc's malloc raises its mmap threshold (up to 32 MiB) each time a big
@@ -102,7 +109,6 @@ pub fn release_memory() {
     }
 }
 
-
 /// Open `aurora.log` safely (0700 dir, 0600 file, never following symlinks).
 fn open_log_file(dir: &std::path::Path) -> Option<std::fs::File> {
     #[cfg(unix)]
@@ -128,7 +134,11 @@ fn open_log_file(dir: &std::path::Path) -> Option<std::fs::File> {
             let _ = std::fs::rename(&path, &old);
         }
         let mut opts = std::fs::OpenOptions::new();
-        opts.write(true).create(true).truncate(true).mode(0o600).custom_flags(libc::O_NOFOLLOW);
+        opts.write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW);
         let f = opts.open(&path).ok()?;
         let _ = f.set_permissions(std::fs::Permissions::from_mode(0o600));
         Some(f)
@@ -150,11 +160,22 @@ fn open_log_file(dir: &std::path::Path) -> Option<std::fs::File> {
 /// console, so the file is the only log a player can send.
 fn init_logging() {
     use tracing_subscriber::prelude::*;
-    let filter = || tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,eframe=warn,egui_glow=warn".into());
+    let filter = || {
+        tracing_subscriber::EnvFilter::try_from_default_env()
+            .unwrap_or_else(|_| "info,eframe=warn,egui_glow=warn".into())
+    };
     let dir = client::store::config_dir();
     let file = open_log_file(&dir);
-    let to_file = file.map(|f| tracing_subscriber::fmt::layer().with_ansi(false).with_writer(std::sync::Mutex::new(f)).with_filter(filter()));
-    tracing_subscriber::registry().with(tracing_subscriber::fmt::layer().with_filter(filter())).with(to_file).init();
+    let to_file = file.map(|f| {
+        tracing_subscriber::fmt::layer()
+            .with_ansi(false)
+            .with_writer(std::sync::Mutex::new(f))
+            .with_filter(filter())
+    });
+    tracing_subscriber::registry()
+        .with(tracing_subscriber::fmt::layer().with_filter(filter()))
+        .with(to_file)
+        .init();
 }
 
 #[cfg(all(test, unix))]
@@ -169,7 +190,11 @@ mod log_tests {
         let f = super::open_log_file(&dir).expect("creates aurora.log");
         drop(f);
         let dmode = std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
-        let fmode = std::fs::metadata(dir.join("aurora.log")).unwrap().permissions().mode() & 0o777;
+        let fmode = std::fs::metadata(dir.join("aurora.log"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
         assert_eq!(dmode, 0o700);
         assert_eq!(fmode, 0o600);
 

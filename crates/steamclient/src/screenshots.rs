@@ -52,12 +52,23 @@ fn folder() -> Option<PathBuf> {
         return None;
     }
     let account = (s.steam_id & 0xFFFF_FFFF) as u32;
-    Some(PathBuf::from(&s.steam_root).join("userdata").join(account.to_string()).join("760").join("remote").join(s.app_id.to_string()).join("screenshots"))
+    Some(
+        PathBuf::from(&s.steam_root)
+            .join("userdata")
+            .join(account.to_string())
+            .join("760")
+            .join("remote")
+            .join(s.app_id.to_string())
+            .join("screenshots"),
+    )
 }
 
 /// A new file name like Steam's: `YYYYMMDDHHMMSS_N.jpg`.
 fn reserve_file(dir: &Path) -> std::io::Result<(PathBuf, std::fs::File)> {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
     let (days, rem) = (secs.div_euclid(86400), secs.rem_euclid(86400));
     // Civil date from days since 1970 (Howard Hinnant's algorithm), UTC.
     let z = days + 719_468;
@@ -69,10 +80,19 @@ fn reserve_file(dir: &Path) -> std::io::Result<(PathBuf, std::fs::File)> {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + (m <= 2) as i64;
-    let stamp = format!("{y:04}{m:02}{d:02}{:02}{:02}{:02}", rem / 3600, rem / 60 % 60, rem % 60);
+    let stamp = format!(
+        "{y:04}{m:02}{d:02}{:02}{:02}{:02}",
+        rem / 3600,
+        rem / 60 % 60,
+        rem % 60
+    );
     for n in 1u64.. {
         let path = dir.join(format!("{stamp}_{n}.jpg"));
-        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
             Ok(file) => return Ok((path, file)),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e),
@@ -83,7 +103,12 @@ fn reserve_file(dir: &Path) -> std::io::Result<(PathBuf, std::fs::File)> {
 
 /// Save an RGB image (and its thumbnail) into the library.
 fn save_rgb(rgb: Vec<u8>, width: u32, height: u32) -> Result<PathBuf, String> {
-    save_in(&folder().ok_or("no Steam folder for screenshots")?, rgb, width, height)
+    save_in(
+        &folder().ok_or("no Steam folder for screenshots")?,
+        rgb,
+        width,
+        height,
+    )
 }
 
 fn save_in(dir: &Path, rgb: Vec<u8>, width: u32, height: u32) -> Result<PathBuf, String> {
@@ -96,8 +121,16 @@ fn save_in(dir: &Path, rgb: Vec<u8>, width: u32, height: u32) -> Result<PathBuf,
         return Err(e.to_string());
     }
     let th = THUMB_WIDTH.min(width).max(1);
-    let thumb = image::imageops::thumbnail(&img, th, (height as u64 * th as u64 / width.max(1) as u64).max(1) as u32);
-    let _ = thumb.save_with_format(dir.join("thumbnails").join(path.file_name().unwrap_or_default()), image::ImageFormat::Jpeg);
+    let thumb = image::imageops::thumbnail(
+        &img,
+        th,
+        (height as u64 * th as u64 / width.max(1) as u64).max(1) as u32,
+    );
+    let _ = thumb.save_with_format(
+        dir.join("thumbnails")
+            .join(path.file_name().unwrap_or_default()),
+        image::ImageFormat::Jpeg,
+    );
     Ok(path)
 }
 
@@ -140,7 +173,13 @@ fn add_file(file: &str) -> Result<PathBuf, String> {
     save_rgb(img.into_raw(), w, h)
 }
 
-extern "C" fn add(_t: This, file: *const c_char, _thumbnail: *const c_char, _w: i32, _h: i32) -> u32 {
+extern "C" fn add(
+    _t: This,
+    file: *const c_char,
+    _thumbnail: *const c_char,
+    _w: i32,
+    _h: i32,
+) -> u32 {
     let f = unsafe { text(file) };
     finish(add_file(&f))
 }
@@ -176,7 +215,9 @@ pub fn save_frame(rgb: Vec<u8>, width: u32, height: u32) {
 /// Capture the game window from the screen when GPU readback isn't possible.
 pub fn capture_window() {
     std::thread::spawn(|| {
-        let r = capture::game_window().ok_or_else(|| "couldn't capture the game window".to_string()).and_then(|(rgb, w, h)| save_rgb(rgb, w, h));
+        let r = capture::game_window()
+            .ok_or_else(|| "couldn't capture the game window".to_string())
+            .and_then(|(rgb, w, h)| save_rgb(rgb, w, h));
         let ok = r.is_ok();
         finish(r);
         crate::overlay::tell_app(crate::overlay::wire::FromGame::Screenshot(ok));
@@ -189,7 +230,9 @@ extern "C" fn trigger(_t: This) {
         return;
     }
     std::thread::spawn(|| {
-        let r = capture::game_window().ok_or_else(|| "couldn't capture the game window".to_string()).and_then(|(rgb, w, h)| save_rgb(rgb, w, h));
+        let r = capture::game_window()
+            .ok_or_else(|| "couldn't capture the game window".to_string())
+            .and_then(|(rgb, w, h)| save_rgb(rgb, w, h));
         finish(r);
     });
 }
@@ -225,8 +268,26 @@ mod capture {
         fn CreateCompatibleDC(dc: *mut c_void) -> *mut c_void;
         fn CreateCompatibleBitmap(dc: *mut c_void, w: i32, h: i32) -> *mut c_void;
         fn SelectObject(dc: *mut c_void, obj: *mut c_void) -> *mut c_void;
-        fn BitBlt(dst: *mut c_void, x: i32, y: i32, w: i32, h: i32, src: *mut c_void, sx: i32, sy: i32, rop: u32) -> i32;
-        fn GetDIBits(dc: *mut c_void, bmp: *mut c_void, start: u32, lines: u32, bits: *mut c_void, info: *mut u8, usage: u32) -> i32;
+        fn BitBlt(
+            dst: *mut c_void,
+            x: i32,
+            y: i32,
+            w: i32,
+            h: i32,
+            src: *mut c_void,
+            sx: i32,
+            sy: i32,
+            rop: u32,
+        ) -> i32;
+        fn GetDIBits(
+            dc: *mut c_void,
+            bmp: *mut c_void,
+            start: u32,
+            lines: u32,
+            bits: *mut c_void,
+            info: *mut u8,
+            usage: u32,
+        ) -> i32;
         fn DeleteObject(obj: *mut c_void) -> i32;
         fn DeleteDC(dc: *mut c_void) -> i32;
     }
@@ -266,7 +327,17 @@ mod capture {
             let bmp = CreateCompatibleBitmap(screen, w, h);
             let old = SelectObject(mem, bmp);
             // SRCCOPY | CAPTUREBLT
-            let ok = BitBlt(mem, 0, 0, w, h, screen, r[0], r[1], 0x00CC_0020 | 0x4000_0000) != 0;
+            let ok = BitBlt(
+                mem,
+                0,
+                0,
+                w,
+                h,
+                screen,
+                r[0],
+                r[1],
+                0x00CC_0020 | 0x4000_0000,
+            ) != 0;
             // BITMAPINFOHEADER: 32-bit top-down BGRA.
             let mut info = [0u8; 44];
             info[0..4].copy_from_slice(&40u32.to_le_bytes());
@@ -275,7 +346,19 @@ mod capture {
             info[12..14].copy_from_slice(&1u16.to_le_bytes());
             info[14..16].copy_from_slice(&32u16.to_le_bytes());
             let mut bgra = vec![0u8; (w * h * 4) as usize];
-            let lines = if ok { GetDIBits(mem, bmp, 0, h as u32, bgra.as_mut_ptr().cast(), info.as_mut_ptr(), 0) } else { 0 };
+            let lines = if ok {
+                GetDIBits(
+                    mem,
+                    bmp,
+                    0,
+                    h as u32,
+                    bgra.as_mut_ptr().cast(),
+                    info.as_mut_ptr(),
+                    0,
+                )
+            } else {
+                0
+            };
             SelectObject(mem, old);
             DeleteObject(bmp);
             DeleteDC(mem);
@@ -283,7 +366,10 @@ mod capture {
             if lines <= 0 {
                 return None;
             }
-            let rgb = bgra.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect();
+            let rgb = bgra
+                .chunks_exact(4)
+                .flat_map(|p| [p[2], p[1], p[0]])
+                .collect();
             Some((rgb, w as u32, h as u32))
         }
     }
@@ -307,7 +393,10 @@ mod tests {
         let (n, _) = reserve_file(&dir).unwrap();
         assert_ne!(reserve_file(&dir).unwrap().0, n);
         let name = n.file_name().unwrap().to_string_lossy().into_owned();
-        assert!(name.ends_with("_1.jpg") && name.len() == "20261108142500_1.jpg".len(), "{name}");
+        assert!(
+            name.ends_with("_1.jpg") && name.len() == "20261108142500_1.jpg".len(),
+            "{name}"
+        );
         assert!(name.starts_with("20"));
         let _ = std::fs::remove_dir_all(&dir);
         let p = save_in(&dir, vec![200; 640 * 360 * 3], 640, 360).unwrap();

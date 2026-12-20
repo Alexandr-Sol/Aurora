@@ -49,7 +49,8 @@ fn prefs_id() -> Id {
 /// Remembered (volume, muted). Trailers start muted until the user turns the
 /// sound on once, like Steam's store.
 pub fn prefs(ctx: &egui::Context) -> (f32, bool) {
-    ctx.data_mut(|d| d.get_persisted::<(f32, bool)>(prefs_id())).unwrap_or((0.7, true))
+    ctx.data_mut(|d| d.get_persisted::<(f32, bool)>(prefs_id()))
+        .unwrap_or((0.7, true))
 }
 
 fn save_prefs(ctx: &egui::Context, volume: f32, muted: bool) {
@@ -59,7 +60,11 @@ fn save_prefs(ctx: &egui::Context, volume: f32, muted: bool) {
 /// Options for a trailer with the remembered sound settings.
 pub fn options(ctx: &egui::Context) -> crate::Options {
     let (volume, muted) = prefs(ctx);
-    crate::Options { volume, muted, ..Default::default() }
+    crate::Options {
+        volume,
+        muted,
+        ..Default::default()
+    }
 }
 
 fn time(s: f64) -> String {
@@ -68,17 +73,34 @@ fn time(s: f64) -> String {
 }
 
 /// Show `p` in `rect` (and its full-screen window when asked).
-pub fn show(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, poster: &str, title: &str) -> Shown {
+pub fn show(
+    ui: &mut Ui,
+    t: &Theme,
+    rect: Rect,
+    p: &mut Player,
+    poster: &str,
+    title: &str,
+) -> Shown {
     let ctx = ui.ctx().clone();
     if p.fullscreen {
         // The page keeps a still in place of the video.
         if !w::paint_cover(ui, rect, poster, t.corner()) {
             ui.painter().rect_filled(rect, t.corner(), Color32::BLACK);
         }
-        ui.painter().rect_filled(rect, t.corner(), Color32::from_black_alpha(150));
-        ui.painter().text(rect.center(), Align2::CENTER_CENTER, t!("Playing in full screen"), w::font(14.0), Color32::from_white_alpha(220));
+        ui.painter()
+            .rect_filled(rect, t.corner(), Color32::from_black_alpha(150));
+        ui.painter().text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            t!("Playing in full screen"),
+            w::font(14.0),
+            Color32::from_white_alpha(220),
+        );
         let back = ui.interact(rect, ui.scope_id().with("video-fs-back"), Sense::click());
-        if back.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+        if back
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .clicked()
+        {
             p.fullscreen = false;
         }
         let main = ctx.input(|i| i.viewport().outer_rect);
@@ -88,30 +110,45 @@ pub fn show(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, poster: &str, ti
         }
         // Like a web player's full screen: a borderless window covering the
         // whole monitor the app is on (taskbar included).
-        let ppp = ctx.input(|i| i.viewport().native_pixels_per_point).unwrap_or(1.0);
+        let ppp = ctx
+            .input(|i| i.viewport().native_pixels_per_point)
+            .unwrap_or(1.0);
         let area = main.and_then(|r| monitor_at(r.center(), ppp)).or(main);
-        let mut builder = egui::ViewportBuilder::default().with_title(title).with_decorations(false).with_resizable(false).with_taskbar(false);
+        let mut builder = egui::ViewportBuilder::default()
+            .with_title(title)
+            .with_decorations(false)
+            .with_resizable(false)
+            .with_taskbar(false);
         if let Some(r) = area {
             builder = builder.with_position(r.min).with_inner_size(r.size());
         }
         // The full-screen window is painted during the main window's pass:
         // keep both going (the player paces itself at the video's frame rate).
-        ctx.request_repaint_after_for(std::time::Duration::from_millis(100), egui::ViewportId::ROOT);
+        ctx.request_repaint_after_for(
+            std::time::Duration::from_millis(100),
+            egui::ViewportId::ROOT,
+        );
         let mut shown = Shown::default();
         let mut close = false;
-        ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("video-fullscreen"), builder, |ui, _| {
-            if !p.ui.fs_focused {
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Focus);
-                p.ui.fs_focused = true;
-            }
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::BLACK)).show(ui, |ui| {
-                let r = ui.max_rect();
-                shown = draw(ui, t, r, p, poster, true);
-            });
-            if ui.input(|i| i.viewport().close_requested() || i.key_pressed(Key::Escape)) {
-                close = true;
-            }
-        });
+        ctx.show_viewport_immediate(
+            egui::ViewportId::from_hash_of("video-fullscreen"),
+            builder,
+            |ui, _| {
+                if !p.ui.fs_focused {
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Focus);
+                    p.ui.fs_focused = true;
+                }
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::new().fill(Color32::BLACK))
+                    .show(ui, |ui| {
+                        let r = ui.max_rect();
+                        shown = draw(ui, t, r, p, poster, true);
+                    });
+                if ui.input(|i| i.viewport().close_requested() || i.key_pressed(Key::Escape)) {
+                    close = true;
+                }
+            },
+        );
         if close {
             p.fullscreen = false;
             p.ui.fs_focused = false;
@@ -125,15 +162,29 @@ pub fn show(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, poster: &str, ti
 #[cfg(windows)]
 fn monitor_at(p: Pos2, ppp: f32) -> Option<Rect> {
     use windows::Win32::Foundation::POINT;
-    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint};
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
+    };
     unsafe {
-        let m = MonitorFromPoint(POINT { x: (p.x * ppp) as i32, y: (p.y * ppp) as i32 }, MONITOR_DEFAULTTONEAREST);
-        let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let m = MonitorFromPoint(
+            POINT {
+                x: (p.x * ppp) as i32,
+                y: (p.y * ppp) as i32,
+            },
+            MONITOR_DEFAULTTONEAREST,
+        );
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
         if !GetMonitorInfoW(m, &mut info).as_bool() {
             return None;
         }
         let r = info.rcMonitor;
-        Some(Rect::from_min_max(pos2(r.left as f32, r.top as f32) / ppp, pos2(r.right as f32, r.bottom as f32) / ppp))
+        Some(Rect::from_min_max(
+            pos2(r.left as f32, r.top as f32) / ppp,
+            pos2(r.right as f32, r.bottom as f32) / ppp,
+        ))
     }
 }
 
@@ -142,10 +193,21 @@ fn monitor_at(_: Pos2, _: f32) -> Option<Rect> {
     None
 }
 
-fn draw(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, poster: &str, fullscreen: bool) -> Shown {
+fn draw(
+    ui: &mut Ui,
+    t: &Theme,
+    rect: Rect,
+    p: &mut Player,
+    poster: &str,
+    fullscreen: bool,
+) -> Shown {
     let ctx = ui.ctx().clone();
     let now = ctx.input(|i| i.time);
-    let radius = if fullscreen { CornerRadius::ZERO } else { t.corner() };
+    let radius = if fullscreen {
+        CornerRadius::ZERO
+    } else {
+        t.corner()
+    };
     // Prefer a sharper stream than the box: video scaled down looks better.
     p.set_display_width((rect.width() * ctx.pixels_per_point() * 1.25) as u32);
     p.poll(&ctx);
@@ -166,7 +228,18 @@ fn draw(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, poster: &str, fullsc
             let s = (rect.width() / size.x).min(rect.height() / size.y);
             let r = Rect::from_center_size(rect.center(), size * s);
             let tint = Color32::from_white_alpha((alpha * 255.0).round() as u8);
-            painter.add(egui::epaint::RectShape::filled(r, if r.width() >= rect.width() - 1.0 { radius } else { CornerRadius::ZERO }, tint).with_texture(id, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))));
+            painter.add(
+                egui::epaint::RectShape::filled(
+                    r,
+                    if r.width() >= rect.width() - 1.0 {
+                        radius
+                    } else {
+                        CornerRadius::ZERO
+                    },
+                    tint,
+                )
+                .with_texture(id, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0))),
+            );
         }
         _ => {
             w::paint_cover(ui, rect, poster, radius);
@@ -182,17 +255,32 @@ fn draw(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, poster: &str, fullsc
         st.moved = now;
     }
     st.last_pointer = pointer;
-    let show_controls = status != Status::Playing || st.drag.is_some() || st.menu || (hovered && now - st.moved < 2.5) || now - first_shown < 3.0;
+    let show_controls = status != Status::Playing
+        || st.drag.is_some()
+        || st.menu
+        || (hovered && now - st.moved < 2.5)
+        || now - first_shown < 3.0;
     if fullscreen && !show_controls {
         ctx.set_cursor_icon(egui::CursorIcon::None);
     }
     if status == Status::Playing && hovered && now - st.moved < 2.6 {
-        ctx.request_repaint_after_for(std::time::Duration::from_millis(300), egui::ViewportId::ROOT);
+        ctx.request_repaint_after_for(
+            std::time::Duration::from_millis(300),
+            egui::ViewportId::ROOT,
+        );
     }
 
     // Keyboard, when hovered or full screen.
     if hovered || fullscreen {
-        let (space, m, f, left, right) = ctx.input(|i| (i.key_pressed(Key::Space), i.key_pressed(Key::M), i.key_pressed(Key::F), i.key_pressed(Key::ArrowLeft), i.key_pressed(Key::ArrowRight)));
+        let (space, m, f, left, right) = ctx.input(|i| {
+            (
+                i.key_pressed(Key::Space),
+                i.key_pressed(Key::M),
+                i.key_pressed(Key::F),
+                i.key_pressed(Key::ArrowLeft),
+                i.key_pressed(Key::ArrowRight),
+            )
+        });
         let typing = ctx.memory(|m| m.focused().is_some());
         if !typing {
             if space {
@@ -218,19 +306,46 @@ fn draw(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, poster: &str, fullsc
     let busy = matches!(status, Status::Loading | Status::Buffering) && now - first_shown > 0.2;
     if busy {
         painter.circle_filled(rect.center(), 26.0, Color32::from_black_alpha(120));
-        egui::Spinner::new().size(32.0).color(Color32::WHITE).paint_at(ui, Rect::from_center_size(rect.center(), vec2(32.0, 32.0)));
+        egui::Spinner::new()
+            .size(32.0)
+            .color(Color32::WHITE)
+            .paint_at(ui, Rect::from_center_size(rect.center(), vec2(32.0, 32.0)));
     } else if matches!(status, Status::Paused | Status::Ended) && st.drag.is_none() {
         painter.circle_filled(rect.center(), 34.0, Color32::from_black_alpha(160));
-        let (icon, dx) = if status == Status::Ended { (REPLAY, 0.0) } else { (PLAY, 3.0) };
-        painter.text(rect.center() + vec2(dx, 0.0), Align2::CENTER_CENTER, icon, w::font(30.0), Color32::WHITE);
+        let (icon, dx) = if status == Status::Ended {
+            (REPLAY, 0.0)
+        } else {
+            (PLAY, 3.0)
+        };
+        painter.text(
+            rect.center() + vec2(dx, 0.0),
+            Align2::CENTER_CENTER,
+            icon,
+            w::font(30.0),
+            Color32::WHITE,
+        );
     } else if status == Status::Failed {
         let msg = p.error().unwrap_or_default();
         painter.rect_filled(rect, radius, Color32::from_black_alpha(150));
-        painter.text(rect.center() - vec2(0.0, 10.0), Align2::CENTER_CENTER, t!("This video can't be played"), w::font_semibold(15.0), Color32::WHITE);
-        painter.text(rect.center() + vec2(0.0, 12.0), Align2::CENTER_CENTER, msg, w::font(11.5), Color32::from_white_alpha(160));
+        painter.text(
+            rect.center() - vec2(0.0, 10.0),
+            Align2::CENTER_CENTER,
+            t!("This video can't be played"),
+            w::font_semibold(15.0),
+            Color32::WHITE,
+        );
+        painter.text(
+            rect.center() + vec2(0.0, 12.0),
+            Align2::CENTER_CENTER,
+            msg,
+            w::font(11.5),
+            Color32::from_white_alpha(160),
+        );
     }
 
-    let out = Shown { ended: p.take_ended() };
+    let out = Shown {
+        ended: p.take_ended(),
+    };
     if area.clicked() {
         p.toggle();
     }
@@ -242,9 +357,16 @@ fn draw(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, poster: &str, fullsc
     if p.muted() && p.has_audio() && matches!(status, Status::Playing | Status::Buffering) {
         let text = format!("{SPEAKER_X}  {}", t!("Sound off"));
         let galley = painter.layout_no_wrap(text, w::font(12.5), Color32::WHITE);
-        let r = Rect::from_min_size(pos2(rect.right() - galley.size().x - 34.0, rect.top() + 12.0), galley.size() + vec2(20.0, 10.0));
+        let r = Rect::from_min_size(
+            pos2(rect.right() - galley.size().x - 34.0, rect.top() + 12.0),
+            galley.size() + vec2(20.0, 10.0),
+        );
         let b = ui.interact(r, id.with("unmute"), Sense::click());
-        painter.rect_filled(r, CornerRadius::same(12), Color32::from_black_alpha(if b.hovered() { 220 } else { 150 }));
+        painter.rect_filled(
+            r,
+            CornerRadius::same(12),
+            Color32::from_black_alpha(if b.hovered() { 220 } else { 150 }),
+        );
         painter.galley(r.min + vec2(10.0, 5.0), galley, Color32::WHITE);
         if b.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             unmute(&ctx, p);
@@ -278,13 +400,28 @@ fn gradient(painter: &egui::Painter, r: Rect, bottom: Color32) {
     painter.add(mesh);
 }
 
-fn icon_button(ui: &Ui, painter: &egui::Painter, r: Rect, id: Id, icon: &str, size: f32, tip: &str) -> egui::Response {
+fn icon_button(
+    ui: &Ui,
+    painter: &egui::Painter,
+    r: Rect,
+    id: Id,
+    icon: &str,
+    size: f32,
+    tip: &str,
+) -> egui::Response {
     let b = ui.interact(r, id, Sense::click());
     if b.hovered() {
         painter.rect_filled(r, CornerRadius::same(5), Color32::from_white_alpha(28));
     }
-    painter.text(r.center(), Align2::CENTER_CENTER, icon, w::font(size), Color32::WHITE);
-    b.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip)
+    painter.text(
+        r.center(),
+        Align2::CENTER_CENTER,
+        icon,
+        w::font(size),
+        Color32::WHITE,
+    );
+    b.on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tip)
 }
 
 fn controls(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, fullscreen: bool, id: Id) {
@@ -292,11 +429,18 @@ fn controls(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, fullscreen: bool
     let painter = ui.painter_at(rect);
     let status = p.status();
     let pad = if fullscreen { 24.0 } else { 12.0 };
-    gradient(&painter, Rect::from_min_max(pos2(rect.left(), rect.bottom() - 90.0), rect.right_bottom()), Color32::from_black_alpha(190));
+    gradient(
+        &painter,
+        Rect::from_min_max(pos2(rect.left(), rect.bottom() - 90.0), rect.right_bottom()),
+        Color32::from_black_alpha(190),
+    );
 
     // Seek bar with the buffered range.
     let dur = p.duration();
-    let bar = Rect::from_min_max(pos2(rect.left() + pad, rect.bottom() - 46.0), pos2(rect.right() - pad, rect.bottom() - 32.0));
+    let bar = Rect::from_min_max(
+        pos2(rect.left() + pad, rect.bottom() - 46.0),
+        pos2(rect.right() - pad, rect.bottom() - 32.0),
+    );
     let seek = ui.interact(bar, id.with("seek"), Sense::click_and_drag());
     let frac_at = |x: f32| ((x - bar.left()) / bar.width()).clamp(0.0, 1.0) as f64;
     if dur > 0.0 {
@@ -306,26 +450,56 @@ fn controls(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, fullscreen: bool
             }
         }
         if seek.drag_stopped() || seek.clicked() {
-            if let Some(tgt) = p.ui.drag.take().or_else(|| seek.interact_pointer_pos().map(|q| frac_at(q.x) * dur)) {
+            if let Some(tgt) =
+                p.ui.drag
+                    .take()
+                    .or_else(|| seek.interact_pointer_pos().map(|q| frac_at(q.x) * dur))
+            {
                 p.seek(tgt);
             }
         }
     }
     let shown_pos = p.ui.drag.unwrap_or(p.position());
-    let thick = if seek.hovered() || p.ui.drag.is_some() { 6.0 } else { 4.0 };
+    let thick = if seek.hovered() || p.ui.drag.is_some() {
+        6.0
+    } else {
+        4.0
+    };
     let line = Rect::from_center_size(bar.center(), vec2(bar.width(), thick));
-    let x_of = |s: f64| line.left() + line.width() * if dur > 0.0 { (s / dur).clamp(0.0, 1.0) as f32 } else { 0.0 };
+    let x_of = |s: f64| {
+        line.left()
+            + line.width()
+                * if dur > 0.0 {
+                    (s / dur).clamp(0.0, 1.0) as f32
+                } else {
+                    0.0
+                }
+    };
     painter.rect_filled(line, CornerRadius::same(3), Color32::from_white_alpha(50));
     let buf = p.buffered();
-    painter.rect_filled(Rect::from_min_max(line.min, pos2(x_of(buf), line.max.y)), CornerRadius::same(3), Color32::from_white_alpha(90));
-    painter.rect_filled(Rect::from_min_max(line.min, pos2(x_of(shown_pos), line.max.y)), CornerRadius::same(3), t.accent);
+    painter.rect_filled(
+        Rect::from_min_max(line.min, pos2(x_of(buf), line.max.y)),
+        CornerRadius::same(3),
+        Color32::from_white_alpha(90),
+    );
+    painter.rect_filled(
+        Rect::from_min_max(line.min, pos2(x_of(shown_pos), line.max.y)),
+        CornerRadius::same(3),
+        t.accent,
+    );
     if seek.hovered() || p.ui.drag.is_some() {
         painter.circle_filled(pos2(x_of(shown_pos), line.center().y), 7.0, Color32::WHITE);
         if let Some(h) = seek.hover_pos().or(seek.interact_pointer_pos()) {
             if dur > 0.0 {
                 let s = time(frac_at(h.x) * dur);
                 let g = painter.layout_no_wrap(s, w::font(12.0), Color32::WHITE);
-                let r = Rect::from_center_size(pos2(h.x.clamp(bar.left() + 24.0, bar.right() - 24.0), bar.top() - 14.0), g.size() + vec2(12.0, 6.0));
+                let r = Rect::from_center_size(
+                    pos2(
+                        h.x.clamp(bar.left() + 24.0, bar.right() - 24.0),
+                        bar.top() - 14.0,
+                    ),
+                    g.size() + vec2(12.0, 6.0),
+                );
                 painter.rect_filled(r, CornerRadius::same(4), Color32::from_black_alpha(200));
                 painter.galley(r.min + vec2(6.0, 3.0), g, Color32::WHITE);
             }
@@ -343,13 +517,25 @@ fn controls(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, fullscreen: bool
         r
     };
     let playing = matches!(status, Status::Playing | Status::Buffering);
-    let (icon, tip) = if playing { (PAUSE, t!("Pause")) } else if status == Status::Ended { (REPLAY, t!("Replay")) } else { (PLAY, t!("Play video")) };
+    let (icon, tip) = if playing {
+        (PAUSE, t!("Pause"))
+    } else if status == Status::Ended {
+        (REPLAY, t!("Replay"))
+    } else {
+        (PLAY, t!("Play video"))
+    };
     if icon_button(ui, &painter, slot(bs), id.with("play"), icon, 18.0, &tip).clicked() {
         p.toggle();
     }
     if p.has_audio() {
         let (vol, muted) = (p.volume(), p.muted());
-        let icon = if muted || vol <= 0.0 { SPEAKER_X } else if vol < 0.5 { SPEAKER_LOW } else { SPEAKER_HIGH };
+        let icon = if muted || vol <= 0.0 {
+            SPEAKER_X
+        } else if vol < 0.5 {
+            SPEAKER_LOW
+        } else {
+            SPEAKER_HIGH
+        };
         let tip = if muted { t!("Unmute") } else { t!("Mute") };
         if icon_button(ui, &painter, slot(bs), id.with("mute"), icon, 18.0, &tip).clicked() {
             if muted {
@@ -370,7 +556,11 @@ fn controls(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, fullscreen: bool
                 save_prefs(&ctx, v, v <= 0.0);
             }
         }
-        if let Some(scroll) = vs.hover_pos().map(|_| ctx.input(|i| i.smooth_scroll_delta.y)).filter(|d| *d != 0.0) {
+        if let Some(scroll) = vs
+            .hover_pos()
+            .map(|_| ctx.input(|i| i.smooth_scroll_delta.y))
+            .filter(|d| *d != 0.0)
+        {
             let v = (p.volume() + scroll / 400.0).clamp(0.0, 1.0);
             p.set_volume(v);
             p.set_muted(v <= 0.0);
@@ -380,19 +570,44 @@ fn controls(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, fullscreen: bool
         let track = Rect::from_center_size(vr.center(), vec2(vr.width() - 8.0, 4.0));
         painter.rect_filled(track, CornerRadius::same(2), Color32::from_white_alpha(60));
         let knob_x = track.left() + track.width() * shown_vol;
-        painter.rect_filled(Rect::from_min_max(track.min, pos2(knob_x, track.max.y)), CornerRadius::same(2), Color32::WHITE);
-        painter.circle_filled(pos2(knob_x, track.center().y), if vs.hovered() { 6.0 } else { 4.5 }, Color32::WHITE);
+        painter.rect_filled(
+            Rect::from_min_max(track.min, pos2(knob_x, track.max.y)),
+            CornerRadius::same(2),
+            Color32::WHITE,
+        );
+        painter.circle_filled(
+            pos2(knob_x, track.center().y),
+            if vs.hovered() { 6.0 } else { 4.5 },
+            Color32::WHITE,
+        );
         if vs.hovered() {
             ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
         }
     }
     let tr = slot(0.0);
-    let label = if dur > 0.0 { format!("{} / {}", time(shown_pos), time(dur)) } else { time(shown_pos) };
-    painter.text(pos2(tr.left() + 6.0, cy), Align2::LEFT_CENTER, label, w::font(12.5), Color32::from_white_alpha(230));
+    let label = if dur > 0.0 {
+        format!("{} / {}", time(shown_pos), time(dur))
+    } else {
+        time(shown_pos)
+    };
+    painter.text(
+        pos2(tr.left() + 6.0, cy),
+        Align2::LEFT_CENTER,
+        label,
+        w::font(12.5),
+        Color32::from_white_alpha(230),
+    );
 
     // Right side: quality, full screen.
-    let fs = Rect::from_min_size(pos2(rect.right() - pad + 6.0 - bs, cy - bs / 2.0), vec2(bs, bs));
-    let (icon, tip) = if fullscreen { (EXIT_FULLSCREEN, t!("Exit full screen")) } else { (FULLSCREEN, t!("Full screen")) };
+    let fs = Rect::from_min_size(
+        pos2(rect.right() - pad + 6.0 - bs, cy - bs / 2.0),
+        vec2(bs, bs),
+    );
+    let (icon, tip) = if fullscreen {
+        (EXIT_FULLSCREEN, t!("Exit full screen"))
+    } else {
+        (FULLSCREEN, t!("Full screen"))
+    };
     if icon_button(ui, &painter, fs, id.with("fs"), icon, 18.0, &tip).clicked() {
         p.fullscreen = !fullscreen;
     }
@@ -400,39 +615,85 @@ fn controls(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, fullscreen: bool
     if qualities.len() > 1 {
         let (cur, manual) = p.quality();
         let gr = fs.translate(vec2(-bs - 4.0, 0.0));
-        let label = qualities.get(cur).map(|q| format!("{}p", q.height)).unwrap_or_default();
-        painter.text(pos2(gr.left() - 4.0, cy), Align2::RIGHT_CENTER, &label, w::font(11.5), Color32::from_white_alpha(170));
-        let gear = icon_button(ui, &painter, gr, id.with("gear"), GEAR, 17.0, &t!("Quality"));
+        let label = qualities
+            .get(cur)
+            .map(|q| format!("{}p", q.height))
+            .unwrap_or_default();
+        painter.text(
+            pos2(gr.left() - 4.0, cy),
+            Align2::RIGHT_CENTER,
+            &label,
+            w::font(11.5),
+            Color32::from_white_alpha(170),
+        );
+        let gear = icon_button(
+            ui,
+            &painter,
+            gr,
+            id.with("gear"),
+            GEAR,
+            17.0,
+            &t!("Quality"),
+        );
         if gear.clicked() {
             p.ui.menu = !p.ui.menu;
         }
         if p.ui.menu {
             let mut pick: Option<Option<usize>> = None;
-            let resp = egui::Area::new(id.with("quality-menu")).order(egui::Order::Foreground).pivot(Align2::RIGHT_BOTTOM).fixed_pos(gr.right_top() + vec2(0.0, -8.0)).show(&ctx, |ui| {
-                egui::Frame::new().fill(Color32::from_rgba_unmultiplied(20, 22, 28, 240)).corner_radius(CornerRadius::same(6)).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
-                    ui.set_width(140.0);
-                    let row = |ui: &mut Ui, text: String, on: bool| -> bool {
-                        let (r, b) = ui.allocate_exact_size(vec2(140.0, 26.0), Sense::click());
-                        if b.hovered() {
-                            ui.painter().rect_filled(r, CornerRadius::same(4), Color32::from_white_alpha(25));
-                        }
-                        if on {
-                            ui.painter().text(r.left_center() + vec2(8.0, 0.0), Align2::LEFT_CENTER, CHECK, w::font(13.0), t.accent);
-                        }
-                        ui.painter().text(r.left_center() + vec2(28.0, 0.0), Align2::LEFT_CENTER, text, w::font(13.0), Color32::WHITE);
-                        b.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
-                    };
-                    let auto = if manual { t!("Auto").to_string() } else { format!("{} ({label})", t!("Auto")) };
-                    if row(ui, auto, !manual) {
-                        pick = Some(None);
-                    }
-                    for (i, q) in qualities.iter().enumerate().rev() {
-                        if row(ui, format!("{}p", q.height), manual && i == cur) {
-                            pick = Some(Some(i));
-                        }
-                    }
+            let resp = egui::Area::new(id.with("quality-menu"))
+                .order(egui::Order::Foreground)
+                .pivot(Align2::RIGHT_BOTTOM)
+                .fixed_pos(gr.right_top() + vec2(0.0, -8.0))
+                .show(&ctx, |ui| {
+                    egui::Frame::new()
+                        .fill(Color32::from_rgba_unmultiplied(20, 22, 28, 240))
+                        .corner_radius(CornerRadius::same(6))
+                        .inner_margin(egui::Margin::same(6))
+                        .show(ui, |ui| {
+                            ui.set_width(140.0);
+                            let row = |ui: &mut Ui, text: String, on: bool| -> bool {
+                                let (r, b) =
+                                    ui.allocate_exact_size(vec2(140.0, 26.0), Sense::click());
+                                if b.hovered() {
+                                    ui.painter().rect_filled(
+                                        r,
+                                        CornerRadius::same(4),
+                                        Color32::from_white_alpha(25),
+                                    );
+                                }
+                                if on {
+                                    ui.painter().text(
+                                        r.left_center() + vec2(8.0, 0.0),
+                                        Align2::LEFT_CENTER,
+                                        CHECK,
+                                        w::font(13.0),
+                                        t.accent,
+                                    );
+                                }
+                                ui.painter().text(
+                                    r.left_center() + vec2(28.0, 0.0),
+                                    Align2::LEFT_CENTER,
+                                    text,
+                                    w::font(13.0),
+                                    Color32::WHITE,
+                                );
+                                b.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+                            };
+                            let auto = if manual {
+                                t!("Auto").to_string()
+                            } else {
+                                format!("{} ({label})", t!("Auto"))
+                            };
+                            if row(ui, auto, !manual) {
+                                pick = Some(None);
+                            }
+                            for (i, q) in qualities.iter().enumerate().rev() {
+                                if row(ui, format!("{}p", q.height), manual && i == cur) {
+                                    pick = Some(Some(i));
+                                }
+                            }
+                        });
                 });
-            });
             if let Some(q) = pick {
                 p.set_quality(q);
                 p.ui.menu = false;

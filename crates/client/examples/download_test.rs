@@ -8,18 +8,27 @@ use client::{Client, Command, Event, download::InstallRequest};
 use std::sync::{Arc, Mutex, mpsc};
 
 fn main() {
-    tracing_subscriber::fmt().with_env_filter("info,depot=info").init();
+    tracing_subscriber::fmt()
+        .with_env_filter("info,depot=info")
+        .init();
     let dir = std::path::PathBuf::from(std::env::args().nth(1).expect("folder"));
     let wanted: Option<u32> = std::env::args().nth(2).map(|a| a.parse().expect("app id"));
     std::fs::create_dir_all(dir.join("steamapps")).unwrap();
-    let account = client::store::load().into_iter().next().expect("a saved account").account_name;
+    let account = client::store::load()
+        .into_iter()
+        .next()
+        .expect("a saved account")
+        .account_name;
 
     let rt = tokio::runtime::Runtime::new().unwrap();
     let (tx, rx) = mpsc::channel();
     let tx = Mutex::new(tx);
-    let c = Client::spawn(rt.handle(), Arc::new(move |e| {
-        let _ = tx.lock().unwrap().send(e);
-    }));
+    let c = Client::spawn(
+        rt.handle(),
+        Arc::new(move |e| {
+            let _ = tx.lock().unwrap().send(e);
+        }),
+    );
     c.send(Command::LoginSaved { account });
 
     let mut picked = None;
@@ -36,14 +45,25 @@ fn main() {
                         let size: u64 = a
                             .depots
                             .iter()
-                            .filter(|d| d.dlc_app.is_none() && !d.shared_install && (d.os.is_empty() || d.os.contains("windows")))
+                            .filter(|d| {
+                                d.dlc_app.is_none()
+                                    && !d.shared_install
+                                    && (d.os.is_empty() || d.os.contains("windows"))
+                            })
                             .filter_map(|d| d.manifest("public").map(|m| m.1))
                             .sum();
                         (size > 1_000_000).then_some((size, a))
                     })
                     .min_by_key(|(s, _)| *s);
-                let Some((size, app)) = best else { panic!("no small game found") };
-                println!("installing {} ({}) ~{} MB", app.name, app.app_id, size / 1_048_576);
+                let Some((size, app)) = best else {
+                    panic!("no small game found")
+                };
+                println!(
+                    "installing {} ({}) ~{} MB",
+                    app.name,
+                    app.app_id,
+                    size / 1_048_576
+                );
                 picked = Some(app.clone());
                 c.send(Command::Install(InstallRequest {
                     app_id: app.app_id,
@@ -51,7 +71,9 @@ fn main() {
                     steam_root: dir.clone(),
                     branch: "public".into(),
                     language: "english".into(),
-                    skip_dlc: vec![], add_dlc: vec![], platform: String::new(),
+                    skip_dlc: vec![],
+                    add_dlc: vec![],
+                    platform: String::new(),
                 }));
             }
             Event::Download(d) => println!(
@@ -66,7 +88,11 @@ fn main() {
                 println!("finished: {result:?}");
                 let app = picked.unwrap();
                 let state = local::load(Some(dir.clone())).unwrap();
-                let game = state.games.iter().find(|g| g.app_id == app.app_id).expect("app manifest written");
+                let game = state
+                    .games
+                    .iter()
+                    .find(|g| g.app_id == app.app_id)
+                    .expect("app manifest written");
                 let report = local::manage::verify(&dir, game, &local::manage::Progress::default());
                 println!(
                     "verify: {} files, {} ok, {} missing, {} corrupt, unchecked {:?}",

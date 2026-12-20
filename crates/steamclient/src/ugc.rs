@@ -146,7 +146,12 @@ struct Ugc {
     queued: HashSet<u64>,
 }
 
-static U: LazyLock<Mutex<Ugc>> = LazyLock::new(|| Mutex::new(Ugc { next: 1, ..Default::default() }));
+static U: LazyLock<Mutex<Ugc>> = LazyLock::new(|| {
+    Mutex::new(Ugc {
+        next: 1,
+        ..Default::default()
+    })
+});
 
 /// Lock order: this first, then the global state.
 fn u() -> MutexGuard<'static, Ugc> {
@@ -167,8 +172,13 @@ fn new_query(q: UgcQuery) -> u64 {
     let mut u = u();
     let h = u.next;
     u.next += 1;
-    let language = lock().session.as_ref().map(|s| s.game_language.clone()).unwrap_or_default();
-    u.queries.insert(h, (UgcQuery { language, ..q }, Vec::new()));
+    let language = lock()
+        .session
+        .as_ref()
+        .map(|s| s.game_language.clone())
+        .unwrap_or_default();
+    u.queries
+        .insert(h, (UgcQuery { language, ..q }, Vec::new()));
     h
 }
 
@@ -183,50 +193,123 @@ fn with_query(h: u64, f: impl FnOnce(&mut UgcQuery)) -> bool {
     }
 }
 
-extern "C" fn create_user(_t: This, account: u32, list: i32, matching: i32, sort: i32, creator: u32, consumer: u32, page: u32) -> u64 {
-    new_query(UgcQuery { kind: 0, account, list, matching, sort, creator_app: creator, consumer_app: consumer, page, ..Default::default() })
+extern "C" fn create_user(
+    _t: This,
+    account: u32,
+    list: i32,
+    matching: i32,
+    sort: i32,
+    creator: u32,
+    consumer: u32,
+    page: u32,
+) -> u64 {
+    new_query(UgcQuery {
+        kind: 0,
+        account,
+        list,
+        matching,
+        sort,
+        creator_app: creator,
+        consumer_app: consumer,
+        page,
+        ..Default::default()
+    })
 }
 
-extern "C" fn create_all_page(_t: This, query: i32, matching: i32, creator: u32, consumer: u32, page: u32) -> u64 {
-    new_query(UgcQuery { kind: 1, query, matching, creator_app: creator, consumer_app: consumer, page, ..Default::default() })
+extern "C" fn create_all_page(
+    _t: This,
+    query: i32,
+    matching: i32,
+    creator: u32,
+    consumer: u32,
+    page: u32,
+) -> u64 {
+    new_query(UgcQuery {
+        kind: 1,
+        query,
+        matching,
+        creator_app: creator,
+        consumer_app: consumer,
+        page,
+        ..Default::default()
+    })
 }
 
-extern "C" fn create_all_cursor(_t: This, query: i32, matching: i32, creator: u32, consumer: u32, cursor: *const c_char) -> u64 {
+extern "C" fn create_all_cursor(
+    _t: This,
+    query: i32,
+    matching: i32,
+    creator: u32,
+    consumer: u32,
+    cursor: *const c_char,
+) -> u64 {
     let c = unsafe { text(cursor) };
     // "*" (or empty) means the first page.
     let cursor = Some(if c.is_empty() { "*".to_string() } else { c });
-    new_query(UgcQuery { kind: 1, query, matching, creator_app: creator, consumer_app: consumer, page: 1, cursor, ..Default::default() })
+    new_query(UgcQuery {
+        kind: 1,
+        query,
+        matching,
+        creator_app: creator,
+        consumer_app: consumer,
+        page: 1,
+        cursor,
+        ..Default::default()
+    })
 }
 
 extern "C" fn create_details(_t: This, ids: *const u64, n: u32) -> u64 {
     if ids.is_null() || n == 0 {
         return INVALID;
     }
-    let ids = (0..n as usize).map(|i| unsafe { ids.add(i).read_unaligned() }).collect();
-    new_query(UgcQuery { kind: 2, ids, ..Default::default() })
+    let ids = (0..n as usize)
+        .map(|i| unsafe { ids.add(i).read_unaligned() })
+        .collect();
+    new_query(UgcQuery {
+        kind: 2,
+        ids,
+        ..Default::default()
+    })
 }
 
 /// SteamUGCQueryCompleted_t: handle, EResult, returned, total, cached, next cursor.
 fn query_completed(h: u64, eresult: i32, returned: u32, total: u32, cursor: &str) -> Vec<u8> {
     let mut b = Bytes::new(280);
-    b.u64(0, h).i32(8, eresult).u32(12, returned).u32(16, total).str(21, 256, cursor);
+    b.u64(0, h)
+        .i32(8, eresult)
+        .u32(12, returned)
+        .u32(16, total)
+        .str(21, 256, cursor);
     b.0
 }
 
 extern "C" fn send_query(_t: This, h: u64) -> u64 {
-    let Some(q) = u().queries.get(&h).map(|(q, _)| q.clone()) else { return 0 };
+    let Some(q) = u().queries.get(&h).map(|(q, _)| q.clone()) else {
+        return 0;
+    };
     let call = lock().new_call();
     std::thread::spawn(move || {
-        let (eresult, total, items, cursor) = match crate::ipc::request(Request::UgcQuery(Box::new(q))) {
-            Some(Reply::UgcResults { eresult, total, items, cursor }) => (eresult, total, items, cursor),
-            _ => (FAIL, 0, Vec::new(), String::new()),
-        };
+        let (eresult, total, items, cursor) =
+            match crate::ipc::request(Request::UgcQuery(Box::new(q))) {
+                Some(Reply::UgcResults {
+                    eresult,
+                    total,
+                    items,
+                    cursor,
+                }) => (eresult, total, items, cursor),
+                _ => (FAIL, 0, Vec::new(), String::new()),
+            };
         let n = items.len() as u32;
         if let Some(e) = u().queries.get_mut(&h) {
             e.1 = items;
         }
         crate::log!("ugc: query {h}: result {eresult}, {n} of {total}");
-        lock().complete(call, QUERY_COMPLETED, query_completed(h, eresult, n, total, &cursor), eresult != OK);
+        lock().complete(
+            call,
+            QUERY_COMPLETED,
+            query_completed(h, eresult, n, total, &cursor),
+            eresult != OK,
+        );
     });
     call
 }
@@ -240,13 +323,31 @@ fn item_of(h: u64, i: u32) -> Option<UgcItem> {
 fn details(it: &UgcItem) -> Vec<u8> {
     let mut b = Bytes::new(DETAILS_PADDED);
     let tags: Vec<&str> = it.tags.iter().map(|(t, _)| t.as_str()).collect();
-    b.u64(0, it.id).i32(8, it.result).i32(12, it.file_type).u32(16, it.creator_app).u32(20, it.consumer_app);
+    b.u64(0, it.id)
+        .i32(8, it.result)
+        .i32(12, it.file_type)
+        .u32(16, it.creator_app)
+        .u32(20, it.consumer_app);
     b.str(24, 129, &it.title).str(153, 8000, &it.description);
-    b.u64(8160, it.owner).u32(8168, it.created).u32(8172, it.updated).u32(8176, it.created).i32(8180, it.visibility);
-    b.u8(8184, it.banned as u8).u8(8185, it.accepted as u8).u8(8186, (tags.join(",").len() > 1024) as u8).str(8187, 1025, &tags.join(","));
-    b.u64(9216, it.file).u64(9224, it.preview_file).str(9232, 260, &it.file_name);
-    b.i32(9492, it.file_size.min(i32::MAX as u64) as i32).i32(9496, it.preview_size.min(i32::MAX as u64) as i32).str(9500, 256, &it.url);
-    b.u32(9756, it.votes_up).u32(9760, it.votes_down).u32(9764, it.score.to_bits()).u32(9768, it.children.len() as u32);
+    b.u64(8160, it.owner)
+        .u32(8168, it.created)
+        .u32(8172, it.updated)
+        .u32(8176, it.created)
+        .i32(8180, it.visibility);
+    b.u8(8184, it.banned as u8)
+        .u8(8185, it.accepted as u8)
+        .u8(8186, (tags.join(",").len() > 1024) as u8)
+        .str(8187, 1025, &tags.join(","));
+    b.u64(9216, it.file)
+        .u64(9224, it.preview_file)
+        .str(9232, 260, &it.file_name);
+    b.i32(9492, it.file_size.min(i32::MAX as u64) as i32)
+        .i32(9496, it.preview_size.min(i32::MAX as u64) as i32)
+        .str(9500, 256, &it.url);
+    b.u32(9756, it.votes_up)
+        .u32(9760, it.votes_down)
+        .u32(9764, it.score.to_bits())
+        .u32(9768, it.children.len() as u32);
     b.0
 }
 
@@ -257,7 +358,9 @@ fn write(out: *mut u8, data: &[u8]) {
 }
 
 extern "C" fn result(_t: This, h: u64, i: u32, out: *mut u8) -> bool {
-    let Some(it) = item_of(h, i) else { return false };
+    let Some(it) = item_of(h, i) else {
+        return false;
+    };
     write(out, &details(&it)[..DETAILS]);
     true
 }
@@ -267,31 +370,41 @@ extern "C" fn num_tags(_t: This, h: u64, i: u32) -> u32 {
 }
 
 extern "C" fn tag(_t: This, h: u64, i: u32, tag: u32, buf: *mut c_char, len: u32) -> bool {
-    let Some((t, _)) = item_of(h, i).and_then(|it| it.tags.get(tag as usize).cloned()) else { return false };
+    let Some((t, _)) = item_of(h, i).and_then(|it| it.tags.get(tag as usize).cloned()) else {
+        return false;
+    };
     copy_out(&t, buf, len as usize);
     true
 }
 
 extern "C" fn tag_display(_t: This, h: u64, i: u32, tag: u32, buf: *mut c_char, len: u32) -> bool {
-    let Some((t, d)) = item_of(h, i).and_then(|it| it.tags.get(tag as usize).cloned()) else { return false };
+    let Some((t, d)) = item_of(h, i).and_then(|it| it.tags.get(tag as usize).cloned()) else {
+        return false;
+    };
     copy_out(if d.is_empty() { &t } else { &d }, buf, len as usize);
     true
 }
 
 extern "C" fn preview_url(_t: This, h: u64, i: u32, buf: *mut c_char, len: u32) -> bool {
-    let Some(it) = item_of(h, i) else { return false };
+    let Some(it) = item_of(h, i) else {
+        return false;
+    };
     copy_out(&it.preview_url, buf, len as usize);
     true
 }
 
 extern "C" fn metadata(_t: This, h: u64, i: u32, buf: *mut c_char, len: u32) -> bool {
-    let Some(it) = item_of(h, i) else { return false };
+    let Some(it) = item_of(h, i) else {
+        return false;
+    };
     copy_out(&it.metadata, buf, len as usize);
     true
 }
 
 extern "C" fn children(_t: This, h: u64, i: u32, out: *mut u64, max: u32) -> bool {
-    let Some(it) = item_of(h, i) else { return false };
+    let Some(it) = item_of(h, i) else {
+        return false;
+    };
     for (k, id) in it.children.iter().take(max as usize).enumerate() {
         if !out.is_null() {
             unsafe { out.add(k).write_unaligned(*id) };
@@ -301,18 +414,36 @@ extern "C" fn children(_t: This, h: u64, i: u32, out: *mut u64, max: u32) -> boo
 }
 
 extern "C" fn statistic(_t: This, h: u64, i: u32, stat: i32, out: *mut u64) -> bool {
-    let Some(v) = item_of(h, i).and_then(|it| it.stats.iter().find(|(s, _)| *s == stat).map(|(_, v)| *v)) else { return false };
+    let Some(v) =
+        item_of(h, i).and_then(|it| it.stats.iter().find(|(s, _)| *s == stat).map(|(_, v)| *v))
+    else {
+        return false;
+    };
     put(out, v);
     true
 }
 
 extern "C" fn num_previews(_t: This, h: u64, i: u32) -> u32 {
-    item_of(h, i).map(|it| it.previews.len() as u32).unwrap_or(0)
+    item_of(h, i)
+        .map(|it| it.previews.len() as u32)
+        .unwrap_or(0)
 }
 
 #[allow(clippy::too_many_arguments)]
-extern "C" fn preview(_t: This, h: u64, i: u32, p: u32, url: *mut c_char, url_len: u32, name: *mut c_char, name_len: u32, kind: *mut i32) -> bool {
-    let Some((u, t, n)) = item_of(h, i).and_then(|it| it.previews.get(p as usize).cloned()) else { return false };
+extern "C" fn preview(
+    _t: This,
+    h: u64,
+    i: u32,
+    p: u32,
+    url: *mut c_char,
+    url_len: u32,
+    name: *mut c_char,
+    name_len: u32,
+    kind: *mut i32,
+) -> bool {
+    let Some((u, t, n)) = item_of(h, i).and_then(|it| it.previews.get(p as usize).cloned()) else {
+        return false;
+    };
     copy_out(&u, url, url_len as usize);
     copy_out(&n, name, name_len as usize);
     put(kind, t);
@@ -324,16 +455,41 @@ extern "C" fn num_kv(_t: This, h: u64, i: u32) -> u32 {
 }
 
 #[allow(clippy::too_many_arguments)]
-extern "C" fn kv(_t: This, h: u64, i: u32, k: u32, key: *mut c_char, key_len: u32, value: *mut c_char, value_len: u32) -> bool {
-    let Some((a, b)) = item_of(h, i).and_then(|it| it.kv.get(k as usize).cloned()) else { return false };
+extern "C" fn kv(
+    _t: This,
+    h: u64,
+    i: u32,
+    k: u32,
+    key: *mut c_char,
+    key_len: u32,
+    value: *mut c_char,
+    value_len: u32,
+) -> bool {
+    let Some((a, b)) = item_of(h, i).and_then(|it| it.kv.get(k as usize).cloned()) else {
+        return false;
+    };
     copy_out(&a, key, key_len as usize);
     copy_out(&b, value, value_len as usize);
     true
 }
 
-extern "C" fn first_kv(_t: This, h: u64, i: u32, key: *const c_char, value: *mut c_char, value_len: u32) -> bool {
+extern "C" fn first_kv(
+    _t: This,
+    h: u64,
+    i: u32,
+    key: *const c_char,
+    value: *mut c_char,
+    value_len: u32,
+) -> bool {
     let key = unsafe { text(key) };
-    let Some(v) = item_of(h, i).and_then(|it| it.kv.iter().find(|(k, _)| *k == key).map(|(_, v)| v.clone())) else { return false };
+    let Some(v) = item_of(h, i).and_then(|it| {
+        it.kv
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, v)| v.clone())
+    }) else {
+        return false;
+    };
     copy_out(&v, value, value_len as usize);
     true
 }
@@ -432,11 +588,20 @@ extern "C" fn add_kv(_t: This, h: u64, key: *const c_char, value: *const c_char)
 extern "C" fn request_details(_t: This, id: u64, _max_age: u32) -> u64 {
     let call = lock().new_call();
     std::thread::spawn(move || {
-        let item = match crate::ipc::request(Request::UgcQuery(Box::new(UgcQuery { kind: 2, ids: vec![id], long_description: true, ..Default::default() }))) {
+        let item = match crate::ipc::request(Request::UgcQuery(Box::new(UgcQuery {
+            kind: 2,
+            ids: vec![id],
+            long_description: true,
+            ..Default::default()
+        }))) {
             Some(Reply::UgcResults { items, .. }) => items.into_iter().next(),
             _ => None,
         };
-        let mut b = details(&item.clone().unwrap_or(UgcItem { id, result: FAIL, ..Default::default() }));
+        let mut b = details(&item.clone().unwrap_or(UgcItem {
+            id,
+            result: FAIL,
+            ..Default::default()
+        }));
         b.extend_from_slice(&[0u8; 8]);
         lock().complete(call, REQUEST_DETAILS_RESULT, b, item.is_none());
     });
@@ -459,8 +624,15 @@ fn with_update(h: u64, f: impl FnOnce(&mut UgcUpdate)) -> bool {
 extern "C" fn create_item(_t: This, app: u32, kind: i32) -> u64 {
     let call = lock().new_call();
     std::thread::spawn(move || {
-        let (eresult, id, needs_agreement) = match crate::ipc::request(Request::UgcCreateItem { consumer_app: app, file_type: kind }) {
-            Some(Reply::UgcCreated { eresult, id, needs_agreement }) => (eresult, id, needs_agreement),
+        let (eresult, id, needs_agreement) = match crate::ipc::request(Request::UgcCreateItem {
+            consumer_app: app,
+            file_type: kind,
+        }) {
+            Some(Reply::UgcCreated {
+                eresult,
+                id,
+                needs_agreement,
+            }) => (eresult, id, needs_agreement),
             _ => (FAIL, 0, false),
         };
         crate::log!("ugc: create item (app {app}, type {kind}): eresult {eresult}, id {id}");
@@ -481,7 +653,11 @@ extern "C" fn start_update(_t: This, app: u32, id: u64) -> u64 {
     u.updates.insert(
         h,
         UpdateState {
-            update: UgcUpdate { consumer_app: app, id, ..Default::default() },
+            update: UgcUpdate {
+                consumer_app: app,
+                id,
+                ..Default::default()
+            },
             status: 0,
             processed: 0,
             total: 0,
@@ -597,10 +773,15 @@ extern "C" fn submit_update(_t: This, h: u64, note: *const c_char) -> u64 {
     let item_id = upd.id;
     let call = lock().new_call();
     std::thread::spawn(move || {
-        let (eresult, id, needs_agreement) = match crate::ipc::request(Request::UgcUpdateItem(Box::new(upd))) {
-            Some(Reply::UgcUpdated { eresult, id, needs_agreement }) => (eresult, id, needs_agreement),
-            _ => (FAIL, item_id, false),
-        };
+        let (eresult, id, needs_agreement) =
+            match crate::ipc::request(Request::UgcUpdateItem(Box::new(upd))) {
+                Some(Reply::UgcUpdated {
+                    eresult,
+                    id,
+                    needs_agreement,
+                }) => (eresult, id, needs_agreement),
+                _ => (FAIL, item_id, false),
+            };
         if let Some(st) = u().updates.get_mut(&h) {
             if eresult == OK {
                 st.processed = st.total;
@@ -649,7 +830,11 @@ extern "C" fn delete_item(_t: This, id: u64) -> u64 {
 // --------------------------------------------------- votes and favorites
 
 /// Run `req` in the background and finish an API call with `make(reply)`.
-fn call(req: Request, callback: i32, make: impl FnOnce(Option<Reply>) -> Vec<u8> + Send + 'static) -> u64 {
+fn call(
+    req: Request,
+    callback: i32,
+    make: impl FnOnce(Option<Reply>) -> Vec<u8> + Send + 'static,
+) -> u64 {
     let call = lock().new_call();
     std::thread::spawn(move || {
         let data = make(crate::ipc::request(req));
@@ -677,7 +862,17 @@ extern "C" fn get_vote(_t: This, id: u64) -> u64 {
     call(Request::UgcGetVote { id }, GET_VOTE_RESULT, move |r| {
         let mut b = Bytes::new(16);
         match r {
-            Some(Reply::UgcVote { eresult, up, down, skipped }) => b.u64(0, id).i32(8, eresult).u8(12, up as u8).u8(13, down as u8).u8(14, skipped as u8),
+            Some(Reply::UgcVote {
+                eresult,
+                up,
+                down,
+                skipped,
+            }) => b
+                .u64(0, id)
+                .i32(8, eresult)
+                .u8(12, up as u8)
+                .u8(13, down as u8)
+                .u8(14, skipped as u8),
             _ => b.u64(0, id).i32(8, FAIL),
         };
         b.0
@@ -685,11 +880,15 @@ extern "C" fn get_vote(_t: This, id: u64) -> u64 {
 }
 
 fn favorite(id: u64, on: bool) -> u64 {
-    call(Request::UgcSubscribe { id, list: 2, on }, FAVORITES_CHANGED, move |r| {
-        let mut b = Bytes::new(16);
-        b.u64(0, id).i32(8, eresult(&r)).u8(12, on as u8);
-        b.0
-    })
+    call(
+        Request::UgcSubscribe { id, list: 2, on },
+        FAVORITES_CHANGED,
+        move |r| {
+            let mut b = Bytes::new(16);
+            b.u64(0, id).i32(8, eresult(&r)).u8(12, on as u8);
+            b.0
+        },
+    )
 }
 
 extern "C" fn favorite_add(_t: This, _app: u32, id: u64) -> u64 {
@@ -704,27 +903,42 @@ extern "C" fn favorite_remove(_t: This, _app: u32, id: u64) -> u64 {
 
 /// RemoteStorage(Un)SubscribePublishedFileResult_t: EResult, item.
 fn subscription(id: u64, on: bool) -> u64 {
-    call(Request::UgcSubscribe { id, list: 1, on }, if on { SUBSCRIBE_RESULT } else { UNSUBSCRIBE_RESULT }, move |r| {
-        let result = eresult(&r);
-        if result == OK {
-            if let Some(list) = u().subscribed.as_mut() {
-                list.retain(|x| *x != id);
-                if on {
-                    list.push(id);
+    call(
+        Request::UgcSubscribe { id, list: 1, on },
+        if on {
+            SUBSCRIBE_RESULT
+        } else {
+            UNSUBSCRIBE_RESULT
+        },
+        move |r| {
+            let result = eresult(&r);
+            if result == OK {
+                if let Some(list) = u().subscribed.as_mut() {
+                    list.retain(|x| *x != id);
+                    if on {
+                        list.push(id);
+                    }
+                }
+                let mut b = Bytes::new(16);
+                b.u64(0, id).u32(8, app_id());
+                lock().post(
+                    if on {
+                        FILE_SUBSCRIBED
+                    } else {
+                        FILE_UNSUBSCRIBED
+                    },
+                    b.0,
+                );
+                // Steam downloads what you subscribe to.
+                if on && !installed(id) {
+                    start_download(id);
                 }
             }
             let mut b = Bytes::new(16);
-            b.u64(0, id).u32(8, app_id());
-            lock().post(if on { FILE_SUBSCRIBED } else { FILE_UNSUBSCRIBED }, b.0);
-            // Steam downloads what you subscribe to.
-            if on && !installed(id) {
-                start_download(id);
-            }
-        }
-        let mut b = Bytes::new(16);
-        b.i32(0, result).u64(8, id);
-        b.0
-    })
+            b.i32(0, result).u64(8, id);
+            b.0
+        },
+    )
 }
 
 extern "C" fn subscribe(_t: This, id: u64) -> u64 {
@@ -775,7 +989,10 @@ extern "C" fn state(_t: This, id: u64) -> u32 {
         let u = u();
         (u.downloading.contains_key(&id), u.queued.contains(&id))
     };
-    (sub as u32) | if installed(id) { 4 } else { 0 } | if downloading { 16 } else { 0 } | if pending && !downloading { 32 } else { 0 }
+    (sub as u32)
+        | if installed(id) { 4 } else { 0 }
+        | if downloading { 16 } else { 0 }
+        | if pending && !downloading { 32 } else { 0 }
 }
 
 // ---------------------------------------------------------------- content
@@ -785,13 +1002,25 @@ fn workshop_dir() -> Option<PathBuf> {
     let s = g.session.as_ref()?;
     let dir = PathBuf::from(&s.install_dir);
     let steamapps = dir.parent()?.parent()?;
-    Some(steamapps.join("workshop").join("content").join(s.app_id.to_string()))
+    Some(
+        steamapps
+            .join("workshop")
+            .join("content")
+            .join(s.app_id.to_string()),
+    )
 }
 
 fn installed_items() -> Vec<u64> {
-    let Some(dir) = workshop_dir() else { return Vec::new() };
+    let Some(dir) = workshop_dir() else {
+        return Vec::new();
+    };
     let mut out: Vec<u64> = std::fs::read_dir(dir)
-        .map(|rd| rd.flatten().filter(|e| e.path().is_dir()).filter_map(|e| e.file_name().to_str()?.parse().ok()).collect())
+        .map(|rd| {
+            rd.flatten()
+                .filter(|e| e.path().is_dir())
+                .filter_map(|e| e.file_name().to_str()?.parse().ok())
+                .collect()
+        })
         .unwrap_or_default();
     out.sort_unstable();
     out
@@ -806,27 +1035,57 @@ fn installed(id: u64) -> bool {
     if u().downloading.contains_key(&id) {
         return false;
     }
-    item_dir(id).and_then(|d| std::fs::read_dir(d).ok()).is_some_and(|mut rd| rd.next().is_some())
+    item_dir(id)
+        .and_then(|d| std::fs::read_dir(d).ok())
+        .is_some_and(|mut rd| rd.next().is_some())
 }
 
 fn dir_size(p: &std::path::Path) -> u64 {
-    std::fs::read_dir(p).map(|rd| rd.flatten().map(|e| if e.path().is_dir() { dir_size(&e.path()) } else { e.metadata().map(|m| m.len()).unwrap_or(0) }).sum()).unwrap_or(0)
+    std::fs::read_dir(p)
+        .map(|rd| {
+            rd.flatten()
+                .map(|e| {
+                    if e.path().is_dir() {
+                        dir_size(&e.path())
+                    } else {
+                        e.metadata().map(|m| m.len()).unwrap_or(0)
+                    }
+                })
+                .sum()
+        })
+        .unwrap_or(0)
 }
 
-extern "C" fn install_info(_t: This, id: u64, size: *mut u64, folder: *mut c_char, folder_size: u32, stamp: *mut u32) -> bool {
+extern "C" fn install_info(
+    _t: This,
+    id: u64,
+    size: *mut u64,
+    folder: *mut c_char,
+    folder_size: u32,
+    stamp: *mut u32,
+) -> bool {
     if !installed(id) {
         return false;
     }
-    let Some(dir) = item_dir(id) else { return false };
+    let Some(dir) = item_dir(id) else {
+        return false;
+    };
     put(size, dir_size(&dir));
     copy_out(&dir.to_string_lossy(), folder, folder_size as usize);
-    let t = std::fs::metadata(&dir).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as u32).unwrap_or(0);
+    let t = std::fs::metadata(&dir)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as u32)
+        .unwrap_or(0);
     put(stamp, t);
     true
 }
 
 extern "C" fn download_info(_t: This, id: u64, done: *mut u64, total: *mut u64) -> bool {
-    let Some(expected) = u().downloading.get(&id).copied() else { return false };
+    let Some(expected) = u().downloading.get(&id).copied() else {
+        return false;
+    };
     let have = item_dir(id).map(|d| dir_size(&d)).unwrap_or(0);
     put(done, have.min(expected));
     put(total, expected);
@@ -905,7 +1164,10 @@ mod tests {
             result: 1,
             title: "A map".into(),
             owner: 76561197960287930,
-            tags: vec![("Maps".into(), String::new()), ("Co-op".into(), String::new())],
+            tags: vec![
+                ("Maps".into(), String::new()),
+                ("Co-op".into(), String::new()),
+            ],
             file: 7,
             file_name: "map.bsp".into(),
             votes_up: 3,
@@ -916,7 +1178,10 @@ mod tests {
         assert_eq!(d.len(), DETAILS_PADDED);
         assert_eq!(u64::from_le_bytes(d[0..8].try_into().unwrap()), 42);
         assert_eq!(&d[24..29], b"A map");
-        assert_eq!(u64::from_le_bytes(d[8160..8168].try_into().unwrap()), 76561197960287930);
+        assert_eq!(
+            u64::from_le_bytes(d[8160..8168].try_into().unwrap()),
+            76561197960287930
+        );
         assert_eq!(&d[8187..8197], b"Maps,Co-op");
         assert_eq!(u64::from_le_bytes(d[9216..9224].try_into().unwrap()), 7);
         assert_eq!(&d[9232..9239], b"map.bsp");
@@ -935,7 +1200,15 @@ mod tests {
         assert!(only_ids(std::ptr::null_mut(), h, true));
         assert!(!only_ids(std::ptr::null_mut(), h + 1000, true));
         let q = u().queries[&h].0.clone();
-        assert_eq!((q.kind, q.consumer_app, q.required_tags.as_slice(), q.only_ids), (1, 480, &["Maps".to_string()][..], true));
+        assert_eq!(
+            (
+                q.kind,
+                q.consumer_app,
+                q.required_tags.as_slice(),
+                q.only_ids
+            ),
+            (1, 480, &["Maps".to_string()][..], true)
+        );
         assert!(release(std::ptr::null_mut(), h));
     }
 }

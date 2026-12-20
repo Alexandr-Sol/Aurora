@@ -37,7 +37,14 @@ pub fn insn_len(code: &[u8]) -> Option<usize> {
         0xB8..=0xBF => (None, if rex_w { 8 } else { imm32 }),
         0x04 | 0x0C | 0x14 | 0x1C | 0x24 | 0x2C | 0x34 | 0x3C | 0xA8 => (None, 1),
         0x05 | 0x0D | 0x15 | 0x1D | 0x25 | 0x2D | 0x35 | 0x3D | 0xA9 => (None, imm32),
-        0x00..=0x03 | 0x08..=0x0B | 0x10..=0x13 | 0x18..=0x1B | 0x20..=0x23 | 0x28..=0x2B | 0x30..=0x33 | 0x38..=0x3B => (Some(0), 0),
+        0x00..=0x03
+        | 0x08..=0x0B
+        | 0x10..=0x13
+        | 0x18..=0x1B
+        | 0x20..=0x23
+        | 0x28..=0x2B
+        | 0x30..=0x33
+        | 0x38..=0x3B => (Some(0), 0),
         0x63 | 0x84..=0x8B | 0x8D | 0xD0..=0xD3 | 0xFE => (Some(0), 0),
         0x80 | 0x83 | 0xC0 | 0xC1 | 0xC6 | 0x6B => (Some(1), 0),
         0x82 if !IS64 => (Some(1), 0),
@@ -55,13 +62,25 @@ pub fn insn_len(code: &[u8]) -> Option<usize> {
             let op2 = *code.get(i)?;
             i += 1;
             match op2 {
-                0x1F | 0xB6 | 0xB7 | 0xBE | 0xBF | 0x10 | 0x11 | 0x28 | 0x29 | 0x40..=0x4F | 0xAF => (Some(0), 0),
+                0x1F
+                | 0xB6
+                | 0xB7
+                | 0xBE
+                | 0xBF
+                | 0x10
+                | 0x11
+                | 0x28
+                | 0x29
+                | 0x40..=0x4F
+                | 0xAF => (Some(0), 0),
                 _ => return None,
             }
         }
         _ => return None,
     };
-    let Some(extra) = modrm_imm else { return Some(i + plain) };
+    let Some(extra) = modrm_imm else {
+        return Some(i + plain);
+    };
     let modrm = *code.get(i)?;
     i += 1;
     let (md, reg, rm) = (modrm >> 6, (modrm >> 3) & 7, modrm & 7);
@@ -84,7 +103,11 @@ pub fn insn_len(code: &[u8]) -> Option<usize> {
             _ => 0,
         };
     }
-    let extra = if extra == usize::MAX { if reg <= 1 { plain } else { 0 } } else { extra };
+    let extra = if extra == usize::MAX {
+        if reg <= 1 { plain } else { 0 }
+    } else {
+        extra
+    };
     Some(i + extra)
 }
 
@@ -97,7 +120,11 @@ unsafe fn follow(mut p: *const u8) -> *const u8 {
             p = unsafe { p.add(5).offset(rel as isize) };
         } else if b[0] == 0xFF && b[1] == 0x25 {
             let disp = i32::from_le_bytes([b[2], b[3], b[4], b[5]]);
-            let slot = if IS64 { (unsafe { p.add(6).offset(disp as isize) }) as *const usize } else { disp as u32 as usize as *const usize };
+            let slot = if IS64 {
+                (unsafe { p.add(6).offset(disp as isize) }) as *const usize
+            } else {
+                disp as u32 as usize as *const usize
+            };
             p = unsafe { slot.read_unaligned() } as *const u8;
         } else {
             break;
@@ -108,9 +135,13 @@ unsafe fn follow(mut p: *const u8) -> *const u8 {
 
 #[cfg(windows)]
 unsafe fn alloc_near(near: usize, size: usize) -> Option<*mut u8> {
-    use windows::Win32::System::Memory::{MEM_COMMIT, MEM_FREE, MEM_RESERVE, MEMORY_BASIC_INFORMATION, PAGE_EXECUTE_READWRITE, VirtualAlloc, VirtualQuery};
+    use windows::Win32::System::Memory::{
+        MEM_COMMIT, MEM_FREE, MEM_RESERVE, MEMORY_BASIC_INFORMATION, PAGE_EXECUTE_READWRITE,
+        VirtualAlloc, VirtualQuery,
+    };
     if !IS64 {
-        let p = unsafe { VirtualAlloc(None, size, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE) };
+        let p =
+            unsafe { VirtualAlloc(None, size, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE) };
         return (!p.is_null()).then_some(p as *mut u8);
     }
     const STEP: usize = 0x10000;
@@ -122,11 +153,25 @@ unsafe fn alloc_near(near: usize, size: usize) -> Option<*mut u8> {
         while addr > lo && addr < hi {
             addr = if dir { addr + STEP } else { addr - STEP };
             let mut info = MEMORY_BASIC_INFORMATION::default();
-            if unsafe { VirtualQuery(Some(addr as *const c_void), &mut info, size_of::<MEMORY_BASIC_INFORMATION>()) } == 0 {
+            if unsafe {
+                VirtualQuery(
+                    Some(addr as *const c_void),
+                    &mut info,
+                    size_of::<MEMORY_BASIC_INFORMATION>(),
+                )
+            } == 0
+            {
                 continue;
             }
             if info.State == MEM_FREE {
-                let p = unsafe { VirtualAlloc(Some(addr as *const c_void), size, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE) };
+                let p = unsafe {
+                    VirtualAlloc(
+                        Some(addr as *const c_void),
+                        size,
+                        MEM_COMMIT | MEM_RESERVE,
+                        PAGE_EXECUTE_READWRITE,
+                    )
+                };
                 if !p.is_null() {
                     return Some(p as *mut u8);
                 }
@@ -152,7 +197,10 @@ fn jmp_abs(out: &mut Vec<u8>, to: usize) {
 /// `stop(addr)` returns `true` (used to avoid chasing already-installed hooks).
 /// Returns `(resolved_addr, visited_hops)`.
 #[cfg(windows)]
-pub unsafe fn resolve_until(target: *const c_void, mut stop: impl FnMut(usize) -> bool) -> (usize, Vec<usize>) {
+pub unsafe fn resolve_until(
+    target: *const c_void,
+    mut stop: impl FnMut(usize) -> bool,
+) -> (usize, Vec<usize>) {
     if target.is_null() {
         return (0, Vec::new());
     }
@@ -170,7 +218,11 @@ pub unsafe fn resolve_until(target: *const c_void, mut stop: impl FnMut(usize) -
             p = unsafe { p.add(5).offset(rel as isize) };
         } else if b[0] == 0xFF && b[1] == 0x25 {
             let disp = i32::from_le_bytes([b[2], b[3], b[4], b[5]]);
-            let slot = if IS64 { (unsafe { p.add(6).offset(disp as isize) }) as *const usize } else { disp as u32 as usize as *const usize };
+            let slot = if IS64 {
+                (unsafe { p.add(6).offset(disp as isize) }) as *const usize
+            } else {
+                disp as u32 as usize as *const usize
+            };
             p = unsafe { slot.read_unaligned() } as *const u8;
         } else {
             break;
@@ -189,7 +241,9 @@ pub unsafe fn resolve_until(target: *const c_void, mut stop: impl FnMut(usize) -
 pub unsafe fn install(target: *const c_void, detour: usize, original: impl FnOnce(usize)) -> bool {
     use std::sync::atomic::{AtomicU64, Ordering};
     use windows::Win32::System::Diagnostics::Debug::FlushInstructionCache;
-    use windows::Win32::System::Memory::{MEM_RELEASE, PAGE_EXECUTE_READWRITE, PAGE_PROTECTION_FLAGS, VirtualFree, VirtualProtect};
+    use windows::Win32::System::Memory::{
+        MEM_RELEASE, PAGE_EXECUTE_READWRITE, PAGE_PROTECTION_FLAGS, VirtualFree, VirtualProtect,
+    };
     use windows::Win32::System::Threading::GetCurrentProcess;
     if target.is_null() {
         return false;
@@ -203,7 +257,9 @@ pub unsafe fn install(target: *const c_void, detour: usize, original: impl FnOnc
             None => return false,
         }
     }
-    let Some(mem) = (unsafe { alloc_near(target as usize, 64) }) else { return false };
+    let Some(mem) = (unsafe { alloc_near(target as usize, 64) }) else {
+        return false;
+    };
     let mut tramp = code[..n].to_vec();
     jmp_abs(&mut tramp, target as usize + n);
     let relay_at = tramp.len();
@@ -211,7 +267,11 @@ pub unsafe fn install(target: *const c_void, detour: usize, original: impl FnOnc
         jmp_abs(&mut tramp, detour);
     }
     unsafe { std::ptr::copy_nonoverlapping(tramp.as_ptr(), mem, tramp.len()) };
-    let jump_to = if IS64 { mem as usize + relay_at } else { detour };
+    let jump_to = if IS64 {
+        mem as usize + relay_at
+    } else {
+        detour
+    };
     let rel = (jump_to as isize - (target as isize + 5)) as i32;
     let mut patch = vec![0xE9];
     patch.extend_from_slice(&rel.to_le_bytes());
@@ -246,7 +306,10 @@ mod tests {
     #[test]
     fn decodes_common_prologues() {
         if !IS64 {
-            assert_eq!(insn_len(&[0x8B, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), Some(2));
+            assert_eq!(
+                insn_len(&[0x8B, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+                Some(2)
+            );
         }
         let pad = |v: &[u8]| {
             let mut b = v.to_vec();
@@ -266,20 +329,32 @@ mod tests {
             assert_eq!(insn_len(&pad(&[0x40, 0x57])), Some(2));
             assert_eq!(insn_len(&pad(&[0x48, 0x83, 0xEC, 0x20])), Some(4));
             assert_eq!(insn_len(&pad(&[0x48, 0x8B, 0x05, 1, 2, 3, 4])), None);
-            assert_eq!(insn_len(&pad(&[0x48, 0xB8, 1, 2, 3, 4, 5, 6, 7, 8])), Some(10));
+            assert_eq!(
+                insn_len(&pad(&[0x48, 0xB8, 1, 2, 3, 4, 5, 6, 7, 8])),
+                Some(10)
+            );
         }
     }
 
     #[cfg(windows)]
     #[test]
     fn hooks_and_calls_original() {
-        use windows::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE, VirtualAlloc};
-        let code: &[u8] = if IS64 {
-            &[0x48, 0x89, 0x5C, 0x24, 0x08, 0x8D, 0x04, 0x11, 0x48, 0x8B, 0x5C, 0x24, 0x08, 0xC3]
-        } else {
-            &[0x8B, 0xFF, 0x55, 0x8B, 0xEC, 0x8B, 0x45, 0x08, 0x03, 0x45, 0x0C, 0x5D, 0xC2, 0x08, 0x00]
+        use windows::Win32::System::Memory::{
+            MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE, VirtualAlloc,
         };
-        let mem = unsafe { VirtualAlloc(None, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE) } as *mut u8;
+        let code: &[u8] = if IS64 {
+            &[
+                0x48, 0x89, 0x5C, 0x24, 0x08, 0x8D, 0x04, 0x11, 0x48, 0x8B, 0x5C, 0x24, 0x08, 0xC3,
+            ]
+        } else {
+            &[
+                0x8B, 0xFF, 0x55, 0x8B, 0xEC, 0x8B, 0x45, 0x08, 0x03, 0x45, 0x0C, 0x5D, 0xC2, 0x08,
+                0x00,
+            ]
+        };
+        let mem =
+            unsafe { VirtualAlloc(None, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE) }
+                as *mut u8;
         assert!(!mem.is_null());
         unsafe { std::ptr::copy_nonoverlapping(code.as_ptr(), mem, code.len()) };
         type Add = unsafe extern "system" fn(u32, u32) -> u32;
@@ -287,10 +362,15 @@ mod tests {
         assert_eq!(unsafe { f(2, 3) }, 5);
         static ORIG: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         unsafe extern "system" fn detour(a: u32, b: u32) -> u32 {
-            let orig: Add = unsafe { std::mem::transmute(ORIG.load(std::sync::atomic::Ordering::SeqCst)) };
+            let orig: Add =
+                unsafe { std::mem::transmute(ORIG.load(std::sync::atomic::Ordering::SeqCst)) };
             unsafe { orig(a, b) * 10 }
         }
-        let hooked = unsafe { install(mem as *const c_void, detour as *const () as usize, |t| ORIG.store(t, std::sync::atomic::Ordering::SeqCst)) };
+        let hooked = unsafe {
+            install(mem as *const c_void, detour as *const () as usize, |t| {
+                ORIG.store(t, std::sync::atomic::Ordering::SeqCst)
+            })
+        };
         assert!(hooked, "a usual prologue must be hookable");
         assert_eq!(unsafe { f(2, 3) }, 50);
     }

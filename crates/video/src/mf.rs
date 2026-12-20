@@ -3,7 +3,9 @@
 
 use std::mem::ManuallyDrop;
 use windows::Win32::Media::MediaFoundation::*;
-use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
+use windows::Win32::System::Com::{
+    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
+};
 use windows::core::{GUID, Result};
 
 /// Initialize COM + Media Foundation for the calling thread.
@@ -48,20 +50,28 @@ enum Pulled {
 impl Mft {
     fn new(clsid: &GUID) -> Result<Self> {
         let t: IMFTransform = unsafe { CoCreateInstance(clsid, None, CLSCTX_INPROC_SERVER)? };
-        Ok(Self { t, out_size: 0, provides: false })
+        Ok(Self {
+            t,
+            out_size: 0,
+            provides: false,
+        })
     }
 
     fn start(&mut self) -> Result<()> {
         unsafe {
             self.refresh_info()?;
-            self.t.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0)?;
+            self.t
+                .ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0)?;
             self.t.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0)
         }
     }
 
     unsafe fn refresh_info(&mut self) -> Result<()> {
         let info = unsafe { self.t.GetOutputStreamInfo(0)? };
-        self.provides = info.dwFlags & (MFT_OUTPUT_STREAM_PROVIDES_SAMPLES.0 as u32 | MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES.0 as u32) != 0;
+        self.provides = info.dwFlags
+            & (MFT_OUTPUT_STREAM_PROVIDES_SAMPLES.0 as u32
+                | MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES.0 as u32)
+            != 0;
         self.out_size = info.cbSize.max(4096);
         Ok(())
     }
@@ -100,7 +110,12 @@ impl Mft {
                 s.AddBuffer(&MFCreateMemoryBuffer(self.out_size)?)?;
                 Some(s)
             };
-            let mut out = [MFT_OUTPUT_DATA_BUFFER { dwStreamID: 0, pSample: ManuallyDrop::new(given), dwStatus: 0, pEvents: ManuallyDrop::new(None) }];
+            let mut out = [MFT_OUTPUT_DATA_BUFFER {
+                dwStreamID: 0,
+                pSample: ManuallyDrop::new(given),
+                dwStatus: 0,
+                pEvents: ManuallyDrop::new(None),
+            }];
             let mut status = 0u32;
             let r = self.t.ProcessOutput(0, &mut out, &mut status);
             let sample = ManuallyDrop::take(&mut out[0].pSample);
@@ -156,8 +171,12 @@ pub struct H264 {
 
 impl H264 {
     pub fn new(width: u32, height: u32) -> Result<Self> {
-        if width == 0 || height == 0 || width > crate::mp4::MAX_DIM || height > crate::mp4::MAX_DIM {
-            return Err(windows::core::Error::new(windows::core::HRESULT(-2147024809i32), "invalid video dimensions"));
+        if width == 0 || height == 0 || width > crate::mp4::MAX_DIM || height > crate::mp4::MAX_DIM
+        {
+            return Err(windows::core::Error::new(
+                windows::core::HRESULT(-2147024809i32),
+                "invalid video dimensions",
+            ));
         }
         let m = Mft::new(&CLSID_MSH264DecoderMFT)?;
         unsafe {
@@ -168,7 +187,11 @@ impl H264 {
             it.SetUINT32(&MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32)?;
             m.t.SetInputType(0, &it, 0)?;
         }
-        let mut d = Self { m, stride: width as usize, rows: height as usize };
+        let mut d = Self {
+            m,
+            stride: width as usize,
+            rows: height as usize,
+        };
         d.configure()?;
         d.m.start()?;
         Ok(d)
@@ -190,7 +213,10 @@ impl H264 {
         }
         let max = (crate::mp4::MAX_DIM as usize) * 2;
         if self.stride == 0 || self.rows == 0 || self.stride > max || self.rows > max {
-            return Err(windows::core::Error::new(windows::core::HRESULT(-2147024809i32), "invalid output frame size"));
+            return Err(windows::core::Error::new(
+                windows::core::HRESULT(-2147024809i32),
+                "invalid output frame size",
+            ));
         }
         Ok(())
     }
@@ -213,7 +239,10 @@ impl H264 {
         self.pull_all(out)?;
         // Ready for more input after a drain.
         unsafe {
-            let _ = self.m.t.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0);
+            let _ = self
+                .m
+                .t
+                .ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0);
         }
         Ok(())
     }
@@ -232,9 +261,21 @@ impl H264 {
                     let (stride, rows) = (self.stride, self.rows);
                     let data = with_bytes(&s, |b| b.to_vec())?;
                     // A buffer smaller than stride*rows*1.5 means the rows aren't padded.
-                    let need = stride.checked_mul(rows).and_then(|v| v.checked_mul(3)).map(|v| v / 2);
-                    let rows = if need.is_some_and(|n| data.len() >= n) { rows } else { data.len() * 2 / 3 / stride.max(1) };
-                    out.push(Picture { pts, data, stride, rows });
+                    let need = stride
+                        .checked_mul(rows)
+                        .and_then(|v| v.checked_mul(3))
+                        .map(|v| v / 2);
+                    let rows = if need.is_some_and(|n| data.len() >= n) {
+                        rows
+                    } else {
+                        data.len() * 2 / 3 / stride.max(1)
+                    };
+                    out.push(Picture {
+                        pts,
+                        data,
+                        stride,
+                        rows,
+                    });
                 }
             }
         }
@@ -268,7 +309,12 @@ impl Aac {
             it.SetBlob(&MF_MT_USER_DATA, &user)?;
             m.t.SetInputType(0, &it, 0)?;
         }
-        let mut a = Self { m, rate, channels, float: true };
+        let mut a = Self {
+            m,
+            rate,
+            channels,
+            float: true,
+        };
         a.configure()?;
         a.m.start()?;
         Ok(a)
@@ -286,14 +332,25 @@ impl Aac {
             }
         };
         unsafe {
-            self.rate = mt.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND).unwrap_or(self.rate);
-            self.channels = mt.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS).map(|c| c as u16).unwrap_or(self.channels);
+            self.rate = mt
+                .GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND)
+                .unwrap_or(self.rate);
+            self.channels = mt
+                .GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS)
+                .map(|c| c as u16)
+                .unwrap_or(self.channels);
         }
         Ok(())
     }
 
     /// Decode one AAC frame; interleaved samples go to `out` as (pts, samples).
-    pub fn decode(&mut self, frame: &[u8], pts: f64, dur: f64, out: &mut Vec<(f64, Vec<f32>)>) -> Result<()> {
+    pub fn decode(
+        &mut self,
+        frame: &[u8],
+        pts: f64,
+        dur: f64,
+        out: &mut Vec<(f64, Vec<f32>)>,
+    ) -> Result<()> {
         let s = sample(frame, pts, dur)?;
         loop {
             if self.m.push(&s)? {
@@ -312,7 +369,10 @@ impl Aac {
         self.m.drain();
         self.pull_all(out)?;
         unsafe {
-            let _ = self.m.t.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0);
+            let _ = self
+                .m
+                .t
+                .ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0);
         }
         Ok(())
     }
@@ -327,9 +387,13 @@ impl Aac {
                     let float = self.float;
                     let pcm = with_bytes(&s, |b| {
                         if float {
-                            b.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect::<Vec<f32>>()
+                            b.chunks_exact(4)
+                                .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+                                .collect::<Vec<f32>>()
                         } else {
-                            b.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0).collect()
+                            b.chunks_exact(2)
+                                .map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0)
+                                .collect()
                         }
                     })?;
                     out.push((pts, pcm));

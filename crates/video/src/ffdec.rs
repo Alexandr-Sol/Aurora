@@ -17,7 +17,9 @@ pub type Result<T> = std::result::Result<T, String>;
 
 /// Like Media Foundation's per-thread setup: here, only "is ffmpeg there?".
 pub fn init_thread() -> Result<()> {
-    ffmpeg().map(|_| ()).ok_or_else(|| "FFmpeg isn't installed".into())
+    ffmpeg()
+        .map(|_| ())
+        .ok_or_else(|| "FFmpeg isn't installed".into())
 }
 
 /// The `ffmpeg` to run, and whether it knows `-fps_mode` (5.1+; `-vsync`
@@ -27,10 +29,18 @@ fn ffmpeg() -> Option<&'static (String, bool)> {
     FOUND
         .get_or_init(|| {
             let bin = std::env::var("STEAMINRUST_FFMPEG").unwrap_or_else(|_| "ffmpeg".into());
-            let out = Command::new(&bin).args(["-hide_banner", "-version"]).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+            let out = Command::new(&bin)
+                .args(["-hide_banner", "-version"])
+                .stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .output()
+                .ok()?;
             let text = String::from_utf8_lossy(&out.stdout);
             let fps_mode = has_fps_mode(text.lines().next().unwrap_or_default());
-            tracing::info!("video: decoding with {bin} ({})", text.lines().next().unwrap_or_default());
+            tracing::info!(
+                "video: decoding with {bin} ({})",
+                text.lines().next().unwrap_or_default()
+            );
             Some((bin, fps_mode))
         })
         .as_ref()
@@ -39,7 +49,11 @@ fn ffmpeg() -> Option<&'static (String, bool)> {
 /// "ffmpeg version n9.0.2 …", "ffmpeg version 4.4.2-0ubuntu0.22.04.1 …",
 /// "ffmpeg version N-11xxxx-g… " (a git build: new).
 fn has_fps_mode(version_line: &str) -> bool {
-    let v = version_line.split_whitespace().nth(2).unwrap_or_default().trim_start_matches(['n', 'v']);
+    let v = version_line
+        .split_whitespace()
+        .nth(2)
+        .unwrap_or_default()
+        .trim_start_matches(['n', 'v']);
     let mut n = v.split(['.', '-']).map(|p| p.parse::<u32>().ok());
     match (n.next().flatten(), n.next().flatten()) {
         (Some(major), minor) => (major, minor.unwrap_or(0)) >= (5, 1),
@@ -100,7 +114,11 @@ impl Proc {
                 }
             })
             .map_err(|e| e.to_string())?;
-        Ok(Proc { child, stdin, out: rx })
+        Ok(Proc {
+            child,
+            stdin,
+            out: rx,
+        })
     }
 
     fn write(&mut self, data: &[u8]) -> Result<()> {
@@ -176,12 +194,18 @@ pub struct H264 {
 
 impl H264 {
     pub fn new(width: u32, height: u32) -> Result<Self> {
-        if width == 0 || height == 0 || width > crate::mp4::MAX_DIM || height > crate::mp4::MAX_DIM {
+        if width == 0 || height == 0 || width > crate::mp4::MAX_DIM || height > crate::mp4::MAX_DIM
+        {
             return Err("invalid picture size".into());
         }
         ffmpeg().ok_or("FFmpeg isn't installed")?;
         // NV12 needs even sizes; ffmpeg scales to exactly this.
-        Ok(Self { width: (width as usize + 1) & !1, height: (height as usize + 1) & !1, proc: None, pending: BinaryHeap::new() })
+        Ok(Self {
+            width: (width as usize + 1) & !1,
+            height: (height as usize + 1) & !1,
+            proc: None,
+            pending: BinaryHeap::new(),
+        })
     }
 
     fn start(&mut self) -> Result<&mut Proc> {
@@ -189,13 +213,37 @@ impl H264 {
             let (_, fps_mode) = ffmpeg().ok_or("FFmpeg isn't installed")?;
             let sync = if *fps_mode { "-fps_mode" } else { "-vsync" };
             let args: Vec<String> = [
-                "-probesize", "32", "-analyzeduration", "0", "-threads", THREADS, "-f", "h264", "-i", "pipe:0",
-                "-an", sync, "passthrough", "-s",
+                "-probesize",
+                "32",
+                "-analyzeduration",
+                "0",
+                "-threads",
+                THREADS,
+                "-f",
+                "h264",
+                "-i",
+                "pipe:0",
+                "-an",
+                sync,
+                "passthrough",
+                "-s",
             ]
             .iter()
             .map(|s| s.to_string())
             .chain([format!("{}x{}", self.width, self.height)])
-            .chain(["-pix_fmt", "nv12", "-f", "rawvideo", "-flush_packets", "1", "pipe:1"].iter().map(|s| s.to_string()))
+            .chain(
+                [
+                    "-pix_fmt",
+                    "nv12",
+                    "-f",
+                    "rawvideo",
+                    "-flush_packets",
+                    "1",
+                    "pipe:1",
+                ]
+                .iter()
+                .map(|s| s.to_string()),
+            )
             .collect();
             self.proc = Some(Proc::spawn(&args, self.width * self.height * 3 / 2)?);
         }
@@ -204,7 +252,12 @@ impl H264 {
 
     fn picture(&mut self, data: Vec<u8>) -> Option<Picture> {
         let pts = self.pending.pop()?.0;
-        (data.len() == self.width * self.height * 3 / 2).then_some(Picture { pts, data, stride: self.width, rows: self.height })
+        (data.len() == self.width * self.height * 3 / 2).then_some(Picture {
+            pts,
+            data,
+            stride: self.width,
+            rows: self.height,
+        })
     }
 
     /// Decode one access unit (Annex B, SPS/PPS before key frames).
@@ -238,7 +291,9 @@ impl H264 {
 
     /// End of stream: the last pictures.
     pub fn drain(&mut self, out: &mut Vec<Picture>) -> Result<()> {
-        let Some(mut p) = self.proc.take() else { return Ok(()) };
+        let Some(mut p) = self.proc.take() else {
+            return Ok(());
+        };
         let mut got = Vec::new();
         p.finish(|b| got.push(b));
         out.extend(got.into_iter().filter_map(|b| self.picture(b)));
@@ -267,7 +322,9 @@ pub struct Aac {
 }
 
 /// AAC sample rates by ADTS frequency index.
-const RATES: [u32; 13] = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+const RATES: [u32; 13] = [
+    96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350,
+];
 
 impl Aac {
     /// `config` is the AudioSpecificConfig from the MP4's esds box.
@@ -285,10 +342,31 @@ impl Aac {
         }
         // ADTS profile = object type - 1 (AAC-LC = 2 -> 1). HE-AAC streams
         // are signalled as LC with SBR inside, which ffmpeg finds.
-        let profile = if matches!(object, 5 | 29) { 1 } else { object.clamp(1, 4) - 1 };
-        let rate = if rate > 0 { rate } else { RATES.get(freq_index as usize).copied().unwrap_or(44100) };
-        let channels = if chan_config > 0 { chan_config.min(2) as u16 } else { channels.clamp(1, 2) };
-        Ok(Self { rate, channels, profile, freq_index, chan_config: chan_config.max(1), proc: None, next: None, carry: Vec::new() })
+        let profile = if matches!(object, 5 | 29) {
+            1
+        } else {
+            object.clamp(1, 4) - 1
+        };
+        let rate = if rate > 0 {
+            rate
+        } else {
+            RATES.get(freq_index as usize).copied().unwrap_or(44100)
+        };
+        let channels = if chan_config > 0 {
+            chan_config.min(2) as u16
+        } else {
+            channels.clamp(1, 2)
+        };
+        Ok(Self {
+            rate,
+            channels,
+            profile,
+            freq_index,
+            chan_config: chan_config.max(1),
+            proc: None,
+            next: None,
+            carry: Vec::new(),
+        })
     }
 
     fn adts(&self, len: usize) -> [u8; 7] {
@@ -306,12 +384,31 @@ impl Aac {
 
     fn start(&mut self) -> Result<&mut Proc> {
         if self.proc.is_none() {
-            let args: Vec<String> = ["-probesize", "32", "-analyzeduration", "0", "-f", "aac", "-i", "pipe:0", "-vn", "-ac"]
-                .iter()
-                .map(|s| s.to_string())
-                .chain([self.channels.to_string(), "-ar".into(), self.rate.to_string()])
-                .chain(["-f", "f32le", "-flush_packets", "1", "pipe:1"].iter().map(|s| s.to_string()))
-                .collect();
+            let args: Vec<String> = [
+                "-probesize",
+                "32",
+                "-analyzeduration",
+                "0",
+                "-f",
+                "aac",
+                "-i",
+                "pipe:0",
+                "-vn",
+                "-ac",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .chain([
+                self.channels.to_string(),
+                "-ar".into(),
+                self.rate.to_string(),
+            ])
+            .chain(
+                ["-f", "f32le", "-flush_packets", "1", "pipe:1"]
+                    .iter()
+                    .map(|s| s.to_string()),
+            )
+            .collect();
             // About one AAC frame per chunk.
             self.proc = Some(Proc::spawn(&args, 1024 * self.channels as usize * 4)?);
         }
@@ -321,7 +418,10 @@ impl Aac {
     fn samples(&mut self, data: Vec<u8>, out: &mut Vec<(f64, Vec<f32>)>) {
         self.carry.extend(data);
         let whole = self.carry.len() / 4 * 4;
-        let pcm: Vec<f32> = self.carry[..whole].chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+        let pcm: Vec<f32> = self.carry[..whole]
+            .chunks_exact(4)
+            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .collect();
         self.carry.drain(..whole);
         if pcm.is_empty() {
             return;
@@ -332,7 +432,13 @@ impl Aac {
     }
 
     /// Decode one raw AAC frame; `out` gets (time, interleaved samples).
-    pub fn decode(&mut self, frame: &[u8], pts: f64, _dur: f64, out: &mut Vec<(f64, Vec<f32>)>) -> Result<()> {
+    pub fn decode(
+        &mut self,
+        frame: &[u8],
+        pts: f64,
+        _dur: f64,
+        out: &mut Vec<(f64, Vec<f32>)>,
+    ) -> Result<()> {
         if self.next.is_none() {
             self.next = Some(pts);
         }
@@ -366,7 +472,9 @@ impl Aac {
     }
 
     pub fn drain(&mut self, out: &mut Vec<(f64, Vec<f32>)>) -> Result<()> {
-        let Some(mut p) = self.proc.take() else { return Ok(()) };
+        let Some(mut p) = self.proc.take() else {
+            return Ok(());
+        };
         let mut got = Vec::new();
         p.finish(|b| got.push(b));
         for b in got {
@@ -382,10 +490,14 @@ mod tests {
 
     #[test]
     fn reads_ffmpeg_versions() {
-        assert!(has_fps_mode("ffmpeg version n9.0.2 Copyright (c) 2000-2026"));
+        assert!(has_fps_mode(
+            "ffmpeg version n9.0.2 Copyright (c) 2000-2026"
+        ));
         assert!(has_fps_mode("ffmpeg version 7.1.1 Copyright"));
         assert!(has_fps_mode("ffmpeg version 5.1.6-0+deb12u1"));
-        assert!(!has_fps_mode("ffmpeg version 4.4.2-0ubuntu0.22.04.1 Copyright"));
+        assert!(!has_fps_mode(
+            "ffmpeg version 4.4.2-0ubuntu0.22.04.1 Copyright"
+        ));
         assert!(!has_fps_mode("ffmpeg version 5.0.1"));
         assert!(has_fps_mode("ffmpeg version N-118000-gabcdef Copyright"));
     }
@@ -409,8 +521,37 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("clip.mp4");
         let ok = Command::new(&ffmpeg().unwrap().0)
-            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=2", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=2"])
-            .args(["-c:v", "libx264", "-profile:v", "high", "-bf", "3", "-g", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2", "-shortest"])
+            .args([
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=320x180:rate=30:duration=2",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:sample_rate=48000:duration=2",
+            ])
+            .args([
+                "-c:v",
+                "libx264",
+                "-profile:v",
+                "high",
+                "-bf",
+                "3",
+                "-g",
+                "30",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-ac",
+                "2",
+                "-shortest",
+            ])
             .arg(&file)
             .status()
             .is_ok_and(|s| s.success());
@@ -422,16 +563,27 @@ mod tests {
         let movie = mp4::parse_movie(&data).unwrap();
 
         let t = movie.video().unwrap();
-        let Codec::H264 { nal_len, sps, pps } = &t.codec else { panic!("not H.264") };
+        let Codec::H264 { nal_len, sps, pps } = &t.codec else {
+            panic!("not H.264")
+        };
         let mut d = H264::new(t.width, t.height).unwrap();
         let (mut au, mut pics) = (Vec::new(), Vec::new());
         for s in &t.samples {
-            mp4::annex_b(&data[s.offset..s.offset + s.size], *nal_len, s.key.then_some((sps.as_slice(), pps.as_slice())), &mut au);
-            d.decode(&au, t.pts(s), t.seconds(s.duration as i64), &mut pics).unwrap();
+            mp4::annex_b(
+                &data[s.offset..s.offset + s.size],
+                *nal_len,
+                s.key.then_some((sps.as_slice(), pps.as_slice())),
+                &mut au,
+            );
+            d.decode(&au, t.pts(s), t.seconds(s.duration as i64), &mut pics)
+                .unwrap();
         }
         let streamed = pics.len();
         d.drain(&mut pics).unwrap();
-        assert!(streamed > t.samples.len() / 2, "pictures come out while decoding ({streamed} before the end)");
+        assert!(
+            streamed > t.samples.len() / 2,
+            "pictures come out while decoding ({streamed} before the end)"
+        );
         assert_eq!(pics.len(), t.samples.len(), "one picture per access unit");
         // Each picture has the time of its own frame: same bytes as ffmpeg
         // decoding the whole file in presentation order.
@@ -445,37 +597,75 @@ mod tests {
         let size = 320 * 180 * 3 / 2;
         assert_eq!(reference.len(), size * pics.len());
         for (i, p) in pics.iter().enumerate() {
-            assert!(p.data == reference[i * size..(i + 1) * size], "picture {i} (pts {}) isn't frame {i}", p.pts);
+            assert!(
+                p.data == reference[i * size..(i + 1) * size],
+                "picture {i} (pts {}) isn't frame {i}",
+                p.pts
+            );
         }
-        assert!(pics.windows(2).all(|w| w[0].pts < w[1].pts), "presentation order: {:?}", pics.iter().map(|p| (p.pts * 30.0).round() as i32).collect::<Vec<_>>());
-        assert!(pics.iter().all(|p| p.stride == 320 && p.rows == 180 && p.data.len() == 320 * 180 * 3 / 2));
+        assert!(
+            pics.windows(2).all(|w| w[0].pts < w[1].pts),
+            "presentation order: {:?}",
+            pics.iter()
+                .map(|p| (p.pts * 30.0).round() as i32)
+                .collect::<Vec<_>>()
+        );
+        assert!(
+            pics.iter()
+                .all(|p| p.stride == 320 && p.rows == 180 && p.data.len() == 320 * 180 * 3 / 2)
+        );
         // testsrc2 isn't flat grey: the decoder really produced pictures.
-        assert!(pics[10].data[..320 * 180].iter().any(|&y| y != pics[10].data[0]));
+        assert!(
+            pics[10].data[..320 * 180]
+                .iter()
+                .any(|&y| y != pics[10].data[0])
+        );
 
         // Seek-like flush, then decode again from a key frame.
         d.flush();
         let key = t.samples.iter().rposition(|s| s.key).unwrap();
         pics.clear();
         for s in &t.samples[key..] {
-            mp4::annex_b(&data[s.offset..s.offset + s.size], *nal_len, s.key.then_some((sps.as_slice(), pps.as_slice())), &mut au);
+            mp4::annex_b(
+                &data[s.offset..s.offset + s.size],
+                *nal_len,
+                s.key.then_some((sps.as_slice(), pps.as_slice())),
+                &mut au,
+            );
             d.decode(&au, t.pts(s), 0.0, &mut pics).unwrap();
         }
         d.drain(&mut pics).unwrap();
         assert_eq!(pics.len(), t.samples.len() - key);
 
         let a = movie.audio().unwrap();
-        let Codec::Aac { config, channels, rate } = &a.codec else { panic!("not AAC") };
+        let Codec::Aac {
+            config,
+            channels,
+            rate,
+        } = &a.codec
+        else {
+            panic!("not AAC")
+        };
         let mut aac = Aac::new(config, *rate, *channels).unwrap();
         assert_eq!((aac.rate, aac.channels), (48000, 2));
         let mut chunks = Vec::new();
         for s in &a.samples {
-            aac.decode(&data[s.offset..s.offset + s.size], a.pts(s), a.seconds(s.duration as i64), &mut chunks).unwrap();
+            aac.decode(
+                &data[s.offset..s.offset + s.size],
+                a.pts(s),
+                a.seconds(s.duration as i64),
+                &mut chunks,
+            )
+            .unwrap();
         }
         aac.drain(&mut chunks).unwrap();
         let frames: usize = chunks.iter().map(|(_, b)| b.len() / 2).sum();
         assert_eq!(frames, a.samples.len() * 1024, "every AAC frame decoded");
         assert!(chunks.windows(2).all(|w| w[0].0 < w[1].0));
-        let peak = chunks.iter().flat_map(|(_, b)| b.iter()).fold(0f32, |m, v| m.max(v.abs()));
+        let peak = chunks
+            .iter()
+            .flat_map(|(_, b)| b.iter())
+            .fold(0f32, |m, v| m.max(v.abs()));
         assert!(peak > 0.05, "a sine, not silence (peak {peak})");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -495,9 +685,20 @@ mod tests {
         let file = dir.join("long.mp4");
         let ok = Command::new(&ffmpeg().unwrap().0)
             .args([
-                "-hide_banner", "-loglevel", "error", "-y",
-                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=12",
-                "-c:a", "aac", "-b:a", "192k", "-ac", "2",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:sample_rate=48000:duration=12",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+                "-ac",
+                "2",
             ])
             .arg(&file)
             .status()
@@ -510,14 +711,30 @@ mod tests {
         let data = std::fs::read(&file).unwrap();
         let movie = mp4::parse_movie(&data).unwrap();
         let a = movie.audio().unwrap();
-        let Codec::Aac { config, channels, rate } = &a.codec else { panic!("not AAC") };
+        let Codec::Aac {
+            config,
+            channels,
+            rate,
+        } = &a.codec
+        else {
+            panic!("not AAC")
+        };
         let mut aac = Aac::new(config, *rate, *channels).unwrap();
         let mut chunks = Vec::new();
         for s in &a.samples {
-            aac.decode(&data[s.offset..s.offset + s.size], a.pts(s), a.seconds(s.duration as i64), &mut chunks).unwrap();
+            aac.decode(
+                &data[s.offset..s.offset + s.size],
+                a.pts(s),
+                a.seconds(s.duration as i64),
+                &mut chunks,
+            )
+            .unwrap();
         }
         aac.drain(&mut chunks).unwrap();
-        let frames: usize = chunks.iter().map(|(_, b)| b.len() / aac.channels as usize).sum();
+        let frames: usize = chunks
+            .iter()
+            .map(|(_, b)| b.len() / aac.channels as usize)
+            .sum();
         assert_eq!(frames, a.samples.len() * 1024, "every AAC frame decoded");
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -14,8 +14,21 @@ fn main() {
     let seek: Option<f64> = args.next().and_then(|s| s.parse().ok());
     let rt = tokio::runtime::Runtime::new().unwrap();
     let ctx = egui::Context::default();
-    let src = if url.contains(".m3u8") { video::Source::Hls(url) } else { video::Source::Mp4(url) };
-    let mut p = video::Player::new(rt.handle(), &ctx, src, video::Options { muted: true, width: 1280, ..Default::default() });
+    let src = if url.contains(".m3u8") {
+        video::Source::Hls(url)
+    } else {
+        video::Source::Mp4(url)
+    };
+    let mut p = video::Player::new(
+        rt.handle(),
+        &ctx,
+        src,
+        video::Options {
+            muted: true,
+            width: 1280,
+            ..Default::default()
+        },
+    );
     let start = Instant::now();
     let mut last_tex = None;
     let mut shown = 0;
@@ -31,7 +44,12 @@ fn main() {
             }
             if first.is_none() {
                 first = Some(start.elapsed().as_secs_f64());
-                println!("first frame after {:.2}s: {:?} {:?}", first.unwrap(), id, size);
+                println!(
+                    "first frame after {:.2}s: {:?} {:?}",
+                    first.unwrap(),
+                    id,
+                    size
+                );
             }
         }
         shown += 1;

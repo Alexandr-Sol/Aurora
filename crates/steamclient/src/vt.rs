@@ -23,20 +23,53 @@ pub type Fp = *const c_void;
 /// older SteamClient014–016 the tables don't have. Only slot positions
 /// matter; getters are resolved by version.
 const CLIENT017: &[&str] = &[
-    "CreateSteamPipe", "BReleaseSteamPipe", "ConnectToGlobalUser", "CreateLocalUser", "ReleaseUser", "GetISteamUser",
-    "GetISteamGameServer", "SetLocalIPBinding", "GetISteamFriends", "GetISteamUtils", "GetISteamMatchmaking",
-    "GetISteamMatchmakingServers", "GetISteamGenericInterface", "GetISteamUserStats", "GetISteamGameServerStats",
-    "GetISteamApps", "GetISteamNetworking", "GetISteamRemoteStorage", "GetISteamScreenshots", "RunFrame", "GetIPCCallCount",
-    "SetWarningMessageHook", "BShutdownIfAllPipesClosed", "GetISteamHTTP", "GetISteamUnifiedMessages", "GetISteamController",
-    "GetISteamUGC", "GetISteamAppList", "GetISteamMusic", "GetISteamMusicRemote", "GetISteamHTMLSurface",
-    "DEPRECATED_Set_SteamAPI_CPostAPIResultInProcess", "DEPRECATED_Remove_SteamAPI_CPostAPIResultInProcess",
-    "Set_SteamAPI_CCheckCallbackRegisteredInProcess", "GetISteamInventory", "GetISteamVideo", "GetISteamParentalSettings",
+    "CreateSteamPipe",
+    "BReleaseSteamPipe",
+    "ConnectToGlobalUser",
+    "CreateLocalUser",
+    "ReleaseUser",
+    "GetISteamUser",
+    "GetISteamGameServer",
+    "SetLocalIPBinding",
+    "GetISteamFriends",
+    "GetISteamUtils",
+    "GetISteamMatchmaking",
+    "GetISteamMatchmakingServers",
+    "GetISteamGenericInterface",
+    "GetISteamUserStats",
+    "GetISteamGameServerStats",
+    "GetISteamApps",
+    "GetISteamNetworking",
+    "GetISteamRemoteStorage",
+    "GetISteamScreenshots",
+    "RunFrame",
+    "GetIPCCallCount",
+    "SetWarningMessageHook",
+    "BShutdownIfAllPipesClosed",
+    "GetISteamHTTP",
+    "GetISteamUnifiedMessages",
+    "GetISteamController",
+    "GetISteamUGC",
+    "GetISteamAppList",
+    "GetISteamMusic",
+    "GetISteamMusicRemote",
+    "GetISteamHTMLSurface",
+    "DEPRECATED_Set_SteamAPI_CPostAPIResultInProcess",
+    "DEPRECATED_Remove_SteamAPI_CPostAPIResultInProcess",
+    "Set_SteamAPI_CCheckCallbackRegisteredInProcess",
+    "GetISteamInventory",
+    "GetISteamVideo",
+    "GetISteamParentalSettings",
 ];
 
 /// Interface name and slot list for a version string, falling back to the
 /// nearest known version of the same interface.
 pub fn layout(version: &str) -> Option<(&'static str, &'static [&'static str])> {
-    if let Some(&(_, kind, methods)) = LAYOUTS.iter().chain(crate::tables_old::OLD_LAYOUTS).find(|(v, _, _)| *v == version) {
+    if let Some(&(_, kind, methods)) = LAYOUTS
+        .iter()
+        .chain(crate::tables_old::OLD_LAYOUTS)
+        .find(|(v, _, _)| *v == version)
+    {
         return Some((kind, methods));
     }
     let (prefix, num) = split_version(version);
@@ -45,9 +78,16 @@ pub fn layout(version: &str) -> Option<(&'static str, &'static [&'static str])> 
     }
     // Same interface, other version: newest one not newer than asked, else
     // the oldest newer one. Steam mostly appends methods between versions.
-    let same: Vec<(u32, &'static str, &'static [&'static str])> =
-        LAYOUTS.iter().filter(|(v, _, _)| split_version(v).0 == prefix).map(|(v, k, m)| (split_version(v).1, *k, *m)).collect();
-    let pick = same.iter().filter(|(n, _, _)| *n <= num).max_by_key(|(n, _, _)| *n).or_else(|| same.iter().min_by_key(|(n, _, _)| *n));
+    let same: Vec<(u32, &'static str, &'static [&'static str])> = LAYOUTS
+        .iter()
+        .filter(|(v, _, _)| split_version(v).0 == prefix)
+        .map(|(v, k, m)| (split_version(v).1, *k, *m))
+        .collect();
+    let pick = same
+        .iter()
+        .filter(|(n, _, _)| *n <= num)
+        .max_by_key(|(n, _, _)| *n)
+        .or_else(|| same.iter().min_by_key(|(n, _, _)| *n));
     pick.map(|(_, k, m)| (*k, *m))
 }
 
@@ -60,12 +100,35 @@ pub const UNKNOWN: u16 = 0xFFFF;
 #[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
 pub fn layout32(version: &str) -> Option<(&'static str, Vec<(&'static str, u16)>)> {
     use crate::tables32::LAYOUTS32;
-    if let Some(&(_, kind, methods)) = LAYOUTS32.iter().chain(crate::tables_old::OLD_LAYOUTS32).find(|(v, _, _)| *v == version) {
+    if let Some(&(_, kind, methods)) = LAYOUTS32
+        .iter()
+        .chain(crate::tables_old::OLD_LAYOUTS32)
+        .find(|(v, _, _)| *v == version)
+    {
         return Some((kind, methods.to_vec()));
     }
     let (kind, names) = layout(version)?;
-    let sizes: HashMap<&str, u16> = LAYOUTS32.iter().filter(|(_, k, _)| *k == kind).flat_map(|(_, _, m)| m.iter().copied()).collect();
-    Some((kind, names.iter().map(|n| (*n, sizes.get(n).copied().or_else(|| client_bytes(kind, n)).unwrap_or(UNKNOWN))).collect()))
+    let sizes: HashMap<&str, u16> = LAYOUTS32
+        .iter()
+        .filter(|(_, k, _)| *k == kind)
+        .flat_map(|(_, _, m)| m.iter().copied())
+        .collect();
+    Some((
+        kind,
+        names
+            .iter()
+            .map(|n| {
+                (
+                    *n,
+                    sizes
+                        .get(n)
+                        .copied()
+                        .or_else(|| client_bytes(kind, n))
+                        .unwrap_or(UNKNOWN),
+                )
+            })
+            .collect(),
+    ))
 }
 
 /// ISteamClient methods by name (older versions have other slot orders).
@@ -76,7 +139,11 @@ fn client_bytes(kind: &str, name: &str) -> Option<u16> {
     Some(match name {
         "GetISteamUtils" => 8,
         n if n.starts_with("GetISteam") => 12,
-        "CreateSteamPipe" | "RunFrame" | "GetIPCCallCount" | "BShutdownIfAllPipesClosed" | "DestroyAllInterfaces" => 0,
+        "CreateSteamPipe"
+        | "RunFrame"
+        | "GetIPCCallCount"
+        | "BShutdownIfAllPipesClosed"
+        | "DestroyAllInterfaces" => 0,
         "BReleaseSteamPipe"
         | "ConnectToGlobalUser"
         | "SetWarningMessageHook"
@@ -96,7 +163,12 @@ mod x86 {
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn VirtualAlloc(addr: *mut c_void, size: usize, kind: u32, protect: u32) -> *mut c_void;
-        fn VirtualProtect(addr: *mut c_void, size: usize, new_protect: u32, old_protect: *mut u32) -> i32;
+        fn VirtualProtect(
+            addr: *mut c_void,
+            size: usize,
+            new_protect: u32,
+            old_protect: *mut u32,
+        ) -> i32;
         fn VirtualFree(addr: *mut c_void, size: usize, free_type: u32) -> i32;
         fn FlushInstructionCache(process: *mut c_void, base: *const c_void, size: usize) -> i32;
         fn GetCurrentProcess() -> *mut c_void;
@@ -118,7 +190,14 @@ mod x86 {
             return targets.iter().map(|_| super::zero as Fp).collect();
         };
         // W^X: allocate RW, emit machine code, then flip to RX and flush icache.
-        let mem = unsafe { VirtualAlloc(std::ptr::null_mut(), total_len, MEM_COMMIT_RESERVE, PAGE_READWRITE) } as *mut u8;
+        let mem = unsafe {
+            VirtualAlloc(
+                std::ptr::null_mut(),
+                total_len,
+                MEM_COMMIT_RESERVE,
+                PAGE_READWRITE,
+            )
+        } as *mut u8;
         if mem.is_null() {
             return targets.iter().map(|_| super::zero as Fp).collect();
         }
@@ -187,7 +266,11 @@ mod x86 {
 
         #[link(name = "kernel32")]
         unsafe extern "system" {
-            fn VirtualQuery(addr: *const c_void, info: *mut MemoryBasicInformation, len: usize) -> usize;
+            fn VirtualQuery(
+                addr: *const c_void,
+                info: *mut MemoryBasicInformation,
+                len: usize,
+            ) -> usize;
         }
 
         extern "C" fn sum(this: *mut u8, a: u32, b: u64, c: f32) -> u64 {
@@ -198,11 +281,18 @@ mod x86 {
         fn thiscall_reaches_cdecl_and_is_not_rwx() {
             let t = super::trampolines(&[(sum as super::Fp, 16, None)]);
             let mut info: MemoryBasicInformation = unsafe { std::mem::zeroed() };
-            let queried = unsafe { VirtualQuery(t[0], &mut info, size_of::<MemoryBasicInformation>()) };
+            let queried =
+                unsafe { VirtualQuery(t[0], &mut info, size_of::<MemoryBasicInformation>()) };
             assert_ne!(queried, 0);
-            assert_eq!(info.protect, 0x20, "trampoline page must be PAGE_EXECUTE_READ (0x20), not RWX");
+            assert_eq!(
+                info.protect, 0x20,
+                "trampoline page must be PAGE_EXECUTE_READ (0x20), not RWX"
+            );
             let f: F = unsafe { std::mem::transmute(t[0]) };
-            assert_eq!(unsafe { f(100 as *mut u8, 1, 1 << 40, 2.0) }, 100 + 1 + (1 << 40) + 2);
+            assert_eq!(
+                unsafe { f(100 as *mut u8, 1, 1 << 40, 2.0) },
+                100 + 1 + (1 << 40) + 2
+            );
         }
     }
 }
@@ -228,7 +318,8 @@ struct Object {
     vtable: *const Fp,
 }
 
-static OBJECTS: LazyLock<Mutex<HashMap<String, usize>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static OBJECTS: LazyLock<Mutex<HashMap<String, usize>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// The interface object for a version string (built once, kept forever).
 pub fn get(version: &str) -> *mut c_void {
@@ -240,7 +331,11 @@ pub fn get(version: &str) -> *mut c_void {
     let slots: Vec<Fp> = match layout(version) {
         Some((kind, methods)) => {
             crate::log!("interface {version} ({kind}, {} methods)", methods.len());
-            methods.iter().map(|m| versioned(version, kind, m)).map(|m| crate::ifaces::imp(kind, m).unwrap_or_else(|| stub(kind, m))).collect()
+            methods
+                .iter()
+                .map(|m| versioned(version, kind, m))
+                .map(|m| crate::ifaces::imp(kind, m).unwrap_or_else(|| stub(kind, m)))
+                .collect()
         }
         None => {
             crate::log!("interface {version}: unknown");
@@ -250,7 +345,10 @@ pub fn get(version: &str) -> *mut c_void {
     #[cfg(target_arch = "x86")]
     let slots: Vec<Fp> = match layout32(version) {
         Some((kind, methods)) => {
-            crate::log!("interface {version} ({kind}, {} methods, 32-bit)", methods.len());
+            crate::log!(
+                "interface {version} ({kind}, {} methods, 32-bit)",
+                methods.len()
+            );
             let targets: Vec<(Fp, u16, Option<u32>)> = methods
                 .iter()
                 .map(|&(m, bytes)| (versioned(version, kind, m), bytes))
@@ -285,9 +383,22 @@ pub fn get(version: &str) -> *mut c_void {
 /// does that for every member function returning a class). Size in bytes.
 fn struct_return(kind: &str, name: &str) -> Option<usize> {
     Some(match (kind, name) {
-        (_, "GetSteamID" | "GetAppOwner" | "GetFriendByIndex" | "GetClanByIndex" | "GetFriendFromSourceByIndex" | "GetClanOwner"
-        | "GetClanOfficerByIndex" | "GetCoplayFriend" | "GetChatMemberByIndex" | "GetLobbyByIndex" | "GetLobbyMemberByIndex"
-        | "GetLobbyOwner" | "GetSessionSteamID") => 8,
+        (
+            _,
+            "GetSteamID"
+            | "GetAppOwner"
+            | "GetFriendByIndex"
+            | "GetClanByIndex"
+            | "GetFriendFromSourceByIndex"
+            | "GetClanOwner"
+            | "GetClanOfficerByIndex"
+            | "GetCoplayFriend"
+            | "GetChatMemberByIndex"
+            | "GetLobbyByIndex"
+            | "GetLobbyMemberByIndex"
+            | "GetLobbyOwner"
+            | "GetSessionSteamID",
+        ) => 8,
         ("ISteamGameServer", "GetPublicIP") => 20,
         ("ISteamInput" | "ISteamController", "GetDigitalActionData") => 2,
         ("ISteamInput" | "ISteamController", "GetAnalogActionData") => 16,
@@ -355,13 +466,19 @@ mod tests {
         for (v, _, methods) in crate::tables32::LAYOUTS32 {
             assert!(methods.iter().all(|(_, b)| b % 4 == 0 && *b < 256), "{v}");
         }
-        assert_eq!(layout32("SteamClient017").unwrap().1[9], ("GetISteamUtils", 8));
+        assert_eq!(
+            layout32("SteamClient017").unwrap().1[9],
+            ("GetISteamUtils", 8)
+        );
         // Every ISteamClient017 slot needs its real size: a 32-bit stub that
         // pops the wrong number of bytes breaks the game's stack (Human Fall
         // Flat crashed asking for GetISteamUnifiedMessages, slot 24).
         let (_, m) = layout32("SteamClient017").unwrap();
         for (i, (name, bytes)) in m.iter().enumerate() {
-            assert!(*bytes != UNKNOWN, "SteamClient017 slot {i} ({name:?}) has no size");
+            assert!(
+                *bytes != UNKNOWN,
+                "SteamClient017 slot {i} ({name:?}) has no size"
+            );
         }
         assert_eq!(m[24], ("GetISteamUnifiedMessages", 12));
         // Old versions have their own exact layouts (not a newer one's).
@@ -379,7 +496,10 @@ mod tests {
         assert_eq!(m[36], ("GetPublicIP", 4));
         // Every slot of every version has a name and a known size.
         for (v, _, methods) in crate::tables32::LAYOUTS32 {
-            assert!(methods.iter().all(|(n, b)| !n.is_empty() && *b != UNKNOWN), "{v}");
+            assert!(
+                methods.iter().all(|(n, b)| !n.is_empty() && *b != UNKNOWN),
+                "{v}"
+            );
         }
     }
 
@@ -388,14 +508,27 @@ mod tests {
         // 64-bit games on old SDKs get their exact version, not a neighbour's.
         assert_eq!(layout("SteamUser019").unwrap().1.len(), 29);
         assert_eq!(layout("SteamFriends015").unwrap().1.len(), 72);
-        assert_eq!(layout("STEAMUGC_INTERFACE_VERSION010").unwrap().1[1], "CreateQueryAllUGCRequestPage");
+        assert_eq!(
+            layout("STEAMUGC_INTERFACE_VERSION010").unwrap().1[1],
+            "CreateQueryAllUGCRequestPage"
+        );
         // Slots the first tables had wrong.
-        assert_eq!(layout("SteamInput006").unwrap().1[31], "TriggerVibrationExtended");
-        assert_eq!(layout("STEAMHTMLSURFACE_INTERFACE_VERSION_005").unwrap().1[27], "Find");
+        assert_eq!(
+            layout("SteamInput006").unwrap().1[31],
+            "TriggerVibrationExtended"
+        );
+        assert_eq!(
+            layout("STEAMHTMLSURFACE_INTERFACE_VERSION_005").unwrap().1[27],
+            "Find"
+        );
         // Both bitnesses list the same methods in the same slots.
         for (v, _, names) in LAYOUTS {
             if let Some((_, _, m32)) = crate::tables32::LAYOUTS32.iter().find(|(x, _, _)| x == v) {
-                assert_eq!(names.to_vec(), m32.iter().map(|(n, _)| *n).collect::<Vec<_>>(), "{v}");
+                assert_eq!(
+                    names.to_vec(),
+                    m32.iter().map(|(n, _)| *n).collect::<Vec<_>>(),
+                    "{v}"
+                );
             }
         }
     }

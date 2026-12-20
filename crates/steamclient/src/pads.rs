@@ -14,11 +14,11 @@
 use crate::legacy::{self, Sample};
 use crate::pads_shm::{self, GUIDE, MappedShm, Shared, State};
 use std::collections::VecDeque;
-use vdf::controller::LegacyMap;
 use std::ffi::{CStr, c_char, c_void};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
+use vdf::controller::LegacyMap;
 
 /// XINPUT_STATE.
 #[repr(C)]
@@ -36,7 +36,16 @@ pub struct Pad {
 
 impl From<State> for Pad {
     fn from(s: State) -> Pad {
-        Pad { packet: s.packet, buttons: s.buttons, lt: s.lt, rt: s.rt, lx: s.lx, ly: s.ly, rx: s.rx, ry: s.ry }
+        Pad {
+            packet: s.packet,
+            buttons: s.buttons,
+            lt: s.lt,
+            rt: s.rt,
+            lx: s.lx,
+            ly: s.ly,
+            rx: s.rx,
+            ry: s.ry,
+        }
     }
 }
 
@@ -66,17 +75,30 @@ unsafe extern "system" {
     fn GetModuleHandleW(name: *const u16) -> *mut c_void;
     fn GetModuleFileNameW(module: *mut c_void, name: *mut u16, len: u32) -> u32;
     fn GetProcAddress(module: *mut c_void, name: *const u8) -> *mut c_void;
-    fn RtlCaptureStackBackTrace(skip: u32, count: u32, frames: *mut *mut c_void, hash: *mut u32) -> u16;
+    fn RtlCaptureStackBackTrace(
+        skip: u32,
+        count: u32,
+        frames: *mut *mut c_void,
+        hash: *mut u32,
+    ) -> u16;
 }
 #[cfg(not(windows))]
 mod non_windows {
     #![allow(non_snake_case)]
     use std::ffi::c_void;
 
-    pub unsafe fn LoadLibraryW(_: *const u16) -> *mut c_void { std::ptr::null_mut() }
-    pub unsafe fn GetModuleHandleW(_: *const u16) -> *mut c_void { std::ptr::null_mut() }
-    pub unsafe fn GetModuleFileNameW(_: *mut c_void, _: *mut u16, _: u32) -> u32 { 0 }
-    pub unsafe fn GetProcAddress(_: *mut c_void, _: *const u8) -> *mut c_void { std::ptr::null_mut() }
+    pub unsafe fn LoadLibraryW(_: *const u16) -> *mut c_void {
+        std::ptr::null_mut()
+    }
+    pub unsafe fn GetModuleHandleW(_: *const u16) -> *mut c_void {
+        std::ptr::null_mut()
+    }
+    pub unsafe fn GetModuleFileNameW(_: *mut c_void, _: *mut u16, _: u32) -> u32 {
+        0
+    }
+    pub unsafe fn GetProcAddress(_: *mut c_void, _: *const u8) -> *mut c_void {
+        std::ptr::null_mut()
+    }
 }
 #[cfg(not(windows))]
 use non_windows::*;
@@ -155,11 +177,16 @@ pub static XINPUT: LazyLock<Option<XInput>> = LazyLock::new(|| {
                 dll_idx,
                 get: std::mem::transmute::<*mut c_void, GetState>(g),
                 set: std::mem::transmute::<*mut c_void, SetState>(s),
-                get_ex: opt(f(100 as *const c_char)).map(|p| std::mem::transmute::<*mut c_void, GetState>(p)),
-                caps: opt(f(c"XInputGetCapabilities".as_ptr())).map(|p| std::mem::transmute::<*mut c_void, GetCaps>(p)),
-                battery: opt(f(c"XInputGetBatteryInformation".as_ptr())).map(|p| std::mem::transmute::<*mut c_void, GetBattery>(p)),
-                keystroke: opt(f(c"XInputGetKeystroke".as_ptr())).map(|p| std::mem::transmute::<*mut c_void, GetKeystroke>(p)),
-                enable: opt(f(c"XInputEnable".as_ptr())).map(|p| std::mem::transmute::<*mut c_void, EnableFn>(p)),
+                get_ex: opt(f(100 as *const c_char))
+                    .map(|p| std::mem::transmute::<*mut c_void, GetState>(p)),
+                caps: opt(f(c"XInputGetCapabilities".as_ptr()))
+                    .map(|p| std::mem::transmute::<*mut c_void, GetCaps>(p)),
+                battery: opt(f(c"XInputGetBatteryInformation".as_ptr()))
+                    .map(|p| std::mem::transmute::<*mut c_void, GetBattery>(p)),
+                keystroke: opt(f(c"XInputGetKeystroke".as_ptr()))
+                    .map(|p| std::mem::transmute::<*mut c_void, GetKeystroke>(p)),
+                enable: opt(f(c"XInputEnable".as_ptr()))
+                    .map(|p| std::mem::transmute::<*mut c_void, EnableFn>(p)),
             });
         }
     }
@@ -173,7 +200,11 @@ pub static XINPUT: LazyLock<Option<XInput>> = LazyLock::new(|| None);
 fn call_primary_get(x: &XInput, i: u32, out: *mut Pad, ex: bool) -> u32 {
     let tramp = if ex {
         let t = ORIG_GET_EX[x.dll_idx].load(Ordering::Acquire);
-        if t != 0 { t } else { ORIG_GET[x.dll_idx].load(Ordering::Acquire) }
+        if t != 0 {
+            t
+        } else {
+            ORIG_GET[x.dll_idx].load(Ordering::Acquire)
+        }
     } else {
         ORIG_GET[x.dll_idx].load(Ordering::Acquire)
     };
@@ -200,7 +231,8 @@ fn call_primary_caps(x: &XInput, i: u32, flags: u32, out: *mut [u8; 20]) -> u32 
         let f: GetCaps = unsafe { std::mem::transmute(tramp) };
         return unsafe { f(i, flags, out) };
     }
-    x.caps.map_or(NOT_CONNECTED, |f| unsafe { f(i, flags, out) })
+    x.caps
+        .map_or(NOT_CONNECTED, |f| unsafe { f(i, flags, out) })
 }
 
 fn call_primary_battery(x: &XInput, i: u8, kind: u8, out: *mut [u8; 2]) -> u32 {
@@ -209,7 +241,8 @@ fn call_primary_battery(x: &XInput, i: u8, kind: u8, out: *mut [u8; 2]) -> u32 {
         let f: GetBattery = unsafe { std::mem::transmute(tramp) };
         return unsafe { f(i as u32, kind, out) };
     }
-    x.battery.map_or(NOT_CONNECTED, |f| unsafe { f(i as u32, kind, out) })
+    x.battery
+        .map_or(NOT_CONNECTED, |f| unsafe { f(i as u32, kind, out) })
 }
 
 fn call_primary_keystroke(x: &XInput, i: u32, reserved: u32, out: *mut Keystroke) -> u32 {
@@ -218,7 +251,8 @@ fn call_primary_keystroke(x: &XInput, i: u32, reserved: u32, out: *mut Keystroke
         let f: GetKeystroke = unsafe { std::mem::transmute(tramp) };
         return unsafe { f(i, reserved, out) };
     }
-    x.keystroke.map_or(ERROR_EMPTY, |f| unsafe { f(i, reserved, out) })
+    x.keystroke
+        .map_or(ERROR_EMPTY, |f| unsafe { f(i, reserved, out) })
 }
 
 // ------------------------------------------------------------ shared pads
@@ -243,7 +277,10 @@ static LAST_RUMBLE: Mutex<[Option<SavedRumble>; 4]> = Mutex::new([None; 4]);
 fn open_shm(name: &str) -> Option<MappedShm> {
     match pads_shm::open_shm_with_error(name) {
         Ok(m) => {
-            crate::log!("pads: connected to shared pads at {name} (writable={})", m.writable);
+            crate::log!(
+                "pads: connected to shared pads at {name} (writable={})",
+                m.writable
+            );
             Some(m)
         }
         Err(err) => {
@@ -299,14 +336,21 @@ pub fn family_mask() -> u32 {
 }
 
 pub fn calibration() -> pads_shm::PadCalibration {
-    std::env::var(pads_shm::ENV_INPUT_CALIBRATION).ok().map(|s| pads_shm::PadCalibration::decode(&s)).unwrap_or_default()
+    std::env::var(pads_shm::ENV_INPUT_CALIBRATION)
+        .ok()
+        .map(|s| pads_shm::PadCalibration::decode(&s))
+        .unwrap_or_default()
 }
 
 /// Shared slots with a pad in them whose controller family is enabled.
 fn shared_pads(s: &Shared) -> Vec<usize> {
     let mask = family_mask();
     (0..pads_shm::SLOTS)
-        .filter(|k| s.slots[*k].read().is_some_and(|st| pads_shm::family_allowed(mask, st.family)))
+        .filter(|k| {
+            s.slots[*k]
+                .read()
+                .is_some_and(|st| pads_shm::family_allowed(mask, st.family))
+        })
         .collect()
 }
 
@@ -319,7 +363,10 @@ struct Real {
     asked: [Option<Instant>; 4],
 }
 
-static REAL: Mutex<Real> = Mutex::new(Real { connected: [false; 4], asked: [None; 4] });
+static REAL: Mutex<Real> = Mutex::new(Real {
+    connected: [false; 4],
+    asked: [None; 4],
+});
 
 fn note(i: usize, connected: bool) {
     if i < 4 {
@@ -411,7 +458,8 @@ impl SteamInputPad {
 
 /// The four pads as XInput / games see them.
 pub fn all() -> [Option<Pad>; 4] {
-    let mut pads: [Option<Pad>; 4] = std::array::from_fn(|i| XINPUT.as_ref().and_then(|x| real_state(x, i)));
+    let mut pads: [Option<Pad>; 4] =
+        std::array::from_fn(|i| XINPUT.as_ref().and_then(|x| real_state(x, i)));
     if let Some(s) = shared() {
         let seats = pads_shm::seats(pads.map(|p| p.is_some()), &shared_pads(s));
         for (i, k) in seats.iter().enumerate() {
@@ -445,19 +493,34 @@ fn steam_input_pads_with(
     }
     let xbox_on = mask & pads_shm::FAMILY_XBOX != 0;
     let mut out: [Option<SteamInputPad>; 4] = real.map(|p| {
-        p.filter(|_| xbox_on)
-            .map(|pad| SteamInputPad { device_id: 0, pad, calibrated: false, family: pads_shm::SLOT_FAMILY_XBOX, paddles: 0 })
+        p.filter(|_| xbox_on).map(|pad| SteamInputPad {
+            device_id: 0,
+            pad,
+            calibrated: false,
+            family: pads_shm::SLOT_FAMILY_XBOX,
+            paddles: 0,
+        })
     });
     if let Some(s) = shm {
         let active_shared: Vec<usize> = (0..pads_shm::SLOTS)
-            .filter(|k| s.slots[*k].read().is_some_and(|st| pads_shm::family_allowed(mask, st.family)))
+            .filter(|k| {
+                s.slots[*k]
+                    .read()
+                    .is_some_and(|st| pads_shm::family_allowed(mask, st.family))
+            })
             .collect();
         let seats = pads_shm::seats(real.map(|p| p.is_some()), &active_shared);
         for (i, k) in seats.iter().enumerate() {
             if let Some(k) = k
                 && let Some(st) = s.slots[*k].read()
             {
-                out[i] = Some(SteamInputPad { device_id: st.device_id, pad: Pad::from(st), calibrated: st.calibrated, family: st.family, paddles: st.paddles });
+                out[i] = Some(SteamInputPad {
+                    device_id: st.device_id,
+                    pad: Pad::from(st),
+                    calibrated: st.calibrated,
+                    family: st.family,
+                    paddles: st.paddles,
+                });
             }
         }
     }
@@ -493,7 +556,11 @@ pub fn motion(i: usize) -> Option<([f32; 3], [f32; 3])> {
     }
     let mut gyro = st.gyro();
     if !st.calibrated && (cal.gyro_sensitivity - 1.0).abs() > f32::EPSILON {
-        gyro = [gyro[0] * cal.gyro_sensitivity, gyro[1] * cal.gyro_sensitivity, gyro[2] * cal.gyro_sensitivity];
+        gyro = [
+            gyro[0] * cal.gyro_sensitivity,
+            gyro[1] * cal.gyro_sensitivity,
+            gyro[2] * cal.gyro_sensitivity,
+        ];
     }
     Some((st.accel(), gyro))
 }
@@ -538,7 +605,11 @@ impl KeystrokeTracker {
         if diff != 0 {
             for &(bit, vk) in &VK_BUTTONS {
                 if diff & bit != 0 {
-                    let flags = if buttons & bit != 0 { KEYSTROKE_KEYDOWN } else { KEYSTROKE_KEYUP };
+                    let flags = if buttons & bit != 0 {
+                        KEYSTROKE_KEYDOWN
+                    } else {
+                        KEYSTROKE_KEYUP
+                    };
                     if self.queue[slot].len() < 32 {
                         self.queue[slot].push_back(Keystroke {
                             virtual_key: vk,
@@ -559,7 +630,11 @@ impl KeystrokeTracker {
                 self.queue[slot].push_back(Keystroke {
                     virtual_key: VK_PAD_LTRIGGER,
                     unicode: 0,
-                    flags: if lt_down { KEYSTROKE_KEYDOWN } else { KEYSTROKE_KEYUP },
+                    flags: if lt_down {
+                        KEYSTROKE_KEYDOWN
+                    } else {
+                        KEYSTROKE_KEYUP
+                    },
                     user_index: slot as u8,
                     hid_code: 0,
                 });
@@ -572,7 +647,11 @@ impl KeystrokeTracker {
                 self.queue[slot].push_back(Keystroke {
                     virtual_key: VK_PAD_RTRIGGER,
                     unicode: 0,
-                    flags: if rt_down { KEYSTROKE_KEYDOWN } else { KEYSTROKE_KEYUP },
+                    flags: if rt_down {
+                        KEYSTROKE_KEYDOWN
+                    } else {
+                        KEYSTROKE_KEYUP
+                    },
                     user_index: slot as u8,
                     hid_code: 0,
                 });
@@ -602,7 +681,8 @@ impl KeystrokeTracker {
     }
 }
 
-static KEYSTROKES: LazyLock<Mutex<KeystrokeTracker>> = LazyLock::new(|| Mutex::new(KeystrokeTracker::default()));
+static KEYSTROKES: LazyLock<Mutex<KeystrokeTracker>> =
+    LazyLock::new(|| Mutex::new(KeystrokeTracker::default()));
 
 // ------------------------------------------------------- the game's XInput
 
@@ -634,13 +714,17 @@ pub(crate) fn synthetic_revision() -> u64 {
 
 #[cfg(windows)]
 pub(crate) fn synthetic_pad() -> Option<Sample> {
-    steam_input_pads().iter().enumerate().find_map(|(index, entry)| {
-        let entry = (*entry)?;
-        Some(Sample {
-            pad: entry.pad, paddles: entry.paddles,
-            gyro: motion(index).map(|(_, gyro)| gyro).unwrap_or_default(),
+    steam_input_pads()
+        .iter()
+        .enumerate()
+        .find_map(|(index, entry)| {
+            let entry = (*entry)?;
+            Some(Sample {
+                pad: entry.pad,
+                paddles: entry.paddles,
+                gyro: motion(index).map(|(_, gyro)| gyro).unwrap_or_default(),
+            })
         })
-    })
 }
 
 fn translated(i: usize, sample: Sample, family: u8) -> Pad {
@@ -648,7 +732,9 @@ fn translated(i: usize, sample: Sample, family: u8) -> Pad {
         return sample.pad;
     }
     let mut state = LEGACY.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(previous) = state.packets.get(i).copied() else { return sample.pad };
+    let Some(previous) = state.packets.get(i).copied() else {
+        return sample.pad;
+    };
     if state.map.0.is_empty() && previous.is_none() {
         return sample.pad;
     }
@@ -670,7 +756,14 @@ fn caller_is_sdl() -> bool {
         return false;
     }
     let mut frames = [std::ptr::null_mut::<c_void>(); 6];
-    let n = unsafe { RtlCaptureStackBackTrace(1, frames.len() as u32, frames.as_mut_ptr(), std::ptr::null_mut()) } as usize;
+    let n = unsafe {
+        RtlCaptureStackBackTrace(
+            1,
+            frames.len() as u32,
+            frames.as_mut_ptr(),
+            std::ptr::null_mut(),
+        )
+    } as usize;
     let ranges = SDL_RANGES.lock().unwrap_or_else(|e| e.into_inner());
     for &f in &frames[..n.min(frames.len())] {
         let addr = f as usize;
@@ -701,16 +794,27 @@ fn apply_neutral_and_packet(slot: usize, p: &mut Pad, neutral: bool) {
         let prev = LAST_NEUTRAL[slot].swap(neutral, Ordering::AcqRel);
         if prev != neutral {
             PACKET_BUMP[slot].fetch_add(1, Ordering::Relaxed);
-            KEYSTROKES.lock().unwrap_or_else(|e| e.into_inner()).clear_all();
+            KEYSTROKES
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clear_all();
         }
-        p.packet = p.packet.wrapping_add(PACKET_BUMP[slot].load(Ordering::Relaxed));
+        p.packet = p
+            .packet
+            .wrapping_add(PACKET_BUMP[slot].load(Ordering::Relaxed));
     }
     if neutral {
         neutralize_pad(p);
     }
 }
 
-fn serve_get_state(i: u32, out: *mut Pad, ex: bool, real_fn: Option<GetState>, bypass_shared: bool) -> u32 {
+fn serve_get_state(
+    i: u32,
+    out: *mut Pad,
+    ex: bool,
+    real_fn: Option<GetState>,
+    bypass_shared: bool,
+) -> u32 {
     let r = match real_fn {
         Some(f) => unsafe { f(i, out) },
         None => match XINPUT.as_ref() {
@@ -722,7 +826,14 @@ fn serve_get_state(i: u32, out: *mut Pad, ex: bool, real_fn: Option<GetState>, b
     if r == ERROR_SUCCESS {
         if !out.is_null() {
             let raw = unsafe { out.read_unaligned() };
-            let mut p = translated(i as usize, Sample { pad: raw, ..Default::default() }, pads_shm::SLOT_FAMILY_XBOX);
+            let mut p = translated(
+                i as usize,
+                Sample {
+                    pad: raw,
+                    ..Default::default()
+                },
+                pads_shm::SLOT_FAMILY_XBOX,
+            );
             if !ex {
                 p.buttons &= !GUIDE;
             }
@@ -737,7 +848,10 @@ fn serve_get_state(i: u32, out: *mut Pad, ex: bool, real_fn: Option<GetState>, b
     match shared_at_after_probe(i as usize).and_then(|(s, k)| s.slots[k].read()) {
         Some(st) => {
             if !LOGGED_SERVED[i as usize].swap(true, Ordering::Relaxed) {
-                crate::log!("pads: serving shared controller on XInput slot {i} (family {})", st.family);
+                crate::log!(
+                    "pads: serving shared controller on XInput slot {i} (family {})",
+                    st.family
+                );
             }
             let sample = Sample {
                 pad: Pad::from(st),
@@ -757,18 +871,28 @@ fn serve_get_state(i: u32, out: *mut Pad, ex: bool, real_fn: Option<GetState>, b
     }
 }
 
-fn serve_set_state(i: u32, v: *mut [u16; 2], real_fn: Option<SetState>, bypass_shared: bool) -> u32 {
+fn serve_set_state(
+    i: u32,
+    v: *mut [u16; 2],
+    real_fn: Option<SetState>,
+    bypass_shared: bool,
+) -> u32 {
     if !bypass_shared && !v.is_null() && (i as usize) < 4 {
         if let Some((s, k)) = shared_at(i as usize) {
             let req = unsafe { v.read_unaligned() };
             let generation = s.slots[k].rumble_generation();
-            LAST_RUMBLE.lock().unwrap_or_else(|e| e.into_inner())[i as usize] = Some(SavedRumble { slot: k, generation, motors: req });
+            LAST_RUMBLE.lock().unwrap_or_else(|e| e.into_inner())[i as usize] = Some(SavedRumble {
+                slot: k,
+                generation,
+                motors: req,
+            });
             if mapped_writable() {
-                let [low, high] = if XINPUT_ENABLED.load(Ordering::Acquire) && calibration().rumble_enabled {
-                    req
-                } else {
-                    [0, 0]
-                };
+                let [low, high] =
+                    if XINPUT_ENABLED.load(Ordering::Acquire) && calibration().rumble_enabled {
+                        req
+                    } else {
+                        [0, 0]
+                    };
                 s.slots[k].set_rumble_for(generation, low, high);
             }
             return ERROR_SUCCESS;
@@ -783,7 +907,13 @@ fn serve_set_state(i: u32, v: *mut [u16; 2], real_fn: Option<SetState>, bypass_s
     }
 }
 
-fn serve_get_caps(i: u32, flags: u32, out: *mut [u8; 20], real_fn: Option<GetCaps>, bypass_shared: bool) -> u32 {
+fn serve_get_caps(
+    i: u32,
+    flags: u32,
+    out: *mut [u8; 20],
+    real_fn: Option<GetCaps>,
+    bypass_shared: bool,
+) -> u32 {
     let r = match real_fn {
         Some(f) => unsafe { f(i, flags, out) },
         None => match XINPUT.as_ref() {
@@ -815,7 +945,13 @@ fn serve_get_caps(i: u32, flags: u32, out: *mut [u8; 20], real_fn: Option<GetCap
     ERROR_SUCCESS
 }
 
-fn serve_get_battery(i: u32, kind: u8, out: *mut [u8; 2], real_fn: Option<GetBattery>, bypass_shared: bool) -> u32 {
+fn serve_get_battery(
+    i: u32,
+    kind: u8,
+    out: *mut [u8; 2],
+    real_fn: Option<GetBattery>,
+    bypass_shared: bool,
+) -> u32 {
     let r = match real_fn {
         Some(f) => unsafe { f(i, kind, out) },
         None => match XINPUT.as_ref() {
@@ -833,7 +969,13 @@ fn serve_get_battery(i: u32, kind: u8, out: *mut [u8; 2], real_fn: Option<GetBat
     ERROR_SUCCESS
 }
 
-fn serve_get_keystroke(user: u32, reserved: u32, out: *mut Keystroke, real_fn: Option<GetKeystroke>, bypass_shared: bool) -> u32 {
+fn serve_get_keystroke(
+    user: u32,
+    reserved: u32,
+    out: *mut Keystroke,
+    real_fn: Option<GetKeystroke>,
+    bypass_shared: bool,
+) -> u32 {
     let call_real = |dst: *mut Keystroke| match real_fn {
         Some(f) => unsafe { f(user, reserved, dst) },
         None => match XINPUT.as_ref() {
@@ -848,7 +990,10 @@ fn serve_get_keystroke(user: u32, reserved: u32, out: *mut Keystroke, real_fn: O
                 break;
             }
         }
-        KEYSTROKES.lock().unwrap_or_else(|e| e.into_inner()).clear_all();
+        KEYSTROKES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear_all();
         return ERROR_EMPTY;
     }
     let r = call_real(out);
@@ -856,7 +1001,10 @@ fn serve_get_keystroke(user: u32, reserved: u32, out: *mut Keystroke, real_fn: O
         return r;
     }
     if !XINPUT_ENABLED.load(Ordering::Acquire) {
-        KEYSTROKES.lock().unwrap_or_else(|e| e.into_inner()).clear_all();
+        KEYSTROKES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear_all();
         return ERROR_EMPTY;
     }
     // Sample virtual seats BEFORE taking the KEYSTROKES mutex so we never hold
@@ -907,7 +1055,10 @@ fn serve_enable(enable: i32, real_fn: Option<EnableFn>) {
             PACKET_BUMP[slot].fetch_add(1, Ordering::Relaxed);
         }
         if !on {
-            KEYSTROKES.lock().unwrap_or_else(|e| e.into_inner()).clear_all();
+            KEYSTROKES
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clear_all();
         }
         if mapped_writable() {
             let saved = *LAST_RUMBLE.lock().unwrap_or_else(|e| e.into_inner());
@@ -1068,7 +1219,10 @@ unsafe extern "system" fn hook_get_proc(m: *mut c_void, name: *const c_char) -> 
     if p.is_null() || name.is_null() {
         return p;
     }
-    let maybe = (name as usize) < 0x10000 || unsafe { CStr::from_ptr(name) }.to_bytes().starts_with(b"XInput");
+    let maybe = (name as usize) < 0x10000
+        || unsafe { CStr::from_ptr(name) }
+            .to_bytes()
+            .starts_with(b"XInput");
     if maybe && file_name(&module_path(m)).starts_with("xinput") {
         let already_inline = INLINE_HOOKED
             .lock()
@@ -1093,10 +1247,16 @@ static INLINE_HOOKED: LazyLock<Mutex<std::collections::HashMap<usize, usize>>> =
 #[cfg(windows)]
 fn pin_module_at(addr: *const c_void) {
     use windows::Win32::Foundation::HMODULE;
-    use windows::Win32::System::LibraryLoader::{GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_PIN, GetModuleHandleExW};
+    use windows::Win32::System::LibraryLoader::{
+        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_PIN, GetModuleHandleExW,
+    };
     let mut h = HMODULE::default();
     unsafe {
-        let _ = GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, windows::core::PCWSTR(addr as *const u16), &mut h);
+        let _ = GetModuleHandleExW(
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+            windows::core::PCWSTR(addr as *const u16),
+            &mut h,
+        );
     }
 }
 
@@ -1115,13 +1275,48 @@ fn hook_loaded_inline() -> usize {
         }
         let (d_get, d_get_ex, d_set, d_caps, d_batt, d_key, d_en) = fns[idx];
         let entries: [(*const c_char, usize, &AtomicUsize, &str); 7] = [
-            (c"XInputGetState".as_ptr(), d_get, &ORIG_GET[idx], "XInputGetState"),
-            (100 as *const c_char, d_get_ex, &ORIG_GET_EX[idx], "XInputGetStateEx"),
-            (c"XInputSetState".as_ptr(), d_set, &ORIG_SET[idx], "XInputSetState"),
-            (c"XInputGetCapabilities".as_ptr(), d_caps, &ORIG_CAPS[idx], "XInputGetCapabilities"),
-            (c"XInputGetBatteryInformation".as_ptr(), d_batt, &ORIG_BATTERY[idx], "XInputGetBatteryInformation"),
-            (c"XInputGetKeystroke".as_ptr(), d_key, &ORIG_KEYSTROKE[idx], "XInputGetKeystroke"),
-            (c"XInputEnable".as_ptr(), d_en, &ORIG_ENABLE[idx], "XInputEnable"),
+            (
+                c"XInputGetState".as_ptr(),
+                d_get,
+                &ORIG_GET[idx],
+                "XInputGetState",
+            ),
+            (
+                100 as *const c_char,
+                d_get_ex,
+                &ORIG_GET_EX[idx],
+                "XInputGetStateEx",
+            ),
+            (
+                c"XInputSetState".as_ptr(),
+                d_set,
+                &ORIG_SET[idx],
+                "XInputSetState",
+            ),
+            (
+                c"XInputGetCapabilities".as_ptr(),
+                d_caps,
+                &ORIG_CAPS[idx],
+                "XInputGetCapabilities",
+            ),
+            (
+                c"XInputGetBatteryInformation".as_ptr(),
+                d_batt,
+                &ORIG_BATTERY[idx],
+                "XInputGetBatteryInformation",
+            ),
+            (
+                c"XInputGetKeystroke".as_ptr(),
+                d_key,
+                &ORIG_KEYSTROKE[idx],
+                "XInputGetKeystroke",
+            ),
+            (
+                c"XInputEnable".as_ptr(),
+                d_en,
+                &ORIG_ENABLE[idx],
+                "XInputEnable",
+            ),
         ];
         for (name, detour, slot, label) in entries {
             if slot.load(Ordering::Acquire) != 0 {
@@ -1131,7 +1326,9 @@ fn hook_loaded_inline() -> usize {
             if p.is_null() {
                 continue;
             }
-            let (resolved, hops) = unsafe { crate::overlay::hook::resolve_until(p, |addr| hooked_map.contains_key(&addr)) };
+            let (resolved, hops) = unsafe {
+                crate::overlay::hook::resolve_until(p, |addr| hooked_map.contains_key(&addr))
+            };
             if resolved == 0 {
                 continue;
             }
@@ -1214,9 +1411,14 @@ fn import_table() -> Vec<(usize, usize)> {
     }
     for dll in ["kernel32.dll", "kernelbase.dll"] {
         let m = unsafe { GetModuleHandleW(wide(dll).as_ptr()) };
-        let p = if m.is_null() { std::ptr::null_mut() } else { unsafe { GetProcAddress(m, c"GetProcAddress".as_ptr().cast()) } };
+        let p = if m.is_null() {
+            std::ptr::null_mut()
+        } else {
+            unsafe { GetProcAddress(m, c"GetProcAddress".as_ptr().cast()) }
+        };
         if !p.is_null() {
-            let _ = REAL_GET_PROC.compare_exchange(0, p as usize, Ordering::AcqRel, Ordering::Acquire);
+            let _ =
+                REAL_GET_PROC.compare_exchange(0, p as usize, Ordering::AcqRel, Ordering::Acquire);
             table.push((p as usize, hook_get_proc as *const () as usize));
         }
     }
@@ -1234,7 +1436,8 @@ fn import_table() -> Vec<(usize, usize)> {
 /// lowercase (see `module_path`).
 fn leave_alone(path: &str, windir: &str) -> bool {
     let name = file_name(path);
-    let managed = path.contains("\\microsoft.net\\assembly\\") || name == "clr.dll" || name == "coreclr.dll";
+    let managed =
+        path.contains("\\microsoft.net\\assembly\\") || name == "clr.dll" || name == "coreclr.dll";
     let system = !windir.is_empty() && path.starts_with(windir) && !managed;
     system || name.starts_with("xinput") || name.starts_with("sdl")
 }
@@ -1247,7 +1450,10 @@ fn patch_all() -> usize {
 #[cfg(windows)]
 fn patch_all() -> usize {
     use windows::Win32::Foundation::HMODULE;
-    use windows::Win32::System::LibraryLoader::{GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, GetModuleHandleExW};
+    use windows::Win32::System::LibraryLoader::{
+        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+        GetModuleHandleExW,
+    };
     use windows::Win32::System::ProcessStatus::EnumProcessModules;
     use windows::Win32::System::Threading::GetCurrentProcess;
 
@@ -1262,19 +1468,40 @@ fn patch_all() -> usize {
     let mut modules = vec![HMODULE::default(); 1024];
     let mut needed = 0u32;
     unsafe {
-        let _ = GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, windows::core::PCWSTR(patch_all as *const u16), &mut me);
-        if EnumProcessModules(GetCurrentProcess(), modules.as_mut_ptr(), (modules.len() * size_of::<HMODULE>()) as u32, &mut needed).is_err() {
+        let _ = GetModuleHandleExW(
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            windows::core::PCWSTR(patch_all as *const u16),
+            &mut me,
+        );
+        if EnumProcessModules(
+            GetCurrentProcess(),
+            modules.as_mut_ptr(),
+            (modules.len() * size_of::<HMODULE>()) as u32,
+            &mut needed,
+        )
+        .is_err()
+        {
             return patched;
         }
     }
     modules.truncate((needed as usize / size_of::<HMODULE>()).min(modules.len()));
-    let windir = std::env::var("SystemRoot").map(|w| format!("{}\\", w.to_ascii_lowercase())).unwrap_or_default();
+    let windir = std::env::var("SystemRoot")
+        .map(|w| format!("{}\\", w.to_ascii_lowercase()))
+        .unwrap_or_default();
     let mut sdl_ranges = Vec::new();
     for m in modules {
         // Retain a temporary refcount on `m` so the module cannot unload while
         // we inspect its path and PE headers.
         let mut retained = HMODULE::default();
-        if unsafe { GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, windows::core::PCWSTR(m.0 as *const u16), &mut retained) }.is_err() {
+        if unsafe {
+            GetModuleHandleExW(
+                GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+                windows::core::PCWSTR(m.0 as *const u16),
+                &mut retained,
+            )
+        }
+        .is_err()
+        {
             continue;
         }
         let path = module_path(retained.0);
@@ -1286,7 +1513,11 @@ fn patch_all() -> usize {
                 sdl_ranges.push((lo, lo.saturating_add(size)));
             }
         }
-        if retained != me && !leave_alone(&path, &windir) && !table.is_empty() && REAL_GET_PROC.load(Ordering::Acquire) != 0 {
+        if retained != me
+            && !leave_alone(&path, &windir)
+            && !table.is_empty()
+            && REAL_GET_PROC.load(Ordering::Acquire) != 0
+        {
             patched += unsafe { crate::overlay::patch_module(retained.0 as *mut u8, &table) };
         }
         unsafe {
@@ -1321,17 +1552,19 @@ pub fn install() {
         if initial > 0 {
             crate::log!("pads: {initial} XInput hook(s) active immediately");
         }
-        let _ = std::thread::Builder::new().name("pads-imports".into()).spawn(|| {
-            // Fast scan during game startup for late-loaded engine plugins/XInput DLLs,
-            // then settle into a low-overhead 2-second cadence.
-            for tick in 0u64.. {
-                std::thread::sleep(Duration::from_millis(if tick < 40 { 250 } else { 2000 }));
-                let n = std::panic::catch_unwind(patch_all).unwrap_or(0);
-                if n > 0 {
-                    crate::log!("pads: {n} additional XInput hook(s) installed");
+        let _ = std::thread::Builder::new()
+            .name("pads-imports".into())
+            .spawn(|| {
+                // Fast scan during game startup for late-loaded engine plugins/XInput DLLs,
+                // then settle into a low-overhead 2-second cadence.
+                for tick in 0u64.. {
+                    std::thread::sleep(Duration::from_millis(if tick < 40 { 250 } else { 2000 }));
+                    let n = std::panic::catch_unwind(patch_all).unwrap_or(0);
+                    if n > 0 {
+                        crate::log!("pads: {n} additional XInput hook(s) installed");
+                    }
                 }
-            }
-        });
+            });
     });
 }
 
@@ -1353,16 +1586,32 @@ mod tests {
         assert!(leave_alone("c:\\windows\\system32\\xinput1_4.dll", win));
         assert!(leave_alone("c:\\games\\foo\\sdl3.dll", win));
         // The .NET runtime and the GAC's XNA are hooked (Celeste).
-        assert!(!leave_alone("c:\\windows\\microsoft.net\\framework\\v4.0.30319\\clr.dll", win));
-        assert!(!leave_alone("c:\\windows\\microsoft.net\\assembly\\gac_32\\microsoft.xna.framework\\v4.0_4.0.0.0__842cf8be1de50553\\microsoft.xna.framework.dll", win));
-        assert!(!leave_alone("c:\\program files\\dotnet\\shared\\microsoft.netcore.app\\8.0.0\\coreclr.dll", win));
+        assert!(!leave_alone(
+            "c:\\windows\\microsoft.net\\framework\\v4.0.30319\\clr.dll",
+            win
+        ));
+        assert!(!leave_alone(
+            "c:\\windows\\microsoft.net\\assembly\\gac_32\\microsoft.xna.framework\\v4.0_4.0.0.0__842cf8be1de50553\\microsoft.xna.framework.dll",
+            win
+        ));
+        assert!(!leave_alone(
+            "c:\\program files\\dotnet\\shared\\microsoft.netcore.app\\8.0.0\\coreclr.dll",
+            win
+        ));
         // The game's own modules are hooked.
         assert!(!leave_alone("c:\\games\\celeste\\celeste.exe", win));
     }
 
     #[link(name = "kernel32")]
     unsafe extern "system" {
-        fn CreateFileMappingW(file: isize, attrs: *const c_void, protect: u32, size_hi: u32, size_lo: u32, name: *const u16) -> *mut c_void;
+        fn CreateFileMappingW(
+            file: isize,
+            attrs: *const c_void,
+            protect: u32,
+            size_hi: u32,
+            size_lo: u32,
+            name: *const u16,
+        ) -> *mut c_void;
     }
 
     /// A pad the app shares reaches Steam Input and the game's XInput, and
@@ -1374,22 +1623,47 @@ mod tests {
             return;
         }
         let name = format!("Local\\sir-pads-test-{}", std::process::id());
-        let h = unsafe { CreateFileMappingW(-1, std::ptr::null(), 0x4, 0, std::mem::size_of::<Shared>() as u32, wide(&name).as_ptr()) };
+        let h = unsafe {
+            CreateFileMappingW(
+                -1,
+                std::ptr::null(),
+                0x4,
+                0,
+                std::mem::size_of::<Shared>() as u32,
+                wide(&name).as_ptr(),
+            )
+        };
         assert!(!h.is_null());
         unsafe { std::env::set_var(pads_shm::ENV_PADS, &name) };
         let s = mapped().expect("the shared memory opens");
         assert!(shared().is_none(), "not live before the app writes");
         s.magic.store(pads_shm::MAGIC, Ordering::Release);
         s.heartbeat.store(pads_shm::now_ms(), Ordering::Relaxed);
-        s.slots[0].write(Some(State { packet: 3, buttons: 0x1000 | GUIDE, lt: 200, ly: 32767, ..Default::default() }));
+        s.slots[0].write(Some(State {
+            packet: 3,
+            buttons: 0x1000 | GUIDE,
+            lt: 200,
+            ly: 32767,
+            ..Default::default()
+        }));
 
         let pads = all();
-        let i = pads_shm::seats(real_connected(), &[0]).iter().position(Option::is_some).expect("a free slot");
-        assert_eq!(pads[i].map(|p| (p.buttons, p.lt, p.ly)), Some((0x1000 | GUIDE, 200, 32767)));
+        let i = pads_shm::seats(real_connected(), &[0])
+            .iter()
+            .position(Option::is_some)
+            .expect("a free slot");
+        assert_eq!(
+            pads[i].map(|p| (p.buttons, p.lt, p.ly)),
+            Some((0x1000 | GUIDE, 200, 32767))
+        );
 
         let mut p = Pad::default();
         assert_eq!(unsafe { hook_get_state(i as u32, &mut p) }, 0);
-        assert_eq!((p.packet, p.buttons, p.lt), (3, 0x1000, 200), "no guide button without the Ex call");
+        assert_eq!(
+            (p.packet, p.buttons, p.lt),
+            (3, 0x1000, 200),
+            "no guide button without the Ex call"
+        );
         assert_eq!(unsafe { hook_get_state_ex(i as u32, &mut p) }, 0);
         assert_eq!(p.buttons, 0x1000 | GUIDE);
 
@@ -1415,10 +1689,19 @@ mod tests {
         let _ = import_table();
         let x = unsafe { GetModuleHandleW(wide("xinput1_4.dll").as_ptr()) };
         assert!(!x.is_null());
-        assert_eq!(unsafe { hook_get_proc(x, c"XInputGetState".as_ptr()) } as usize, hook_get_state as *const () as usize);
-        assert_eq!(unsafe { hook_get_proc(x, 100 as *const c_char) } as usize, hook_get_state_ex as *const () as usize);
+        assert_eq!(
+            unsafe { hook_get_proc(x, c"XInputGetState".as_ptr()) } as usize,
+            hook_get_state as *const () as usize
+        );
+        assert_eq!(
+            unsafe { hook_get_proc(x, 100 as *const c_char) } as usize,
+            hook_get_state_ex as *const () as usize
+        );
         let k = unsafe { GetModuleHandleW(wide("kernel32.dll").as_ptr()) };
-        assert_eq!(unsafe { hook_get_proc(k, c"GetTickCount".as_ptr()) }, unsafe { GetProcAddress(k, c"GetTickCount".as_ptr().cast()) });
+        assert_eq!(
+            unsafe { hook_get_proc(k, c"GetTickCount".as_ptr()) },
+            unsafe { GetProcAddress(k, c"GetTickCount".as_ptr().cast()) }
+        );
         let _ = patch_all();
 
         // The app gone: the pad goes with it.
@@ -1430,9 +1713,21 @@ mod tests {
     #[test]
     fn open_shm_rejects_non_sir_pads_names() {
         let rogue = format!("Local\\evil-pads-{}", std::process::id());
-        let h = unsafe { CreateFileMappingW(-1, std::ptr::null(), 0x4, 0, std::mem::size_of::<Shared>() as u32, wide(&rogue).as_ptr()) };
+        let h = unsafe {
+            CreateFileMappingW(
+                -1,
+                std::ptr::null(),
+                0x4,
+                0,
+                std::mem::size_of::<Shared>() as u32,
+                wide(&rogue).as_ptr(),
+            )
+        };
         assert!(!h.is_null());
-        assert!(open_shm(&rogue).is_none(), "must reject mapping names outside Local\\sir-pads-");
+        assert!(
+            open_shm(&rogue).is_none(),
+            "must reject mapping names outside Local\\sir-pads-"
+        );
     }
 }
 
@@ -1458,23 +1753,49 @@ mod unit_tests {
             family: pads_shm::SLOT_FAMILY_SWITCH_PRO,
             ..Default::default()
         }));
-        let real = [Some(Pad { buttons: 0x4000, ..Default::default() }), None, None, None];
+        let real = [
+            Some(Pad {
+                buttons: 0x4000,
+                ..Default::default()
+            }),
+            None,
+            None,
+            None,
+        ];
 
-        assert_eq!(steam_input_pads_with(false, pads_shm::FAMILY_ALL, real, Some(&shm)), [None; 4]);
+        assert_eq!(
+            steam_input_pads_with(false, pads_shm::FAMILY_ALL, real, Some(&shm)),
+            [None; 4]
+        );
 
         let all = steam_input_pads_with(true, pads_shm::FAMILY_ALL, real, Some(&shm));
         assert_eq!(all[0].map(|p| p.pad.buttons), Some(0x4000));
-        assert_eq!(all[1].map(|p| (p.pad.buttons, p.family)), Some((0x1000, pads_shm::SLOT_FAMILY_PLAYSTATION)));
-        assert_eq!(all[2].map(|p| (p.pad.buttons, p.family)), Some((0x2000, pads_shm::SLOT_FAMILY_SWITCH_PRO)));
+        assert_eq!(
+            all[1].map(|p| (p.pad.buttons, p.family)),
+            Some((0x1000, pads_shm::SLOT_FAMILY_PLAYSTATION))
+        );
+        assert_eq!(
+            all[2].map(|p| (p.pad.buttons, p.family)),
+            Some((0x2000, pads_shm::SLOT_FAMILY_SWITCH_PRO))
+        );
 
-        let no_xbox = steam_input_pads_with(true, pads_shm::FAMILY_PLAYSTATION | pads_shm::FAMILY_SWITCH_PRO, real, Some(&shm));
+        let no_xbox = steam_input_pads_with(
+            true,
+            pads_shm::FAMILY_PLAYSTATION | pads_shm::FAMILY_SWITCH_PRO,
+            real,
+            Some(&shm),
+        );
         assert!(no_xbox[0].is_none());
         assert_eq!(no_xbox[1].map(|p| p.pad.buttons), Some(0x1000));
         assert_eq!(no_xbox[2].map(|p| p.pad.buttons), Some(0x2000));
 
-        let only_switch = steam_input_pads_with(true, pads_shm::FAMILY_SWITCH_PRO, real, Some(&shm));
+        let only_switch =
+            steam_input_pads_with(true, pads_shm::FAMILY_SWITCH_PRO, real, Some(&shm));
         assert!(only_switch[0].is_none());
-        assert_eq!(only_switch[1].map(|p| (p.pad.buttons, p.family)), Some((0x2000, pads_shm::SLOT_FAMILY_SWITCH_PRO)));
+        assert_eq!(
+            only_switch[1].map(|p| (p.pad.buttons, p.family)),
+            Some((0x2000, pads_shm::SLOT_FAMILY_SWITCH_PRO))
+        );
         assert!(only_switch[2].is_none());
     }
 
@@ -1483,16 +1804,25 @@ mod unit_tests {
         let mut t = KeystrokeTracker::default();
         t.update_slot(0, 0x1000, 128, 0); // A + LT
         let k1 = t.pop(0).expect("A keydown");
-        assert_eq!((k1.virtual_key, k1.flags, k1.user_index), (0x5800, KEYSTROKE_KEYDOWN, 0));
+        assert_eq!(
+            (k1.virtual_key, k1.flags, k1.user_index),
+            (0x5800, KEYSTROKE_KEYDOWN, 0)
+        );
         let k2 = t.pop(XUSER_INDEX_ANY).expect("LT keydown");
-        assert_eq!((k2.virtual_key, k2.flags, k2.user_index), (VK_PAD_LTRIGGER, KEYSTROKE_KEYDOWN, 0));
+        assert_eq!(
+            (k2.virtual_key, k2.flags, k2.user_index),
+            (VK_PAD_LTRIGGER, KEYSTROKE_KEYDOWN, 0)
+        );
         assert!(t.pop(0).is_none());
 
         t.update_slot(0, 0, 0, 0);
         let k3 = t.pop(0).expect("A keyup");
         assert_eq!((k3.virtual_key, k3.flags), (0x5800, KEYSTROKE_KEYUP));
         let k4 = t.pop(0).expect("LT keyup");
-        assert_eq!((k4.virtual_key, k4.flags), (VK_PAD_LTRIGGER, KEYSTROKE_KEYUP));
+        assert_eq!(
+            (k4.virtual_key, k4.flags),
+            (VK_PAD_LTRIGGER, KEYSTROKE_KEYUP)
+        );
     }
 
     #[test]

@@ -3,9 +3,9 @@
 //! We never modify Steam's files. Actions such as launching or installing are
 //! handed to the official client through `steam://` URLs.
 
-pub mod shortcuts;
 pub mod manage;
 pub mod servers;
+pub mod shortcuts;
 
 pub mod compat;
 pub mod steam_settings;
@@ -89,7 +89,10 @@ fn read_vdf(path: &Path) -> Result<vdf::Obj> {
 /// Load the full local state. Missing optional files are skipped, not errors.
 pub fn load(steam_root: Option<PathBuf>) -> Result<LocalState> {
     // No Steam installed: games go to a Steam-shaped folder of our own.
-    let root = match steam_root.filter(|p| !p.as_os_str().is_empty()).or_else(find_steam_root) {
+    let root = match steam_root
+        .filter(|p| !p.as_os_str().is_empty())
+        .or_else(find_steam_root)
+    {
         Some(r) => r,
         None => own_root().ok_or(Error::NotFound)?,
     };
@@ -111,10 +114,8 @@ pub fn load(steam_root: Option<PathBuf>) -> Result<LocalState> {
         .map(|a| playtime(&root, model::account_id(a.steam_id)))
         .unwrap_or_default();
 
-    let mut games: Vec<InstalledGame> = libraries
-        .iter()
-        .flat_map(|lib| scan_library(lib))
-        .collect();
+    let mut games: Vec<InstalledGame> =
+        libraries.iter().flat_map(|lib| scan_library(lib)).collect();
     for g in &mut games {
         if let Some(u) = usage.get(&g.app_id) {
             g.playtime_minutes = u.playtime_minutes;
@@ -128,7 +129,13 @@ pub fn load(steam_root: Option<PathBuf>) -> Result<LocalState> {
     games.sort_by_key(|g| g.name.to_lowercase());
     games.dedup_by_key(|g| g.app_id);
 
-    Ok(LocalState { steam_root: root, libraries, games, accounts, steam_launch_options })
+    Ok(LocalState {
+        steam_root: root,
+        libraries,
+        games,
+        accounts,
+        steam_launch_options,
+    })
 }
 
 fn dirs() -> Option<directories::ProjectDirs> {
@@ -151,15 +158,28 @@ fn libraries_file() -> Option<PathBuf> {
 /// Library folders added in Aurora (one per line), on top of the ones
 /// Steam lists. They work with or without a Steam install.
 pub fn extra_libraries() -> Vec<PathBuf> {
-    let Some(text) = libraries_file().and_then(|f| fs::read_to_string(f).ok()) else { return Vec::new() };
-    text.lines().map(str::trim).filter(|l| !l.is_empty()).map(PathBuf::from).filter(|p| p.is_dir()).collect()
+    let Some(text) = libraries_file().and_then(|f| fs::read_to_string(f).ok()) else {
+        return Vec::new();
+    };
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
+        .collect()
 }
 
 /// Remember a library folder (and give it a `steamapps` folder).
 pub fn add_library(path: &Path) -> std::io::Result<()> {
     fs::create_dir_all(path.join("steamapps"))?;
     let file = libraries_file().ok_or_else(|| std::io::Error::other("no settings folder"))?;
-    let mut list: Vec<PathBuf> = fs::read_to_string(&file).unwrap_or_default().lines().map(str::trim).filter(|l| !l.is_empty()).map(PathBuf::from).collect();
+    let mut list: Vec<PathBuf> = fs::read_to_string(&file)
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(PathBuf::from)
+        .collect();
     if !list.iter().any(|l| same_path(l, path)) {
         list.push(path.to_path_buf());
         if let Some(dir) = file.parent() {
@@ -169,8 +189,12 @@ pub fn add_library(path: &Path) -> std::io::Result<()> {
         fs::write(file, text)?;
     }
     if let Some(root) = find_steam_root() {
-        if let Err(e) = sync_steam_library_folders(&root, std::slice::from_ref(&path.to_path_buf())) {
-            tracing::warn!("couldn't sync {} into Steam's libraryfolders.vdf: {e}", path.display());
+        if let Err(e) = sync_steam_library_folders(&root, std::slice::from_ref(&path.to_path_buf()))
+        {
+            tracing::warn!(
+                "couldn't sync {} into Steam's libraryfolders.vdf: {e}",
+                path.display()
+            );
         }
     }
     Ok(())
@@ -180,11 +204,19 @@ pub fn add_library(path: &Path) -> std::io::Result<()> {
 /// (`<lib>/steamapps/common/<game>`).
 pub fn library_of_install_dir(install_dir: &Path) -> Option<PathBuf> {
     let common = install_dir.parent()?;
-    if !common.file_name()?.to_string_lossy().eq_ignore_ascii_case("common") {
+    if !common
+        .file_name()?
+        .to_string_lossy()
+        .eq_ignore_ascii_case("common")
+    {
         return None;
     }
     let steamapps = common.parent()?;
-    if !steamapps.file_name()?.to_string_lossy().eq_ignore_ascii_case("steamapps") {
+    if !steamapps
+        .file_name()?
+        .to_string_lossy()
+        .eq_ignore_ascii_case("steamapps")
+    {
         return None;
     }
     let lib = steamapps.parent()?;
@@ -201,7 +233,11 @@ fn read_library_folder_meta(lib: &Path) -> (Option<String>, Option<String>) {
     let Some(lf) = doc.obj("libraryfolder") else {
         return (None, None);
     };
-    let contentid = lf.str("contentid").map(str::trim).filter(|s| !s.is_empty() && *s != "0").map(String::from);
+    let contentid = lf
+        .str("contentid")
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "0")
+        .map(String::from);
     let label = lf.str("label").map(String::from);
     (contentid, label)
 }
@@ -230,7 +266,10 @@ fn same_library_path(a: &Path, b: &Path) -> bool {
 /// - Otherwise, a new numbered entry is appended.
 ///
 /// Returns `Ok(true)` if any `libraryfolders.vdf` file was updated.
-pub fn sync_steam_library_folders(steam_root: &Path, libraries: &[PathBuf]) -> std::io::Result<bool> {
+pub fn sync_steam_library_folders(
+    steam_root: &Path,
+    libraries: &[PathBuf],
+) -> std::io::Result<bool> {
     let valid_libs: Vec<&Path> = libraries
         .iter()
         .map(PathBuf::as_path)
@@ -256,22 +295,34 @@ pub fn sync_steam_library_folders(steam_root: &Path, libraries: &[PathBuf]) -> s
             vdf::Obj::default().with_obj("libraryfolders", lf)
         });
 
-    let lf_idx = match doc.0.iter().position(|(k, _)| k.eq_ignore_ascii_case("libraryfolders")) {
+    let lf_idx = match doc
+        .0
+        .iter()
+        .position(|(k, _)| k.eq_ignore_ascii_case("libraryfolders"))
+    {
         Some(i) => i,
         None => {
-            doc.0.push(("libraryfolders".into(), vdf::Value::Obj(vdf::Obj::default())));
+            doc.0.push((
+                "libraryfolders".into(),
+                vdf::Value::Obj(vdf::Obj::default()),
+            ));
             doc.0.len() - 1
         }
     };
     let vdf::Value::Obj(ref mut lf) = doc.0[lf_idx].1 else {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "libraryfolders is not a VDF object"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "libraryfolders is not a VDF object",
+        ));
     };
 
     let mut changed = false;
 
     for lib in valid_libs {
         let already_present = lf.0.iter().any(|(_, v)| {
-            let existing = v.as_str().or_else(|| v.get("path").and_then(|p| p.as_str()));
+            let existing = v
+                .as_str()
+                .or_else(|| v.get("path").and_then(|p| p.as_str()));
             existing.is_some_and(|p| same_library_path(Path::new(p), lib))
         });
         if already_present {
@@ -297,10 +348,16 @@ pub fn sync_steam_library_folders(steam_root: &Path, libraries: &[PathBuf]) -> s
                 if old_mounted {
                     continue;
                 }
-                if let Some((_, val)) = entry.0.iter_mut().find(|(k, _)| k.eq_ignore_ascii_case("path")) {
+                if let Some((_, val)) = entry
+                    .0
+                    .iter_mut()
+                    .find(|(k, _)| k.eq_ignore_ascii_case("path"))
+                {
                     *val = vdf::Value::Str(lib_str.clone());
                 } else {
-                    entry.0.insert(0, ("path".into(), vdf::Value::Str(lib_str.clone())));
+                    entry
+                        .0
+                        .insert(0, ("path".into(), vdf::Value::Str(lib_str.clone())));
                 }
                 updated_in_place = true;
                 changed = true;
@@ -311,13 +368,12 @@ pub fn sync_steam_library_folders(steam_root: &Path, libraries: &[PathBuf]) -> s
             continue;
         }
 
-        let next_key = lf
-            .0
-            .iter()
-            .filter_map(|(k, _)| k.parse::<usize>().ok())
-            .max()
-            .map_or(0, |m| m + 1)
-            .to_string();
+        let next_key =
+            lf.0.iter()
+                .filter_map(|(k, _)| k.parse::<usize>().ok())
+                .max()
+                .map_or(0, |m| m + 1)
+                .to_string();
 
         let entry = vdf::Obj::default()
             .with("path", lib_str)
@@ -334,7 +390,12 @@ pub fn sync_steam_library_folders(steam_root: &Path, libraries: &[PathBuf]) -> s
     }
 
     let serialized = vdf::write(&doc);
-    vdf::parse(&serialized).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, format!("generated invalid libraryfolders.vdf: {e}")))?;
+    vdf::parse(&serialized).map_err(|e| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("generated invalid libraryfolders.vdf: {e}"),
+        )
+    })?;
 
     let mut targets = Vec::with_capacity(2);
     if steam_root.join("steamapps").is_dir() {
@@ -363,7 +424,9 @@ pub fn library_folders(root: &Path) -> Result<Vec<PathBuf>> {
         if let Some(lf) = doc.obj("libraryfolders") {
             for (_, v) in lf.iter() {
                 // Old format: "1" "D:\\Games". New format: "1" { "path" "..." }
-                let p = v.as_str().or_else(|| v.get("path").and_then(|p| p.as_str()));
+                let p = v
+                    .as_str()
+                    .or_else(|| v.get("path").and_then(|p| p.as_str()));
                 if let Some(p) = p {
                     libs.push(PathBuf::from(p));
                 }
@@ -384,7 +447,9 @@ fn same_path(a: &Path, b: &Path) -> bool {
 /// Read every `appmanifest_*.acf` in one library.
 pub fn scan_library(lib: &Path) -> Vec<InstalledGame> {
     let apps = lib.join("steamapps");
-    let Ok(entries) = fs::read_dir(&apps) else { return Vec::new() };
+    let Ok(entries) = fs::read_dir(&apps) else {
+        return Vec::new();
+    };
     entries
         .flatten()
         .filter(|e| {
@@ -459,7 +524,8 @@ fn is_windows_reserved(seg: &str) -> bool {
 /// `..`, a path containing `/` or `\`, a drive/ADS `:`, control characters, or
 /// a Windows reserved device name).
 pub fn is_valid_folder_name(name: &str) -> bool {
-    if name.is_empty() || name == "." || name == ".." || name.ends_with(' ') || name.ends_with('.') {
+    if name.is_empty() || name == "." || name == ".." || name.ends_with(' ') || name.ends_with('.')
+    {
         return false;
     }
     if name.contains(['/', '\\', ':', '\0']) || name.chars().any(|c| (c as u32) < 0x20) {
@@ -508,50 +574,81 @@ pub(crate) fn has_only_normal_components(path: &Path) -> bool {
     if raw.is_empty() || raw.split(['/', '\\']).any(|seg| seg == "." || seg == "..") {
         return false;
     }
-    path.components().all(|c| matches!(c, Component::Prefix(_) | Component::RootDir | Component::Normal(_)))
+    path.components().all(|c| {
+        matches!(
+            c,
+            Component::Prefix(_) | Component::RootDir | Component::Normal(_)
+        )
+    })
 }
 
 /// Verify lexically that `dir` is a direct single-folder child of `common`
 /// with no `.` / `..` / non-`Normal` path segments.
 pub fn validate_common_child(common: &Path, dir: &Path) -> std::result::Result<(), String> {
     if !has_only_normal_components(common) || !has_only_normal_components(dir) {
-        return Err(format!("refusing to delete {}: unsafe path components", dir.display()));
+        return Err(format!(
+            "refusing to delete {}: unsafe path components",
+            dir.display()
+        ));
     }
     let Some(fname) = dir.file_name().and_then(|n| n.to_str()) else {
-        return Err(format!("refusing to delete {}: missing valid folder name", dir.display()));
+        return Err(format!(
+            "refusing to delete {}: missing valid folder name",
+            dir.display()
+        ));
     };
     if !is_valid_folder_name(fname) {
-        return Err(format!("refusing to delete {}: unsafe folder name {fname:?}", dir.display()));
+        return Err(format!(
+            "refusing to delete {}: unsafe folder name {fname:?}",
+            dir.display()
+        ));
     }
     if dir == common || dir.parent() != Some(common) {
-        return Err(format!("refusing to delete {}: not a game folder in {}", dir.display(), common.display()));
+        return Err(format!(
+            "refusing to delete {}: not a game folder in {}",
+            dir.display(),
+            common.display()
+        ));
     }
     let Ok(rel) = dir.strip_prefix(common) else {
-        return Err(format!("refusing to delete {}: not inside {}", dir.display(), common.display()));
+        return Err(format!(
+            "refusing to delete {}: not inside {}",
+            dir.display(),
+            common.display()
+        ));
     };
     let mut comps = rel.components();
     if !matches!((comps.next(), comps.next()), (Some(Component::Normal(s)), None) if s == fname) {
-        return Err(format!("refusing to delete {}: not a direct child of {}", dir.display(), common.display()));
+        return Err(format!(
+            "refusing to delete {}: not a direct child of {}",
+            dir.display(),
+            common.display()
+        ));
     }
     Ok(())
 }
 
 fn parse_manifest(path: &Path, lib: &Path) -> Result<Option<InstalledGame>> {
     let doc = read_vdf(path)?;
-    let Some(app) = doc.obj("AppState") else { return Ok(None) };
-    let Some(app_id) = app.u64("appid").map(|v| v as AppId) else { return Ok(None) };
+    let Some(app) = doc.obj("AppState") else {
+        return Ok(None);
+    };
+    let Some(app_id) = app.u64("appid").map(|v| v as AppId) else {
+        return Ok(None);
+    };
     let name = app.str("name").unwrap_or("Unknown").to_string();
     if is_tool(app_id, &name) {
         return Ok(None);
     }
     let Some(raw_install_dir) = app.str("installdir").filter(|s| is_valid_folder_name(s)) else {
-        tracing::warn!("ignoring {}: unsafe installdir {:?}", path.display(), app.str("installdir"));
+        tracing::warn!(
+            "ignoring {}: unsafe installdir {:?}",
+            path.display(),
+            app.str("installdir")
+        );
         return Ok(None);
     };
-    let install_dir = lib
-        .join("steamapps")
-        .join("common")
-        .join(raw_install_dir);
+    let install_dir = lib.join("steamapps").join("common").join(raw_install_dir);
     Ok(Some(InstalledGame {
         app_id,
         name,
@@ -605,7 +702,9 @@ pub fn playtime(root: &Path, account_id: u32) -> HashMap<AppId, Usage> {
         .join(account_id.to_string())
         .join("config")
         .join("localconfig.vdf");
-    let Ok(doc) = read_vdf(&path) else { return HashMap::new() };
+    let Ok(doc) = read_vdf(&path) else {
+        return HashMap::new();
+    };
     let Some(apps) = doc.path(&["UserLocalConfigStore", "Software", "Valve", "Steam", "apps"])
     else {
         return HashMap::new();
@@ -618,7 +717,11 @@ pub fn playtime(root: &Path, account_id: u32) -> HashMap<AppId, Usage> {
                 Usage {
                     playtime_minutes: o.u64("Playtime"),
                     last_played: o.u64("LastPlayed").filter(|&t| t > 0),
-                    launch_options: o.str("LaunchOptions").map(str::trim).filter(|s| !s.is_empty()).map(String::from),
+                    launch_options: o
+                        .str("LaunchOptions")
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(String::from),
                 },
             ))
         })
@@ -643,7 +746,21 @@ mod tests {
         let apps = lib.join("steamapps");
         fs::create_dir_all(apps.join("common")).unwrap();
 
-        for (idx, bad) in ["..", ".", "", "../outside", "a/b", r"a\b", "C:evil", "/etc", "CON", "trailing."].iter().enumerate() {
+        for (idx, bad) in [
+            "..",
+            ".",
+            "",
+            "../outside",
+            "a/b",
+            r"a\b",
+            "C:evil",
+            "/etc",
+            "CON",
+            "trailing.",
+        ]
+        .iter()
+        .enumerate()
+        {
             assert!(!is_valid_folder_name(bad), "accepted {bad:?}");
             let id = 1000 + idx as u32;
             let state = vdf::Obj::default()
@@ -658,7 +775,11 @@ mod tests {
         fs::write(apps.join("appmanifest_2000.acf"), good).unwrap();
 
         let games = scan_library(&lib);
-        assert_eq!(games.len(), 1, "unsafe installdir entries were not rejected: {games:?}");
+        assert_eq!(
+            games.len(),
+            1,
+            "unsafe installdir entries were not rejected: {games:?}"
+        );
         assert_eq!(games[0].app_id, 2000);
         assert_eq!(games[0].install_dir, apps.join("common").join("Good Game"));
         let _ = fs::remove_dir_all(&lib);
@@ -666,7 +787,8 @@ mod tests {
 
     #[test]
     fn reads_launch_options_from_localconfig() {
-        let root = std::env::temp_dir().join(format!("sir-local-launchopts-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("sir-local-launchopts-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let cfg = root.join("userdata").join("42").join("config");
         fs::create_dir_all(&cfg).unwrap();
@@ -686,14 +808,21 @@ mod tests {
         let map = playtime(&root, 42);
         let kh = map.get(&2552430).expect("KH entry");
         assert_eq!(kh.playtime_minutes, Some(120));
-        assert_eq!(kh.launch_options.as_deref(), Some(r#"WINEDLLOVERRIDES="dinput8=n,b;dbghelp=n,b" %COMMAND%"#));
-        assert_eq!(map.get(&400).and_then(|u| u.launch_options.as_deref()), None);
+        assert_eq!(
+            kh.launch_options.as_deref(),
+            Some(r#"WINEDLLOVERRIDES="dinput8=n,b;dbghelp=n,b" %COMMAND%"#)
+        );
+        assert_eq!(
+            map.get(&400).and_then(|u| u.launch_options.as_deref()),
+            None
+        );
         let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
     fn sync_updates_stale_mount_in_place_by_contentid() {
-        let base = std::env::temp_dir().join(format!("sir-local-sync-remount-{}", std::process::id()));
+        let base =
+            std::env::temp_dir().join(format!("sir-local-sync-remount-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         let root = base.join("Steam");
         let mounted_lib = base.join("sdb1").join("SteamLibrary");
@@ -708,7 +837,11 @@ mod tests {
         )
         .unwrap();
 
-        let vdf_path = |p: &Path| p.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+        let vdf_path = |p: &Path| {
+            p.to_string_lossy()
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"")
+        };
         let initial = format!(
             "\"libraryfolders\"\n{{\n\t\"0\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t\t\"contentid\"\t\t\"111\"\n\t}}\n\t\"1\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t\t\"label\"\t\t\"\"\n\t\t\"contentid\"\t\t\"493018040229869730\"\n\t\t\"apps\"\n\t\t{{\n\t\t\t\"346010\"\t\t\"6992189761\"\n\t\t}}\n\t}}\n}}\n",
             vdf_path(&root),
@@ -717,17 +850,28 @@ mod tests {
         fs::write(root.join("steamapps/libraryfolders.vdf"), &initial).unwrap();
         fs::write(root.join("config/libraryfolders.vdf"), &initial).unwrap();
 
-        let changed = sync_steam_library_folders(&root, std::slice::from_ref(&mounted_lib)).unwrap();
+        let changed =
+            sync_steam_library_folders(&root, std::slice::from_ref(&mounted_lib)).unwrap();
         assert!(changed);
 
         for rel in ["steamapps/libraryfolders.vdf", "config/libraryfolders.vdf"] {
             let doc = read_vdf(&root.join(rel)).unwrap();
             let lf = doc.obj("libraryfolders").unwrap();
-            assert_eq!(lf.0.len(), 2, "should update in place rather than duplicate");
+            assert_eq!(
+                lf.0.len(),
+                2,
+                "should update in place rather than duplicate"
+            );
             let entry1 = lf.obj("1").unwrap();
-            assert_eq!(entry1.str("path"), Some(mounted_lib.to_string_lossy().as_ref()));
+            assert_eq!(
+                entry1.str("path"),
+                Some(mounted_lib.to_string_lossy().as_ref())
+            );
             assert_eq!(entry1.str("contentid"), Some("493018040229869730"));
-            assert_eq!(entry1.obj("apps").and_then(|a| a.str("346010")), Some("6992189761"));
+            assert_eq!(
+                entry1.obj("apps").and_then(|a| a.str("346010")),
+                Some("6992189761")
+            );
         }
 
         // Running again is a no-op.
@@ -737,7 +881,8 @@ mod tests {
 
     #[test]
     fn sync_appends_new_library_without_clobbering_existing() {
-        let base = std::env::temp_dir().join(format!("sir-local-sync-append-{}", std::process::id()));
+        let base =
+            std::env::temp_dir().join(format!("sir-local-sync-append-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         let root = base.join("Steam");
         let existing_lib = base.join("lib1");
@@ -746,7 +891,11 @@ mod tests {
         fs::create_dir_all(existing_lib.join("steamapps")).unwrap();
         fs::create_dir_all(new_lib.join("steamapps")).unwrap();
 
-        let vdf_path = |p: &Path| p.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+        let vdf_path = |p: &Path| {
+            p.to_string_lossy()
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"")
+        };
         let initial = format!(
             "\"libraryfolders\"\n{{\n\t\"0\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t\t\"contentid\"\t\t\"111\"\n\t}}\n\t\"1\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t\t\"contentid\"\t\t\"222\"\n\t}}\n}}\n",
             vdf_path(&root),
@@ -758,8 +907,14 @@ mod tests {
         let doc = read_vdf(&root.join("steamapps/libraryfolders.vdf")).unwrap();
         let lf = doc.obj("libraryfolders").unwrap();
         assert_eq!(lf.0.len(), 3);
-        assert_eq!(lf.obj("1").and_then(|e| e.str("path")), Some(existing_lib.to_string_lossy().as_ref()));
-        assert_eq!(lf.obj("2").and_then(|e| e.str("path")), Some(new_lib.to_string_lossy().as_ref()));
+        assert_eq!(
+            lf.obj("1").and_then(|e| e.str("path")),
+            Some(existing_lib.to_string_lossy().as_ref())
+        );
+        assert_eq!(
+            lf.obj("2").and_then(|e| e.str("path")),
+            Some(new_lib.to_string_lossy().as_ref())
+        );
         let _ = fs::remove_dir_all(&base);
     }
 
@@ -769,6 +924,9 @@ mod tests {
             library_of_install_dir(Path::new("/mnt/sdb1/SteamLibrary/steamapps/common/Besiege")),
             Some(PathBuf::from("/mnt/sdb1/SteamLibrary"))
         );
-        assert_eq!(library_of_install_dir(Path::new("/tmp/some/other/dir")), None);
+        assert_eq!(
+            library_of_install_dir(Path::new("/tmp/some/other/dir")),
+            None
+        );
     }
 }

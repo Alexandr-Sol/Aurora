@@ -19,12 +19,24 @@ pub enum Block {
     /// A YouTube video id.
     Video(String),
     /// A standalone YouTube link rendered as a compact horizontal card.
-    YoutubeCard { id: String, url: String },
-    Button { label: String, url: String },
-    Expand { title: String, blocks: Vec<Block> },
+    YoutubeCard {
+        id: String,
+        url: String,
+    },
+    Button {
+        label: String,
+        url: String,
+    },
+    Expand {
+        title: String,
+        blocks: Vec<Block>,
+    },
     Carousel(Vec<String>),
     Table(Vec<Vec<(String, bool)>>),
-    AppCard { app_id: u32, url: String },
+    AppCard {
+        app_id: u32,
+        url: String,
+    },
     Quote(Vec<Block>),
     Code(String),
     Hr,
@@ -71,7 +83,10 @@ enum Kind {
     Quote,
     Expand(String),
     Carousel,
-    List { ordered: bool, n: u32 },
+    List {
+        ordered: bool,
+        n: u32,
+    },
     /// A `[url]x[/url]` whose target is its text.
     BareUrl(usize),
 }
@@ -95,7 +110,9 @@ struct Parser {
 
 impl Parser {
     fn in_list(&self) -> bool {
-        self.open.iter().any(|o| matches!(o.kind, Kind::List { .. }))
+        self.open
+            .iter()
+            .any(|o| matches!(o.kind, Kind::List { .. }))
     }
 
     fn push_span(&mut self, s: String, style: Style) {
@@ -119,7 +136,11 @@ impl Parser {
             while s.contains("  ") {
                 s = s.replace("  ", " ");
             }
-            let at_line_start = self.para.last().map(|p| p.text.ends_with('\n')).unwrap_or(true);
+            let at_line_start = self
+                .para
+                .last()
+                .map(|p| p.text.ends_with('\n'))
+                .unwrap_or(true);
             if at_line_start {
                 s = s.trim_start().to_string();
             }
@@ -135,17 +156,23 @@ impl Parser {
         self.after_bullet = false;
         if self.style.link.is_none() && (s.contains("https://") || s.contains("http://")) {
             let mut rest = s.as_str();
-            while let Some(pos) = [rest.find("https://"), rest.find("http://")].into_iter().flatten().min() {
+            while let Some(pos) = [rest.find("https://"), rest.find("http://")]
+                .into_iter()
+                .flatten()
+                .min()
+            {
                 let prefix = &rest[..pos];
                 let after = &rest[pos..];
-                let end = after.find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '\''))
+                let end = after
+                    .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"' | '\''))
                     .unwrap_or(after.len());
                 let raw_url = &after[..end];
                 let clean = raw_url.trim_end_matches(['.', ',', ')', ']', ';', '!', '?']);
                 let line_start_ok = if let Some(nl) = prefix.rfind('\n') {
                     prefix[nl + 1..].chars().all(|c| c == ' ' || c == '\t')
                 } else {
-                    prefix.chars().all(|c| c == ' ' || c == '\t') && self.para.last().is_none_or(|p| p.text.ends_with('\n'))
+                    prefix.chars().all(|c| c == ' ' || c == '\t')
+                        && self.para.last().is_none_or(|p| p.text.ends_with('\n'))
                 };
                 let suffix = &after[end..];
                 let after_ws = suffix.trim_start_matches([' ', '\t']);
@@ -159,14 +186,23 @@ impl Parser {
                     && let Some(id) = youtube_id(clean)
                 {
                     self.push_span(prefix.to_string(), self.style);
-                    self.push_block(Block::YoutubeCard { id, url: clean.to_string() });
+                    self.push_block(Block::YoutubeCard {
+                        id,
+                        url: clean.to_string(),
+                    });
                     rest = after_ws.strip_prefix('\n').unwrap_or(after_ws);
                     continue;
                 }
                 self.push_span(prefix.to_string(), self.style);
                 if crate::links::validate_http_url(clean).is_some() {
                     let i = self.link(clean);
-                    self.push_span(clean.to_string(), Style { link: Some(i), ..self.style });
+                    self.push_span(
+                        clean.to_string(),
+                        Style {
+                            link: Some(i),
+                            ..self.style
+                        },
+                    );
                     let trail = &raw_url[clean.len()..];
                     self.push_span(trail.to_string(), self.style);
                 } else {
@@ -182,10 +218,17 @@ impl Parser {
 
     fn newline(&mut self) {
         if !self.para.is_empty() {
-            let style = Style { link: None, spoiler: false, ..self.style };
+            let style = Style {
+                link: None,
+                spoiler: false,
+                ..self.style
+            };
             match self.para.last_mut() {
                 Some(last) if last.style == style => last.text.push('\n'),
-                _ => self.para.push(Span { text: "\n".into(), style }),
+                _ => self.para.push(Span {
+                    text: "\n".into(),
+                    style,
+                }),
             }
         }
     }
@@ -219,7 +262,10 @@ impl Parser {
             && spans[0].text.trim() == url.trim()
             && let Some(id) = youtube_id(url)
         {
-            self.block(Block::YoutubeCard { id, url: url.clone() });
+            self.block(Block::YoutubeCard {
+                id,
+                url: url.clone(),
+            });
             return;
         }
         if !spans.is_empty() {
@@ -244,11 +290,17 @@ impl Parser {
     }
 
     fn opened(&mut self, name: &str, kind: Kind) {
-        self.open.push(Open { name: name.to_string(), prev: self.style, kind });
+        self.open.push(Open {
+            name: name.to_string(),
+            prev: self.style,
+            kind,
+        });
     }
 
     fn close(&mut self, name: &str) {
-        let Some(at) = self.open.iter().rposition(|o| o.name == name) else { return };
+        let Some(at) = self.open.iter().rposition(|o| o.name == name) else {
+            return;
+        };
         // Close anything left open inside it too.
         while self.open.len() > at {
             let o = self.open.pop().unwrap();
@@ -291,7 +343,16 @@ impl Parser {
                 Kind::List { .. } => self.flush(),
                 Kind::BareUrl(i) => {
                     // `[url]https://…[/url]`: the text is the address.
-                    let text: String = self.para.iter().rev().take_while(|s| s.style.link == Some(i)).map(|s| s.text.as_str()).collect::<Vec<_>>().into_iter().rev().collect();
+                    let text: String = self
+                        .para
+                        .iter()
+                        .rev()
+                        .take_while(|s| s.style.link == Some(i))
+                        .map(|s| s.text.as_str())
+                        .collect::<Vec<_>>()
+                        .into_iter()
+                        .rev()
+                        .collect();
                     if let Some(l) = self.links.get_mut(i) {
                         *l = unwrap_link(text.trim());
                     }
@@ -304,7 +365,13 @@ impl Parser {
 
     fn list_item(&mut self) {
         self.line();
-        let bullet = match self.open.iter_mut().rev().find_map(|o| if let Kind::List { ordered, n } = &mut o.kind { Some((ordered, n)) } else { None }) {
+        let bullet = match self.open.iter_mut().rev().find_map(|o| {
+            if let Kind::List { ordered, n } = &mut o.kind {
+                Some((ordered, n))
+            } else {
+                None
+            }
+        }) {
             Some((true, n)) => {
                 *n += 1;
                 format!("{n}. ")
@@ -312,7 +379,10 @@ impl Parser {
             _ => "•  ".to_string(),
         };
         let style = self.style;
-        self.style = Style { link: None, ..style };
+        self.style = Style {
+            link: None,
+            ..style
+        };
         self.text_raw(&bullet);
         self.style = style;
         self.after_bullet = true;
@@ -321,7 +391,10 @@ impl Parser {
     fn text_raw(&mut self, s: &str) {
         match self.para.last_mut() {
             Some(last) if last.style == self.style => last.text.push_str(s),
-            _ => self.para.push(Span { text: s.to_string(), style: self.style }),
+            _ => self.para.push(Span {
+                text: s.to_string(),
+                style: self.style,
+            }),
         }
     }
 }
@@ -344,7 +417,10 @@ fn percent_decode(s: &str) -> String {
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Some(b) = std::str::from_utf8(&bytes[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()) {
+            if let Some(b) = std::str::from_utf8(&bytes[i + 1..i + 3])
+                .ok()
+                .and_then(|h| u8::from_str_radix(h, 16).ok())
+            {
                 out.push(b);
                 i += 3;
                 continue;
@@ -386,9 +462,17 @@ fn attr(tag: &str, name: &str) -> Option<String> {
 }
 
 fn youtube_id(s: &str) -> Option<String> {
-    for key in ["youtube.com/embed/", "youtube.com/watch?v=", "youtu.be/", "youtube-nocookie.com/embed/"] {
+    for key in [
+        "youtube.com/embed/",
+        "youtube.com/watch?v=",
+        "youtu.be/",
+        "youtube-nocookie.com/embed/",
+    ] {
         if let Some(i) = s.find(key) {
-            let id: String = s[i + key.len()..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
+            let id: String = s[i + key.len()..]
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+                .collect();
             if crate::links::valid_youtube_id(&id).is_some() && id.len() >= 6 {
                 return Some(id);
             }
@@ -398,7 +482,10 @@ fn youtube_id(s: &str) -> Option<String> {
 }
 
 fn parse_color(v: &str) -> Option<Color32> {
-    let v = v.trim().trim_matches(|c| c == '"' || c == '\'').trim_start_matches('#');
+    let v = v
+        .trim()
+        .trim_matches(|c| c == '"' || c == '\'')
+        .trim_start_matches('#');
     let n = u32::from_str_radix(v.get(..6)?, 16).ok()?;
     Some(Color32::from_rgb((n >> 16) as u8, (n >> 8) as u8, n as u8))
 }
@@ -407,8 +494,27 @@ fn parse_color(v: &str) -> Option<Color32> {
 /// `[table]`, `[previewyoutube]`) and the HTML Steam renders it to.
 pub fn parse(src: &str) -> Doc {
     let lower_src = src.to_ascii_lowercase();
-    let html = ["<br", "<div", "<p>", "<a ", "<img", "<span", "<blockquote", "<ul"].iter().any(|t| lower_src.contains(t));
-    let mut p = Parser { html, frames: vec![Vec::new()], para: Vec::new(), style: Style::default(), open: Vec::new(), links: Vec::new(), after_bullet: false };
+    let html = [
+        "<br",
+        "<div",
+        "<p>",
+        "<a ",
+        "<img",
+        "<span",
+        "<blockquote",
+        "<ul",
+    ]
+    .iter()
+    .any(|t| lower_src.contains(t));
+    let mut p = Parser {
+        html,
+        frames: vec![Vec::new()],
+        para: Vec::new(),
+        style: Style::default(),
+        open: Vec::new(),
+        links: Vec::new(),
+        after_bullet: false,
+    };
     let mut rest = src;
     while !rest.is_empty() {
         let Some(at) = rest.find(['[', '<']) else {
@@ -426,7 +532,11 @@ pub fn parse(src: &str) -> Doc {
         let after = &rest[end + 1..];
         let lower = tag.to_ascii_lowercase();
         let closing = lower.starts_with('/');
-        let name: String = lower.trim_start_matches('/').chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '*').collect();
+        let name: String = lower
+            .trim_start_matches('/')
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '*')
+            .collect();
         if bracket {
             match handle_bbcode(&mut p, &name, tag, closing, after) {
                 Some(skip) => rest = &after[skip..],
@@ -451,13 +561,24 @@ pub fn parse(src: &str) -> Doc {
         let inner = p.frames.pop().unwrap();
         p.block(Block::Quote(inner));
     }
-    Doc { blocks: p.frames.pop().unwrap_or_default(), links: p.links }
+    Doc {
+        blocks: p.frames.pop().unwrap_or_default(),
+        links: p.links,
+    }
 }
 
 /// Handles one BBCode tag; returns how much of `after` it used, or `None`
 /// if it isn't a tag.
-fn handle_bbcode(p: &mut Parser, name: &str, tag: &str, closing: bool, after: &str) -> Option<usize> {
-    let value = tag.split_once('=').map(|(_, v)| v.trim().trim_matches(['"', '\'']).to_string());
+fn handle_bbcode(
+    p: &mut Parser,
+    name: &str,
+    tag: &str,
+    closing: bool,
+    after: &str,
+) -> Option<usize> {
+    let value = tag
+        .split_once('=')
+        .map(|(_, v)| v.trim().trim_matches(['"', '\'']).to_string());
     // Tags whose content is taken as is.
     let raw = |end: &str| -> (String, usize) {
         let lower = after.to_ascii_lowercase();
@@ -468,7 +589,9 @@ fn handle_bbcode(p: &mut Parser, name: &str, tag: &str, closing: bool, after: &s
     };
     if closing {
         match name {
-            "b" | "i" | "u" | "s" | "strike" | "url" | "dynamiclink" | "color" | "spoiler" | "quote" | "callout" | "expand" | "carousel" | "list" | "olist" | "h1" | "h2" | "h3" | "th" => {
+            "b" | "i" | "u" | "s" | "strike" | "url" | "dynamiclink" | "color" | "spoiler"
+            | "quote" | "callout" | "expand" | "carousel" | "list" | "olist" | "h1" | "h2"
+            | "h3" | "th" => {
                 if matches!(name, "h1" | "h2" | "h3") {
                     p.close(name);
                     p.flush();
@@ -482,7 +605,8 @@ fn handle_bbcode(p: &mut Parser, name: &str, tag: &str, closing: bool, after: &s
                 }
             }
             "tr" => p.line(),
-            "td" | "table" | "previewimg" | "previewyoutube" | "img" | "video" | "code" | "noparse" | "hr" | "*" => {
+            "td" | "table" | "previewimg" | "previewyoutube" | "img" | "video" | "code"
+            | "noparse" | "hr" | "*" => {
                 if name == "table" {
                     p.line();
                 }
@@ -548,16 +672,25 @@ fn handle_bbcode(p: &mut Parser, name: &str, tag: &str, closing: bool, after: &s
             }
         }
         "dynamiclink" => {
-            if let Some(href) = attr(tag, "href").filter(|h| crate::links::validate_http_url(h).is_some()) {
+            if let Some(href) =
+                attr(tag, "href").filter(|h| crate::links::validate_http_url(h).is_some())
+            {
                 if let Some(app_id) = store_app_id(&href) {
                     let (_, used) = raw("[/dynamiclink]");
-                    p.push_block(Block::AppCard { app_id, url: unwrap_link(&href) });
+                    p.push_block(Block::AppCard {
+                        app_id,
+                        url: unwrap_link(&href),
+                    });
                     return Some(used);
                 }
                 p.opened(name, Kind::Inline);
                 let i = p.link(&href);
                 p.style.link = Some(i);
-                if after.trim_start().to_ascii_lowercase().starts_with("[/dynamiclink]") {
+                if after
+                    .trim_start()
+                    .to_ascii_lowercase()
+                    .starts_with("[/dynamiclink]")
+                {
                     p.text(&href);
                 }
             } else {
@@ -580,7 +713,9 @@ fn handle_bbcode(p: &mut Parser, name: &str, tag: &str, closing: bool, after: &s
             return Some(used);
         }
         "video" => {
-            if let Some(poster) = attr(tag, "poster").filter(|u| crate::links::validate_http_url(u).is_some()) {
+            if let Some(poster) =
+                attr(tag, "poster").filter(|u| crate::links::validate_http_url(u).is_some())
+            {
                 p.push_block(Block::Image(poster));
             }
         }
@@ -601,11 +736,18 @@ fn handle_bbcode(p: &mut Parser, name: &str, tag: &str, closing: bool, after: &s
         "expand" => {
             p.flush();
             p.frames.push(Vec::new());
-            let title = attr(tag, "title").map(|t| decode(t.trim())).unwrap_or_default();
+            let title = attr(tag, "title")
+                .map(|t| decode(t.trim()))
+                .unwrap_or_default();
             p.opened(name, Kind::Expand(title));
         }
         "previewyoutube" => {
-            let id = value.unwrap_or_default().split(';').next().unwrap_or_default().to_string();
+            let id = value
+                .unwrap_or_default()
+                .split(';')
+                .next()
+                .unwrap_or_default()
+                .to_string();
             if let Some(id) = crate::links::valid_youtube_id(&id) {
                 p.push_block(Block::Video(id.to_string()));
             }
@@ -630,10 +772,17 @@ fn handle_bbcode(p: &mut Parser, name: &str, tag: &str, closing: bool, after: &s
             p.frames.push(Vec::new());
             p.opened(name, Kind::Quote);
             if name == "quote"
-                && let Some(author) = value.as_deref().map(|v| v.split(';').next().unwrap_or(v).trim()).filter(|a| !a.is_empty())
+                && let Some(author) = value
+                    .as_deref()
+                    .map(|v| v.split(';').next().unwrap_or(v).trim())
+                    .filter(|a| !a.is_empty())
             {
                 let prev = p.style;
-                p.style = Style { italic: true, dim: true, ..Style::default() };
+                p.style = Style {
+                    italic: true,
+                    dim: true,
+                    ..Style::default()
+                };
                 p.text_raw(&i18n::t!("Originally posted by {name}:", name = author));
                 p.newline();
                 p.style = prev;
@@ -641,7 +790,13 @@ fn handle_bbcode(p: &mut Parser, name: &str, tag: &str, closing: bool, after: &s
         }
         "list" | "olist" => {
             p.flush();
-            p.opened(name, Kind::List { ordered: name == "olist", n: 0 });
+            p.opened(
+                name,
+                Kind::List {
+                    ordered: name == "olist",
+                    n: 0,
+                },
+            );
         }
         "*" => p.list_item(),
         "hr" => p.push_block(Block::Hr),
@@ -671,7 +826,8 @@ fn handle_html(p: &mut Parser, name: &str, tag: &str, closing: bool, after: &str
     let has = |c: &str| class.split_whitespace().any(|x| x == c);
     if closing {
         match name {
-            "div" | "span" | "blockquote" | "a" | "b" | "strong" | "i" | "em" | "u" | "s" | "strike" | "del" | "font" | "ul" | "ol" | "h1" | "h2" | "h3" | "h4" | "th" => {
+            "div" | "span" | "blockquote" | "a" | "b" | "strong" | "i" | "em" | "u" | "s"
+            | "strike" | "del" | "font" | "ul" | "ol" | "h1" | "h2" | "h3" | "h4" | "th" => {
                 let heading = p.style.heading > 0;
                 p.close(name);
                 if heading || matches!(name, "h1" | "h2" | "h3" | "h4") {
@@ -695,7 +851,11 @@ fn handle_html(p: &mut Parser, name: &str, tag: &str, closing: bool, after: &str
         "hr" => p.push_block(Block::Hr),
         "script" | "style" => {
             let end = format!("</{name}>");
-            return after.to_ascii_lowercase().find(&end).map(|i| i + end.len()).unwrap_or(after.len());
+            return after
+                .to_ascii_lowercase()
+                .find(&end)
+                .map(|i| i + end.len())
+                .unwrap_or(after.len());
         }
         "img" => {
             let src = attr(tag, "src").unwrap_or_default();
@@ -712,12 +872,17 @@ fn handle_html(p: &mut Parser, name: &str, tag: &str, closing: bool, after: &str
             if let Some(id) = attr(tag, "src").as_deref().and_then(youtube_id) {
                 p.push_block(Block::Video(id));
             }
-            return after.to_ascii_lowercase().find("</iframe>").map(|i| i + 9).unwrap_or(0);
+            return after
+                .to_ascii_lowercase()
+                .find("</iframe>")
+                .map(|i| i + 9)
+                .unwrap_or(0);
         }
         "a" => {
             let href = attr(tag, "href").unwrap_or_default();
             // Steam wraps every picture in a link to itself; the picture is enough.
-            let wraps_image = has("modalContentLink") || after.trim_start().to_ascii_lowercase().starts_with("<img");
+            let wraps_image = has("modalContentLink")
+                || after.trim_start().to_ascii_lowercase().starts_with("<img");
             p.opened(name, Kind::Inline);
             if !href.is_empty() && !href.starts_with("javascript") && !wraps_image {
                 let i = p.link(&href);
@@ -742,7 +907,10 @@ fn handle_html(p: &mut Parser, name: &str, tag: &str, closing: bool, after: &str
         }
         "font" => {
             p.opened(name, Kind::Inline);
-            p.style.color = attr(tag, "color").as_deref().and_then(parse_color).or(p.style.color);
+            p.style.color = attr(tag, "color")
+                .as_deref()
+                .and_then(parse_color)
+                .or(p.style.color);
         }
         "h1" | "h2" | "h3" | "h4" => {
             p.flush();
@@ -756,7 +924,13 @@ fn handle_html(p: &mut Parser, name: &str, tag: &str, closing: bool, after: &str
         }
         "ul" | "ol" => {
             p.flush();
-            p.opened(name, Kind::List { ordered: name == "ol", n: 0 });
+            p.opened(
+                name,
+                Kind::List {
+                    ordered: name == "ol",
+                    n: 0,
+                },
+            );
         }
         "li" => p.list_item(),
         "tr" => p.line(),
@@ -768,14 +942,19 @@ fn handle_html(p: &mut Parser, name: &str, tag: &str, closing: bool, after: &str
         "div" | "span" => {
             if has("bb_code") || has("codeblock") {
                 // Code keeps its own lines.
-                let end = after.to_ascii_lowercase().find("</div>").unwrap_or(after.len());
+                let end = after
+                    .to_ascii_lowercase()
+                    .find("</div>")
+                    .unwrap_or(after.len());
                 let code = after[..end].replace("<br>", "\n").replace("<br/>", "\n");
                 p.push_block(Block::Code(client::hub::decode(&strip(&code))));
                 return (end + 6).min(after.len());
             }
             if class.contains("YouTubeVideo") || class.contains("youtube") {
                 if let Some(id) = attr(tag, "data-youtube")
-                    .or_else(|| attr(tag, "id").map(|i| i.trim_start_matches("youtubeEmbed_").to_string()))
+                    .or_else(|| {
+                        attr(tag, "id").map(|i| i.trim_start_matches("youtubeEmbed_").to_string())
+                    })
                     .and_then(|i| crate::links::valid_youtube_id(&i).map(str::to_string))
                     .filter(|i| i.len() >= 6)
                 {
@@ -788,7 +967,10 @@ fn handle_html(p: &mut Parser, name: &str, tag: &str, closing: bool, after: &str
                 p.opened(name, Kind::Quote);
                 return 0;
             }
-            if let Some(h) = ["bb_h1", "bb_h2", "bb_h3", "subSectionTitle"].iter().position(|c| has(c)) {
+            if let Some(h) = ["bb_h1", "bb_h2", "bb_h3", "subSectionTitle"]
+                .iter()
+                .position(|c| has(c))
+            {
                 p.flush();
                 p.opened(name, Kind::Inline);
                 p.style.heading = (h as u8 + 1).min(3);
@@ -808,7 +990,13 @@ fn handle_html(p: &mut Parser, name: &str, tag: &str, closing: bool, after: &str
             if has("bb_strike") {
                 p.style.strike = true;
             }
-            if let Some(c) = attr(tag, "style").and_then(|s| s.split(';').find_map(|r| r.trim().strip_prefix("color:").map(|v| v.trim().to_string()))) {
+            if let Some(c) = attr(tag, "style").and_then(|s| {
+                s.split(';').find_map(|r| {
+                    r.trim()
+                        .strip_prefix("color:")
+                        .map(|v| v.trim().to_string())
+                })
+            }) {
                 p.style.color = parse_color(&c).or(p.style.color);
             }
             if has("bb_hr") {
@@ -862,13 +1050,22 @@ fn parse_bbcode_table(body: &str) -> Vec<Vec<(String, bool)>> {
     let mut rest = body;
     while let Some(tr_start) = rest.to_ascii_lowercase().find("[tr]") {
         let after_tr = &rest[tr_start + 4..];
-        let tr_end = after_tr.to_ascii_lowercase().find("[/tr]").unwrap_or(after_tr.len());
+        let tr_end = after_tr
+            .to_ascii_lowercase()
+            .find("[/tr]")
+            .unwrap_or(after_tr.len());
         let row_src = &after_tr[..tr_end];
         let mut cells = Vec::new();
         let mut cell_rest = row_src;
         while let Some((pos, is_header)) = [
-            cell_rest.to_ascii_lowercase().find("[th]").map(|p| (p, true)),
-            cell_rest.to_ascii_lowercase().find("[td]").map(|p| (p, false)),
+            cell_rest
+                .to_ascii_lowercase()
+                .find("[th]")
+                .map(|p| (p, true)),
+            cell_rest
+                .to_ascii_lowercase()
+                .find("[td]")
+                .map(|p| (p, false)),
         ]
         .into_iter()
         .flatten()
@@ -876,7 +1073,10 @@ fn parse_bbcode_table(body: &str) -> Vec<Vec<(String, bool)>> {
         {
             let after_open = &cell_rest[pos + 4..];
             let close_tag = if is_header { "[/th]" } else { "[/td]" };
-            let end = after_open.to_ascii_lowercase().find(close_tag).unwrap_or(after_open.len());
+            let end = after_open
+                .to_ascii_lowercase()
+                .find(close_tag)
+                .unwrap_or(after_open.len());
             let cell_text = decode(strip_tags(&after_open[..end]).trim());
             cells.push((cell_text, is_header));
             cell_rest = &after_open[(end + close_tag.len()).min(after_open.len())..];
@@ -891,7 +1091,14 @@ fn parse_bbcode_table(body: &str) -> Vec<Vec<(String, bool)>> {
 
 // ---------- layout ----------
 
-fn job(t: &Theme, spans: &[Span], size: f32, color: Color32, width: f32, reveal: bool) -> (LayoutJob, Vec<Option<usize>>) {
+fn job(
+    t: &Theme,
+    spans: &[Span],
+    size: f32,
+    color: Color32,
+    width: f32,
+    reveal: bool,
+) -> (LayoutJob, Vec<Option<usize>>) {
     let mut job = LayoutJob::default();
     job.wrap.max_width = width;
     let mut links = Vec::new();
@@ -951,7 +1158,8 @@ enum OEmbedState {
     Failed,
 }
 
-static YT_OEMBED: LazyLock<Mutex<HashMap<String, OEmbedState>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static YT_OEMBED: LazyLock<Mutex<HashMap<String, OEmbedState>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 static YT_HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| {
     reqwest::Client::builder()
@@ -963,7 +1171,11 @@ static YT_HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| {
 });
 
 static YT_RT: LazyLock<Option<tokio::runtime::Runtime>> = LazyLock::new(|| {
-    tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().ok()
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .ok()
 });
 
 fn youtube_oembed(ctx: &egui::Context, id: &str) -> Option<OEmbedMeta> {
@@ -999,8 +1211,20 @@ fn youtube_oembed(ctx: &egui::Context, id: &str) -> Option<OEmbedMeta> {
     None
 }
 
-fn paint_elided_line(ui: &Ui, pos: egui::Pos2, max_w: f32, text: &str, font_id: egui::FontId, color: Color32, underline: bool) -> f32 {
-    let mut fmt = TextFormat { font_id, color, ..Default::default() };
+fn paint_elided_line(
+    ui: &Ui,
+    pos: egui::Pos2,
+    max_w: f32,
+    text: &str,
+    font_id: egui::FontId,
+    color: Color32,
+    underline: bool,
+) -> f32 {
+    let mut fmt = TextFormat {
+        font_id,
+        color,
+        ..Default::default()
+    };
     if underline {
         fmt.underline = Stroke::new(1.0, color);
     }
@@ -1031,7 +1255,16 @@ fn is_heading_block(b: &Block) -> bool {
     matches!(b, Block::Para(spans) if !spans.is_empty() && spans.iter().all(|s| s.style.heading > 0 || s.text.trim().is_empty()))
 }
 
-fn show_blocks(ui: &mut Ui, t: &Theme, blocks: &[Block], links: &[String], size: f32, clicked: &mut Option<Click>, depth: usize, compact_videos: bool) {
+fn show_blocks(
+    ui: &mut Ui,
+    t: &Theme,
+    blocks: &[Block],
+    links: &[String],
+    size: f32,
+    clicked: &mut Option<Click>,
+    depth: usize,
+    compact_videos: bool,
+) {
     for (i, b) in blocks.iter().enumerate() {
         if i > 0 {
             let space = if is_heading_block(b) {
@@ -1056,10 +1289,15 @@ fn show_blocks(ui: &mut Ui, t: &Theme, blocks: &[Block], links: &[String], size:
                     ui.add(egui::Label::new(job).selectable(true));
                     continue;
                 }
-                let sections: Vec<std::ops::Range<usize>> = job.sections.iter().map(|s| s.byte_range.start.0..s.byte_range.end.0).collect();
+                let sections: Vec<std::ops::Range<usize>> = job
+                    .sections
+                    .iter()
+                    .map(|s| s.byte_range.start.0..s.byte_range.end.0)
+                    .collect();
                 let text = job.text.clone();
                 let galley = ui.painter().layout_job(job);
-                let (rect, resp) = ui.allocate_exact_size(vec2(width, galley.size().y), Sense::click());
+                let (rect, resp) =
+                    ui.allocate_exact_size(vec2(width, galley.size().y), Sense::click());
                 // Which link (if any) is under the pointer.
                 let hovered_link = resp.hover_pos().and_then(|pos| {
                     let c = galley.cursor_from_pos(pos - rect.min);
@@ -1076,7 +1314,9 @@ fn show_blocks(ui: &mut Ui, t: &Theme, blocks: &[Block], links: &[String], size:
                 });
                 if let Some(l) = hovered_link {
                     let url = links.get(l).cloned().unwrap_or_default();
-                    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(&url);
+                    let resp = resp
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .on_hover_text(&url);
                     if resp.clicked() && !url.is_empty() {
                         *clicked = Some(Click::Link(url));
                     }
@@ -1088,49 +1328,129 @@ fn show_blocks(ui: &mut Ui, t: &Theme, blocks: &[Block], links: &[String], size:
             }
             Block::Image(url) => {
                 let max = ui.available_width().min(900.0);
-                let sized = crate::sized_images::inline_url(url, max, 700.0, ui.ctx().pixels_per_point());
+                let sized =
+                    crate::sized_images::inline_url(url, max, 700.0, ui.ctx().pixels_per_point());
                 let r = w::picture_fit_width(ui, t, &sized, max, 700.0, 24.0);
                 if r.on_hover_cursor(egui::CursorIcon::ZoomIn).clicked() {
                     *clicked = Some(Click::Image(url.clone()));
                 }
             }
             Block::Video(id) => {
-                let Some(id) = crate::links::valid_youtube_id(id) else { continue };
+                let Some(id) = crate::links::valid_youtube_id(id) else {
+                    continue;
+                };
                 let url = format!("https://www.youtube.com/watch?v={id}");
                 if compact_videos {
-                    let resp = ui.add(egui::Button::new(egui::RichText::new(i18n::t!("Watch on YouTube")).size(size).color(t.accent_text())).frame(false));
+                    let resp = ui.add(
+                        egui::Button::new(
+                            egui::RichText::new(i18n::t!("Watch on YouTube"))
+                                .size(size)
+                                .color(t.accent_text()),
+                        )
+                        .frame(false),
+                    );
                     if resp.hovered() {
                         let y = resp.rect.bottom() - 2.0;
-                        ui.painter().hline(resp.rect.x_range(), y, Stroke::new(1.0, t.accent_text()));
+                        ui.painter().hline(
+                            resp.rect.x_range(),
+                            y,
+                            Stroke::new(1.0, t.accent_text()),
+                        );
                     }
-                    if resp.on_hover_text(&url).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    if resp
+                        .on_hover_text(&url)
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .clicked()
+                    {
                         *clicked = Some(Click::Link(url));
                     }
                 } else {
                     let wdt = ui.available_width().min(640.0);
-                    let (rect, resp) = ui.allocate_exact_size(vec2(wdt, wdt * 9.0 / 16.0), Sense::click());
-                    w::image_or_skeleton(ui, t, rect, &format!("https://img.youtube.com/vi/{id}/hqdefault.jpg"), CornerRadius::same(4));
+                    let (rect, resp) =
+                        ui.allocate_exact_size(vec2(wdt, wdt * 9.0 / 16.0), Sense::click());
+                    w::image_or_skeleton(
+                        ui,
+                        t,
+                        rect,
+                        &format!("https://img.youtube.com/vi/{id}/hqdefault.jpg"),
+                        CornerRadius::same(4),
+                    );
                     let hover = resp.hovered();
-                    ui.painter().circle_filled(rect.center(), 30.0, if hover { t.accent } else { Color32::from_black_alpha(170) });
-                    ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, icons::PLAY, w::font(26.0), Color32::WHITE);
-                    if resp.on_hover_text(i18n::t!("Watch on YouTube")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    ui.painter().circle_filled(
+                        rect.center(),
+                        30.0,
+                        if hover {
+                            t.accent
+                        } else {
+                            Color32::from_black_alpha(170)
+                        },
+                    );
+                    ui.painter().text(
+                        rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        icons::PLAY,
+                        w::font(26.0),
+                        Color32::WHITE,
+                    );
+                    if resp
+                        .on_hover_text(i18n::t!("Watch on YouTube"))
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .clicked()
+                    {
                         *clicked = Some(Click::Link(url));
                     }
                 }
             }
             Block::YoutubeCard { id, url } => {
-                let Some(id) = crate::links::valid_youtube_id(id) else { continue };
+                let Some(id) = crate::links::valid_youtube_id(id) else {
+                    continue;
+                };
                 let meta = youtube_oembed(ui.ctx(), id);
-                let (card, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 92.0), Sense::click());
-                let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
-                ui.painter().rect_filled(card, t.corner_small(), w::mix(t.surface, t.surface_hover, hover));
+                let (card, resp) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), 92.0), Sense::click());
+                let hover = ui
+                    .ctx()
+                    .animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+                ui.painter().rect_filled(
+                    card,
+                    t.corner_small(),
+                    w::mix(t.surface, t.surface_hover, hover),
+                );
                 if t.widget_style != ui::WidgetStyle::Adwaita {
-                    ui.painter().rect_stroke(card, t.corner_small(), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+                    ui.painter().rect_stroke(
+                        card,
+                        t.corner_small(),
+                        Stroke::new(1.0, t.border),
+                        egui::StrokeKind::Inside,
+                    );
                 }
-                let thumb = egui::Rect::from_min_size(egui::pos2(card.left() + 10.0, card.center().y - 36.0), vec2(128.0, 72.0));
-                w::image_or_skeleton(ui, t, thumb, &format!("https://img.youtube.com/vi/{id}/mqdefault.jpg"), CornerRadius::same(4));
-                ui.painter().circle_filled(thumb.center(), 15.0, if resp.hovered() { t.accent } else { Color32::from_black_alpha(170) });
-                ui.painter().text(thumb.center(), Align2::CENTER_CENTER, icons::PLAY, w::font(14.0), Color32::WHITE);
+                let thumb = egui::Rect::from_min_size(
+                    egui::pos2(card.left() + 10.0, card.center().y - 36.0),
+                    vec2(128.0, 72.0),
+                );
+                w::image_or_skeleton(
+                    ui,
+                    t,
+                    thumb,
+                    &format!("https://img.youtube.com/vi/{id}/mqdefault.jpg"),
+                    CornerRadius::same(4),
+                );
+                ui.painter().circle_filled(
+                    thumb.center(),
+                    15.0,
+                    if resp.hovered() {
+                        t.accent
+                    } else {
+                        Color32::from_black_alpha(170)
+                    },
+                );
+                ui.painter().text(
+                    thumb.center(),
+                    Align2::CENTER_CENTER,
+                    icons::PLAY,
+                    w::font(14.0),
+                    Color32::WHITE,
+                );
 
                 let tx = thumb.right() + 14.0;
                 let tw = (card.right() - 12.0 - tx).max(40.0);
@@ -1138,23 +1458,63 @@ fn show_blocks(ui: &mut Ui, t: &Theme, blocks: &[Block], links: &[String], size:
                     .as_ref()
                     .map(|m| format!("YouTube: {}", m.title))
                     .unwrap_or_else(|| i18n::t!("Watch on YouTube").to_string());
-                let mut y = card.top() + if meta.as_ref().and_then(|m| m.author.as_ref()).is_some() { 15.0 } else { 24.0 };
-                y += paint_elided_line(ui, egui::pos2(tx, y), tw, &title, w::font_semibold(size), t.accent_text(), resp.hovered()) + 4.0;
+                let mut y = card.top()
+                    + if meta.as_ref().and_then(|m| m.author.as_ref()).is_some() {
+                        15.0
+                    } else {
+                        24.0
+                    };
+                y += paint_elided_line(
+                    ui,
+                    egui::pos2(tx, y),
+                    tw,
+                    &title,
+                    w::font_semibold(size),
+                    t.accent_text(),
+                    resp.hovered(),
+                ) + 4.0;
                 if let Some(author) = meta.as_ref().and_then(|m| m.author.as_deref()) {
-                    y += paint_elided_line(ui, egui::pos2(tx, y), tw, author, w::font(size * 0.88), t.text_dim, false) + 3.0;
+                    y += paint_elided_line(
+                        ui,
+                        egui::pos2(tx, y),
+                        tw,
+                        author,
+                        w::font(size * 0.88),
+                        t.text_dim,
+                        false,
+                    ) + 3.0;
                 }
-                paint_elided_line(ui, egui::pos2(tx, y), tw, url, w::font(size * 0.85), t.text_faint, false);
-                if resp.on_hover_text(url).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                paint_elided_line(
+                    ui,
+                    egui::pos2(tx, y),
+                    tw,
+                    url,
+                    w::font(size * 0.85),
+                    t.text_faint,
+                    false,
+                );
+                if resp
+                    .on_hover_text(url)
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .clicked()
+                {
                     *clicked = Some(Click::Link(url.clone()));
                 }
             }
             Block::Button { label, url } => {
-                if w::button(ui, t, None, label, w::Kind::Primary, w::Size::Md).on_hover_text(url).clicked() {
+                if w::button(ui, t, None, label, w::Kind::Primary, w::Size::Md)
+                    .on_hover_text(url)
+                    .clicked()
+                {
                     *clicked = Some(Click::Link(url.clone()));
                 }
             }
             Block::Expand { title, blocks } => {
-                let heading = if title.is_empty() { "..." } else { title.as_str() };
+                let heading = if title.is_empty() {
+                    "..."
+                } else {
+                    title.as_str()
+                };
                 egui::Frame::new()
                     .fill(t.surface)
                     .corner_radius(t.corner_small())
@@ -1166,28 +1526,64 @@ fn show_blocks(ui: &mut Ui, t: &Theme, blocks: &[Block], links: &[String], size:
                             .default_open(false)
                             .show(ui, |ui| {
                                 if depth < 6 {
-                                    show_blocks(ui, t, blocks, links, size, clicked, depth + 1, compact_videos);
+                                    show_blocks(
+                                        ui,
+                                        t,
+                                        blocks,
+                                        links,
+                                        size,
+                                        clicked,
+                                        depth + 1,
+                                        compact_videos,
+                                    );
                                 }
                             });
                     });
             }
             Block::Carousel(urls) if !urls.is_empty() => {
                 let id = ui.next_auto_id();
-                let mut idx = ui.ctx().data(|d| d.get_temp::<usize>(id)).unwrap_or(0).min(urls.len() - 1);
+                let mut idx = ui
+                    .ctx()
+                    .data(|d| d.get_temp::<usize>(id))
+                    .unwrap_or(0)
+                    .min(urls.len() - 1);
                 let url = &urls[idx];
                 let max = ui.available_width().min(900.0);
-                let sized = crate::sized_images::inline_url(url, max, 700.0, ui.ctx().pixels_per_point());
+                let sized =
+                    crate::sized_images::inline_url(url, max, 700.0, ui.ctx().pixels_per_point());
                 let r = w::picture_fit_width(ui, t, &sized, max, 700.0, 24.0);
                 if r.on_hover_cursor(egui::CursorIcon::ZoomIn).clicked() {
                     *clicked = Some(Click::Image(url.clone()));
                 }
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    if w::button(ui, t, Some(icons::CARET_LEFT), "", w::Kind::Ghost, w::Size::Sm).clicked() {
+                    if w::button(
+                        ui,
+                        t,
+                        Some(icons::CARET_LEFT),
+                        "",
+                        w::Kind::Ghost,
+                        w::Size::Sm,
+                    )
+                    .clicked()
+                    {
                         idx = if idx == 0 { urls.len() - 1 } else { idx - 1 };
                     }
-                    ui.label(w::text(format!("{} / {}", idx + 1, urls.len()), 12.5, t.text_dim));
-                    if w::button(ui, t, Some(icons::CARET_RIGHT), "", w::Kind::Ghost, w::Size::Sm).clicked() {
+                    ui.label(w::text(
+                        format!("{} / {}", idx + 1, urls.len()),
+                        12.5,
+                        t.text_dim,
+                    ));
+                    if w::button(
+                        ui,
+                        t,
+                        Some(icons::CARET_RIGHT),
+                        "",
+                        w::Kind::Ghost,
+                        w::Size::Sm,
+                    )
+                    .clicked()
+                    {
                         idx = (idx + 1) % urls.len();
                     }
                 });
@@ -1219,43 +1615,118 @@ fn show_blocks(ui: &mut Ui, t: &Theme, blocks: &[Block], links: &[String], size:
                     });
             }
             Block::AppCard { app_id, url } => {
-                let (card, resp) = ui.allocate_exact_size(vec2(ui.available_width().min(520.0), 76.0), Sense::click());
-                let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
-                ui.painter().rect_filled(card, t.corner_small(), w::mix(t.surface, t.surface_hover, hover));
+                let (card, resp) = ui.allocate_exact_size(
+                    vec2(ui.available_width().min(520.0), 76.0),
+                    Sense::click(),
+                );
+                let hover = ui
+                    .ctx()
+                    .animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+                ui.painter().rect_filled(
+                    card,
+                    t.corner_small(),
+                    w::mix(t.surface, t.surface_hover, hover),
+                );
                 if t.widget_style != ui::WidgetStyle::Adwaita {
-                    ui.painter().rect_stroke(card, t.corner_small(), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+                    ui.painter().rect_stroke(
+                        card,
+                        t.corner_small(),
+                        Stroke::new(1.0, t.border),
+                        egui::StrokeKind::Inside,
+                    );
                 }
-                let thumb = egui::Rect::from_min_size(egui::pos2(card.left() + 10.0, card.center().y - 28.0), vec2(150.0, 56.0));
-                let capsule = format!("https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{app_id}/capsule_231x87.jpg");
+                let thumb = egui::Rect::from_min_size(
+                    egui::pos2(card.left() + 10.0, card.center().y - 28.0),
+                    vec2(150.0, 56.0),
+                );
+                let capsule = format!(
+                    "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{app_id}/capsule_231x87.jpg"
+                );
                 w::image_or_skeleton(ui, t, thumb, &capsule, CornerRadius::same(4));
                 let tx = thumb.right() + 14.0;
                 let tw = (card.right() - 12.0 - tx).max(40.0);
-                paint_elided_line(ui, egui::pos2(tx, card.top() + 16.0), tw, &i18n::t!("Store"), w::font_semibold(size), t.accent_text(), resp.hovered());
-                paint_elided_line(ui, egui::pos2(tx, card.top() + 38.0), tw, url, w::font(size * 0.85), t.text_faint, false);
-                if resp.on_hover_text(url).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                paint_elided_line(
+                    ui,
+                    egui::pos2(tx, card.top() + 16.0),
+                    tw,
+                    &i18n::t!("Store"),
+                    w::font_semibold(size),
+                    t.accent_text(),
+                    resp.hovered(),
+                );
+                paint_elided_line(
+                    ui,
+                    egui::pos2(tx, card.top() + 38.0),
+                    tw,
+                    url,
+                    w::font(size * 0.85),
+                    t.text_faint,
+                    false,
+                );
+                if resp
+                    .on_hover_text(url)
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .clicked()
+                {
                     *clicked = Some(Click::Link(url.clone()));
                 }
             }
             Block::Quote(inner) => {
-                egui::Frame::new().fill(t.raised.gamma_multiply(0.7)).corner_radius(CornerRadius::same(4)).inner_margin(egui::Margin { left: 14, right: 10, top: 8, bottom: 8 }).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    let top = ui.min_rect().top();
-                    if depth < 6 {
-                        show_blocks(ui, t, inner, links, size * 0.95, clicked, depth + 1, compact_videos);
-                    }
-                    let left = ui.min_rect().left() - 10.0;
-                    ui.painter().vline(left, top..=ui.min_rect().bottom(), Stroke::new(3.0, t.border));
-                });
+                egui::Frame::new()
+                    .fill(t.raised.gamma_multiply(0.7))
+                    .corner_radius(CornerRadius::same(4))
+                    .inner_margin(egui::Margin {
+                        left: 14,
+                        right: 10,
+                        top: 8,
+                        bottom: 8,
+                    })
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        let top = ui.min_rect().top();
+                        if depth < 6 {
+                            show_blocks(
+                                ui,
+                                t,
+                                inner,
+                                links,
+                                size * 0.95,
+                                clicked,
+                                depth + 1,
+                                compact_videos,
+                            );
+                        }
+                        let left = ui.min_rect().left() - 10.0;
+                        ui.painter().vline(
+                            left,
+                            top..=ui.min_rect().bottom(),
+                            Stroke::new(3.0, t.border),
+                        );
+                    });
             }
             Block::Code(code) => {
-                egui::Frame::new().fill(t.raised).corner_radius(CornerRadius::same(4)).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.add(egui::Label::new(egui::RichText::new(code).monospace().size(size * 0.9).color(t.text)).wrap());
-                });
+                egui::Frame::new()
+                    .fill(t.raised)
+                    .corner_radius(CornerRadius::same(4))
+                    .inner_margin(egui::Margin::same(10))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(code)
+                                    .monospace()
+                                    .size(size * 0.9)
+                                    .color(t.text),
+                            )
+                            .wrap(),
+                        );
+                    });
             }
             Block::Hr => {
-                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
-                ui.painter().hline(r.x_range(), r.center().y, Stroke::new(1.0, t.border));
+                let (r, _) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
+                ui.painter()
+                    .hline(r.x_range(), r.center().y, Stroke::new(1.0, t.border));
             }
         }
     }
@@ -1274,11 +1745,23 @@ mod tests {
                 Block::Video(v) => format!("[video {v}]"),
                 Block::YoutubeCard { id, .. } => format!("[yt-card {id}]"),
                 Block::Button { label, url } => format!("[btn {label} -> {url}]"),
-                Block::Expand { title, blocks } => format!("[expand {title}: {}]", text(&Doc { blocks: blocks.clone(), links: vec![] })),
+                Block::Expand { title, blocks } => format!(
+                    "[expand {title}: {}]",
+                    text(&Doc {
+                        blocks: blocks.clone(),
+                        links: vec![]
+                    })
+                ),
                 Block::Carousel(urls) => format!("[carousel {}]", urls.join(",")),
                 Block::Table(rows) => format!("[table {} rows]", rows.len()),
                 Block::AppCard { app_id, .. } => format!("[app {app_id}]"),
-                Block::Quote(q) => format!("[quote {}]", text(&Doc { blocks: q.clone(), links: vec![] })),
+                Block::Quote(q) => format!(
+                    "[quote {}]",
+                    text(&Doc {
+                        blocks: q.clone(),
+                        links: vec![]
+                    })
+                ),
                 Block::Code(c) => format!("[code {c}]"),
                 Block::Hr => "[hr]".into(),
             })
@@ -1288,22 +1771,41 @@ mod tests {
 
     #[test]
     fn bbcode() {
-        let d = parse("[h1]Install[/h1]Put it in [b]Mods[/b].\n[img]https://i/1.png[/img]\n[list][*]one[*]two[/list][url=https://example.com]site[/url] [url]https://x.y[/url]\n[quote=Ferris;123]hi[/quote][previewyoutube=abcdefgh;full][/previewyoutube]");
-        assert_eq!(text(&d), "Install | Put it in Mods. | [img https://i/1.png] | •  one\n•  two | site https://x.y | [quote Originally posted by Ferris:\nhi] | [video abcdefgh]");
-        assert_eq!(d.links, vec!["https://example.com".to_string(), "https://x.y".to_string()]);
-        let Block::Para(s) = &d.blocks[0] else { panic!() };
+        let d = parse(
+            "[h1]Install[/h1]Put it in [b]Mods[/b].\n[img]https://i/1.png[/img]\n[list][*]one[*]two[/list][url=https://example.com]site[/url] [url]https://x.y[/url]\n[quote=Ferris;123]hi[/quote][previewyoutube=abcdefgh;full][/previewyoutube]",
+        );
+        assert_eq!(
+            text(&d),
+            "Install | Put it in Mods. | [img https://i/1.png] | •  one\n•  two | site https://x.y | [quote Originally posted by Ferris:\nhi] | [video abcdefgh]"
+        );
+        assert_eq!(
+            d.links,
+            vec!["https://example.com".to_string(), "https://x.y".to_string()]
+        );
+        let Block::Para(s) = &d.blocks[0] else {
+            panic!()
+        };
         assert_eq!(s[0].style.heading, 1);
-        assert!(matches!(&d.blocks[1], Block::Para(s) if s.iter().any(|s| s.text == "Mods" && s.style.bold)));
+        assert!(
+            matches!(&d.blocks[1], Block::Para(s) if s.iter().any(|s| s.text == "Mods" && s.style.bold))
+        );
         // Brackets that aren't tags stay.
         assert_eq!(text(&parse("[x] and [y]")), "[x] and [y]");
     }
 
     #[test]
     fn html() {
-        let d = parse(r#"Hello <b>there</b><br>Line two<div class="bb_h1">Title</div><blockquote class="bb_blockquote"><div class="bb_quoteauthor">Originally posted by <b>A</b>:</div>quoted</blockquote>after <a href="https://steamcommunity.com/linkfilter/?u=https%3A%2F%2Fwiki.example%2Fa" class="bb_link">wiki</a><a href="https://img/full.png" class="modalContentLink"><img src="https://img/full.png" class="sharedFilePreviewImage"></a><ul class="bb_ul"><li>a</li><li>b</li></ul><span class="bb_spoiler"><span>secret</span></span>"#);
-        assert_eq!(text(&d), "Hello there\nLine two | Title | [quote Originally posted by A:\nquoted] | after wiki | [img https://img/full.png] | •  a\n•  b | secret");
+        let d = parse(
+            r#"Hello <b>there</b><br>Line two<div class="bb_h1">Title</div><blockquote class="bb_blockquote"><div class="bb_quoteauthor">Originally posted by <b>A</b>:</div>quoted</blockquote>after <a href="https://steamcommunity.com/linkfilter/?u=https%3A%2F%2Fwiki.example%2Fa" class="bb_link">wiki</a><a href="https://img/full.png" class="modalContentLink"><img src="https://img/full.png" class="sharedFilePreviewImage"></a><ul class="bb_ul"><li>a</li><li>b</li></ul><span class="bb_spoiler"><span>secret</span></span>"#,
+        );
+        assert_eq!(
+            text(&d),
+            "Hello there\nLine two | Title | [quote Originally posted by A:\nquoted] | after wiki | [img https://img/full.png] | •  a\n•  b | secret"
+        );
         assert_eq!(d.links, vec!["https://wiki.example/a".to_string()]);
-        let Block::Para(s) = d.blocks.last().unwrap() else { panic!() };
+        let Block::Para(s) = d.blocks.last().unwrap() else {
+            panic!()
+        };
         assert!(s.iter().any(|s| s.text == "secret" && s.style.spoiler));
     }
 
@@ -1311,13 +1813,20 @@ mod tests {
     fn headings_flush_and_bare_urls_autolink() {
         let d = parse("[h2]Title[/h2]\n\n\nBody with https://youtu.be/wIG2w6i3QAs.");
         assert_eq!(d.blocks.len(), 2);
-        let Block::Para(h) = &d.blocks[0] else { panic!() };
+        let Block::Para(h) = &d.blocks[0] else {
+            panic!()
+        };
         assert_eq!(h.len(), 1);
         assert_eq!(h[0].text, "Title");
         assert_eq!(h[0].style.heading, 2);
 
-        let Block::Para(body) = &d.blocks[1] else { panic!() };
-        assert!(body.iter().any(|s| s.text == "https://youtu.be/wIG2w6i3QAs" && s.style.link == Some(0)));
+        let Block::Para(body) = &d.blocks[1] else {
+            panic!()
+        };
+        assert!(
+            body.iter()
+                .any(|s| s.text == "https://youtu.be/wIG2w6i3QAs" && s.style.link == Some(0))
+        );
         assert_eq!(d.links, vec!["https://youtu.be/wIG2w6i3QAs".to_string()]);
     }
 
@@ -1338,11 +1847,18 @@ mod tests {
 
     #[test]
     fn rejects_unsafe_image_and_video_tags() {
-        let d = parse("[img]file://attacker/share/a.png[/img][img]http:file://attacker/share/a.png[/img][previewyoutube=abc&list=evil][/previewyoutube][url=image:file://attacker/share/a.png]click[/url]");
+        let d = parse(
+            "[img]file://attacker/share/a.png[/img][img]http:file://attacker/share/a.png[/img][previewyoutube=abc&list=evil][/previewyoutube][url=image:file://attacker/share/a.png]click[/url]",
+        );
         assert_eq!(text(&d), "click");
-        assert_eq!(d.links, vec!["image:file://attacker/share/a.png".to_string()]);
+        assert_eq!(
+            d.links,
+            vec!["image:file://attacker/share/a.png".to_string()]
+        );
 
-        let html_doc = parse(r#"<img src="file://attacker/share/a.png"><img src="https://ok.example/a.png"><div class="YouTubeVideo" data-youtube="bad&list=evil"></div>"#);
+        let html_doc = parse(
+            r#"<img src="file://attacker/share/a.png"><img src="https://ok.example/a.png"><div class="YouTubeVideo" data-youtube="bad&list=evil"></div>"#,
+        );
         assert_eq!(text(&html_doc), "[img https://ok.example/a.png]");
     }
 

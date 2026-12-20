@@ -9,8 +9,8 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 use std::sync::mpsc;
+use std::time::Duration;
 
 const PORT: u16 = 47_630;
 
@@ -21,9 +21,15 @@ pub fn validate_http_url(raw: &str) -> Option<reqwest::Url> {
     if s.chars().any(|c| c.is_control()) {
         return None;
     }
-    let rest = if s.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("https://")) {
+    let rest = if s
+        .get(..8)
+        .is_some_and(|p| p.eq_ignore_ascii_case("https://"))
+    {
         &s[8..]
-    } else if s.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("http://")) {
+    } else if s
+        .get(..7)
+        .is_some_and(|p| p.eq_ignore_ascii_case("http://"))
+    {
         &s[7..]
     } else {
         return None;
@@ -44,7 +50,9 @@ pub fn validate_http_url(raw: &str) -> Option<reqwest::Url> {
 
 /// Open an external `https://` or `http://` URL in the user's browser.
 pub fn open_http(url: &str) -> bool {
-    let Some(parsed) = validate_http_url(url) else { return false };
+    let Some(parsed) = validate_http_url(url) else {
+        return false;
+    };
     open::that_detached(parsed.as_str()).is_ok()
 }
 
@@ -67,9 +75,15 @@ pub fn in_app(url: &str) -> Option<(String, Option<String>)> {
         }
         return None;
     }
-    let scheme_len = if url.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("https://")) {
+    let scheme_len = if url
+        .get(..8)
+        .is_some_and(|p| p.eq_ignore_ascii_case("https://"))
+    {
         8
-    } else if url.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("http://")) {
+    } else if url
+        .get(..7)
+        .is_some_and(|p| p.eq_ignore_ascii_case("http://"))
+    {
         7
     } else {
         return None;
@@ -78,9 +92,17 @@ pub fn in_app(url: &str) -> Option<(String, Option<String>)> {
     let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
     let host = host.to_ascii_lowercase();
     let host = host.strip_prefix("www.").unwrap_or(&host);
-    let parts: Vec<&str> = path.split(['?', '#']).next().unwrap_or_default().split('/').filter(|p| !p.is_empty()).collect();
+    let parts: Vec<&str> = path
+        .split(['?', '#'])
+        .next()
+        .unwrap_or_default()
+        .split('/')
+        .filter(|p| !p.is_empty())
+        .collect();
     match (host, parts.as_slice()) {
-        ("steamcommunity.com", [kind, who, more @ ..]) if kind.eq_ignore_ascii_case("profiles") || kind.eq_ignore_ascii_case("id") => {
+        ("steamcommunity.com", [kind, who, more @ ..])
+            if kind.eq_ignore_ascii_case("profiles") || kind.eq_ignore_ascii_case("id") =>
+        {
             // Profile lists Aurora shows itself; anything else opens the profile.
             let section = match more.first().map(|s| s.to_ascii_lowercase()).as_deref() {
                 Some("games") => "/games",
@@ -90,11 +112,18 @@ pub fn in_app(url: &str) -> Option<(String, Option<String>)> {
                 Some("groupscommon") => "/groupscommon",
                 _ => "",
             };
-            let who = if kind.eq_ignore_ascii_case("id") { format!("id:{who}") } else { who.parse::<u64>().ok()?.to_string() };
+            let who = if kind.eq_ignore_ascii_case("id") {
+                format!("id:{who}")
+            } else {
+                who.parse::<u64>().ok()?.to_string()
+            };
             return Some(("profile".into(), Some(format!("{who}{section}"))));
         }
         ("store.steampowered.com", [app, id, ..]) if app.eq_ignore_ascii_case("app") => {
-            return Some(("store".into(), Some(format!("app:{}", id.parse::<u64>().ok()?))));
+            return Some((
+                "store".into(),
+                Some(format!("app:{}", id.parse::<u64>().ok()?)),
+            ));
         }
         _ => {}
     }
@@ -116,9 +145,20 @@ pub fn web_action(url: &str) -> Option<extensions::Action> {
 /// on Steam), like a browser. Call it before drawing the page: its widgets
 /// are added after, so they keep their own clicks and menus.
 pub fn page_url_menu(ui: &mut egui::Ui, url: &str) {
-    let resp = ui.interact(ui.max_rect(), ui.id().with("aurora-page-url-menu"), egui::Sense::click());
+    let resp = ui.interact(
+        ui.max_rect(),
+        ui.id().with("aurora-page-url-menu"),
+        egui::Sense::click(),
+    );
     resp.context_menu(|ui| {
-        if ui.button(format!("{}  {}", ui::icons::COPY, i18n::t!("Copy page URL"))).clicked() {
+        if ui
+            .button(format!(
+                "{}  {}",
+                ui::icons::COPY,
+                i18n::t!("Copy page URL")
+            ))
+            .clicked()
+        {
             ui.ctx().copy_text(url.to_string());
             ui.close();
         }
@@ -127,12 +167,16 @@ pub fn page_url_menu(ui: &mut egui::Ui, url: &str) {
 
 /// `base` with these query parameters, encoded.
 pub fn with_query(base: &str, params: &[(&str, &str)]) -> String {
-    reqwest::Url::parse_with_params(base, params).map(String::from).unwrap_or_else(|_| base.to_string())
+    reqwest::Url::parse_with_params(base, params)
+        .map(String::from)
+        .unwrap_or_else(|_| base.to_string())
 }
 
 /// Whether Aurora can open this Steam destination.
 pub(crate) fn is_aurora_link(url: &str) -> bool {
-    in_app(url).is_some() || parse(url).is_some_and(|link| link != Link::Show) || big_picture_mode(url).is_some()
+    in_app(url).is_some()
+        || parse(url).is_some_and(|link| link != Link::Show)
+        || big_picture_mode(url).is_some()
 }
 
 /// Keep the destination of a Steam link without re-running its command.
@@ -149,12 +193,19 @@ pub(crate) fn retained_page_arg<'a>(page: &str, arg: Option<&'a str>) -> Option<
 /// Validate a YouTube video ID (`[A-Za-z0-9_-]+`).
 pub fn valid_youtube_id(id: &str) -> Option<&str> {
     let id = id.trim();
-    (!id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')).then_some(id)
+    (!id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+    .then_some(id)
 }
 
 /// Open a validated YouTube video ID on `youtube.com`.
 pub fn open_youtube(id: &str) -> bool {
-    let Some(id) = valid_youtube_id(id) else { return false };
+    let Some(id) = valid_youtube_id(id) else {
+        return false;
+    };
     open_http(&format!("https://www.youtube.com/watch?v={id}"))
 }
 
@@ -166,7 +217,10 @@ pub enum Link {
     Uninstall(u32),
     Validate(u32),
     Store(u32),
-    Connect { addr: String, password: Option<String> },
+    Connect {
+        addr: String,
+        password: Option<String>,
+    },
     Page(&'static str),
     Show,
 }
@@ -175,7 +229,9 @@ fn valid_connect_addr(raw: &str) -> Option<String> {
     let addr = raw.trim();
     if addr.is_empty()
         || addr.len() > 253
-        || addr.chars().any(|c| c.is_whitespace() || c.is_control() || matches!(c, ';' | '"' | '\'' | '\\' | '/'))
+        || addr.chars().any(|c| {
+            c.is_whitespace() || c.is_control() || matches!(c, ';' | '"' | '\'' | '\\' | '/')
+        })
     {
         return None;
     }
@@ -205,7 +261,11 @@ fn valid_connect_addr(raw: &str) -> Option<String> {
 
 fn valid_connect_password(raw: Option<&str>) -> Option<String> {
     let p = raw?.trim();
-    if p.is_empty() || p.len() > 128 || p.chars().any(|c| c.is_control() || matches!(c, ';' | '"' | '\n' | '\r')) {
+    if p.is_empty()
+        || p.len() > 128
+        || p.chars()
+            .any(|c| c.is_control() || matches!(c, ';' | '"' | '\n' | '\r'))
+    {
         return None;
     }
     Some(p.to_string())
@@ -262,7 +322,10 @@ fn ensure_private_dir(dir: &Path) -> std::io::Result<()> {
         b.create(dir)?;
         let meta = std::fs::symlink_metadata(dir)?;
         if meta.file_type().is_symlink() {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "config dir is a symlink"));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "config dir is a symlink",
+            ));
         }
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
         Ok(())
@@ -275,15 +338,25 @@ fn ensure_private_dir(dir: &Path) -> std::io::Result<()> {
 
 fn write_token_file(path: &Path, token: &str) -> std::io::Result<()> {
     let Some(dir) = path.parent() else {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "missing token parent dir"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "missing token parent dir",
+        ));
     };
     ensure_private_dir(dir)?;
     if let Ok(meta) = std::fs::symlink_metadata(path) {
         if meta.file_type().is_symlink() {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "token path is a symlink"));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "token path is a symlink",
+            ));
         }
     }
-    let tmp = dir.join(format!(".links-token-{}-{}.tmp", std::process::id(), &generate_token()[..16]));
+    let tmp = dir.join(format!(
+        ".links-token-{}-{}.tmp",
+        std::process::id(),
+        &generate_token()[..16]
+    ));
     let mut opts = std::fs::OpenOptions::new();
     opts.write(true).create_new(true);
     #[cfg(unix)]
@@ -327,7 +400,10 @@ fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;
     }
-    a.iter().zip(b.iter()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+    a.iter()
+        .zip(b.iter())
+        .fold(0u8, |acc, (x, y)| acc | (x ^ y))
+        == 0
 }
 
 pub(crate) const BIG_PICTURE: &str = "bigpicture";
@@ -335,7 +411,9 @@ pub(crate) const BIG_PICTURE_WINDOW: &str = "bigpicture-window";
 pub(crate) const DECK_PREVIEW: &str = "deck-preview";
 pub(crate) const DECK_PREVIEW_WINDOW: &str = "deck-preview-window";
 
-pub(crate) fn big_picture_request(args: impl IntoIterator<Item = impl AsRef<str>>) -> Option<&'static str> {
+pub(crate) fn big_picture_request(
+    args: impl IntoIterator<Item = impl AsRef<str>>,
+) -> Option<&'static str> {
     let (mut deck, mut window, mut fullscreen) = (false, false, false);
     for arg in args {
         match arg.as_ref() {
@@ -374,7 +452,6 @@ pub(crate) fn desktop_requested(args: impl IntoIterator<Item = impl AsRef<str>>)
     args.into_iter().any(|a| a.as_ref() == "--desktop")
 }
 
-
 pub(crate) fn is_allowed_payload(payload: &str) -> bool {
     let p = payload.trim();
     p == "show" || big_picture_mode(p).is_some() || parse(p).is_some()
@@ -400,7 +477,10 @@ fn parse_request(payload: &str) -> Option<LinkRequest> {
         (payload.to_owned(), None)
     };
     let arg = arg.trim();
-    (!arg.contains(['\r', '\n']) && is_allowed_payload(arg)).then(|| LinkRequest { arg: arg.to_owned(), activation_token })
+    (!arg.contains(['\r', '\n']) && is_allowed_payload(arg)).then(|| LinkRequest {
+        arg: arg.to_owned(),
+        activation_token,
+    })
 }
 
 fn accept_one(mut stream: TcpStream, expected_token: &str) -> Option<LinkRequest> {
@@ -410,7 +490,9 @@ fn accept_one(mut stream: TcpStream, expected_token: &str) -> Option<LinkRequest
     stream.set_read_timeout(Some(LISTEN_TIMEOUT)).ok()?;
     stream.set_write_timeout(Some(LISTEN_TIMEOUT)).ok()?;
     let mut line = String::new();
-    BufReader::new((&stream).take(MAX_LINE_BYTES)).read_line(&mut line).ok()?;
+    BufReader::new((&stream).take(MAX_LINE_BYTES))
+        .read_line(&mut line)
+        .ok()?;
     if !line.ends_with('\n') {
         return None;
     }
@@ -434,16 +516,26 @@ fn forward_line(addr: SocketAddr, line: &str) -> std::io::Result<bool> {
     match BufReader::new(stream.take(16)).read_line(&mut ack)? {
         0 => Ok(false),
         _ if ack.trim() == "ok" => Ok(true),
-        _ => Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid link acknowledgement")),
+        _ => Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "invalid link acknowledgement",
+        )),
     }
 }
 
-fn forward_with(addr: SocketAddr, token_file: &Path, arg: &str, activation_token: Option<&str>) -> bool {
+fn forward_with(
+    addr: SocketAddr,
+    token_file: &Path,
+    arg: &str,
+    activation_token: Option<&str>,
+) -> bool {
     let arg = arg.trim();
     if arg.contains(['\r', '\n']) || !is_allowed_payload(arg) {
         return false;
     }
-    let Some(token) = read_token_file(token_file) else { return false };
+    let Some(token) = read_token_file(token_file) else {
+        return false;
+    };
     if let Some(activation_token) = activation_token.filter(|token| valid_activation_token(token))
         && let Ok(encoded) = serde_json::to_string(&(arg, activation_token))
     {
@@ -461,7 +553,12 @@ fn forward_with(addr: SocketAddr, token_file: &Path, arg: &str, activation_token
 
 /// Try to hand `arg` to an already-running copy. Returns true if it did.
 pub fn forward_to_running(arg: &str, activation_token: Option<&str>) -> bool {
-    forward_with(SocketAddr::from(([127, 0, 0, 1], PORT)), &token_path(), arg, activation_token)
+    forward_with(
+        SocketAddr::from(([127, 0, 0, 1], PORT)),
+        &token_path(),
+        arg,
+        activation_token,
+    )
 }
 
 /// Listen for authenticated links from later launches. Each line received
@@ -487,7 +584,9 @@ pub fn listen(ctx: egui::Context) -> mpsc::Receiver<LinkRequest> {
 }
 
 fn exe() -> String {
-    std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default()
+    std::env::current_exe()
+        .map(|p| p.display().to_string())
+        .unwrap_or_default()
 }
 
 fn config_backup() -> PathBuf {
@@ -497,8 +596,14 @@ fn config_backup() -> PathBuf {
 #[cfg(windows)]
 fn reg(args: &[&str]) -> Option<String> {
     use std::os::windows::process::CommandExt;
-    let out = std::process::Command::new("reg").args(args).creation_flags(0x0800_0000).output().ok()?;
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    let out = std::process::Command::new("reg")
+        .args(args)
+        .creation_flags(0x0800_0000)
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 const KEY: &str = r"HKCU\Software\Classes\steam\shell\open\command";
@@ -519,15 +624,38 @@ pub fn is_default_handler() -> bool {
 /// Make Aurora open `steam://` links (saves the old handler first).
 #[cfg(windows)]
 pub fn register() -> Result<(), String> {
-    if let Some(old) = current_handler().filter(|h| !h.to_lowercase().contains(&exe().to_lowercase())) {
+    if let Some(old) =
+        current_handler().filter(|h| !h.to_lowercase().contains(&exe().to_lowercase()))
+    {
         let _ = std::fs::create_dir_all(client::store::config_dir());
         let _ = std::fs::write(config_backup(), old);
     }
     let cmd = format!("\"{}\" \"%1\"", exe());
-    let ok = reg(&["add", r"HKCU\Software\Classes\steam", "/ve", "/d", "URL:steam protocol", "/f"]).is_some()
-        && reg(&["add", r"HKCU\Software\Classes\steam", "/v", "URL Protocol", "/d", "", "/f"]).is_some()
+    let ok = reg(&[
+        "add",
+        r"HKCU\Software\Classes\steam",
+        "/ve",
+        "/d",
+        "URL:steam protocol",
+        "/f",
+    ])
+    .is_some()
+        && reg(&[
+            "add",
+            r"HKCU\Software\Classes\steam",
+            "/v",
+            "URL Protocol",
+            "/d",
+            "",
+            "/f",
+        ])
+        .is_some()
         && reg(&["add", KEY, "/ve", "/d", &cmd, "/f"]).is_some();
-    if ok { Ok(()) } else { Err("Windows refused the change".into()) }
+    if ok {
+        Ok(())
+    } else {
+        Err("Windows refused the change".into())
+    }
 }
 
 /// Give `steam://` links back to whatever handled them before.
@@ -535,7 +663,8 @@ pub fn register() -> Result<(), String> {
 pub fn unregister() -> Result<(), String> {
     match std::fs::read_to_string(config_backup()) {
         Ok(old) if !old.trim().is_empty() => {
-            reg(&["add", KEY, "/ve", "/d", old.trim(), "/f"]).ok_or("Windows refused the change")?;
+            reg(&["add", KEY, "/ve", "/d", old.trim(), "/f"])
+                .ok_or("Windows refused the change")?;
         }
         _ => {
             // Nothing saved: point back at the official client if it's installed.
@@ -564,13 +693,25 @@ pub fn unregister() -> Result<(), String> {
 /// Put a shortcut to a game on the desktop (an internet shortcut to
 /// `steam://rungameid/<id>`, with the game's own icon).
 pub fn desktop_shortcut(app_id: u32, name: &str, icon: Option<PathBuf>) -> Result<PathBuf, String> {
-    let desktop = directories::UserDirs::new().and_then(|d| d.desktop_dir().map(|p| p.to_path_buf())).ok_or("No desktop folder found")?;
+    let desktop = directories::UserDirs::new()
+        .and_then(|d| d.desktop_dir().map(|p| p.to_path_buf()))
+        .ok_or("No desktop folder found")?;
     let safe: String = name
         .chars()
-        .map(|c| if c.is_control() || r#"\/:*?"<>|"#.contains(c) { ' ' } else { c })
+        .map(|c| {
+            if c.is_control() || r#"\/:*?"<>|"#.contains(c) {
+                ' '
+            } else {
+                c
+            }
+        })
         .collect();
     let trimmed = safe.trim().trim_matches('.');
-    let file_stem = if trimmed.is_empty() { format!("app-{app_id}") } else { trimmed.to_string() };
+    let file_stem = if trimmed.is_empty() {
+        format!("app-{app_id}")
+    } else {
+        trimmed.to_string()
+    };
     let path = desktop.join(format!("{file_stem}.url"));
     let mut text = format!("[InternetShortcut]\r\nURL=steam://rungameid/{app_id}\r\n");
     if let Some(icon) = icon {
@@ -587,7 +728,9 @@ pub fn desktop_shortcut(app_id: u32, name: &str, icon: Option<PathBuf>) -> Resul
 /// `steam://rungameid/<id>`). Returns how many were removed.
 pub fn remove_desktop_shortcuts(app_id: u32) -> usize {
     let mut dirs = Vec::new();
-    if let Some(d) = directories::UserDirs::new().and_then(|d| d.desktop_dir().map(|p| p.to_path_buf())) {
+    if let Some(d) =
+        directories::UserDirs::new().and_then(|d| d.desktop_dir().map(|p| p.to_path_buf()))
+    {
         dirs.push(d);
     }
     if let Some(public) = std::env::var_os("PUBLIC") {
@@ -595,13 +738,21 @@ pub fn remove_desktop_shortcuts(app_id: u32) -> usize {
     }
     let mut removed = 0;
     for dir in dirs {
-        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         for e in entries.flatten() {
             let path = e.path();
-            if path.extension().and_then(|x| x.to_str()).is_none_or(|x| !x.eq_ignore_ascii_case("url")) {
+            if path
+                .extension()
+                .and_then(|x| x.to_str())
+                .is_none_or(|x| !x.eq_ignore_ascii_case("url"))
+            {
                 continue;
             }
-            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
             if shortcut_runs(&text, app_id) && std::fs::remove_file(&path).is_ok() {
                 removed += 1;
             }
@@ -638,7 +789,8 @@ mod ipc_auth_tests {
 
     #[test]
     fn activation_forwarding_falls_back_to_a_legacy_listener() {
-        let dir = std::env::temp_dir().join(format!("sir-links-legacy-test-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("sir-links-legacy-test-{}", std::process::id()));
         let path = dir.join("links.token");
         let token = generate_token();
         write_token_file(&path, &token).unwrap();
@@ -675,7 +827,11 @@ mod ipc_auth_tests {
         {
             use std::os::unix::fs::PermissionsExt;
             let f_mode = std::fs::metadata(&tok_path).unwrap().permissions().mode() & 0o777;
-            let d_mode = std::fs::metadata(tok_path.parent().unwrap()).unwrap().permissions().mode() & 0o777;
+            let d_mode = std::fs::metadata(tok_path.parent().unwrap())
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777;
             assert_eq!(f_mode, 0o600, "token file must be 0600");
             assert_eq!(d_mode, 0o700, "token dir must be 0700");
         }
@@ -699,11 +855,13 @@ mod ipc_auth_tests {
         {
             let mut s = TcpStream::connect(addr).unwrap();
             let bad = "0".repeat(64);
-            s.write_all(format!("{bad} steam://rungameid/570\n").as_bytes()).unwrap();
+            s.write_all(format!("{bad} steam://rungameid/570\n").as_bytes())
+                .unwrap();
         }
         {
             let mut s = TcpStream::connect(addr).unwrap();
-            s.write_all(format!("{token} GET / HTTP/1.1\n").as_bytes()).unwrap();
+            s.write_all(format!("{token} GET / HTTP/1.1\n").as_bytes())
+                .unwrap();
         }
         {
             let mut s = TcpStream::connect(addr).unwrap();
@@ -714,10 +872,23 @@ mod ipc_auth_tests {
         let t0 = std::time::Instant::now();
 
         assert!(forward_with(addr, &tok_path, "show", None));
-        assert!(t0.elapsed() < Duration::from_secs(3), "idle client hung listener!");
+        assert!(
+            t0.elapsed() < Duration::from_secs(3),
+            "idle client hung listener!"
+        );
         drop(idle);
-        assert!(forward_with(addr, &tok_path, "steam://rungameid/570", Some("desktop-123")));
-        assert!(!forward_with(addr, &tok_path, "https://evil.example", Some("desktop-123")));
+        assert!(forward_with(
+            addr,
+            &tok_path,
+            "steam://rungameid/570",
+            Some("desktop-123")
+        ));
+        assert!(!forward_with(
+            addr,
+            &tok_path,
+            "https://evil.example",
+            Some("desktop-123")
+        ));
 
         let legacy = rx.recv_timeout(Duration::from_secs(1)).unwrap();
         assert_eq!(legacy.arg, "show");
@@ -725,7 +896,10 @@ mod ipc_auth_tests {
         let activated = rx.recv_timeout(Duration::from_secs(1)).unwrap();
         assert_eq!(activated.arg, "steam://rungameid/570");
         assert_eq!(activated.activation_token.as_deref(), Some("desktop-123"));
-        assert!(rx.try_recv().is_err(), "no invalid/unauthenticated messages may pass");
+        assert!(
+            rx.try_recv().is_err(),
+            "no invalid/unauthenticated messages may pass"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -733,7 +907,10 @@ mod ipc_auth_tests {
 
 /// Best icon for a game: its main executable.
 pub fn game_icon(app: Option<&model::OwnedApp>, install_dir: &std::path::Path) -> Option<PathBuf> {
-    let exe = app?.launch.iter().find(|l| l.runs_on_this_os() && l.executable.to_lowercase().ends_with(".exe"))?;
+    let exe = app?
+        .launch
+        .iter()
+        .find(|l| l.runs_on_this_os() && l.executable.to_lowercase().ends_with(".exe"))?;
     if exe.executable.is_empty()
         || exe.executable.contains('\0')
         || exe.executable.contains(':')
@@ -763,13 +940,31 @@ mod tests {
     fn steam_web_links_open_in_aurora() {
         let page = |u: &str| in_app(u).map(|(p, a)| (p, a.unwrap_or_default()));
         let p = |page: &str, arg: &str| Some((page.to_string(), arg.to_string()));
-        assert_eq!(page("https://steamcommunity.com/profiles/76561198000000001"), p("profile", "76561198000000001"));
+        assert_eq!(
+            page("https://steamcommunity.com/profiles/76561198000000001"),
+            p("profile", "76561198000000001")
+        );
         // Custom profile URLs keep their name's case for Steam to resolve.
-        assert_eq!(page("https://steamcommunity.com/id/MissColourz/"), p("profile", "id:MissColourz"));
-        assert_eq!(page("https://steamcommunity.com/id/yayazzli/groupscommon/"), p("profile", "id:yayazzli/groupscommon"));
-        assert_eq!(page("https://www.steamcommunity.com/id/x/games/?tab=all"), p("profile", "id:x/games"));
-        assert_eq!(page("https://store.steampowered.com/app/570/Dota_2/"), p("store", "app:570"));
-        assert_eq!(page("https://steamcommunity.com/sharedfiles/filedetails/?id=123"), p("workshop_item", "123"));
+        assert_eq!(
+            page("https://steamcommunity.com/id/MissColourz/"),
+            p("profile", "id:MissColourz")
+        );
+        assert_eq!(
+            page("https://steamcommunity.com/id/yayazzli/groupscommon/"),
+            p("profile", "id:yayazzli/groupscommon")
+        );
+        assert_eq!(
+            page("https://www.steamcommunity.com/id/x/games/?tab=all"),
+            p("profile", "id:x/games")
+        );
+        assert_eq!(
+            page("https://store.steampowered.com/app/570/Dota_2/"),
+            p("store", "app:570")
+        );
+        assert_eq!(
+            page("https://steamcommunity.com/sharedfiles/filedetails/?id=123"),
+            p("workshop_item", "123")
+        );
         assert_eq!(page("https://example.com/id/x"), None);
         assert_eq!(page("https://steamcommunity.com/profiles/notanumber"), None);
     }
@@ -780,28 +975,55 @@ mod tests {
         assert_eq!(parse("\"steam://launch/730/\""), Some(Link::Run(730)));
         assert_eq!(parse("steam://install/440"), Some(Link::Install(440)));
         assert_eq!(parse("steam://store/620"), Some(Link::Store(620)));
-        assert_eq!(parse("steam://open/downloads"), Some(Link::Page("downloads")));
+        assert_eq!(
+            parse("steam://open/downloads"),
+            Some(Link::Page("downloads"))
+        );
         assert_eq!(
             parse("steam://connect/198.51.100.1:27015"),
-            Some(Link::Connect { addr: "198.51.100.1:27015".into(), password: None })
+            Some(Link::Connect {
+                addr: "198.51.100.1:27015".into(),
+                password: None
+            })
         );
         assert_eq!(
             parse("steam://connect/play.example.com:27015/secret"),
-            Some(Link::Connect { addr: "play.example.com:27015".into(), password: Some("secret".into()) })
+            Some(Link::Connect {
+                addr: "play.example.com:27015".into(),
+                password: Some("secret".into())
+            })
         );
         assert_eq!(parse("steam://connect/1.2.3.4:27015;quit"), None);
         assert_eq!(parse("steam://connect/notaport"), None);
         assert_eq!(parse("https://example.com"), None);
-        assert!(shortcut_runs("[InternetShortcut]\r\nURL=steam://rungameid/570\r\n", 570));
-        assert!(!shortcut_runs("[InternetShortcut]\r\nURL=steam://rungameid/5700\r\n", 570));
+        assert!(shortcut_runs(
+            "[InternetShortcut]\r\nURL=steam://rungameid/570\r\n",
+            570
+        ));
+        assert!(!shortcut_runs(
+            "[InternetShortcut]\r\nURL=steam://rungameid/5700\r\n",
+            570
+        ));
     }
 
     #[test]
     fn reopening_a_steam_link_tab_does_not_replay_the_command() {
-        assert_eq!(retained_page_arg("library", Some("install:440")), Some("440"));
-        assert_eq!(retained_page_arg("library", Some("uninstall:440")), Some("440"));
-        assert_eq!(retained_page_arg("library", Some("verify:440")), Some("440"));
-        assert_eq!(retained_page_arg("servers", Some("connect:play.example.com:27015")), None);
+        assert_eq!(
+            retained_page_arg("library", Some("install:440")),
+            Some("440")
+        );
+        assert_eq!(
+            retained_page_arg("library", Some("uninstall:440")),
+            Some("440")
+        );
+        assert_eq!(
+            retained_page_arg("library", Some("verify:440")),
+            Some("440")
+        );
+        assert_eq!(
+            retained_page_arg("servers", Some("connect:play.example.com:27015")),
+            None
+        );
         assert_eq!(retained_page_arg("store", Some("app:440")), Some("app:440"));
     }
 
@@ -817,8 +1039,14 @@ mod tests {
     #[test]
     fn steam_profile_protocol_links_open_the_native_profile() {
         let expected = Some(("profile".to_string(), Some("76561197999984396".to_string())));
-        assert_eq!(in_app("steam://url/SteamIDPage/76561197999984396"), expected);
-        assert_eq!(in_app("steam://openurl/https://steamcommunity.com/profiles/76561197999984396"), expected);
+        assert_eq!(
+            in_app("steam://url/SteamIDPage/76561197999984396"),
+            expected
+        );
+        assert_eq!(
+            in_app("steam://openurl/https://steamcommunity.com/profiles/76561197999984396"),
+            expected
+        );
         assert!(!is_aurora_link("steam://url/SteamIDPage/not-an-id"));
         assert!(!is_aurora_link("steam://openurl/https://example.org/"));
     }
@@ -847,7 +1075,10 @@ mod tests {
         assert_eq!(valid_youtube_id("dQw4w9WgXcQ"), Some("dQw4w9WgXcQ"));
         assert_eq!(valid_youtube_id("ZF09w_v7-hw"), Some("ZF09w_v7-hw"));
         for bad_yt in ["", "abc&list=evil", "../x", "a/b", "a?b=1", "a b"] {
-            assert!(valid_youtube_id(bad_yt).is_none(), "should reject yt id {bad_yt:?}");
+            assert!(
+                valid_youtube_id(bad_yt).is_none(),
+                "should reject yt id {bad_yt:?}"
+            );
         }
     }
 
@@ -855,9 +1086,17 @@ mod tests {
     fn file_image_loader_is_disabled() {
         let ctx = egui::Context::default();
         egui_extras::install_image_loaders(&ctx);
-        for uri in ["file:///etc/passwd", "file://attacker/share/pwn.png", "https://example.com/a.svg"] {
+        for uri in [
+            "file:///etc/passwd",
+            "file://attacker/share/pwn.png",
+            "https://example.com/a.svg",
+        ] {
             let res = ctx.try_load_bytes(uri);
-            assert!(matches!(res, Err(egui::load::LoadError::NoMatchingBytesLoader)), "expected NoMatchingBytesLoader for {uri}, got {:?}", res.err());
+            assert!(
+                matches!(res, Err(egui::load::LoadError::NoMatchingBytesLoader)),
+                "expected NoMatchingBytesLoader for {uri}, got {:?}",
+                res.err()
+            );
         }
     }
 
@@ -866,8 +1105,19 @@ mod tests {
         let ctx = egui::Context::default();
         egui_extras::install_image_loaders(&ctx);
         ctx.include_bytes(ui::brand::LOGO_URI, ui::brand::LOGO_SVG);
-        let poll = ctx.try_load_image(ui::brand::LOGO_URI, egui::SizeHint::Size { width: 32, height: 32, maintain_aspect_ratio: true });
-        assert!(matches!(poll, Ok(egui::load::ImagePoll::Ready { .. })), "expected Aurora SVG logo to decode, got {:?}", poll.err());
+        let poll = ctx.try_load_image(
+            ui::brand::LOGO_URI,
+            egui::SizeHint::Size {
+                width: 32,
+                height: 32,
+                maintain_aspect_ratio: true,
+            },
+        );
+        assert!(
+            matches!(poll, Ok(egui::load::ImagePoll::Ready { .. })),
+            "expected Aurora SVG logo to decode, got {:?}",
+            poll.err()
+        );
     }
 }
 
@@ -878,8 +1128,14 @@ mod deck_launch_tests {
     #[test]
     fn deck_flags_request_distinct_preview_modes() {
         assert_eq!(big_picture_request(["--steam-deck"]), Some(DECK_PREVIEW));
-        assert_eq!(big_picture_request(["--steam-deck=window"]), Some(DECK_PREVIEW_WINDOW));
-        assert_eq!(big_picture_request(["--bigpicture=window", "--steam-deck"]), Some(DECK_PREVIEW_WINDOW));
+        assert_eq!(
+            big_picture_request(["--steam-deck=window"]),
+            Some(DECK_PREVIEW_WINDOW)
+        );
+        assert_eq!(
+            big_picture_request(["--bigpicture=window", "--steam-deck"]),
+            Some(DECK_PREVIEW_WINDOW)
+        );
         assert_eq!(big_picture_request(["--bigpicture"]), Some(BIG_PICTURE));
         assert_eq!(big_picture_request(["--steam-deckish"]), None);
         assert!(is_allowed_payload(DECK_PREVIEW));

@@ -9,7 +9,10 @@
 //! at any UI zoom.
 
 use crate::app::SteamApp;
-use egui::{Align2, Color32, CornerRadius, Pos2, Sense, Stroke, Ui, Vec2, ViewportBuilder, ViewportId, pos2, vec2};
+use egui::{
+    Align2, Color32, CornerRadius, Pos2, Sense, Stroke, Ui, Vec2, ViewportBuilder, ViewportId,
+    pos2, vec2,
+};
 use i18n::t;
 use model::{Persona, PersonaState};
 use std::sync::{Arc, Mutex, mpsc};
@@ -36,7 +39,10 @@ pub struct TrayEvent {
 
 impl From<TrayCmd> for TrayEvent {
     fn from(command: TrayCmd) -> Self {
-        Self { command, activation_token: None }
+        Self {
+            command,
+            activation_token: None,
+        }
     }
 }
 
@@ -89,16 +95,31 @@ impl Tray {
         let icon = {
             let icon = TrayIconBuilder::new()
                 .with_tooltip(i18n::BRAND)
-                .with_icon(tray_icon::Icon::from_rgba(ui::brand::icon_rgba(32), 32, 32).expect("valid icon"))
+                .with_icon(
+                    tray_icon::Icon::from_rgba(ui::brand::icon_rgba(32), 32, 32)
+                        .expect("valid icon"),
+                )
                 .build()
                 .map_err(|e| tracing::warn!("tray icon unavailable: {e}"))
                 .ok();
             let (events_tx, repaint) = (tx.clone(), ctx.clone());
             TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
                 let cmd = match e {
-                    TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => Some(TrayCmd::Show),
-                    TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } => Some(TrayCmd::Show),
-                    TrayIconEvent::Click { button: MouseButton::Right, button_state: MouseButtonState::Up, position, .. } => Some(TrayCmd::Menu(position.x, position.y)),
+                    TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } => Some(TrayCmd::Show),
+                    TrayIconEvent::DoubleClick {
+                        button: MouseButton::Left,
+                        ..
+                    } => Some(TrayCmd::Show),
+                    TrayIconEvent::Click {
+                        button: MouseButton::Right,
+                        button_state: MouseButtonState::Up,
+                        position,
+                        ..
+                    } => Some(TrayCmd::Menu(position.x, position.y)),
                     _ => None,
                 };
                 if let Some(cmd) = cmd {
@@ -111,14 +132,25 @@ impl Tray {
         #[cfg(target_os = "linux")]
         let (linux, activator, wayland) = {
             use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
-            let wayland = cc.display_handle().is_ok_and(|d| matches!(d.as_raw(), RawDisplayHandle::Wayland(_)));
-            let activator = wayland.then(|| crate::wayland_activate::Activator::new(cc)).flatten();
-            (crate::tray_linux::LinuxTray::spawn(tx.clone(), ctx.clone(), wayland), activator, wayland)
+            let wayland = cc
+                .display_handle()
+                .is_ok_and(|d| matches!(d.as_raw(), RawDisplayHandle::Wayland(_)));
+            let activator = wayland
+                .then(|| crate::wayland_activate::Activator::new(cc))
+                .flatten();
+            (
+                crate::tray_linux::LinuxTray::spawn(tx.clone(), ctx.clone(), wayland),
+                activator,
+                wayland,
+            )
         };
         #[cfg(not(target_os = "linux"))]
         let wayland = false;
         let _ = ctx;
-        let menu = MenuState { height: 400.0, ..Default::default() };
+        let menu = MenuState {
+            height: 400.0,
+            ..Default::default()
+        };
         Self {
             #[cfg(windows)]
             _icon: icon,
@@ -157,7 +189,9 @@ impl Tray {
 
     pub fn activate_window(&self, frame: &mut eframe::Frame, token: Option<String>) {
         #[cfg(target_os = "linux")]
-        if self.wayland && let Some(token) = token {
+        if self.wayland
+            && let Some(token) = token
+        {
             if frame.is_window_attached() {
                 if let Some(activator) = &self.activator {
                     activator.activate(frame, &token);
@@ -204,7 +238,14 @@ pub fn show(app: &mut SteamApp, ctx: &egui::Context) {
     #[cfg(target_os = "linux")]
     {
         let d = snapshot(app);
-        let info = crate::tray_linux::MenuInfo { signed_in: d.signed_in, name: d.name, state: d.me.state, online: d.online, download: d.download, language: format!("{:?}", i18n::language()) };
+        let info = crate::tray_linux::MenuInfo {
+            signed_in: d.signed_in,
+            name: d.name,
+            state: d.me.state,
+            online: d.online,
+            download: d.download,
+            language: format!("{:?}", i18n::language()),
+        };
         if let Some(l) = &mut app.tray.linux {
             l.set_info(info);
         }
@@ -222,7 +263,13 @@ pub fn show(app: &mut SteamApp, ctx: &egui::Context) {
     let (pos, size) = {
         let m = app.tray.menu.lock().unwrap();
         let size = vec2(MENU_W, m.height);
-        (pos2((m.anchor.x - size.x).max(0.0), (m.anchor.y - size.y).max(0.0)), size)
+        (
+            pos2(
+                (m.anchor.x - size.x).max(0.0),
+                (m.anchor.y - size.y).max(0.0),
+            ),
+            size,
+        )
     };
     let builder = ViewportBuilder::default()
         .with_title(i18n::BRAND)
@@ -248,22 +295,34 @@ pub fn show(app: &mut SteamApp, ctx: &egui::Context) {
                 ui.ctx().request_repaint();
             }
         }
-        let mut close = (m.had_focus && focused == Some(false)) || ui.input(|i| i.key_pressed(egui::Key::Escape));
+        let mut close = (m.had_focus && focused == Some(false))
+            || ui.input(|i| i.key_pressed(egui::Key::Escape));
         let data = m.data.clone();
         let t = data.theme.clone();
         let mut picked = None;
         let mut used = 0.0;
         // Fill the whole window (Windows rounds its corners itself); a rounded
         // shape inside a see-through window left light edges at the corners.
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(t.chrome)).show(ui, |ui| {
-            let rect = ui.max_rect();
-            if t.widget_style != ui::WidgetStyle::Adwaita {
-                ui.painter().rect_stroke(rect, CornerRadius::ZERO, Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
-            }
-            let mut c = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink(8.0)).layout(egui::Layout::top_down(egui::Align::Min)));
-            picked = contents(&data, &mut c, &t);
-            used = c.min_rect().height() + 20.0;
-        });
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(t.chrome))
+            .show(ui, |ui| {
+                let rect = ui.max_rect();
+                if t.widget_style != ui::WidgetStyle::Adwaita {
+                    ui.painter().rect_stroke(
+                        rect,
+                        CornerRadius::ZERO,
+                        Stroke::new(1.0, t.border),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+                let mut c = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(rect.shrink(8.0))
+                        .layout(egui::Layout::top_down(egui::Align::Min)),
+                );
+                picked = contents(&data, &mut c, &t);
+                used = c.min_rect().height() + 20.0;
+            });
         // Fit the window to what was drawn (UI zoom, languages…).
         if (used - m.height).abs() > 1.0 {
             m.height = used;
@@ -284,13 +343,27 @@ fn snapshot(app: &SteamApp) -> MenuData {
     let me = app.state.persona(app.state.steam_id);
     MenuData {
         signed_in: app.state.steam_id != 0,
-        name: if app.state.persona_name.is_empty() { me.name.clone() } else { app.state.persona_name.clone() },
+        name: if app.state.persona_name.is_empty() {
+            me.name.clone()
+        } else {
+            app.state.persona_name.clone()
+        },
         me,
         online: app.state.online_friend_count(),
-        download: app.state.downloads.values().find(|d| !matches!(d.phase, model::DownloadPhase::Done | model::DownloadPhase::Failed)).map(|d| {
-            let pct = d.disk_done as f64 * 100.0 / d.disk_total.max(1) as f64;
-            format!("{pct:.0}%")
-        }),
+        download: app
+            .state
+            .downloads
+            .values()
+            .find(|d| {
+                !matches!(
+                    d.phase,
+                    model::DownloadPhase::Done | model::DownloadPhase::Failed
+                )
+            })
+            .map(|d| {
+                let pct = d.disk_done as f64 * 100.0 / d.disk_total.max(1) as f64;
+                format!("{pct:.0}%")
+            }),
         theme: app.prefs.theme.clone(),
     }
 }
@@ -301,11 +374,21 @@ fn contents(d: &MenuData, ui: &mut Ui, t: &Theme) -> Option<TrayCmd> {
     ui.horizontal(|ui| {
         ui.add_space(4.0);
         if d.signed_in {
-            w::avatar(ui, t, &model::art::avatar(d.me.avatar_hash.as_deref()), 34.0, Some(crate::shell::status_color(t, &d.me)));
+            w::avatar(
+                ui,
+                t,
+                &model::art::avatar(d.me.avatar_hash.as_deref()),
+                34.0,
+                Some(crate::shell::status_color(t, &d.me)),
+            );
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.label(w::text_semibold(&d.name, 14.0, t.text));
-                ui.label(w::text(i18n::tr_dyn(d.me.state.label()), 12.0, crate::shell::status_color(t, &d.me)));
+                ui.label(w::text(
+                    i18n::tr_dyn(d.me.state.label()),
+                    12.0,
+                    crate::shell::status_color(t, &d.me),
+                ));
             });
         } else {
             w::logo(ui, t, 26.0);
@@ -315,7 +398,12 @@ fn contents(d: &MenuData, ui: &mut Ui, t: &Theme) -> Option<TrayCmd> {
     if d.signed_in {
         ui.add_space(6.0);
         // Statuses in a 2×2 grid, with their full names.
-        let states = [(PersonaState::Online, t.online), (PersonaState::Away, t.away), (PersonaState::Busy, t.danger), (PersonaState::Invisible, t.text_faint)];
+        let states = [
+            (PersonaState::Online, t.online),
+            (PersonaState::Away, t.away),
+            (PersonaState::Busy, t.danger),
+            (PersonaState::Invisible, t.text_faint),
+        ];
         for pair in states.chunks(2) {
             ui.horizontal(|ui| {
                 ui.add_space(4.0);
@@ -325,11 +413,31 @@ fn contents(d: &MenuData, ui: &mut Ui, t: &Theme) -> Option<TrayCmd> {
                     let on = d.me.state == *s;
                     let (r, resp) = ui.allocate_exact_size(vec2(cell, 26.0), Sense::click());
                     let hover = resp.hovered();
-                    ui.painter().rect_filled(r, CornerRadius::same(13), if on { color.gamma_multiply(0.2) } else if hover { t.surface_hover } else { t.raised });
-                    ui.painter().circle_filled(pos2(r.left() + 12.0, r.center().y), 4.0, *color);
+                    ui.painter().rect_filled(
+                        r,
+                        CornerRadius::same(13),
+                        if on {
+                            color.gamma_multiply(0.2)
+                        } else if hover {
+                            t.surface_hover
+                        } else {
+                            t.raised
+                        },
+                    );
+                    ui.painter()
+                        .circle_filled(pos2(r.left() + 12.0, r.center().y), 4.0, *color);
                     let label = i18n::tr_dyn(s.label());
-                    ui.painter().text(pos2(r.left() + 22.0, r.center().y), Align2::LEFT_CENTER, &label, w::font_medium(11.5), if on { t.text } else { t.text_dim });
-                    if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    ui.painter().text(
+                        pos2(r.left() + 22.0, r.center().y),
+                        Align2::LEFT_CENTER,
+                        &label,
+                        w::font_medium(11.5),
+                        if on { t.text } else { t.text_dim },
+                    );
+                    if resp
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .clicked()
+                    {
                         picked = Some(TrayCmd::Status(*s));
                     }
                 }
@@ -341,7 +449,11 @@ fn contents(d: &MenuData, ui: &mut Ui, t: &Theme) -> Option<TrayCmd> {
     let items: [(&str, &str, TrayCmd); 7] = [
         (icons::STORE, t!("Store"), TrayCmd::Page("store")),
         (icons::BOOKS, t!("Library"), TrayCmd::Page("library")),
-        (icons::CHATS, t!("Community"), TrayCmd::Page("community_home")),
+        (
+            icons::CHATS,
+            t!("Community"),
+            TrayCmd::Page("community_home"),
+        ),
         (icons::USERS, t!("Friends"), TrayCmd::Friends),
         (icons::USER_CIRCLE, t!("Profile"), TrayCmd::Page("profile")),
         (icons::DOWNLOAD, t!("Downloads"), TrayCmd::Page("downloads")),
@@ -366,20 +478,56 @@ fn contents(d: &MenuData, ui: &mut Ui, t: &Theme) -> Option<TrayCmd> {
 
 fn separator(ui: &mut Ui, t: &Theme) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
-    ui.painter().hline(r.x_range().shrink(6.0), r.center().y, Stroke::new(1.0, t.border));
+    ui.painter().hline(
+        r.x_range().shrink(6.0),
+        r.center().y,
+        Stroke::new(1.0, t.border),
+    );
 }
 
-fn row(ui: &mut Ui, t: &Theme, icon: &str, label: &str, extra: Option<&str>, color: Color32) -> bool {
+fn row(
+    ui: &mut Ui,
+    t: &Theme,
+    icon: &str,
+    label: &str,
+    extra: Option<&str>,
+    color: Color32,
+) -> bool {
     let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 32.0), Sense::click());
-    let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.08);
+    let hover = ui
+        .ctx()
+        .animate_bool_with_time(resp.id, resp.hovered(), 0.08);
     if hover > 0.0 {
-        ui.painter().rect_filled(r, CornerRadius::same(6), t.surface_hover.gamma_multiply(hover));
+        ui.painter().rect_filled(
+            r,
+            CornerRadius::same(6),
+            t.surface_hover.gamma_multiply(hover),
+        );
     }
     let p = ui.painter();
-    p.text(pos2(r.left() + 16.0, r.center().y), Align2::CENTER_CENTER, icon, w::font(15.0), if color == t.text { t.accent } else { color });
-    p.text(pos2(r.left() + 34.0, r.center().y), Align2::LEFT_CENTER, label, w::font_medium(13.5), color);
+    p.text(
+        pos2(r.left() + 16.0, r.center().y),
+        Align2::CENTER_CENTER,
+        icon,
+        w::font(15.0),
+        if color == t.text { t.accent } else { color },
+    );
+    p.text(
+        pos2(r.left() + 34.0, r.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        w::font_medium(13.5),
+        color,
+    );
     if let Some(extra) = extra {
-        p.text(pos2(r.right() - 10.0, r.center().y), Align2::RIGHT_CENTER, extra, w::font(12.0), t.text_dim);
+        p.text(
+            pos2(r.right() - 10.0, r.center().y),
+            Align2::RIGHT_CENTER,
+            extra,
+            w::font(12.0),
+            t.text_dim,
+        );
     }
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
 }

@@ -51,7 +51,11 @@ struct CallbackMsg {
 }
 
 fn s(p: *const c_char) -> String {
-    if p.is_null() { "<null>".into() } else { unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned() }
+    if p.is_null() {
+        "<null>".into()
+    } else {
+        unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
+    }
 }
 
 /// SteamNetworkingSockets / Messages through the real steam_api: a host
@@ -61,54 +65,156 @@ fn sockets_test(api: &Api, pipe: i32, me: u64) {
     let messages = api.iface("SteamNetworkingMessages_SteamAPI", &["v002"]);
     let utils = api.iface("SteamNetworkingUtils_SteamAPI", &["v004", "v003"]);
     let mut status = [0u8; 272];
-    println!("relay status  {}", call!(api, "SteamAPI_ISteamNetworkingUtils_GetRelayNetworkStatus", fn(usize, *mut u8) -> i32, utils, status.as_mut_ptr()));
+    println!(
+        "relay status  {}",
+        call!(
+            api,
+            "SteamAPI_ISteamNetworkingUtils_GetRelayNetworkStatus",
+            fn(usize, *mut u8) -> i32,
+            utils,
+            status.as_mut_ptr()
+        )
+    );
     let mut id = [0u8; 136];
     id[0..4].copy_from_slice(&16i32.to_le_bytes());
     id[4..8].copy_from_slice(&8i32.to_le_bytes());
     id[8..16].copy_from_slice(&me.to_le_bytes());
-    let listen = call!(api, "SteamAPI_ISteamNetworkingSockets_CreateListenSocketP2P", fn(usize, i32, i32, *const u8) -> u32, sockets, 7, 0, std::ptr::null());
-    let conn = call!(api, "SteamAPI_ISteamNetworkingSockets_ConnectP2P", fn(usize, *const u8, i32, i32, *const u8) -> u32, sockets, id.as_ptr(), 7, 0, std::ptr::null());
+    let listen = call!(
+        api,
+        "SteamAPI_ISteamNetworkingSockets_CreateListenSocketP2P",
+        fn(usize, i32, i32, *const u8) -> u32,
+        sockets,
+        7,
+        0,
+        std::ptr::null()
+    );
+    let conn = call!(
+        api,
+        "SteamAPI_ISteamNetworkingSockets_ConnectP2P",
+        fn(usize, *const u8, i32, i32, *const u8) -> u32,
+        sockets,
+        id.as_ptr(),
+        7,
+        0,
+        std::ptr::null()
+    );
     println!("listen {listen}, connect {conn}");
     let mut accepted = 0u32;
     let until = Instant::now() + Duration::from_secs(5);
     while Instant::now() < until {
         call!(api, "SteamAPI_ManualDispatch_RunFrame", fn(i32) -> (), pipe);
-        let mut msg = CallbackMsg { user: 0, callback: 0, param: std::ptr::null_mut(), size: 0 };
-        while call!(api, "SteamAPI_ManualDispatch_GetNextCallback", fn(i32, *mut CallbackMsg) -> bool, pipe, &mut msg) {
+        let mut msg = CallbackMsg {
+            user: 0,
+            callback: 0,
+            param: std::ptr::null_mut(),
+            size: 0,
+        };
+        while call!(
+            api,
+            "SteamAPI_ManualDispatch_GetNextCallback",
+            fn(i32, *mut CallbackMsg) -> bool,
+            pipe,
+            &mut msg
+        ) {
             if msg.callback == 1221 {
                 let b = unsafe { std::slice::from_raw_parts(msg.param, msg.size as usize) };
                 let h = u32::from_le_bytes(b[0..4].try_into().unwrap());
                 let ls = u32::from_le_bytes(b[8 + 144..8 + 148].try_into().unwrap());
                 let state = i32::from_le_bytes(b[8 + 176..8 + 180].try_into().unwrap());
-                println!("  status: conn {h} listen {ls} state {state} ({} bytes)", msg.size);
+                println!(
+                    "  status: conn {h} listen {ls} state {state} ({} bytes)",
+                    msg.size
+                );
                 if ls == listen && state == 1 {
                     accepted = h;
-                    println!("  AcceptConnection = {}", call!(api, "SteamAPI_ISteamNetworkingSockets_AcceptConnection", fn(usize, u32) -> i32, sockets, h));
+                    println!(
+                        "  AcceptConnection = {}",
+                        call!(
+                            api,
+                            "SteamAPI_ISteamNetworkingSockets_AcceptConnection",
+                            fn(usize, u32) -> i32,
+                            sockets,
+                            h
+                        )
+                    );
                 }
             } else {
                 println!("  callback {}", msg.callback);
             }
-            call!(api, "SteamAPI_ManualDispatch_FreeLastCallback", fn(i32) -> (), pipe);
+            call!(
+                api,
+                "SteamAPI_ManualDispatch_FreeLastCallback",
+                fn(i32) -> (),
+                pipe
+            );
         }
         if accepted != 0 {
             break;
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    let r = call!(api, "SteamAPI_ISteamNetworkingSockets_SendMessageToConnection", fn(usize, u32, *const u8, u32, i32, *mut i64) -> i32, sockets, conn, b"hello host".as_ptr(), 10, 8, std::ptr::null_mut());
+    let r = call!(
+        api,
+        "SteamAPI_ISteamNetworkingSockets_SendMessageToConnection",
+        fn(usize, u32, *const u8, u32, i32, *mut i64) -> i32,
+        sockets,
+        conn,
+        b"hello host".as_ptr(),
+        10,
+        8,
+        std::ptr::null_mut()
+    );
     println!("SendMessageToConnection = {r}");
     let mut out = [std::ptr::null_mut::<u8>(); 4];
-    let n = call!(api, "SteamAPI_ISteamNetworkingSockets_ReceiveMessagesOnConnection", fn(usize, u32, *mut *mut u8, i32) -> i32, sockets, accepted, out.as_mut_ptr(), 4);
+    let n = call!(
+        api,
+        "SteamAPI_ISteamNetworkingSockets_ReceiveMessagesOnConnection",
+        fn(usize, u32, *mut *mut u8, i32) -> i32,
+        sockets,
+        accepted,
+        out.as_mut_ptr(),
+        4
+    );
     for m in &out[..n.max(0) as usize] {
         print_message(*m);
     }
-    let r = call!(api, "SteamAPI_ISteamNetworkingMessages_SendMessageToUser", fn(usize, *const u8, *const u8, u32, i32, i32) -> i32, messages, id.as_ptr(), b"hi me".as_ptr(), 5, 8, 3);
+    let r = call!(
+        api,
+        "SteamAPI_ISteamNetworkingMessages_SendMessageToUser",
+        fn(usize, *const u8, *const u8, u32, i32, i32) -> i32,
+        messages,
+        id.as_ptr(),
+        b"hi me".as_ptr(),
+        5,
+        8,
+        3
+    );
     println!("SendMessageToUser = {r}");
-    let n = call!(api, "SteamAPI_ISteamNetworkingMessages_ReceiveMessagesOnChannel", fn(usize, i32, *mut *mut u8, i32) -> i32, messages, 3, out.as_mut_ptr(), 4);
+    let n = call!(
+        api,
+        "SteamAPI_ISteamNetworkingMessages_ReceiveMessagesOnChannel",
+        fn(usize, i32, *mut *mut u8, i32) -> i32,
+        messages,
+        3,
+        out.as_mut_ptr(),
+        4
+    );
     for m in &out[..n.max(0) as usize] {
         print_message(*m);
     }
-    println!("CloseConnection = {}", call!(api, "SteamAPI_ISteamNetworkingSockets_CloseConnection", fn(usize, u32, i32, *const c_char, bool) -> bool, sockets, conn, 0, std::ptr::null(), false));
+    println!(
+        "CloseConnection = {}",
+        call!(
+            api,
+            "SteamAPI_ISteamNetworkingSockets_CloseConnection",
+            fn(usize, u32, i32, *const c_char, bool) -> bool,
+            sockets,
+            conn,
+            0,
+            std::ptr::null(),
+            false
+        )
+    );
 }
 
 /// Print a SteamNetworkingMessage_t, then release it like a game does.
@@ -120,8 +226,12 @@ fn print_message(m: *mut u8) {
         let conn = (m.add(w + 4) as *const u32).read_unaligned();
         let from = (m.add(w + 8 + 8) as *const u64).read_unaligned();
         let release_at = if w == 8 { 184 } else { 180 };
-        let release: extern "C" fn(*mut u8) = std::mem::transmute((m.add(release_at) as *const usize).read_unaligned());
-        println!("  message on conn {conn} from {from}: {:?}", String::from_utf8_lossy(std::slice::from_raw_parts(data, size as usize)));
+        let release: extern "C" fn(*mut u8) =
+            std::mem::transmute((m.add(release_at) as *const usize).read_unaligned());
+        println!(
+            "  message on conn {conn} from {from}: {:?}",
+            String::from_utf8_lossy(std::slice::from_raw_parts(data, size as usize))
+        );
         release(m);
     }
 }
@@ -140,7 +250,9 @@ fn take_message(m: *mut u8) -> (u32, u64, Vec<u8>) {
         let conn = (m.add(w + 4) as *const u32).read_unaligned();
         let from = (m.add(w + 8 + 8) as *const u64).read_unaligned();
         let bytes = std::slice::from_raw_parts(data, size as usize).to_vec();
-        let release: extern "C" fn(*mut u8) = std::mem::transmute((m.add(if w == 8 { 184 } else { 180 }) as *const usize).read_unaligned());
+        let release: extern "C" fn(*mut u8) = std::mem::transmute(
+            (m.add(if w == 8 { 184 } else { 180 }) as *const usize).read_unaligned(),
+        );
         release(m);
         (conn, from, bytes)
     }
@@ -163,18 +275,22 @@ fn direct(dll: &str, host: bool, peer: u64) -> ! {
     assert!(!module.is_null(), "can't load {dll}");
     let api = Api(module);
     let who = if host { "host" } else { "join" };
-    let create: extern "C" fn(*const c_char, *mut i32) -> usize = unsafe { std::mem::transmute(api.f("CreateInterface").unwrap()) };
+    let create: extern "C" fn(*const c_char, *mut i32) -> usize =
+        unsafe { std::mem::transmute(api.f("CreateInterface").unwrap()) };
     let client = create(c"SteamClient021".as_ptr(), std::ptr::null_mut());
     let pipe: extern "C" fn(usize) -> i32 = unsafe { std::mem::transmute(slot(client, 0)) };
     let pipe = pipe(client);
     let connect: extern "C" fn(usize, i32) -> i32 = unsafe { std::mem::transmute(slot(client, 2)) };
     let user = connect(client, pipe);
-    let generic: extern "C" fn(usize, i32, i32, *const c_char) -> usize = unsafe { std::mem::transmute(slot(client, 12)) };
+    let generic: extern "C" fn(usize, i32, i32, *const c_char) -> usize =
+        unsafe { std::mem::transmute(slot(client, 12)) };
     let sockets = generic(client, user, pipe, c"SteamNetworkingSockets012".as_ptr());
     let messages = generic(client, user, pipe, c"SteamNetworkingMessages002".as_ptr());
     assert!(sockets != 0 && messages != 0);
-    let get_callback: extern "C" fn(i32, *mut CallbackMsg) -> bool = unsafe { std::mem::transmute(api.f("Steam_BGetCallback").unwrap()) };
-    let free_callback: extern "C" fn(i32) -> bool = unsafe { std::mem::transmute(api.f("Steam_FreeLastCallback").unwrap()) };
+    let get_callback: extern "C" fn(i32, *mut CallbackMsg) -> bool =
+        unsafe { std::mem::transmute(api.f("Steam_BGetCallback").unwrap()) };
+    let free_callback: extern "C" fn(i32) -> bool =
+        unsafe { std::mem::transmute(api.f("Steam_FreeLastCallback").unwrap()) };
     // ISteamNetworkingSockets012 / Messages002 slots.
     type Listen = extern "C" fn(usize, i32, i32, *const u8) -> u32;
     type Connect = extern "C" fn(usize, *const u8, i32, i32, *const u8) -> u32;
@@ -185,10 +301,30 @@ fn direct(dll: &str, host: bool, peer: u64) -> ! {
     type SendUser = extern "C" fn(usize, *const u8, *const u8, u32, i32, i32) -> i32;
     type ReceiveChannel = extern "C" fn(usize, i32, *mut *mut u8, i32) -> i32;
     type AcceptUser = extern "C" fn(usize, *const u8) -> bool;
-    let (listen, connect_p2p): (Listen, Connect) = unsafe { (std::mem::transmute(slot(sockets, 2)), std::mem::transmute(slot(sockets, 3))) };
-    let (accept, close): (Accept, Close) = unsafe { (std::mem::transmute(slot(sockets, 4)), std::mem::transmute(slot(sockets, 5))) };
-    let (send, receive): (Send, Receive) = unsafe { (std::mem::transmute(slot(sockets, 11)), std::mem::transmute(slot(sockets, 14))) };
-    let (send_user, receive_channel): (SendUser, ReceiveChannel) = unsafe { (std::mem::transmute(slot(messages, 0)), std::mem::transmute(slot(messages, 1))) };
+    let (listen, connect_p2p): (Listen, Connect) = unsafe {
+        (
+            std::mem::transmute(slot(sockets, 2)),
+            std::mem::transmute(slot(sockets, 3)),
+        )
+    };
+    let (accept, close): (Accept, Close) = unsafe {
+        (
+            std::mem::transmute(slot(sockets, 4)),
+            std::mem::transmute(slot(sockets, 5)),
+        )
+    };
+    let (send, receive): (Send, Receive) = unsafe {
+        (
+            std::mem::transmute(slot(sockets, 11)),
+            std::mem::transmute(slot(sockets, 14)),
+        )
+    };
+    let (send_user, receive_channel): (SendUser, ReceiveChannel) = unsafe {
+        (
+            std::mem::transmute(slot(messages, 0)),
+            std::mem::transmute(slot(messages, 1)),
+        )
+    };
     let accept_user: AcceptUser = unsafe { std::mem::transmute(slot(messages, 2)) };
 
     let them = identity(peer);
@@ -201,7 +337,10 @@ fn direct(dll: &str, host: bool, peer: u64) -> ! {
     } else {
         conn = connect_p2p(sockets, them.as_ptr(), 7, 0, std::ptr::null());
         println!("[join] connecting: connection {conn}");
-        println!("[join] SendMessageToUser = {}", send_user(messages, them.as_ptr(), b"msg hi".as_ptr(), 6, 8, 3));
+        println!(
+            "[join] SendMessageToUser = {}",
+            send_user(messages, them.as_ptr(), b"msg hi".as_ptr(), 6, 8, 3)
+        );
     }
     // host: socket message + user message, then the joiner closes;
     // join: socket reply + big message + user reply.
@@ -212,7 +351,12 @@ fn direct(dll: &str, host: bool, peer: u64) -> ! {
         if passed.len() >= want && (!host || closed) {
             break;
         }
-        let mut msg = CallbackMsg { user: 0, callback: 0, param: std::ptr::null_mut(), size: 0 };
+        let mut msg = CallbackMsg {
+            user: 0,
+            callback: 0,
+            param: std::ptr::null_mut(),
+            size: 0,
+        };
         while get_callback(pipe, &mut msg) {
             let b = unsafe { std::slice::from_raw_parts(msg.param, msg.size as usize) }.to_vec();
             free_callback(pipe);
@@ -228,7 +372,17 @@ fn direct(dll: &str, host: bool, peer: u64) -> ! {
                     if state == 3 {
                         conn = h;
                         if !host {
-                            println!("[join] send = {}", send(sockets, h, b"hello host".as_ptr(), 10, 8, std::ptr::null_mut()));
+                            println!(
+                                "[join] send = {}",
+                                send(
+                                    sockets,
+                                    h,
+                                    b"hello host".as_ptr(),
+                                    10,
+                                    8,
+                                    std::ptr::null_mut()
+                                )
+                            );
                         }
                     }
                     if state == 4 {
@@ -238,7 +392,10 @@ fn direct(dll: &str, host: bool, peer: u64) -> ! {
                 }
                 1251 => {
                     let from = u64::from_le_bytes(b[8..16].try_into().unwrap());
-                    println!("[{who}] session request from {from}: accept = {}", accept_user(messages, b.as_ptr()));
+                    println!(
+                        "[{who}] session request from {from}: accept = {}",
+                        accept_user(messages, b.as_ptr())
+                    );
                 }
                 other => println!("[{who}] callback {other}"),
             }
@@ -249,12 +406,32 @@ fn direct(dll: &str, host: bool, peer: u64) -> ! {
             for m in &out[..n.max(0) as usize] {
                 let (c, from, data) = take_message(*m);
                 if host && data == b"hello host" {
-                    println!("[host] got {:?} on {c} from {from}", String::from_utf8_lossy(&data));
-                    send(sockets, conn, b"hello join".as_ptr(), 10, 8, std::ptr::null_mut());
-                    send(sockets, conn, big.as_ptr(), big.len() as u32, 8, std::ptr::null_mut());
+                    println!(
+                        "[host] got {:?} on {c} from {from}",
+                        String::from_utf8_lossy(&data)
+                    );
+                    send(
+                        sockets,
+                        conn,
+                        b"hello join".as_ptr(),
+                        10,
+                        8,
+                        std::ptr::null_mut(),
+                    );
+                    send(
+                        sockets,
+                        conn,
+                        big.as_ptr(),
+                        big.len() as u32,
+                        8,
+                        std::ptr::null_mut(),
+                    );
                     passed.push("socket message");
                 } else if !host && data == b"hello join" {
-                    println!("[join] got {:?} from {from}", String::from_utf8_lossy(&data));
+                    println!(
+                        "[join] got {:?} from {from}",
+                        String::from_utf8_lossy(&data)
+                    );
                     passed.push("socket reply");
                 } else if !host && data == big {
                     println!("[join] got the 200 KB message intact");
@@ -267,7 +444,10 @@ fn direct(dll: &str, host: bool, peer: u64) -> ! {
         let n = receive_channel(messages, 3, out.as_mut_ptr(), 8);
         for m in &out[..n.max(0) as usize] {
             let (_, from, data) = take_message(*m);
-            println!("[{who}] channel 3 from {from}: {:?}", String::from_utf8_lossy(&data));
+            println!(
+                "[{who}] channel 3 from {from}: {:?}",
+                String::from_utf8_lossy(&data)
+            );
             if host && data == b"msg hi" {
                 send_user(messages, them.as_ptr(), b"msg back".as_ptr(), 8, 8, 3);
                 passed.push("user message");
@@ -298,29 +478,53 @@ fn ugc_test(dll: &str) -> ! {
     let module = unsafe { LoadLibraryW(w.as_ptr()) };
     assert!(!module.is_null(), "can't load {dll}");
     let api = Api(module);
-    let create: extern "C" fn(*const c_char, *mut i32) -> usize = unsafe { std::mem::transmute(api.f("CreateInterface").unwrap()) };
+    let create: extern "C" fn(*const c_char, *mut i32) -> usize =
+        unsafe { std::mem::transmute(api.f("CreateInterface").unwrap()) };
     let client = create(c"SteamClient021".as_ptr(), std::ptr::null_mut());
     let pipe: extern "C" fn(usize) -> i32 = unsafe { std::mem::transmute(slot(client, 0)) };
     let pipe = pipe(client);
     let connect: extern "C" fn(usize, i32) -> i32 = unsafe { std::mem::transmute(slot(client, 2)) };
     let user = connect(client, pipe);
-    let generic: extern "C" fn(usize, i32, i32, *const c_char) -> usize = unsafe { std::mem::transmute(slot(client, 12)) };
+    let generic: extern "C" fn(usize, i32, i32, *const c_char) -> usize =
+        unsafe { std::mem::transmute(slot(client, 12)) };
     const V: &str = "STEAMUGC_INTERFACE_VERSION021";
-    let ugc = generic(client, user, pipe, c"STEAMUGC_INTERFACE_VERSION021".as_ptr());
+    let ugc = generic(
+        client,
+        user,
+        pipe,
+        c"STEAMUGC_INTERFACE_VERSION021".as_ptr(),
+    );
     assert!(ugc != 0);
-    let m = |name: &str| slot(ugc, steamclient::slot_of(V, name).unwrap_or_else(|| panic!("{name}")));
-    let get_callback: extern "C" fn(i32, *mut CallbackMsg) -> bool = unsafe { std::mem::transmute(api.f("Steam_BGetCallback").unwrap()) };
-    let free_callback: extern "C" fn(i32) -> bool = unsafe { std::mem::transmute(api.f("Steam_FreeLastCallback").unwrap()) };
-    let call_result: extern "C" fn(i32, u64, *mut u8, i32, i32, *mut bool) -> bool = unsafe { std::mem::transmute(api.f("Steam_GetAPICallResult").unwrap()) };
+    let m = |name: &str| {
+        slot(
+            ugc,
+            steamclient::slot_of(V, name).unwrap_or_else(|| panic!("{name}")),
+        )
+    };
+    let get_callback: extern "C" fn(i32, *mut CallbackMsg) -> bool =
+        unsafe { std::mem::transmute(api.f("Steam_BGetCallback").unwrap()) };
+    let free_callback: extern "C" fn(i32) -> bool =
+        unsafe { std::mem::transmute(api.f("Steam_FreeLastCallback").unwrap()) };
+    let call_result: extern "C" fn(i32, u64, *mut u8, i32, i32, *mut bool) -> bool =
+        unsafe { std::mem::transmute(api.f("Steam_GetAPICallResult").unwrap()) };
     // Wait for a callback (or the API call `call` to finish); returns its bytes.
     let wait = |want: i32, call: u64, size: usize| -> Option<Vec<u8>> {
         let until = Instant::now() + Duration::from_secs(120);
         while Instant::now() < until {
-            let mut msg = CallbackMsg { user: 0, callback: 0, param: std::ptr::null_mut(), size: 0 };
+            let mut msg = CallbackMsg {
+                user: 0,
+                callback: 0,
+                param: std::ptr::null_mut(),
+                size: 0,
+            };
             while get_callback(pipe, &mut msg) {
-                let b = unsafe { std::slice::from_raw_parts(msg.param, msg.size as usize) }.to_vec();
+                let b =
+                    unsafe { std::slice::from_raw_parts(msg.param, msg.size as usize) }.to_vec();
                 free_callback(pipe);
-                if call != 0 && msg.callback == 703 && u64::from_le_bytes(b[0..8].try_into().unwrap()) == call {
+                if call != 0
+                    && msg.callback == 703
+                    && u64::from_le_bytes(b[0..8].try_into().unwrap()) == call
+                {
                     let mut out = vec![0u8; size];
                     let mut failed = false;
                     call_result(pipe, call, out.as_mut_ptr(), size as i32, want, &mut failed);
@@ -348,14 +552,19 @@ fn ugc_test(dll: &str) -> ! {
     let get: GetResult = unsafe { std::mem::transmute(m("GetQueryUGCResult")) };
     let preview: GetString = unsafe { std::mem::transmute(m("GetQueryUGCPreviewURL")) };
     let statistic: Statistic = unsafe { std::mem::transmute(m("GetQueryUGCStatistic")) };
-    let num_tags: extern "C" fn(usize, u64, u32) -> u32 = unsafe { std::mem::transmute(m("GetQueryUGCNumTags")) };
+    let num_tags: extern "C" fn(usize, u64, u32) -> u32 =
+        unsafe { std::mem::transmute(m("GetQueryUGCNumTags")) };
 
     // Most subscribed items (EUGCQuery 9), items only.
     let q = create_all(ugc, 9, 0, 480, 480, 1);
     long_desc(ugc, q, true);
     let call = send(ugc, q);
     let done = wait(3401, call, 280).expect("query timed out");
-    let (result, n, total) = (i32::from_le_bytes(done[8..12].try_into().unwrap()), u32::from_le_bytes(done[12..16].try_into().unwrap()), u32::from_le_bytes(done[16..20].try_into().unwrap()));
+    let (result, n, total) = (
+        i32::from_le_bytes(done[8..12].try_into().unwrap()),
+        u32::from_le_bytes(done[12..16].try_into().unwrap()),
+        u32::from_le_bytes(done[16..20].try_into().unwrap()),
+    );
     println!("query: result {result}, {n} of {total} items");
     let mut pick: Option<(u64, i32)> = None;
     for i in 0..n {
@@ -374,28 +583,46 @@ fn ugc_test(dll: &str) -> ! {
         let mut subs = 0u64;
         statistic(ugc, q, i, 0, &mut subs);
         if i < 5 {
-            println!("  #{i} {id} {title:?} by {owner}: {size} bytes, manifest {file}, {up} up, {subs} subscribers, {} tags, preview {}", num_tags(ugc, q, i), s(url.as_ptr()));
+            println!(
+                "  #{i} {id} {title:?} by {owner}: {size} bytes, manifest {file}, {up} up, {subs} subscribers, {} tags, preview {}",
+                num_tags(ugc, q, i),
+                s(url.as_ptr())
+            );
         }
         if file != 0 && size > 0 && pick.is_none_or(|(_, s)| size < s) {
             pick = Some((id, size));
         }
     }
-    let count: extern "C" fn(usize, bool) -> u32 = unsafe { std::mem::transmute(m("GetNumSubscribedItems")) };
+    let count: extern "C" fn(usize, bool) -> u32 =
+        unsafe { std::mem::transmute(m("GetNumSubscribedItems")) };
     println!("subscribed: {}", count(ugc, false));
     let Some((id, size)) = pick else {
         println!("no item with content to download");
         std::process::exit(if result == 1 { 0 } else { 1 });
     };
-    let download: extern "C" fn(usize, u64, bool) -> bool = unsafe { std::mem::transmute(m("DownloadItem")) };
+    let download: extern "C" fn(usize, u64, bool) -> bool =
+        unsafe { std::mem::transmute(m("DownloadItem")) };
     let state: extern "C" fn(usize, u64) -> u32 = unsafe { std::mem::transmute(m("GetItemState")) };
-    let info: extern "C" fn(usize, u64, *mut u64, *mut c_char, u32, *mut u32) -> bool = unsafe { std::mem::transmute(m("GetItemInstallInfo")) };
-    println!("DownloadItem({id}, {size} bytes) = {}", download(ugc, id, true));
+    let info: extern "C" fn(usize, u64, *mut u64, *mut c_char, u32, *mut u32) -> bool =
+        unsafe { std::mem::transmute(m("GetItemInstallInfo")) };
+    println!(
+        "DownloadItem({id}, {size} bytes) = {}",
+        download(ugc, id, true)
+    );
     let r = wait(3406, 0, 24).map(|b| i32::from_le_bytes(b[16..20].try_into().unwrap()));
     let mut folder = [0 as c_char; 512];
     let (mut on_disk, mut stamp) = (0u64, 0u32);
     let ok = info(ugc, id, &mut on_disk, folder.as_mut_ptr(), 512, &mut stamp);
-    println!("download result {r:?}; state {}; install info {ok}: {} ({on_disk} bytes)", state(ugc, id), s(folder.as_ptr()));
-    std::process::exit(if result == 1 && r == Some(1) && ok { 0 } else { 1 });
+    println!(
+        "download result {r:?}; state {}; install info {ok}: {} ({on_disk} bytes)",
+        state(ugc, id),
+        s(folder.as_ptr())
+    );
+    std::process::exit(if result == 1 && r == Some(1) && ok {
+        0
+    } else {
+        1
+    });
 }
 
 /// `--direct <steamclient.dll> --test inventory`: the player's items and the
@@ -405,25 +632,45 @@ fn inventory_test(dll: &str) -> ! {
     let module = unsafe { LoadLibraryW(w.as_ptr()) };
     assert!(!module.is_null(), "can't load {dll}");
     let api = Api(module);
-    let create: extern "C" fn(*const c_char, *mut i32) -> usize = unsafe { std::mem::transmute(api.f("CreateInterface").unwrap()) };
+    let create: extern "C" fn(*const c_char, *mut i32) -> usize =
+        unsafe { std::mem::transmute(api.f("CreateInterface").unwrap()) };
     let client = create(c"SteamClient021".as_ptr(), std::ptr::null_mut());
     let pipe: extern "C" fn(usize) -> i32 = unsafe { std::mem::transmute(slot(client, 0)) };
     let pipe = pipe(client);
     let connect: extern "C" fn(usize, i32) -> i32 = unsafe { std::mem::transmute(slot(client, 2)) };
     let user = connect(client, pipe);
-    let generic: extern "C" fn(usize, i32, i32, *const c_char) -> usize = unsafe { std::mem::transmute(slot(client, 12)) };
+    let generic: extern "C" fn(usize, i32, i32, *const c_char) -> usize =
+        unsafe { std::mem::transmute(slot(client, 12)) };
     const V: &str = "STEAMINVENTORY_INTERFACE_V003";
-    let inv = generic(client, user, pipe, c"STEAMINVENTORY_INTERFACE_V003".as_ptr());
+    let inv = generic(
+        client,
+        user,
+        pipe,
+        c"STEAMINVENTORY_INTERFACE_V003".as_ptr(),
+    );
     assert!(inv != 0);
-    let m = |name: &str| slot(inv, steamclient::slot_of(V, name).unwrap_or_else(|| panic!("{name}")));
-    let get_callback: extern "C" fn(i32, *mut CallbackMsg) -> bool = unsafe { std::mem::transmute(api.f("Steam_BGetCallback").unwrap()) };
-    let free_callback: extern "C" fn(i32) -> bool = unsafe { std::mem::transmute(api.f("Steam_FreeLastCallback").unwrap()) };
+    let m = |name: &str| {
+        slot(
+            inv,
+            steamclient::slot_of(V, name).unwrap_or_else(|| panic!("{name}")),
+        )
+    };
+    let get_callback: extern "C" fn(i32, *mut CallbackMsg) -> bool =
+        unsafe { std::mem::transmute(api.f("Steam_BGetCallback").unwrap()) };
+    let free_callback: extern "C" fn(i32) -> bool =
+        unsafe { std::mem::transmute(api.f("Steam_FreeLastCallback").unwrap()) };
     let wait = |want: i32| -> Option<Vec<u8>> {
         let until = Instant::now() + Duration::from_secs(60);
         while Instant::now() < until {
-            let mut msg = CallbackMsg { user: 0, callback: 0, param: std::ptr::null_mut(), size: 0 };
+            let mut msg = CallbackMsg {
+                user: 0,
+                callback: 0,
+                param: std::ptr::null_mut(),
+                size: 0,
+            };
             while get_callback(pipe, &mut msg) {
-                let b = unsafe { std::slice::from_raw_parts(msg.param, msg.size as usize) }.to_vec();
+                let b =
+                    unsafe { std::slice::from_raw_parts(msg.param, msg.size as usize) }.to_vec();
                 free_callback(pipe);
                 println!("  callback {}", msg.callback);
                 if msg.callback == want {
@@ -434,9 +681,12 @@ fn inventory_test(dll: &str) -> ! {
         }
         None
     };
-    let all: extern "C" fn(usize, *mut i32) -> bool = unsafe { std::mem::transmute(m("GetAllItems")) };
-    let status: extern "C" fn(usize, i32) -> i32 = unsafe { std::mem::transmute(m("GetResultStatus")) };
-    let items: extern "C" fn(usize, i32, *mut u8, *mut u32) -> bool = unsafe { std::mem::transmute(m("GetResultItems")) };
+    let all: extern "C" fn(usize, *mut i32) -> bool =
+        unsafe { std::mem::transmute(m("GetAllItems")) };
+    let status: extern "C" fn(usize, i32) -> i32 =
+        unsafe { std::mem::transmute(m("GetResultStatus")) };
+    let items: extern "C" fn(usize, i32, *mut u8, *mut u32) -> bool =
+        unsafe { std::mem::transmute(m("GetResultItems")) };
     let mut h = 0i32;
     println!("GetAllItems = {} (handle {h})", all(inv, &mut h));
     wait(4700);
@@ -446,10 +696,17 @@ fn inventory_test(dll: &str) -> ! {
     items(inv, h, buf.as_mut_ptr(), &mut n);
     println!("result {h}: status {}, {n} item(s)", status(inv, h));
     for c in buf.chunks(16).take(10) {
-        println!("  item {} def {} x{}", u64::from_le_bytes(c[0..8].try_into().unwrap()), i32::from_le_bytes(c[8..12].try_into().unwrap()), u16::from_le_bytes(c[12..14].try_into().unwrap()));
+        println!(
+            "  item {} def {} x{}",
+            u64::from_le_bytes(c[0..8].try_into().unwrap()),
+            i32::from_le_bytes(c[8..12].try_into().unwrap()),
+            u16::from_le_bytes(c[12..14].try_into().unwrap())
+        );
     }
-    let ids: extern "C" fn(usize, *mut i32, *mut u32) -> bool = unsafe { std::mem::transmute(m("GetItemDefinitionIDs")) };
-    let prop: extern "C" fn(usize, i32, *const c_char, *mut c_char, *mut u32) -> bool = unsafe { std::mem::transmute(m("GetItemDefinitionProperty")) };
+    let ids: extern "C" fn(usize, *mut i32, *mut u32) -> bool =
+        unsafe { std::mem::transmute(m("GetItemDefinitionIDs")) };
+    let prop: extern "C" fn(usize, i32, *const c_char, *mut c_char, *mut u32) -> bool =
+        unsafe { std::mem::transmute(m("GetItemDefinitionProperty")) };
     let mut count = 0u32;
     if !ids(inv, std::ptr::null_mut(), &mut count) {
         wait(4702);
@@ -467,7 +724,11 @@ fn inventory_test(dll: &str) -> ! {
         prop(inv, *d, std::ptr::null(), keys.as_mut_ptr(), &mut ksize);
         println!("  def {d}: {:?} [{}]", s(name.as_ptr()), s(keys.as_ptr()));
     }
-    std::process::exit(if status(inv, h) == 1 && count > 0 { 0 } else { 1 });
+    std::process::exit(if status(inv, h) == 1 && count > 0 {
+        0
+    } else {
+        1
+    });
 }
 
 /// A game's ISteamMatchmakingServerListResponse / Players / Rules objects:
@@ -524,35 +785,56 @@ fn lobbies_test(dll: &str) -> ! {
     let module = unsafe { LoadLibraryW(w.as_ptr()) };
     assert!(!module.is_null(), "can't load {dll}");
     let api = Api(module);
-    let create: extern "C" fn(*const c_char, *mut i32) -> usize = unsafe { std::mem::transmute(api.f("CreateInterface").unwrap()) };
+    let create: extern "C" fn(*const c_char, *mut i32) -> usize =
+        unsafe { std::mem::transmute(api.f("CreateInterface").unwrap()) };
     let client = create(c"SteamClient021".as_ptr(), std::ptr::null_mut());
     let pipe: extern "C" fn(usize) -> i32 = unsafe { std::mem::transmute(slot(client, 0)) };
     let pipe = pipe(client);
     let connect: extern "C" fn(usize, i32) -> i32 = unsafe { std::mem::transmute(slot(client, 2)) };
     let user = connect(client, pipe);
-    let generic: extern "C" fn(usize, i32, i32, *const c_char) -> usize = unsafe { std::mem::transmute(slot(client, 12)) };
+    let generic: extern "C" fn(usize, i32, i32, *const c_char) -> usize =
+        unsafe { std::mem::transmute(slot(client, 12)) };
     const V: &str = "SteamMatchMaking009";
     let mm = generic(client, user, pipe, c"SteamMatchMaking009".as_ptr());
-    let m = |name: &str| slot(mm, steamclient::slot_of(V, name).unwrap_or_else(|| panic!("{name}")));
-    let get_callback: extern "C" fn(i32, *mut CallbackMsg) -> bool = unsafe { std::mem::transmute(api.f("Steam_BGetCallback").unwrap()) };
-    let free_callback: extern "C" fn(i32) -> bool = unsafe { std::mem::transmute(api.f("Steam_FreeLastCallback").unwrap()) };
-    let distance: extern "C" fn(usize, i32) = unsafe { std::mem::transmute(m("AddRequestLobbyListDistanceFilter")) };
-    let request: extern "C" fn(usize) -> u64 = unsafe { std::mem::transmute(m("RequestLobbyList")) };
+    let m = |name: &str| {
+        slot(
+            mm,
+            steamclient::slot_of(V, name).unwrap_or_else(|| panic!("{name}")),
+        )
+    };
+    let get_callback: extern "C" fn(i32, *mut CallbackMsg) -> bool =
+        unsafe { std::mem::transmute(api.f("Steam_BGetCallback").unwrap()) };
+    let free_callback: extern "C" fn(i32) -> bool =
+        unsafe { std::mem::transmute(api.f("Steam_FreeLastCallback").unwrap()) };
+    let distance: extern "C" fn(usize, i32) =
+        unsafe { std::mem::transmute(m("AddRequestLobbyListDistanceFilter")) };
+    let request: extern "C" fn(usize) -> u64 =
+        unsafe { std::mem::transmute(m("RequestLobbyList")) };
     distance(mm, 3);
     println!("RequestLobbyList = call {}", request(mm));
     let end = Instant::now() + Duration::from_secs(8);
     while Instant::now() < end {
-        let mut msg = CallbackMsg { user: 0, callback: 0, param: std::ptr::null_mut(), size: 0 };
+        let mut msg = CallbackMsg {
+            user: 0,
+            callback: 0,
+            param: std::ptr::null_mut(),
+            size: 0,
+        };
         while get_callback(pipe, &mut msg) {
             free_callback(pipe);
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    let by_index: extern "C" fn(usize, i32) -> u64 = unsafe { std::mem::transmute(m("GetLobbyByIndex")) };
-    let members: extern "C" fn(usize, u64) -> i32 = unsafe { std::mem::transmute(m("GetNumLobbyMembers")) };
-    let limit: extern "C" fn(usize, u64) -> i32 = unsafe { std::mem::transmute(m("GetLobbyMemberLimit")) };
-    let count: extern "C" fn(usize, u64) -> i32 = unsafe { std::mem::transmute(m("GetLobbyDataCount")) };
-    let by_idx: extern "C" fn(usize, u64, i32, *mut c_char, i32, *mut c_char, i32) -> bool = unsafe { std::mem::transmute(m("GetLobbyDataByIndex")) };
+    let by_index: extern "C" fn(usize, i32) -> u64 =
+        unsafe { std::mem::transmute(m("GetLobbyByIndex")) };
+    let members: extern "C" fn(usize, u64) -> i32 =
+        unsafe { std::mem::transmute(m("GetNumLobbyMembers")) };
+    let limit: extern "C" fn(usize, u64) -> i32 =
+        unsafe { std::mem::transmute(m("GetLobbyMemberLimit")) };
+    let count: extern "C" fn(usize, u64) -> i32 =
+        unsafe { std::mem::transmute(m("GetLobbyDataCount")) };
+    let by_idx: extern "C" fn(usize, u64, i32, *mut c_char, i32, *mut c_char, i32) -> bool =
+        unsafe { std::mem::transmute(m("GetLobbyDataByIndex")) };
     for i in 0..100 {
         let id = by_index(mm, i);
         if id == 0 {
@@ -565,7 +847,11 @@ fn lobbies_test(dll: &str) -> ! {
                 data += &format!(" {}={:?}", s(key.as_ptr()), s(val.as_ptr()));
             }
         }
-        println!("lobby {id} members {}/{}{data}", members(mm, id), limit(mm, id));
+        println!(
+            "lobby {id} members {}/{}{data}",
+            members(mm, id),
+            limit(mm, id)
+        );
     }
     std::process::exit(0);
 }
@@ -576,38 +862,67 @@ fn servers_test(dll: &str, app: u32) -> ! {
     let module = unsafe { LoadLibraryW(w.as_ptr()) };
     assert!(!module.is_null(), "can't load {dll}");
     let api = Api(module);
-    let create: extern "C" fn(*const c_char, *mut i32) -> usize = unsafe { std::mem::transmute(api.f("CreateInterface").unwrap()) };
+    let create: extern "C" fn(*const c_char, *mut i32) -> usize =
+        unsafe { std::mem::transmute(api.f("CreateInterface").unwrap()) };
     let client = create(c"SteamClient021".as_ptr(), std::ptr::null_mut());
     let pipe: extern "C" fn(usize) -> i32 = unsafe { std::mem::transmute(slot(client, 0)) };
     let pipe = pipe(client);
     let connect: extern "C" fn(usize, i32) -> i32 = unsafe { std::mem::transmute(slot(client, 2)) };
     let user = connect(client, pipe);
-    let generic: extern "C" fn(usize, i32, i32, *const c_char) -> usize = unsafe { std::mem::transmute(slot(client, 12)) };
+    let generic: extern "C" fn(usize, i32, i32, *const c_char) -> usize =
+        unsafe { std::mem::transmute(slot(client, 12)) };
     const V: &str = "SteamMatchMakingServers002";
     let mms = generic(client, user, pipe, c"SteamMatchMakingServers002".as_ptr());
-    let m = |name: &str| slot(mms, steamclient::slot_of(V, name).unwrap_or_else(|| panic!("{name}")));
-    let get_callback: extern "C" fn(i32, *mut CallbackMsg) -> bool = unsafe { std::mem::transmute(api.f("Steam_BGetCallback").unwrap()) };
-    let free_callback: extern "C" fn(i32) -> bool = unsafe { std::mem::transmute(api.f("Steam_FreeLastCallback").unwrap()) };
+    let m = |name: &str| {
+        slot(
+            mms,
+            steamclient::slot_of(V, name).unwrap_or_else(|| panic!("{name}")),
+        )
+    };
+    let get_callback: extern "C" fn(i32, *mut CallbackMsg) -> bool =
+        unsafe { std::mem::transmute(api.f("Steam_BGetCallback").unwrap()) };
+    let free_callback: extern "C" fn(i32) -> bool =
+        unsafe { std::mem::transmute(api.f("Steam_FreeLastCallback").unwrap()) };
     let pump = |until: &dyn Fn() -> bool| {
         let end = Instant::now() + Duration::from_secs(40);
         while Instant::now() < end && !until() {
-            let mut msg = CallbackMsg { user: 0, callback: 0, param: std::ptr::null_mut(), size: 0 };
+            let mut msg = CallbackMsg {
+                user: 0,
+                callback: 0,
+                param: std::ptr::null_mut(),
+                size: 0,
+            };
             while get_callback(pipe, &mut msg) {
                 free_callback(pipe);
             }
             std::thread::sleep(Duration::from_millis(20));
         }
     };
-    let list_vt: [usize; 3] = [on_responded as *const () as usize, on_failed as *const () as usize, on_complete as *const () as usize];
-    let list = Listener { vtable: list_vt.as_ptr() };
-    let request: extern "C" fn(usize, u32, *const *const u8, u32, *const Listener) -> usize = unsafe { std::mem::transmute(m("RequestInternetServerList")) };
+    let list_vt: [usize; 3] = [
+        on_responded as *const () as usize,
+        on_failed as *const () as usize,
+        on_complete as *const () as usize,
+    ];
+    let list = Listener {
+        vtable: list_vt.as_ptr(),
+    };
+    let request: extern "C" fn(usize, u32, *const *const u8, u32, *const Listener) -> usize =
+        unsafe { std::mem::transmute(m("RequestInternetServerList")) };
     let filters = [0u8; 512];
     let fp = filters.as_ptr();
     let h = request(mms, app, &fp, 0, &list);
     pump(&|| COMPLETE.load(SeqCst) >= 0);
-    let count: extern "C" fn(usize, usize) -> i32 = unsafe { std::mem::transmute(m("GetServerCount")) };
-    println!("list: {} servers, {} answered, {} didn't, complete {}", count(mms, h), RESPONDED.load(SeqCst), FAILED.load(SeqCst), COMPLETE.load(SeqCst));
-    let details: extern "C" fn(usize, usize, i32) -> *const u8 = unsafe { std::mem::transmute(m("GetServerDetails")) };
+    let count: extern "C" fn(usize, usize) -> i32 =
+        unsafe { std::mem::transmute(m("GetServerCount")) };
+    println!(
+        "list: {} servers, {} answered, {} didn't, complete {}",
+        count(mms, h),
+        RESPONDED.load(SeqCst),
+        FAILED.load(SeqCst),
+        COMPLETE.load(SeqCst)
+    );
+    let details: extern "C" fn(usize, usize, i32) -> *const u8 =
+        unsafe { std::mem::transmute(m("GetServerDetails")) };
     let mut best: Option<(u32, u16, i32)> = None;
     for i in 0..count(mms, h) {
         let d = details(mms, h, i);
@@ -618,26 +933,60 @@ fn servers_test(dll: &str, app: u32) -> ! {
         let ping = i32::from_le_bytes(d[8..12].try_into().unwrap());
         let players = i32::from_le_bytes(d[148..152].try_into().unwrap());
         if i < 400 && best.is_none_or(|b| players > 0 && ping < b.2) {
-            best = Some((u32::from_le_bytes(d[4..8].try_into().unwrap()), u16::from_le_bytes(d[2..4].try_into().unwrap()), ping));
+            best = Some((
+                u32::from_le_bytes(d[4..8].try_into().unwrap()),
+                u16::from_le_bytes(d[2..4].try_into().unwrap()),
+                ping,
+            ));
         }
         if RESPONDED.load(SeqCst) > 0 && i < 3 {
-            println!("  {:?} on {} {}/{} players, ping {ping}", s(d[172..].as_ptr().cast()), s(d[46..].as_ptr().cast()), players, i32::from_le_bytes(d[152..156].try_into().unwrap()));
+            println!(
+                "  {:?} on {} {}/{} players, ping {ping}",
+                s(d[172..].as_ptr().cast()),
+                s(d[46..].as_ptr().cast()),
+                players,
+                i32::from_le_bytes(d[152..156].try_into().unwrap())
+            );
         }
     }
     let mut ok = COMPLETE.load(SeqCst) == 0 && RESPONDED.load(SeqCst) > 0;
     if let Some((ip, port, ping)) = best {
-        println!("server {}:{port} (ping {ping}):", std::net::Ipv4Addr::from(ip));
-        let players_vt: [usize; 3] = [on_player as *const () as usize, on_players_failed as *const () as usize, on_players_done as *const () as usize];
-        let rules_vt: [usize; 3] = [on_rule as *const () as usize, on_rules_failed as *const () as usize, on_rules_done as *const () as usize];
-        let (p, r) = (Listener { vtable: players_vt.as_ptr() }, Listener { vtable: rules_vt.as_ptr() });
-        let ask_players: extern "C" fn(usize, u32, u16, *const Listener) -> i32 = unsafe { std::mem::transmute(m("PlayerDetails")) };
-        let ask_rules: extern "C" fn(usize, u32, u16, *const Listener) -> i32 = unsafe { std::mem::transmute(m("ServerRules")) };
+        println!(
+            "server {}:{port} (ping {ping}):",
+            std::net::Ipv4Addr::from(ip)
+        );
+        let players_vt: [usize; 3] = [
+            on_player as *const () as usize,
+            on_players_failed as *const () as usize,
+            on_players_done as *const () as usize,
+        ];
+        let rules_vt: [usize; 3] = [
+            on_rule as *const () as usize,
+            on_rules_failed as *const () as usize,
+            on_rules_done as *const () as usize,
+        ];
+        let (p, r) = (
+            Listener {
+                vtable: players_vt.as_ptr(),
+            },
+            Listener {
+                vtable: rules_vt.as_ptr(),
+            },
+        );
+        let ask_players: extern "C" fn(usize, u32, u16, *const Listener) -> i32 =
+            unsafe { std::mem::transmute(m("PlayerDetails")) };
+        let ask_rules: extern "C" fn(usize, u32, u16, *const Listener) -> i32 =
+            unsafe { std::mem::transmute(m("ServerRules")) };
         ask_players(mms, ip, port, &p);
         pump(&|| PLAYERS.load(SeqCst) >= 0);
         COUNT.store(0, SeqCst);
         ask_rules(mms, ip, port, &r);
         pump(&|| RULES.load(SeqCst) >= 0);
-        println!("players {}, rules {}", PLAYERS.load(SeqCst), RULES.load(SeqCst));
+        println!(
+            "players {}, rules {}",
+            PLAYERS.load(SeqCst),
+            RULES.load(SeqCst)
+        );
         ok &= PLAYERS.load(SeqCst) == 1;
     }
     std::process::exit(if ok { 0 } else { 1 });
@@ -649,18 +998,26 @@ fn input_test(dll: &str) -> ! {
     let module = unsafe { LoadLibraryW(w.as_ptr()) };
     assert!(!module.is_null(), "can't load {dll}");
     let api = Api(module);
-    let create: extern "C" fn(*const c_char, *mut i32) -> usize = unsafe { std::mem::transmute(api.f("CreateInterface").unwrap()) };
+    let create: extern "C" fn(*const c_char, *mut i32) -> usize =
+        unsafe { std::mem::transmute(api.f("CreateInterface").unwrap()) };
     let client = create(c"SteamClient021".as_ptr(), std::ptr::null_mut());
     let pipe: extern "C" fn(usize) -> i32 = unsafe { std::mem::transmute(slot(client, 0)) };
     let pipe = pipe(client);
     let connect: extern "C" fn(usize, i32) -> i32 = unsafe { std::mem::transmute(slot(client, 2)) };
     let user = connect(client, pipe);
-    let generic: extern "C" fn(usize, i32, i32, *const c_char) -> usize = unsafe { std::mem::transmute(slot(client, 12)) };
+    let generic: extern "C" fn(usize, i32, i32, *const c_char) -> usize =
+        unsafe { std::mem::transmute(slot(client, 12)) };
     const V: &str = "SteamInput006";
     let input = generic(client, user, pipe, c"SteamInput006".as_ptr());
-    let m = |name: &str| slot(input, steamclient::slot_of(V, name).unwrap_or_else(|| panic!("{name}")));
+    let m = |name: &str| {
+        slot(
+            input,
+            steamclient::slot_of(V, name).unwrap_or_else(|| panic!("{name}")),
+        )
+    };
     let init: extern "C" fn(usize, bool) -> bool = unsafe { std::mem::transmute(m("Init")) };
-    let connected: extern "C" fn(usize, *mut u64) -> i32 = unsafe { std::mem::transmute(m("GetConnectedControllers")) };
+    let connected: extern "C" fn(usize, *mut u64) -> i32 =
+        unsafe { std::mem::transmute(m("GetConnectedControllers")) };
     println!("Init = {}", init(input, false));
     std::thread::sleep(Duration::from_secs(8));
     let mut handles = [0u64; 16];
@@ -675,17 +1032,24 @@ fn cert_test(dll: &str) -> ! {
     let module = unsafe { LoadLibraryW(w.as_ptr()) };
     assert!(!module.is_null(), "can't load {dll}");
     let api = Api(module);
-    let create: extern "C" fn(*const c_char, *mut i32) -> usize = unsafe { std::mem::transmute(api.f("CreateInterface").unwrap()) };
+    let create: extern "C" fn(*const c_char, *mut i32) -> usize =
+        unsafe { std::mem::transmute(api.f("CreateInterface").unwrap()) };
     let client = create(c"SteamClient021".as_ptr(), std::ptr::null_mut());
     let pipe: extern "C" fn(usize) -> i32 = unsafe { std::mem::transmute(slot(client, 0)) };
     let pipe = pipe(client);
     let connect: extern "C" fn(usize, i32) -> i32 = unsafe { std::mem::transmute(slot(client, 2)) };
     let user = connect(client, pipe);
-    let generic: extern "C" fn(usize, i32, i32, *const c_char) -> usize = unsafe { std::mem::transmute(slot(client, 12)) };
+    let generic: extern "C" fn(usize, i32, i32, *const c_char) -> usize =
+        unsafe { std::mem::transmute(slot(client, 12)) };
     const V: &str = "SteamNetworkingSockets012";
     let sockets = generic(client, user, pipe, c"SteamNetworkingSockets012".as_ptr());
     assert!(sockets != 0);
-    let init: extern "C" fn(usize) -> i32 = unsafe { std::mem::transmute(slot(sockets, steamclient::slot_of(V, "InitAuthentication").unwrap())) };
+    let init: extern "C" fn(usize) -> i32 = unsafe {
+        std::mem::transmute(slot(
+            sockets,
+            steamclient::slot_of(V, "InitAuthentication").unwrap(),
+        ))
+    };
     println!("InitAuthentication = {}", init(sockets));
     std::thread::sleep(Duration::from_secs(10));
     std::process::exit(0);
@@ -693,10 +1057,23 @@ fn cert_test(dll: &str) -> ! {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    if let (Some(dll), Some("cert")) = (args.iter().position(|a| a == "--direct").and_then(|i| args.get(i + 1)), args.iter().position(|a| a == "--test").and_then(|i| args.get(i + 1)).map(|s| s.as_str())) {
+    if let (Some(dll), Some("cert")) = (
+        args.iter()
+            .position(|a| a == "--direct")
+            .and_then(|i| args.get(i + 1)),
+        args.iter()
+            .position(|a| a == "--test")
+            .and_then(|i| args.get(i + 1))
+            .map(|s| s.as_str()),
+    ) {
         cert_test(dll);
     }
-    let arg = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned();
+    let arg = |k: &str| {
+        args.iter()
+            .position(|a| a == k)
+            .and_then(|i| args.get(i + 1))
+            .cloned()
+    };
     if let (Some(dll), Some("input")) = (arg("--direct"), arg("--test").as_deref()) {
         input_test(&dll);
     }
@@ -704,7 +1081,10 @@ fn main() {
         lobbies_test(&dll);
     }
     if let (Some(dll), Some("servers")) = (arg("--direct"), arg("--test").as_deref()) {
-        servers_test(&dll, arg("--app").and_then(|a| a.parse().ok()).unwrap_or(440));
+        servers_test(
+            &dll,
+            arg("--app").and_then(|a| a.parse().ok()).unwrap_or(440),
+        );
     }
     if let (Some(dll), Some("ugc")) = (arg("--direct"), arg("--test").as_deref()) {
         ugc_test(&dll);
@@ -713,10 +1093,27 @@ fn main() {
         inventory_test(&dll);
     }
     if let Some(dll) = arg("--direct") {
-        direct(&dll, arg("--role").as_deref() == Some("host"), arg("--peer").and_then(|p| p.parse().ok()).unwrap_or(0));
+        direct(
+            &dll,
+            arg("--role").as_deref() == Some("host"),
+            arg("--peer").and_then(|p| p.parse().ok()).unwrap_or(0),
+        );
     }
-    let dir = std::env::current_exe().unwrap().parent().unwrap().to_path_buf();
-    let dll: Vec<u16> = dir.join(if cfg!(target_pointer_width = "64") { "steam_api64.dll" } else { "steam_api.dll" }).to_string_lossy().encode_utf16().chain([0]).collect();
+    let dir = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    let dll: Vec<u16> = dir
+        .join(if cfg!(target_pointer_width = "64") {
+            "steam_api64.dll"
+        } else {
+            "steam_api.dll"
+        })
+        .to_string_lossy()
+        .encode_utf16()
+        .chain([0])
+        .collect();
     let module = unsafe { LoadLibraryW(dll.as_ptr()) };
     assert!(!module.is_null(), "steam_api64.dll not next to the probe");
     let api = Api(module);
@@ -745,35 +1142,158 @@ fn main() {
     let stats = api.iface("SteamUserStats", &["v013", "v012"]);
     let rs = api.iface("SteamRemoteStorage", &["v016", "v014"]);
 
-    println!("steam id      {}", call!(api, "SteamAPI_ISteamUser_GetSteamID", fn(usize) -> u64, user));
-    println!("logged on     {}", call!(api, "SteamAPI_ISteamUser_BLoggedOn", fn(usize) -> bool, user));
-    println!("persona       {}", s(call!(api, "SteamAPI_ISteamFriends_GetPersonaName", fn(usize) -> *const c_char, friends)));
-    println!("friends       {}", call!(api, "SteamAPI_ISteamFriends_GetFriendCount", fn(usize, i32) -> i32, friends, 4));
-    println!("app id        {}", call!(api, "SteamAPI_ISteamUtils_GetAppID", fn(usize) -> u32, utils));
-    println!("country       {}", s(call!(api, "SteamAPI_ISteamUtils_GetIPCountry", fn(usize) -> *const c_char, utils)));
-    println!("subscribed    {}", call!(api, "SteamAPI_ISteamApps_BIsSubscribed", fn(usize) -> bool, apps));
-    println!("language      {}", s(call!(api, "SteamAPI_ISteamApps_GetCurrentGameLanguage", fn(usize) -> *const c_char, apps)));
+    println!(
+        "steam id      {}",
+        call!(
+            api,
+            "SteamAPI_ISteamUser_GetSteamID",
+            fn(usize) -> u64,
+            user
+        )
+    );
+    println!(
+        "logged on     {}",
+        call!(
+            api,
+            "SteamAPI_ISteamUser_BLoggedOn",
+            fn(usize) -> bool,
+            user
+        )
+    );
+    println!(
+        "persona       {}",
+        s(call!(
+            api,
+            "SteamAPI_ISteamFriends_GetPersonaName",
+            fn(usize) -> *const c_char,
+            friends
+        ))
+    );
+    println!(
+        "friends       {}",
+        call!(
+            api,
+            "SteamAPI_ISteamFriends_GetFriendCount",
+            fn(usize, i32) -> i32,
+            friends,
+            4
+        )
+    );
+    println!(
+        "app id        {}",
+        call!(
+            api,
+            "SteamAPI_ISteamUtils_GetAppID",
+            fn(usize) -> u32,
+            utils
+        )
+    );
+    println!(
+        "country       {}",
+        s(call!(
+            api,
+            "SteamAPI_ISteamUtils_GetIPCountry",
+            fn(usize) -> *const c_char,
+            utils
+        ))
+    );
+    println!(
+        "subscribed    {}",
+        call!(
+            api,
+            "SteamAPI_ISteamApps_BIsSubscribed",
+            fn(usize) -> bool,
+            apps
+        )
+    );
+    println!(
+        "language      {}",
+        s(call!(
+            api,
+            "SteamAPI_ISteamApps_GetCurrentGameLanguage",
+            fn(usize) -> *const c_char,
+            apps
+        ))
+    );
 
-    if api.f("SteamAPI_ISteamUserStats_RequestCurrentStats").is_some() {
-        call!(api, "SteamAPI_ISteamUserStats_RequestCurrentStats", fn(usize) -> bool, stats);
+    if api
+        .f("SteamAPI_ISteamUserStats_RequestCurrentStats")
+        .is_some()
+    {
+        call!(
+            api,
+            "SteamAPI_ISteamUserStats_RequestCurrentStats",
+            fn(usize) -> bool,
+            stats
+        );
     }
-    let n = call!(api, "SteamAPI_ISteamUserStats_GetNumAchievements", fn(usize) -> u32, stats);
+    let n = call!(
+        api,
+        "SteamAPI_ISteamUserStats_GetNumAchievements",
+        fn(usize) -> u32,
+        stats
+    );
     println!("achievements  {n}");
     for i in 0..n {
-        let name = call!(api, "SteamAPI_ISteamUserStats_GetAchievementName", fn(usize, u32) -> *const c_char, stats, i);
+        let name = call!(
+            api,
+            "SteamAPI_ISteamUserStats_GetAchievementName",
+            fn(usize, u32) -> *const c_char,
+            stats,
+            i
+        );
         let (mut got, mut when) = (false, 0u32);
-        call!(api, "SteamAPI_ISteamUserStats_GetAchievementAndUnlockTime", fn(usize, *const c_char, *mut bool, *mut u32) -> bool, stats, name, &mut got, &mut when);
+        call!(
+            api,
+            "SteamAPI_ISteamUserStats_GetAchievementAndUnlockTime",
+            fn(usize, *const c_char, *mut bool, *mut u32) -> bool,
+            stats,
+            name,
+            &mut got,
+            &mut when
+        );
         let key = CString::new("name").unwrap();
-        let display = call!(api, "SteamAPI_ISteamUserStats_GetAchievementDisplayAttribute", fn(usize, *const c_char, *const c_char) -> *const c_char, stats, name, key.as_ptr());
-        println!("  {:<24} {:<28} unlocked={got} at {when}", s(name), s(display));
+        let display = call!(
+            api,
+            "SteamAPI_ISteamUserStats_GetAchievementDisplayAttribute",
+            fn(usize, *const c_char, *const c_char) -> *const c_char,
+            stats,
+            name,
+            key.as_ptr()
+        );
+        println!(
+            "  {:<24} {:<28} unlocked={got} at {when}",
+            s(name),
+            s(display)
+        );
     }
-    for stat in ["NumGames", "NumWins", "NumLosses", "FeetTraveled", "MaxFeetTraveled"] {
+    for stat in [
+        "NumGames",
+        "NumWins",
+        "NumLosses",
+        "FeetTraveled",
+        "MaxFeetTraveled",
+    ] {
         let c = CString::new(stat).unwrap();
         let mut i = 0i32;
         let mut f = 0f32;
-        if call!(api, "SteamAPI_ISteamUserStats_GetStatInt32", fn(usize, *const c_char, *mut i32) -> bool, stats, c.as_ptr(), &mut i) {
+        if call!(
+            api,
+            "SteamAPI_ISteamUserStats_GetStatInt32",
+            fn(usize, *const c_char, *mut i32) -> bool,
+            stats,
+            c.as_ptr(),
+            &mut i
+        ) {
             println!("  stat {stat} = {i}");
-        } else if call!(api, "SteamAPI_ISteamUserStats_GetStatFloat", fn(usize, *const c_char, *mut f32) -> bool, stats, c.as_ptr(), &mut f) {
+        } else if call!(
+            api,
+            "SteamAPI_ISteamUserStats_GetStatFloat",
+            fn(usize, *const c_char, *mut f32) -> bool,
+            stats,
+            c.as_ptr(),
+            &mut f
+        ) {
             println!("  stat {stat} = {f}");
         }
     }
@@ -781,43 +1301,129 @@ fn main() {
     let mut wrote = false;
     if let Some(name) = arg("--unlock") {
         let c = CString::new(name.clone()).unwrap();
-        let r = call!(api, "SteamAPI_ISteamUserStats_SetAchievement", fn(usize, *const c_char) -> bool, stats, c.as_ptr());
+        let r = call!(
+            api,
+            "SteamAPI_ISteamUserStats_SetAchievement",
+            fn(usize, *const c_char) -> bool,
+            stats,
+            c.as_ptr()
+        );
         println!("SetAchievement({name}) = {r}");
         wrote = true;
     }
     if let Some(kv) = arg("--stat") {
         let (k, v) = kv.split_once('=').expect("NAME=VALUE");
         let c = CString::new(k).unwrap();
-        let r = call!(api, "SteamAPI_ISteamUserStats_SetStatInt32", fn(usize, *const c_char, i32) -> bool, stats, c.as_ptr(), v.parse().unwrap());
+        let r = call!(
+            api,
+            "SteamAPI_ISteamUserStats_SetStatInt32",
+            fn(usize, *const c_char, i32) -> bool,
+            stats,
+            c.as_ptr(),
+            v.parse().unwrap()
+        );
         println!("SetStat({k}={v}) = {r}");
         wrote = true;
     }
     if wrote {
-        println!("StoreStats = {}", call!(api, "SteamAPI_ISteamUserStats_StoreStats", fn(usize) -> bool, stats));
+        println!(
+            "StoreStats = {}",
+            call!(
+                api,
+                "SteamAPI_ISteamUserStats_StoreStats",
+                fn(usize) -> bool,
+                stats
+            )
+        );
     }
     if args.iter().any(|a| a == "--cloud") {
-        let (name, data) = (CString::new("probe/test.txt").unwrap(), b"hello from the probe");
-        let w = call!(api, "SteamAPI_ISteamRemoteStorage_FileWrite", fn(usize, *const c_char, *const u8, i32) -> bool, rs, name.as_ptr(), data.as_ptr(), data.len() as i32);
+        let (name, data) = (
+            CString::new("probe/test.txt").unwrap(),
+            b"hello from the probe",
+        );
+        let w = call!(
+            api,
+            "SteamAPI_ISteamRemoteStorage_FileWrite",
+            fn(usize, *const c_char, *const u8, i32) -> bool,
+            rs,
+            name.as_ptr(),
+            data.as_ptr(),
+            data.len() as i32
+        );
         let mut buf = [0u8; 64];
-        let r = call!(api, "SteamAPI_ISteamRemoteStorage_FileRead", fn(usize, *const c_char, *mut u8, i32) -> i32, rs, name.as_ptr(), buf.as_mut_ptr(), 64);
-        let count = call!(api, "SteamAPI_ISteamRemoteStorage_GetFileCount", fn(usize) -> i32, rs);
-        println!("cloud write={w} read={r} ({:?}) files={count}", std::str::from_utf8(&buf[..r.max(0) as usize]).unwrap_or("?"));
-        call!(api, "SteamAPI_ISteamRemoteStorage_FileDelete", fn(usize, *const c_char) -> bool, rs, name.as_ptr());
+        let r = call!(
+            api,
+            "SteamAPI_ISteamRemoteStorage_FileRead",
+            fn(usize, *const c_char, *mut u8, i32) -> i32,
+            rs,
+            name.as_ptr(),
+            buf.as_mut_ptr(),
+            64
+        );
+        let count = call!(
+            api,
+            "SteamAPI_ISteamRemoteStorage_GetFileCount",
+            fn(usize) -> i32,
+            rs
+        );
+        println!(
+            "cloud write={w} read={r} ({:?}) files={count}",
+            std::str::from_utf8(&buf[..r.max(0) as usize]).unwrap_or("?")
+        );
+        call!(
+            api,
+            "SteamAPI_ISteamRemoteStorage_FileDelete",
+            fn(usize, *const c_char) -> bool,
+            rs,
+            name.as_ptr()
+        );
     }
-    let players = call!(api, "SteamAPI_ISteamUserStats_GetNumberOfCurrentPlayers", fn(usize) -> u64, stats);
+    let players = call!(
+        api,
+        "SteamAPI_ISteamUserStats_GetNumberOfCurrentPlayers",
+        fn(usize) -> u64,
+        stats
+    );
     let tickets = args.iter().any(|a| a == "--ticket");
     let mut my_ticket = Vec::new();
     if tickets {
         let mut buf = vec![0u8; 1024];
         let mut len = 0u32;
-        let h = if api.f("SteamAPI_ISteamUser_GetAuthTicketForWebApi").is_some() {
-            call!(api, "SteamAPI_ISteamUser_GetAuthSessionTicket", fn(usize, *mut u8, i32, *mut u32, *const c_void) -> u32, user, buf.as_mut_ptr(), 1024, &mut len, std::ptr::null())
+        let h = if api
+            .f("SteamAPI_ISteamUser_GetAuthTicketForWebApi")
+            .is_some()
+        {
+            call!(
+                api,
+                "SteamAPI_ISteamUser_GetAuthSessionTicket",
+                fn(usize, *mut u8, i32, *mut u32, *const c_void) -> u32,
+                user,
+                buf.as_mut_ptr(),
+                1024,
+                &mut len,
+                std::ptr::null()
+            )
         } else {
-            call!(api, "SteamAPI_ISteamUser_GetAuthSessionTicket", fn(usize, *mut u8, i32, *mut u32) -> u32, user, buf.as_mut_ptr(), 1024, &mut len)
+            call!(
+                api,
+                "SteamAPI_ISteamUser_GetAuthSessionTicket",
+                fn(usize, *mut u8, i32, *mut u32) -> u32,
+                user,
+                buf.as_mut_ptr(),
+                1024,
+                &mut len
+            )
         };
         my_ticket = buf[..len as usize].to_vec();
         println!("GetAuthSessionTicket = handle {h}, {len} bytes");
-        let r = call!(api, "SteamAPI_ISteamUser_RequestEncryptedAppTicket", fn(usize, *const u8, i32) -> u64, user, b"probe".as_ptr(), 5);
+        let r = call!(
+            api,
+            "SteamAPI_ISteamUser_RequestEncryptedAppTicket",
+            fn(usize, *const u8, i32) -> u64,
+            user,
+            b"probe".as_ptr(),
+            5
+        );
         println!("RequestEncryptedAppTicket = call {r}");
     }
     let mut begun = false;
@@ -826,55 +1432,175 @@ fn main() {
     let http = api.iface("SteamHTTP", &["v003"]);
     if extras {
         let n = CString::new("Feet Traveled").unwrap();
-        println!("FindLeaderboard = call {}", call!(api, "SteamAPI_ISteamUserStats_FindLeaderboard", fn(usize, *const c_char) -> u64, stats, n.as_ptr()));
-        println!("RequestGlobalAchievementPercentages = call {}", call!(api, "SteamAPI_ISteamUserStats_RequestGlobalAchievementPercentages", fn(usize) -> u64, stats));
-        let me = call!(api, "SteamAPI_ISteamUser_GetSteamID", fn(usize) -> u64, user);
-        println!("GetLargeFriendAvatar = {}", call!(api, "SteamAPI_ISteamFriends_GetLargeFriendAvatar", fn(usize, u64) -> i32, friends, me));
-        let url = CString::new("https://api.steampowered.com/ISteamWebAPIUtil/GetServerInfo/v1/").unwrap();
-        let h = call!(api, "SteamAPI_ISteamHTTP_CreateHTTPRequest", fn(usize, i32, *const c_char) -> u32, http, 1, url.as_ptr());
+        println!(
+            "FindLeaderboard = call {}",
+            call!(
+                api,
+                "SteamAPI_ISteamUserStats_FindLeaderboard",
+                fn(usize, *const c_char) -> u64,
+                stats,
+                n.as_ptr()
+            )
+        );
+        println!(
+            "RequestGlobalAchievementPercentages = call {}",
+            call!(
+                api,
+                "SteamAPI_ISteamUserStats_RequestGlobalAchievementPercentages",
+                fn(usize) -> u64,
+                stats
+            )
+        );
+        let me = call!(
+            api,
+            "SteamAPI_ISteamUser_GetSteamID",
+            fn(usize) -> u64,
+            user
+        );
+        println!(
+            "GetLargeFriendAvatar = {}",
+            call!(
+                api,
+                "SteamAPI_ISteamFriends_GetLargeFriendAvatar",
+                fn(usize, u64) -> i32,
+                friends,
+                me
+            )
+        );
+        let url = CString::new("https://api.steampowered.com/ISteamWebAPIUtil/GetServerInfo/v1/")
+            .unwrap();
+        let h = call!(
+            api,
+            "SteamAPI_ISteamHTTP_CreateHTTPRequest",
+            fn(usize, i32, *const c_char) -> u32,
+            http,
+            1,
+            url.as_ptr()
+        );
         let mut c = 0u64;
-        let sent = call!(api, "SteamAPI_ISteamHTTP_SendHTTPRequest", fn(usize, u32, *mut u64) -> bool, http, h, &mut c);
+        let sent = call!(
+            api,
+            "SteamAPI_ISteamHTTP_SendHTTPRequest",
+            fn(usize, u32, *mut u64) -> bool,
+            http,
+            h,
+            &mut c
+        );
         println!("HTTP request {h} sent={sent} call {c}");
     }
     if args.iter().any(|a| a == "--sockets") {
-        let me = call!(api, "SteamAPI_ISteamUser_GetSteamID", fn(usize) -> u64, user);
+        let me = call!(
+            api,
+            "SteamAPI_ISteamUser_GetSteamID",
+            fn(usize) -> u64,
+            user
+        );
         sockets_test(&api, pipe, me);
     }
     let mm = api.iface("SteamMatchmaking", &["v009"]);
     let mut my_lobby = 0u64;
     let mut searched_at: Option<Instant> = None;
     if lobby_test {
-        let call = call!(api, "SteamAPI_ISteamMatchmaking_CreateLobby", fn(usize, i32, i32) -> u64, mm, 2, 4);
+        let call = call!(
+            api,
+            "SteamAPI_ISteamMatchmaking_CreateLobby",
+            fn(usize, i32, i32) -> u64,
+            mm,
+            2,
+            4
+        );
         println!("CreateLobby = call {call}");
     }
 
     // Pump callbacks for a few seconds, like a game's frame loop.
-    let until = Instant::now() + Duration::from_secs(if wrote || tickets || lobby_test || extras { 25 } else { 5 });
+    let until = Instant::now()
+        + Duration::from_secs(if wrote || tickets || lobby_test || extras {
+            25
+        } else {
+            5
+        });
     while Instant::now() < until {
         call!(api, "SteamAPI_ManualDispatch_RunFrame", fn(i32) -> (), pipe);
-        let mut msg = CallbackMsg { user: 0, callback: 0, param: std::ptr::null_mut(), size: 0 };
-        while call!(api, "SteamAPI_ManualDispatch_GetNextCallback", fn(i32, *mut CallbackMsg) -> bool, pipe, &mut msg) {
+        let mut msg = CallbackMsg {
+            user: 0,
+            callback: 0,
+            param: std::ptr::null_mut(),
+            size: 0,
+        };
+        while call!(
+            api,
+            "SteamAPI_ManualDispatch_GetNextCallback",
+            fn(i32, *mut CallbackMsg) -> bool,
+            pipe,
+            &mut msg
+        ) {
             let mut line = format!("callback {} ({} bytes)", msg.callback, msg.size);
             if msg.callback == 703 {
                 let call_id = unsafe { (msg.param as *const u64).read_unaligned() };
                 let expected = unsafe { (msg.param.add(8) as *const i32).read_unaligned() };
                 let mut buf = [0u8; 512];
                 let mut failed = false;
-                let ok = call!(api, "SteamAPI_ManualDispatch_GetAPICallResult", fn(i32, u64, *mut u8, i32, i32, *mut bool) -> bool, pipe, call_id, buf.as_mut_ptr(), 512, expected, &mut failed);
+                let ok = call!(
+                    api,
+                    "SteamAPI_ManualDispatch_GetAPICallResult",
+                    fn(i32, u64, *mut u8, i32, i32, *mut bool) -> bool,
+                    pipe,
+                    call_id,
+                    buf.as_mut_ptr(),
+                    512,
+                    expected,
+                    &mut failed
+                );
                 line += &format!(" -> call {call_id} result {expected} ok={ok} failed={failed}");
                 if expected == 154 {
                     let mut n = 0u32;
                     let mut tb = vec![0u8; 2048];
-                    let got = call!(api, "SteamAPI_ISteamUser_GetEncryptedAppTicket", fn(usize, *mut u8, i32, *mut u32) -> bool, user, tb.as_mut_ptr(), 2048, &mut n);
-                    line += &format!(" EncryptedAppTicket result={} got={got} {n} bytes", i32::from_le_bytes(buf[0..4].try_into().unwrap()));
+                    let got = call!(
+                        api,
+                        "SteamAPI_ISteamUser_GetEncryptedAppTicket",
+                        fn(usize, *mut u8, i32, *mut u32) -> bool,
+                        user,
+                        tb.as_mut_ptr(),
+                        2048,
+                        &mut n
+                    );
+                    line += &format!(
+                        " EncryptedAppTicket result={} got={got} {n} bytes",
+                        i32::from_le_bytes(buf[0..4].try_into().unwrap())
+                    );
                 }
                 if expected == 1104 {
                     let lb = u64::from_le_bytes(buf[0..8].try_into().unwrap());
-                    let name = call!(api, "SteamAPI_ISteamUserStats_GetLeaderboardName", fn(usize, u64) -> *const c_char, stats, lb);
-                    let count = call!(api, "SteamAPI_ISteamUserStats_GetLeaderboardEntryCount", fn(usize, u64) -> i32, stats, lb);
-                    line += &format!(" LeaderboardFindResult found={} {lb} {:?} entries={count}", buf[8], s(name));
+                    let name = call!(
+                        api,
+                        "SteamAPI_ISteamUserStats_GetLeaderboardName",
+                        fn(usize, u64) -> *const c_char,
+                        stats,
+                        lb
+                    );
+                    let count = call!(
+                        api,
+                        "SteamAPI_ISteamUserStats_GetLeaderboardEntryCount",
+                        fn(usize, u64) -> i32,
+                        stats,
+                        lb
+                    );
+                    line += &format!(
+                        " LeaderboardFindResult found={} {lb} {:?} entries={count}",
+                        buf[8],
+                        s(name)
+                    );
                     if buf[8] == 1 {
-                        call!(api, "SteamAPI_ISteamUserStats_DownloadLeaderboardEntries", fn(usize, u64, i32, i32, i32) -> u64, stats, lb, 0, 1, 5);
+                        call!(
+                            api,
+                            "SteamAPI_ISteamUserStats_DownloadLeaderboardEntries",
+                            fn(usize, u64, i32, i32, i32) -> u64,
+                            stats,
+                            lb,
+                            0,
+                            1,
+                            5
+                        );
                     }
                 }
                 if expected == 1105 {
@@ -883,45 +1609,123 @@ fn main() {
                     line += &format!(" LeaderboardScoresDownloaded {n}:");
                     for i in 0..n {
                         let mut e = [0u8; 32];
-                        call!(api, "SteamAPI_ISteamUserStats_GetDownloadedLeaderboardEntry", fn(usize, u64, i32, *mut u8, *mut i32, i32) -> bool, stats, set, i, e.as_mut_ptr(), std::ptr::null_mut(), 0);
-                        line += &format!(" #{} {}={}", i32::from_le_bytes(e[8..12].try_into().unwrap()), u64::from_le_bytes(e[0..8].try_into().unwrap()), i32::from_le_bytes(e[12..16].try_into().unwrap()));
+                        call!(
+                            api,
+                            "SteamAPI_ISteamUserStats_GetDownloadedLeaderboardEntry",
+                            fn(usize, u64, i32, *mut u8, *mut i32, i32) -> bool,
+                            stats,
+                            set,
+                            i,
+                            e.as_mut_ptr(),
+                            std::ptr::null_mut(),
+                            0
+                        );
+                        line += &format!(
+                            " #{} {}={}",
+                            i32::from_le_bytes(e[8..12].try_into().unwrap()),
+                            u64::from_le_bytes(e[0..8].try_into().unwrap()),
+                            i32::from_le_bytes(e[12..16].try_into().unwrap())
+                        );
                     }
                 }
                 if expected == 1110 {
                     let mut name = [0 as c_char; 128];
                     let (mut pct, mut got) = (0f32, false);
-                    let i = call!(api, "SteamAPI_ISteamUserStats_GetMostAchievedAchievementInfo", fn(usize, *mut c_char, u32, *mut f32, *mut bool) -> i32, stats, name.as_mut_ptr(), 128, &mut pct, &mut got);
-                    line += &format!(" GlobalAchievementPercentagesReady result={}; most achieved #{i} {} {pct}% mine={got}", i32::from_le_bytes(buf[8..12].try_into().unwrap()), s(name.as_ptr()));
+                    let i = call!(
+                        api,
+                        "SteamAPI_ISteamUserStats_GetMostAchievedAchievementInfo",
+                        fn(usize, *mut c_char, u32, *mut f32, *mut bool) -> i32,
+                        stats,
+                        name.as_mut_ptr(),
+                        128,
+                        &mut pct,
+                        &mut got
+                    );
+                    line += &format!(
+                        " GlobalAchievementPercentagesReady result={}; most achieved #{i} {} {pct}% mine={got}",
+                        i32::from_le_bytes(buf[8..12].try_into().unwrap()),
+                        s(name.as_ptr())
+                    );
                 }
                 if expected == 2101 {
                     let status = i32::from_le_bytes(buf[20..24].try_into().unwrap());
                     let size = u32::from_le_bytes(buf[24..28].try_into().unwrap());
                     let mut body = vec![0u8; size as usize];
-                    let ok = call!(api, "SteamAPI_ISteamHTTP_GetHTTPResponseBodyData", fn(usize, u32, *mut u8, u32) -> bool, http, u32::from_le_bytes(buf[0..4].try_into().unwrap()), body.as_mut_ptr(), size);
-                    line += &format!(" HTTPRequestCompleted status={status} body={size} bytes ok={ok}: {}", String::from_utf8_lossy(&body[..body.len().min(60)]).replace(['\n', '\r'], " "));
+                    let ok = call!(
+                        api,
+                        "SteamAPI_ISteamHTTP_GetHTTPResponseBodyData",
+                        fn(usize, u32, *mut u8, u32) -> bool,
+                        http,
+                        u32::from_le_bytes(buf[0..4].try_into().unwrap()),
+                        body.as_mut_ptr(),
+                        size
+                    );
+                    line += &format!(
+                        " HTTPRequestCompleted status={status} body={size} bytes ok={ok}: {}",
+                        String::from_utf8_lossy(&body[..body.len().min(60)])
+                            .replace(['\n', '\r'], " ")
+                    );
                 }
                 if expected == 513 {
                     let r = i32::from_le_bytes(buf[0..4].try_into().unwrap());
                     my_lobby = u64::from_le_bytes(buf[8..16].try_into().unwrap());
-                    let (k, v) = (CString::new("sir_probe").unwrap(), CString::new("hello").unwrap());
-                    let set = call!(api, "SteamAPI_ISteamMatchmaking_SetLobbyData", fn(usize, u64, *const c_char, *const c_char) -> bool, mm, my_lobby, k.as_ptr(), v.as_ptr());
-                    line += &format!(" LobbyCreated result={r} lobby={my_lobby}; SetLobbyData={set}");
+                    let (k, v) = (
+                        CString::new("sir_probe").unwrap(),
+                        CString::new("hello").unwrap(),
+                    );
+                    let set = call!(
+                        api,
+                        "SteamAPI_ISteamMatchmaking_SetLobbyData",
+                        fn(usize, u64, *const c_char, *const c_char) -> bool,
+                        mm,
+                        my_lobby,
+                        k.as_ptr(),
+                        v.as_ptr()
+                    );
+                    line +=
+                        &format!(" LobbyCreated result={r} lobby={my_lobby}; SetLobbyData={set}");
                     searched_at = Some(Instant::now());
                 }
                 if expected == 510 {
                     let n = u32::from_le_bytes(buf[0..4].try_into().unwrap());
                     line += &format!(" LobbyMatchList {n} lobbies:");
                     for i in 0..n {
-                        let id = call!(api, "SteamAPI_ISteamMatchmaking_GetLobbyByIndex", fn(usize, i32) -> u64, mm, i as i32);
+                        let id = call!(
+                            api,
+                            "SteamAPI_ISteamMatchmaking_GetLobbyByIndex",
+                            fn(usize, i32) -> u64,
+                            mm,
+                            i as i32
+                        );
                         let k = CString::new("sir_probe").unwrap();
-                        let v = call!(api, "SteamAPI_ISteamMatchmaking_GetLobbyData", fn(usize, u64, *const c_char) -> *const c_char, mm, id, k.as_ptr());
-                        line += &format!(" {id}{}(sir_probe={:?})", if id == my_lobby { "*" } else { "" }, s(v));
+                        let v = call!(
+                            api,
+                            "SteamAPI_ISteamMatchmaking_GetLobbyData",
+                            fn(usize, u64, *const c_char) -> *const c_char,
+                            mm,
+                            id,
+                            k.as_ptr()
+                        );
+                        line += &format!(
+                            " {id}{}(sir_probe={:?})",
+                            if id == my_lobby { "*" } else { "" },
+                            s(v)
+                        );
                     }
-                    call!(api, "SteamAPI_ISteamMatchmaking_LeaveLobby", fn(usize, u64) -> (), mm, my_lobby);
+                    call!(
+                        api,
+                        "SteamAPI_ISteamMatchmaking_LeaveLobby",
+                        fn(usize, u64) -> (),
+                        mm,
+                        my_lobby
+                    );
                     line += "; left";
                 }
                 if call_id == players && expected == 1107 {
-                    line += &format!(" players={}", i32::from_le_bytes(buf[4..8].try_into().unwrap()));
+                    line += &format!(
+                        " players={}",
+                        i32::from_le_bytes(buf[4..8].try_into().unwrap())
+                    );
                 }
             } else if msg.callback == 1102 || msg.callback == 1101 {
                 let r = unsafe { (msg.param.add(8) as *const i32).read_unaligned() };
@@ -931,24 +1735,71 @@ fn main() {
                 line += &format!(" lobby {lobby}");
                 if msg.callback == 505 && lobby_test {
                     let k = CString::new("sir_probe").unwrap();
-                    let v = call!(api, "SteamAPI_ISteamMatchmaking_GetLobbyData", fn(usize, u64, *const c_char) -> *const c_char, mm, lobby, k.as_ptr());
-                    let n = call!(api, "SteamAPI_ISteamMatchmaking_GetNumLobbyMembers", fn(usize, u64) -> i32, mm, lobby);
+                    let v = call!(
+                        api,
+                        "SteamAPI_ISteamMatchmaking_GetLobbyData",
+                        fn(usize, u64, *const c_char) -> *const c_char,
+                        mm,
+                        lobby,
+                        k.as_ptr()
+                    );
+                    let n = call!(
+                        api,
+                        "SteamAPI_ISteamMatchmaking_GetNumLobbyMembers",
+                        fn(usize, u64) -> i32,
+                        mm,
+                        lobby
+                    );
                     line += &format!(" data sir_probe={:?} members={n}", s(v));
                 }
             } else if msg.callback == 334 {
-                let img = i32::from_le_bytes(unsafe { std::slice::from_raw_parts(msg.param.add(8), 4) }.try_into().unwrap());
+                let img = i32::from_le_bytes(
+                    unsafe { std::slice::from_raw_parts(msg.param.add(8), 4) }
+                        .try_into()
+                        .unwrap(),
+                );
                 let (mut w, mut h) = (0u32, 0u32);
-                let ok = call!(api, "SteamAPI_ISteamUtils_GetImageSize", fn(usize, i32, *mut u32, *mut u32) -> bool, utils, img, &mut w, &mut h);
+                let ok = call!(
+                    api,
+                    "SteamAPI_ISteamUtils_GetImageSize",
+                    fn(usize, i32, *mut u32, *mut u32) -> bool,
+                    utils,
+                    img,
+                    &mut w,
+                    &mut h
+                );
                 let mut rgba = vec![0u8; (w * h * 4) as usize];
-                let got = call!(api, "SteamAPI_ISteamUtils_GetImageRGBA", fn(usize, i32, *mut u8, i32) -> bool, utils, img, rgba.as_mut_ptr(), rgba.len() as i32);
-                line += &format!(" AvatarImageLoaded image {img}: {w}x{h} size_ok={ok} rgba_ok={got}");
+                let got = call!(
+                    api,
+                    "SteamAPI_ISteamUtils_GetImageRGBA",
+                    fn(usize, i32, *mut u8, i32) -> bool,
+                    utils,
+                    img,
+                    rgba.as_mut_ptr(),
+                    rgba.len() as i32
+                );
+                line +=
+                    &format!(" AvatarImageLoaded image {img}: {w}x{h} size_ok={ok} rgba_ok={got}");
             } else if msg.callback == 163 {
                 let r = unsafe { (msg.param.add(4) as *const i32).read_unaligned() };
                 line += &format!(" GetAuthSessionTicketResponse result={r}");
                 if r == 1 && !begun {
                     begun = true;
-                    let me = call!(api, "SteamAPI_ISteamUser_GetSteamID", fn(usize) -> u64, user);
-                    let b = call!(api, "SteamAPI_ISteamUser_BeginAuthSession", fn(usize, *const u8, i32, u64) -> i32, user, my_ticket.as_ptr(), my_ticket.len() as i32, me);
+                    let me = call!(
+                        api,
+                        "SteamAPI_ISteamUser_GetSteamID",
+                        fn(usize) -> u64,
+                        user
+                    );
+                    let b = call!(
+                        api,
+                        "SteamAPI_ISteamUser_BeginAuthSession",
+                        fn(usize, *const u8, i32, u64) -> i32,
+                        user,
+                        my_ticket.as_ptr(),
+                        my_ticket.len() as i32,
+                        me
+                    );
                     line += &format!("; BeginAuthSession(own ticket) = {b}");
                 }
             } else if msg.callback == 143 {
@@ -960,14 +1811,41 @@ fn main() {
                 line += &format!(" achievement={}", name.to_string_lossy());
             }
             println!("{line}");
-            call!(api, "SteamAPI_ManualDispatch_FreeLastCallback", fn(i32) -> (), pipe);
+            call!(
+                api,
+                "SteamAPI_ManualDispatch_FreeLastCallback",
+                fn(i32) -> (),
+                pipe
+            );
         }
         if searched_at.is_some_and(|t| t.elapsed() > Duration::from_secs(3)) {
             searched_at = None;
-            let (k, v) = (CString::new("sir_probe").unwrap(), CString::new("hello").unwrap());
-            call!(api, "SteamAPI_ISteamMatchmaking_AddRequestLobbyListStringFilter", fn(usize, *const c_char, *const c_char, i32) -> (), mm, k.as_ptr(), v.as_ptr(), 0);
-            call!(api, "SteamAPI_ISteamMatchmaking_AddRequestLobbyListDistanceFilter", fn(usize, i32) -> (), mm, 3);
-            let c = call!(api, "SteamAPI_ISteamMatchmaking_RequestLobbyList", fn(usize) -> u64, mm);
+            let (k, v) = (
+                CString::new("sir_probe").unwrap(),
+                CString::new("hello").unwrap(),
+            );
+            call!(
+                api,
+                "SteamAPI_ISteamMatchmaking_AddRequestLobbyListStringFilter",
+                fn(usize, *const c_char, *const c_char, i32) -> (),
+                mm,
+                k.as_ptr(),
+                v.as_ptr(),
+                0
+            );
+            call!(
+                api,
+                "SteamAPI_ISteamMatchmaking_AddRequestLobbyListDistanceFilter",
+                fn(usize, i32) -> (),
+                mm,
+                3
+            );
+            let c = call!(
+                api,
+                "SteamAPI_ISteamMatchmaking_RequestLobbyList",
+                fn(usize) -> u64,
+                mm
+            );
             println!("RequestLobbyList = call {c}");
         }
         std::thread::sleep(Duration::from_millis(50));

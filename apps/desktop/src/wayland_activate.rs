@@ -23,11 +23,27 @@ pub struct Activator {
 pub struct State;
 
 impl Dispatch<WlRegistry, GlobalListContents> for State {
-    fn event(_: &mut Self, _: &WlRegistry, _: <WlRegistry as Proxy>::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &WlRegistry,
+        _: <WlRegistry as Proxy>::Event,
+        _: &GlobalListContents,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 
 impl Dispatch<XdgActivationV1, ()> for State {
-    fn event(_: &mut Self, _: &XdgActivationV1, _: <XdgActivationV1 as Proxy>::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &XdgActivationV1,
+        _: <XdgActivationV1 as Proxy>::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 
 impl Activator {
@@ -39,15 +55,23 @@ impl Activator {
         };
         // SAFETY: winit owns the display for the lifetime of the app, including
         // while its root window is detached. This backend does not own the display.
-        unsafe { Self::from_display(d.display.as_ptr()) }.map_err(|e| tracing::warn!("Wayland activation unavailable: {e}")).ok()
+        unsafe { Self::from_display(d.display.as_ptr()) }
+            .map_err(|e| tracing::warn!("Wayland activation unavailable: {e}"))
+            .ok()
     }
 
     unsafe fn from_display(display: *mut c_void) -> Result<Self, String> {
         let backend = unsafe { Backend::from_foreign_display(display.cast()) };
         let conn = Connection::from_backend(backend);
         let (globals, queue) = registry_queue_init::<State>(&conn).map_err(|e| e.to_string())?;
-        let activation: XdgActivationV1 = globals.bind(&queue.handle(), 1..=1, ()).map_err(|e| e.to_string())?;
-        Ok(Self { conn, activation, _queue: queue })
+        let activation: XdgActivationV1 = globals
+            .bind(&queue.handle(), 1..=1, ())
+            .map_err(|e| e.to_string())?;
+        Ok(Self {
+            conn,
+            activation,
+            _queue: queue,
+        })
     }
 
     /// Ask the compositor to raise (and un-minimize) the window.
@@ -61,7 +85,9 @@ impl Activator {
             return;
         };
         // SAFETY: the borrowed frame keeps the current Wayland window alive.
-        let Ok(id) = (unsafe { ObjectId::from_ptr(WlSurface::interface(), handle.surface.as_ptr().cast()) }) else {
+        let Ok(id) =
+            (unsafe { ObjectId::from_ptr(WlSurface::interface(), handle.surface.as_ptr().cast()) })
+        else {
             return;
         };
         let Ok(surface) = WlSurface::from_id(&self.conn, id) else {

@@ -1,6 +1,8 @@
 //! Forward profile requests at the host end of Valve's Friends IPC.
 
-use super::{BASE, GetCurrentProcess, GetLastError, MemoryInfo, VirtualQuery, in_steamclient_range};
+use super::{
+    BASE, GetCurrentProcess, GetLastError, MemoryInfo, VirtualQuery, in_steamclient_range,
+};
 use sha2::{Digest, Sha256};
 use std::ffi::{c_char, c_void};
 use std::io::Write;
@@ -44,7 +46,9 @@ unsafe extern "system" fn forward_profile(this: *mut c_void, dialog: *const c_ch
         && target >> 52 == 0x11
         && target as u32 != 0
         && unsafe { std::ffi::CStr::from_ptr(dialog) } == c"steamid"
-        && PROFILES.get().is_some_and(|sender| sender.try_send(target).is_ok())
+        && PROFILES
+            .get()
+            .is_some_and(|sender| sender.try_send(target).is_ok())
     {
         // Aurora owns this request. Activating a second overlay can steal
         // the focus Aurora just took from the game.
@@ -75,9 +79,17 @@ fn nearby_pointer(call: usize) -> Result<*mut *const c_void, String> {
         }
         let next = (info.base as usize).saturating_add(info.region_size);
         let aligned = addr.next_multiple_of(ALLOCATION_GRANULARITY);
-        if info.state == MEM_FREE && aligned < end && next.saturating_sub(aligned) >= size_of::<usize>() {
+        if info.state == MEM_FREE
+            && aligned < end
+            && next.saturating_sub(aligned) >= size_of::<usize>()
+        {
             let pointer = unsafe {
-                VirtualAlloc(aligned as *mut c_void, size_of::<usize>(), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
+                VirtualAlloc(
+                    aligned as *mut c_void,
+                    size_of::<usize>(),
+                    MEM_RESERVE | MEM_COMMIT,
+                    PAGE_READWRITE,
+                )
             };
             if !pointer.is_null() {
                 return Ok(pointer.cast());
@@ -102,10 +114,20 @@ unsafe fn redirect_profile_call(call: *mut u8) -> Result<*mut *const c_void, Str
     };
     unsafe { pointer.write(forward_profile as *const c_void) };
     let mut protection = 0;
-    if unsafe { VirtualProtect(call.cast(), bytes.len(), PAGE_EXECUTE_READWRITE, &mut protection) } == 0 {
+    if unsafe {
+        VirtualProtect(
+            call.cast(),
+            bytes.len(),
+            PAGE_EXECUTE_READWRITE,
+            &mut protection,
+        )
+    } == 0
+    {
         let error = unsafe { GetLastError() };
         unsafe { VirtualFree(pointer.cast(), 0, MEM_RELEASE) };
-        return Err(format!("could not update the profile dispatcher: Win32 error {error}"));
+        return Err(format!(
+            "could not update the profile dispatcher: Win32 error {error}"
+        ));
     }
     unsafe {
         std::ptr::copy_nonoverlapping(bytes.as_ptr(), call, bytes.len());
@@ -134,25 +156,36 @@ pub fn install_profile_forwarding(root: &Path) -> Result<(), String> {
     let mut sha = Sha256::new();
     std::io::copy(&mut dll, &mut sha).map_err(|e| e.to_string())?;
     if <[u8; 32]>::from(sha.finalize()) != STEAMCLIENT_SHA256 {
-        return Err("installed steamclient64.dll is outside the verified profile forwarding build".into());
+        return Err(
+            "installed steamclient64.dll is outside the verified profile forwarding build".into(),
+        );
     }
     let base = BASE.load(Ordering::Relaxed);
-    let call = base.checked_add(CALL_RVA).ok_or("invalid Steam client base address")? as *mut u8;
-    if base == 0 || !in_steamclient_range(call.cast(), ORIGINAL_CALL.len())
+    let call = base
+        .checked_add(CALL_RVA)
+        .ok_or("invalid Steam client base address")? as *mut u8;
+    if base == 0
+        || !in_steamclient_range(call.cast(), ORIGINAL_CALL.len())
         || unsafe { std::slice::from_raw_parts(call, ORIGINAL_CALL.len()) } != ORIGINAL_CALL
     {
         return Err("Steam profile dispatcher does not match the verified call site".into());
     }
 
     let (sender, receiver) = sync_channel(16);
-    std::thread::Builder::new().name("steamhost-profiles".into()).spawn(move || {
-        for target in receiver {
-            let mut stdout = std::io::stdout().lock();
-            if writeln!(stdout, "STEAMHOST-PROFILE {target}").and_then(|_| stdout.flush()).is_err() {
-                break;
+    std::thread::Builder::new()
+        .name("steamhost-profiles".into())
+        .spawn(move || {
+            for target in receiver {
+                let mut stdout = std::io::stdout().lock();
+                if writeln!(stdout, "STEAMHOST-PROFILE {target}")
+                    .and_then(|_| stdout.flush())
+                    .is_err()
+                {
+                    break;
+                }
             }
-        }
-    }).map_err(|e| e.to_string())?;
+        })
+        .map_err(|e| e.to_string())?;
     // Steam's global pipe is opened only after this function returns.
     unsafe { redirect_profile_call(call)? };
     let _ = PROFILES.set(sender);
@@ -180,12 +213,16 @@ mod tests {
         // Recreate the verified x64 call with a local vtable. The surrounding
         // instructions reserve the Win64 shadow space and load its address.
         let code: [u8; 18] = [
-            0x48, 0x83, 0xec, 0x28, 0x48, 0x8b, 0x01,
-            0xff, 0x90, 0xc8, 0x05, 0, 0,
-            0x48, 0x83, 0xc4, 0x28, 0xc3,
+            0x48, 0x83, 0xec, 0x28, 0x48, 0x8b, 0x01, 0xff, 0x90, 0xc8, 0x05, 0, 0, 0x48, 0x83,
+            0xc4, 0x28, 0xc3,
         ];
         unsafe {
-            let memory = VirtualAlloc(std::ptr::null_mut(), code.len(), MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+            let memory = VirtualAlloc(
+                std::ptr::null_mut(),
+                code.len(),
+                MEM_RESERVE | MEM_COMMIT,
+                PAGE_EXECUTE_READWRITE,
+            );
             assert!(!memory.is_null());
             std::ptr::copy_nonoverlapping(code.as_ptr(), memory.cast(), code.len());
             let mut old = 0;
@@ -210,8 +247,14 @@ mod tests {
 
     #[test]
     fn indirect_call_encodes_rip_relative_pointer() {
-        assert_eq!(relative_call(0x10000, 0x10020), Some([0xff, 0x15, 0x1a, 0, 0, 0]));
-        assert_eq!(relative_call(0x10000, 0x0fff0), Some([0xff, 0x15, 0xea, 0xff, 0xff, 0xff]));
+        assert_eq!(
+            relative_call(0x10000, 0x10020),
+            Some([0xff, 0x15, 0x1a, 0, 0, 0])
+        );
+        assert_eq!(
+            relative_call(0x10000, 0x0fff0),
+            Some([0xff, 0x15, 0xea, 0xff, 0xff, 0xff])
+        );
         assert_eq!(relative_call(0x10000, 0x1_0000_0000), None);
     }
 }

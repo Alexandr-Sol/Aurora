@@ -132,7 +132,13 @@ impl NativeThemeConfig {
             .map(|library| {
                 native_index
                     .map(|index| library.accents[index][0])
-                    .unwrap_or_else(|| if dark { library.dark.accent } else { library.light.accent })
+                    .unwrap_or_else(|| {
+                        if dark {
+                            library.dark.accent
+                        } else {
+                            library.light.accent
+                        }
+                    })
             })
             .or_else(|| self.accent.color())
             .or_else(|| {
@@ -207,7 +213,8 @@ impl NativeAppearanceWatcher {
         #[cfg(target_os = "linux")]
         let (wake_tx, wake_rx) = std::sync::mpsc::channel::<MonitorMsg>();
         #[cfg(target_os = "linux")]
-        let children: Arc<Mutex<Vec<Option<std::process::Child>>>> = Arc::new(Mutex::new(Vec::new()));
+        let children: Arc<Mutex<Vec<Option<std::process::Child>>>> =
+            Arc::new(Mutex::new(Vec::new()));
         let latest = Arc::new(Mutex::new(None));
         let stop = Arc::new(AtomicBool::new(false));
         let artwork = Arc::new(Mutex::new(None));
@@ -335,11 +342,23 @@ fn refresh_native_state(
     gtk_theme: &Option<String>,
     css_stamp: CssStamp,
     current: &mut NativeAppearance,
-    previous_preferences: &mut Option<(Option<bool>, Option<Color32>, bool, Option<String>, CssStamp)>,
+    previous_preferences: &mut Option<(
+        Option<bool>,
+        Option<Color32>,
+        bool,
+        Option<String>,
+        CssStamp,
+    )>,
     latest: &Arc<Mutex<Option<NativeAppearance>>>,
     artwork: &Arc<Mutex<Option<Arc<ui::native_style::NativeControlArtwork>>>>,
 ) {
-    let preferences = (desktop.dark, desktop.accent, desktop.high_contrast, gtk_theme.clone(), css_stamp);
+    let preferences = (
+        desktop.dark,
+        desktop.accent,
+        desktop.high_contrast,
+        gtk_theme.clone(),
+        css_stamp,
+    );
     if *previous_preferences != Some(preferences.clone()) {
         *previous_preferences = Some(preferences);
         current.dark = desktop.dark;
@@ -356,7 +375,9 @@ fn refresh_native_state(
                     *cached = native.artwork.map(Arc::new);
                 }
             }
-            Err(error) => tracing::debug!(%error, "native Adwaita unavailable; using portable styling"),
+            Err(error) => {
+                tracing::debug!(%error, "native Adwaita unavailable; using portable styling")
+            }
         }
     }
     current.window_buttons = desktop.window_buttons;
@@ -402,55 +423,56 @@ fn watch_linux_appearance(
 
     // Event-driven monitoring via `gsettings monitor` (zero idle CPU or
     // subprocess churn). `shutdown()`/`Drop` kills children and sends `Stop`.
-    let spawn_monitor = |schema: &'static str, tx: std::sync::mpsc::Sender<MonitorMsg>| -> Option<usize> {
-        if stop.load(Ordering::Relaxed) {
-            return None;
-        }
-        let mut child = Command::new("gsettings")
-            .args(["monitor", schema])
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .ok()?;
-        let stdout = child.stdout.take()?;
-        let idx = {
-            let mut list = children.lock().ok()?;
+    let spawn_monitor =
+        |schema: &'static str, tx: std::sync::mpsc::Sender<MonitorMsg>| -> Option<usize> {
             if stop.load(Ordering::Relaxed) {
-                let _ = child.kill();
-                let _ = child.wait();
                 return None;
             }
-            let idx = list.len();
-            list.push(Some(child));
-            idx
-        };
-        let stop_flag = Arc::clone(&stop);
-        let _ = std::thread::Builder::new()
-            .name("aurora-gsettings-mon".into())
-            .spawn(move || {
-                let mut reader = BufReader::new(stdout);
-                let mut line = String::new();
-                while !stop_flag.load(Ordering::Relaxed) {
-                    line.clear();
-                    match reader.read_line(&mut line) {
-                        Ok(0) | Err(_) => break,
-                        Ok(_) => {
-                            if line.starts_with("color-scheme:")
-                                || line.starts_with("accent-color:")
-                                || line.starts_with("gtk-theme:")
-                                || line.starts_with("high-contrast:")
-                                || line.starts_with("button-layout:")
-                            {
-                                let _ = tx.send(MonitorMsg::Changed);
+            let mut child = Command::new("gsettings")
+                .args(["monitor", schema])
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .ok()?;
+            let stdout = child.stdout.take()?;
+            let idx = {
+                let mut list = children.lock().ok()?;
+                if stop.load(Ordering::Relaxed) {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return None;
+                }
+                let idx = list.len();
+                list.push(Some(child));
+                idx
+            };
+            let stop_flag = Arc::clone(&stop);
+            let _ = std::thread::Builder::new()
+                .name("aurora-gsettings-mon".into())
+                .spawn(move || {
+                    let mut reader = BufReader::new(stdout);
+                    let mut line = String::new();
+                    while !stop_flag.load(Ordering::Relaxed) {
+                        line.clear();
+                        match reader.read_line(&mut line) {
+                            Ok(0) | Err(_) => break,
+                            Ok(_) => {
+                                if line.starts_with("color-scheme:")
+                                    || line.starts_with("accent-color:")
+                                    || line.starts_with("gtk-theme:")
+                                    || line.starts_with("high-contrast:")
+                                    || line.starts_with("button-layout:")
+                                {
+                                    let _ = tx.send(MonitorMsg::Changed);
+                                }
                             }
                         }
                     }
-                }
-                let _ = tx.send(MonitorMsg::Exited(idx));
-            });
-        Some(idx)
-    };
+                    let _ = tx.send(MonitorMsg::Exited(idx));
+                });
+            Some(idx)
+        };
 
     let mut alive_monitors = 0usize;
     let total_schemas = 3usize;
@@ -554,7 +576,8 @@ fn watch_linux_appearance(
         }
         if has_gsettings
             && (should_poll_gsettings
-                || (alive_monitors < total_schemas && last_gsettings_poll.elapsed() >= GSETTINGS_FALLBACK_INTERVAL))
+                || (alive_monitors < total_schemas
+                    && last_gsettings_poll.elapsed() >= GSETTINGS_FALLBACK_INTERVAL))
         {
             poll_gsettings_once(&mut desktop, &mut gtk_theme);
             last_gsettings_poll = std::time::Instant::now();
@@ -724,9 +747,18 @@ mod tests {
         assert_eq!(parse_color_scheme("'prefer-light'"), Some(false));
         assert_eq!(parse_color_scheme("'prefer-dark'"), Some(true));
         assert_eq!(parse_color_scheme("'default'"), Some(false));
-        assert_eq!(parse_button_layout("'appmenu:close'"), Some([false, false, true]));
-        assert_eq!(parse_button_layout("':minimize,maximize,close'"), Some([true, true, true]));
-        assert_eq!(parse_button_layout("':minimize,close'"), Some([true, false, true]));
+        assert_eq!(
+            parse_button_layout("'appmenu:close'"),
+            Some([false, false, true])
+        );
+        assert_eq!(
+            parse_button_layout("':minimize,maximize,close'"),
+            Some([true, true, true])
+        );
+        assert_eq!(
+            parse_button_layout("':minimize,close'"),
+            Some([true, false, true])
+        );
         assert_eq!(parse_button_layout("''"), None);
         assert_eq!(parse_color_scheme("'future-scheme'"), None);
         assert_eq!(

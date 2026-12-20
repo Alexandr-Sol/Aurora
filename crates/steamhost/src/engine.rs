@@ -15,8 +15,8 @@ mod layout {
     pub const CREATE_GLOBAL_USER: usize = 2;
     /// Getters shaped `(hUser, hPipe) -> object` (lookup under the engine lock).
     pub const USER_GETTERS: &[usize] = &[
-        8, 9, 10, 13, 15, 16, 17, 18, 21, 22, 23, 24, 25, 27, 34, 35, 43, 44, 46, 47, 50, 51, 52, 54, 55, 57, 58,
-        59, 60, 62, 63, 64, 65, 67, 69, 70, 71, 72, 74, 75, 76, 79,
+        8, 9, 10, 13, 15, 16, 17, 18, 21, 22, 23, 24, 25, 27, 34, 35, 43, 44, 46, 47, 50, 51, 52,
+        54, 55, 57, 58, 59, 60, 62, 63, 64, 65, 67, 69, 70, 71, 72, 74, 75, 76, 79,
     ];
     /// Getters shaped `(hPipe) -> object` (lookup in m_mapClientInterfaces).
     pub const PIPE_GETTERS: &[usize] = &[14, 36, 37, 38, 39, 40, 41, 53, 56, 61, 66, 77, 78];
@@ -43,11 +43,15 @@ fn engine(lib: &Lib) -> Result<*mut c_void, String> {
     // SAFETY: Valve's exported factory, called with a valid version string.
     let e = unsafe { create(c"CLIENTENGINE_INTERFACE_VERSION005".as_ptr(), &mut rc) };
     if e.is_null() {
-        return Err(format!("CreateInterface(CLIENTENGINE_INTERFACE_VERSION005) failed ({rc})"));
+        return Err(format!(
+            "CreateInterface(CLIENTENGINE_INTERFACE_VERSION005) failed ({rc})"
+        ));
     }
     match class_name(e).as_deref() {
         Some(c) if c == sys::ENGINE_CLASS => Ok(e),
-        other => Err(format!("unexpected engine class {other:?}: not the pinned build")),
+        other => Err(format!(
+            "unexpected engine class {other:?}: not the pinned build"
+        )),
     }
 }
 
@@ -59,7 +63,8 @@ fn global_instance(lib: &Lib) -> Result<(*mut c_void, HSteamPipe, HSteamUser), S
     sys::verify_slot(e, layout::CREATE_GLOBAL_USER)?;
     // SAFETY: slots and signatures from `layout`, verified inside steamclient code.
     let (pipe, user) = unsafe {
-        let create_pipe: unsafe extern "C" fn(*mut c_void) -> HSteamPipe = slot(e, layout::CREATE_STEAM_PIPE);
+        let create_pipe: unsafe extern "C" fn(*mut c_void) -> HSteamPipe =
+            slot(e, layout::CREATE_STEAM_PIPE);
         let create_global: unsafe extern "C" fn(*mut c_void, *mut HSteamPipe) -> HSteamUser =
             slot(e, layout::CREATE_GLOBAL_USER);
         let mut pipe = create_pipe(e);
@@ -74,7 +79,10 @@ fn global_instance(lib: &Lib) -> Result<(*mut c_void, HSteamPipe, HSteamUser), S
 }
 
 fn hold() {
-    let secs: u64 = std::env::var("STEAMHOST_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(30);
+    let secs: u64 = std::env::var("STEAMHOST_SECS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(30);
     println!("holding the global instance for {secs}s");
     std::thread::sleep(std::time::Duration::from_secs(secs));
 }
@@ -115,7 +123,8 @@ fn set_ui_mode(e: *mut c_void, pipe: HSteamPipe) -> Result<(), String> {
     sys::verify_slot(e, utils::GETTER)?;
     // SAFETY: getter slot shaped (this, hPipe), verified in `steamclient`.
     let cu = unsafe {
-        let get: unsafe extern "C" fn(*mut c_void, HSteamPipe) -> *mut c_void = slot(e, utils::GETTER);
+        let get: unsafe extern "C" fn(*mut c_void, HSteamPipe) -> *mut c_void =
+            slot(e, utils::GETTER);
         get(e, pipe)
     };
     if class_name(cu).as_deref() != Some(sys::UTILS_CLASS) {
@@ -138,15 +147,22 @@ const PERSONA_ONLINE: u32 = 1;
 const PERSONA_MAX: u32 = 7;
 
 /// This session's `IClientFriends`, with slots up to SET_PERSONA_STATE verified.
-fn client_friends(e: *mut c_void, pipe: HSteamPipe, h_user: HSteamUser) -> Result<*mut c_void, String> {
+fn client_friends(
+    e: *mut c_void,
+    pipe: HSteamPipe,
+    h_user: HSteamUser,
+) -> Result<*mut c_void, String> {
     sys::verify_slot(e, friends::GETTER)?;
     // SAFETY: getter slot shaped (this, hUser, hPipe), verified in `steamclient`.
     let cf = unsafe {
-        let get: unsafe extern "C" fn(*mut c_void, HSteamUser, HSteamPipe) -> *mut c_void = slot(e, friends::GETTER);
+        let get: unsafe extern "C" fn(*mut c_void, HSteamUser, HSteamPipe) -> *mut c_void =
+            slot(e, friends::GETTER);
         get(e, h_user, pipe)
     };
     if class_name(cf).as_deref() != Some(sys::FRIENDS_CLASS) {
-        return Err("unsupported Steam build: GetIClientFriends didn't return IClientFriends".into());
+        return Err(
+            "unsupported Steam build: GetIClientFriends didn't return IClientFriends".into(),
+        );
     }
     sys::verify_vtable(cf, friends::SET_PERSONA_STATE)?;
     Ok(cf)
@@ -172,7 +188,11 @@ unsafe fn set_persona(cf: *mut c_void, state: u32) {
 fn read_persona(input: &mut impl std::io::BufRead) -> u32 {
     let mut line = String::new();
     let _ = std::io::BufRead::read_line(&mut std::io::Read::take(&mut *input, 16), &mut line);
-    line.trim().parse().ok().filter(|s| *s <= PERSONA_MAX).unwrap_or(PERSONA_ONLINE)
+    line.trim()
+        .parse()
+        .ok()
+        .filter(|s| *s <= PERSONA_MAX)
+        .unwrap_or(PERSONA_ONLINE)
 }
 
 /// The printed line that tells a parent process the host is signed in and
@@ -200,12 +220,19 @@ impl SecretCString {
         let mut secret = Self(Vec::with_capacity(MAX + 1));
         let n = std::io::BufRead::read_until(&mut input.take(MAX as u64 + 1), b'\n', &mut secret.0)
             .map_err(|e| e.to_string())?;
-        if n == 0 { return Err(format!("stdin: missing {what}")); }
-        if n > MAX { return Err(format!("{what} exceeds length limit")); }
-        let text = std::str::from_utf8(&secret.0).map_err(|_| format!("invalid UTF-8 in {what}"))?;
+        if n == 0 {
+            return Err(format!("stdin: missing {what}"));
+        }
+        if n > MAX {
+            return Err(format!("{what} exceeds length limit"));
+        }
+        let text =
+            std::str::from_utf8(&secret.0).map_err(|_| format!("invalid UTF-8 in {what}"))?;
         let start = text.len() - text.trim_start().len();
         let len = text.trim().len();
-        if text.as_bytes().contains(&0) { return Err(format!("nul byte in {what}")); }
+        if text.as_bytes().contains(&0) {
+            return Err(format!("nul byte in {what}"));
+        }
         secret.0.copy_within(start..start + len, 0);
         zeroize_slice(&mut secret.0[len..]);
         secret.0.truncate(len);
@@ -236,7 +263,10 @@ fn read_credentials(
     let account = SecretCString::read(input, "account name")?;
     let token = SecretCString::read(input, "refresh token")?;
     let id = SecretCString::read(input, "SteamID")?;
-    let steam_id = std::str::from_utf8(&id.0[..id.0.len()-1]).unwrap().parse().map_err(|_| "invalid SteamID")?;
+    let steam_id = std::str::from_utf8(&id.0[..id.0.len() - 1])
+        .unwrap()
+        .parse()
+        .map_err(|_| "invalid SteamID")?;
     Ok((account, token, steam_id))
 }
 
@@ -256,7 +286,8 @@ impl Session {
         // SAFETY: slots verified in `sign_in`; both take only `this`.
         unsafe {
             let log_off: unsafe extern "C" fn(*mut c_void) = slot(self.user, user::LOG_OFF);
-            let logged_on: unsafe extern "C" fn(*mut c_void) -> bool = slot(self.user, user::B_LOGGED_ON);
+            let logged_on: unsafe extern "C" fn(*mut c_void) -> bool =
+                slot(self.user, user::B_LOGGED_ON);
             log_off(self.user);
             for _ in 0..30 {
                 if !logged_on(self.user) {
@@ -272,7 +303,14 @@ impl Session {
 
 /// Become the global instance and sign in with the given credentials, waiting
 /// until the engine reports logged-on (or timing out).
-fn sign_in(root: &Path, account: SecretCString, mut token: SecretCString, steam_id: u64, persona: u32, forward_profiles: bool) -> Result<Session, String> {
+fn sign_in(
+    root: &Path,
+    account: SecretCString,
+    mut token: SecretCString,
+    steam_id: u64,
+    persona: u32,
+    forward_profiles: bool,
+) -> Result<Session, String> {
     let lib = Lib::open(root)?;
     if forward_profiles {
         #[cfg(all(windows, target_arch = "x86_64"))]
@@ -285,7 +323,8 @@ fn sign_in(root: &Path, account: SecretCString, mut token: SecretCString, steam_
     sys::verify_slot(e, user::GETTER)?;
     // SAFETY: getter slot shaped (this, hUser, hPipe), verified in `steamclient`.
     let cu = unsafe {
-        let get: unsafe extern "C" fn(*mut c_void, HSteamUser, HSteamPipe) -> *mut c_void = slot(e, user::GETTER);
+        let get: unsafe extern "C" fn(*mut c_void, HSteamUser, HSteamPipe) -> *mut c_void =
+            slot(e, user::GETTER);
         get(e, h_user, pipe)
     };
     if class_name(cu).as_deref() != Some(sys::USER_CLASS) {
@@ -296,7 +335,8 @@ fn sign_in(root: &Path, account: SecretCString, mut token: SecretCString, steam_
     sys::verify_vtable(cu, user::SET_LOGIN_TOKEN)?;
     // SAFETY: IClientUser vtable slots 0..=SET_LOGIN_TOKEN verified above.
     unsafe {
-        let set_token: unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) = slot(cu, user::SET_LOGIN_TOKEN);
+        let set_token: unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) =
+            slot(cu, user::SET_LOGIN_TOKEN);
         set_token(cu, token.as_ptr(), account.as_ptr());
     }
     token.zeroize();
@@ -308,8 +348,10 @@ fn sign_in(root: &Path, account: SecretCString, mut token: SecretCString, steam_
         let log_on: unsafe extern "C" fn(*mut c_void, u64) -> c_int = slot(cu, user::LOG_ON);
         eprintln!("LogOn -> EResult {}", log_on(cu, steam_id));
     }
-    let logged_on: unsafe extern "C" fn(*mut c_void) -> bool = unsafe { slot(cu, user::B_LOGGED_ON) };
-    let state: unsafe extern "C" fn(*mut c_void) -> c_int = unsafe { slot(cu, user::GET_LOGON_STATE) };
+    let logged_on: unsafe extern "C" fn(*mut c_void) -> bool =
+        unsafe { slot(cu, user::B_LOGGED_ON) };
+    let state: unsafe extern "C" fn(*mut c_void) -> c_int =
+        unsafe { slot(cu, user::GET_LOGON_STATE) };
     let mut last = -1;
     for _ in 0..120 {
         // SAFETY: as above.
@@ -328,7 +370,10 @@ fn sign_in(root: &Path, account: SecretCString, mut token: SecretCString, steam_
                     Err(e) => eprintln!("couldn't set persona state: {e}"),
                 }
             }
-            return Ok(Session { _lib: lib, user: cu });
+            return Ok(Session {
+                _lib: lib,
+                user: cu,
+            });
         }
         std::thread::sleep(std::time::Duration::from_millis(500));
     }
@@ -354,7 +399,8 @@ pub fn serve(root: &Path) -> Result<(), String> {
     let mut lines = std::io::stdin().lock();
     let (account, token, steam_id) = read_credentials(&mut lines)?;
     let persona = read_persona(&mut lines);
-    let forward_profiles = std::env::var_os("AURORA_STEAMHOST_PROFILE_FORWARDING").is_some_and(|value| value == "1");
+    let forward_profiles =
+        std::env::var_os("AURORA_STEAMHOST_PROFILE_FORWARDING").is_some_and(|value| value == "1");
     let session = sign_in(root, account, token, steam_id, persona, forward_profiles)?;
     println!("{READY}");
     use std::io::Write;
@@ -376,16 +422,23 @@ pub fn probe(root: &Path) -> Result<(), String> {
     for &i in layout::USER_GETTERS {
         sys::verify_slot(e, i)?;
         // SAFETY: lookup-only getter shaped (this, hUser, hPipe), slot verified.
-        let f: unsafe extern "C" fn(*mut c_void, HSteamUser, HSteamPipe) -> *mut c_void = unsafe { slot(e, i) };
+        let f: unsafe extern "C" fn(*mut c_void, HSteamUser, HSteamPipe) -> *mut c_void =
+            unsafe { slot(e, i) };
         let o = unsafe { f(e, user, pipe) };
-        println!("slot {i:2} (user,pipe) -> {}", class_name(o).unwrap_or_else(|| format!("{o:?}")));
+        println!(
+            "slot {i:2} (user,pipe) -> {}",
+            class_name(o).unwrap_or_else(|| format!("{o:?}"))
+        );
     }
     for &i in layout::PIPE_GETTERS {
         sys::verify_slot(e, i)?;
         // SAFETY: lookup-only getter shaped (this, hPipe), slot verified.
         let f: unsafe extern "C" fn(*mut c_void, HSteamPipe) -> *mut c_void = unsafe { slot(e, i) };
         let o = unsafe { f(e, pipe) };
-        println!("slot {i:2} (pipe)      -> {}", class_name(o).unwrap_or_else(|| format!("{o:?}")));
+        println!(
+            "slot {i:2} (pipe)      -> {}",
+            class_name(o).unwrap_or_else(|| format!("{o:?}"))
+        );
     }
     hold();
     Ok(())
@@ -395,7 +448,8 @@ pub fn client_test(root: &Path) -> Result<(), String> {
     // A game process loads the same library and connects over IPC.
     let lib = sys::for_client(root)?;
     let create_pipe: unsafe extern "C" fn() -> HSteamPipe = lib.sym("Steam_CreateSteamPipe")?;
-    let connect: unsafe extern "C" fn(HSteamPipe) -> HSteamUser = lib.sym("Steam_ConnectToGlobalUser")?;
+    let connect: unsafe extern "C" fn(HSteamPipe) -> HSteamUser =
+        lib.sym("Steam_ConnectToGlobalUser")?;
     // SAFETY: Valve's flat exports with their public Steamworks signatures.
     let pipe = unsafe { create_pipe() };
     println!("client pipe={pipe}");
@@ -404,7 +458,11 @@ pub fn client_test(root: &Path) -> Result<(), String> {
     }
     let user = unsafe { connect(pipe) };
     println!("client user={user}");
-    if user == 0 { Err("ConnectToGlobalUser refused".into()) } else { Ok(()) }
+    if user == 0 {
+        Err("ConnectToGlobalUser refused".into())
+    } else {
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -413,10 +471,20 @@ mod tests {
 
     #[test]
     fn secret_cstring_zeroizes_bytes_immediately() {
-        let mut secret = SecretCString::read(&mut &b"  eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.secret \r\n"[..], "token").unwrap();
-        assert_eq!(unsafe { std::ffi::CStr::from_ptr(secret.as_ptr()).to_str().unwrap() }, "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.secret");
+        let mut secret = SecretCString::read(
+            &mut &b"  eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.secret \r\n"[..],
+            "token",
+        )
+        .unwrap();
+        assert_eq!(
+            unsafe { std::ffi::CStr::from_ptr(secret.as_ptr()).to_str().unwrap() },
+            "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.secret"
+        );
         secret.zeroize();
-        assert!(secret.0.iter().all(|&b| b == 0), "token buffer must be completely zeroed");
+        assert!(
+            secret.0.iter().all(|&b| b == 0),
+            "token buffer must be completely zeroed"
+        );
     }
 
     #[test]

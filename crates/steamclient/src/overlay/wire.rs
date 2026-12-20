@@ -39,13 +39,28 @@ pub const MAX_MESSAGE: usize = 256 << 20;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Input {
     /// Pointer position in back-buffer pixels.
-    Move { x: f32, y: f32 },
+    Move {
+        x: f32,
+        y: f32,
+    },
     /// 0 left, 1 right, 2 middle, 3 back, 4 forward.
-    Button { button: u8, down: bool, x: f32, y: f32 },
+    Button {
+        button: u8,
+        down: bool,
+        x: f32,
+        y: f32,
+    },
     /// Wheel, in notches (120 units = 1.0); `y` up is positive.
-    Wheel { x: f32, y: f32 },
+    Wheel {
+        x: f32,
+        y: f32,
+    },
     /// Windows virtual-key code.
-    Key { vk: u32, down: bool, repeat: bool },
+    Key {
+        vk: u32,
+        down: bool,
+        repeat: bool,
+    },
     Text(String),
     /// Clipboard text for Ctrl+V.
     Paste(String),
@@ -61,17 +76,31 @@ pub const MOD_ALT: u8 = 4;
 #[derive(Debug, Clone, PartialEq)]
 pub enum FromGame {
     /// First message: who we are and the back buffer's size.
-    Hello { token: String, pid: u32, width: u32, height: u32 },
-    Resize { width: u32, height: u32 },
+    Hello {
+        token: String,
+        pid: u32,
+        width: u32,
+        height: u32,
+    },
+    Resize {
+        width: u32,
+        height: u32,
+    },
     /// Shift+Tab (or the game) opened or closed the overlay.
     Opened(bool),
-    Input { modifiers: u8, events: Vec<Input> },
+    Input {
+        modifiers: u8,
+        events: Vec<Input>,
+    },
     /// Frames the game presented in the last second.
     Fps(u32),
     /// An F12 screenshot was saved (true) or failed.
     Screenshot(bool),
     /// Begin streaming a captured RGB screenshot from `vk_overlay`.
-    ScreenshotStart { width: u32, height: u32 },
+    ScreenshotStart {
+        width: u32,
+        height: u32,
+    },
     /// Raw RGB chunk (fits under the 64 KiB post-hello cap).
     ScreenshotChunk(Vec<u8>),
     /// Finish streaming a captured RGB screenshot.
@@ -122,11 +151,22 @@ pub mod cursor {
 pub enum ToGame {
     /// What to draw from now on. Textures are applied in order, before the
     /// meshes; an empty mesh list draws nothing.
-    Frame { pixels_per_point: f32, cursor: u8, set: Vec<TexSet>, free: Vec<u64>, meshes: Vec<Mesh> },
+    Frame {
+        pixels_per_point: f32,
+        cursor: u8,
+        set: Vec<TexSet>,
+        free: Vec<u64>,
+        meshes: Vec<Mesh>,
+    },
     /// Open or close the overlay (its close button, Esc, the game asking).
     SetOpen(bool),
     /// Live hotkey configuration (modifiers bitmask MOD_* + Windows VK code).
-    Config { overlay_mods: u8, overlay_vk: u32, shot_mods: u8, shot_vk: u32 },
+    Config {
+        overlay_mods: u8,
+        overlay_vk: u32,
+        shot_mods: u8,
+        shot_vk: u32,
+    },
     /// Ask the game's hook to capture the next frame as a screenshot.
     TakeScreenshot,
 }
@@ -218,7 +258,12 @@ impl FromGame {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = W(Vec::new());
         match self {
-            FromGame::Hello { token, pid, width, height } => {
+            FromGame::Hello {
+                token,
+                pid,
+                width,
+                height,
+            } => {
                 w.u8(HELLO);
                 w.str(token);
                 w.u32(*pid);
@@ -306,8 +351,16 @@ impl FromGame {
     pub fn decode(b: &[u8]) -> io::Result<Self> {
         let mut r = R(b);
         Ok(match r.u8()? {
-            HELLO => FromGame::Hello { token: r.str()?, pid: r.u32()?, width: r.u32()?, height: r.u32()? },
-            RESIZE => FromGame::Resize { width: r.u32()?, height: r.u32()? },
+            HELLO => FromGame::Hello {
+                token: r.str()?,
+                pid: r.u32()?,
+                width: r.u32()?,
+                height: r.u32()?,
+            },
+            RESIZE => FromGame::Resize {
+                width: r.u32()?,
+                height: r.u32()?,
+            },
             OPENED => FromGame::Opened(r.u8()? != 0),
             INPUT => {
                 let modifiers = r.u8()?;
@@ -315,10 +368,25 @@ impl FromGame {
                 let mut events = Vec::with_capacity(n);
                 for _ in 0..n {
                     events.push(match r.u8()? {
-                        0 => Input::Move { x: r.f32()?, y: r.f32()? },
-                        1 => Input::Button { button: r.u8()?, down: r.u8()? != 0, x: r.f32()?, y: r.f32()? },
-                        2 => Input::Wheel { x: r.f32()?, y: r.f32()? },
-                        3 => Input::Key { vk: r.u32()?, down: r.u8()? != 0, repeat: r.u8()? != 0 },
+                        0 => Input::Move {
+                            x: r.f32()?,
+                            y: r.f32()?,
+                        },
+                        1 => Input::Button {
+                            button: r.u8()?,
+                            down: r.u8()? != 0,
+                            x: r.f32()?,
+                            y: r.f32()?,
+                        },
+                        2 => Input::Wheel {
+                            x: r.f32()?,
+                            y: r.f32()?,
+                        },
+                        3 => Input::Key {
+                            vk: r.u32()?,
+                            down: r.u8()? != 0,
+                            repeat: r.u8()? != 0,
+                        },
                         4 => Input::Text(r.str()?),
                         5 => Input::Paste(r.str()?),
                         6 => Input::Leave,
@@ -348,9 +416,17 @@ impl FromGame {
 impl ToGame {
     pub fn encode(&self) -> Vec<u8> {
         let capacity = match self {
-            ToGame::Frame { set, free, meshes, .. } => {
-                let textures: usize = set.iter().map(|t| 22 + 8 * usize::from(t.pos.is_some()) + t.rgba.len()).sum();
-                let geometry: usize = meshes.iter().map(|m| 32 + m.vertices.len() + 4 * m.indices.len()).sum();
+            ToGame::Frame {
+                set, free, meshes, ..
+            } => {
+                let textures: usize = set
+                    .iter()
+                    .map(|t| 22 + 8 * usize::from(t.pos.is_some()) + t.rgba.len())
+                    .sum();
+                let geometry: usize = meshes
+                    .iter()
+                    .map(|m| 32 + m.vertices.len() + 4 * m.indices.len())
+                    .sum();
                 18 + textures + free.len() * 8 + geometry
             }
             ToGame::SetOpen(_) => 2,
@@ -359,7 +435,13 @@ impl ToGame {
         };
         let mut w = W(Vec::with_capacity(capacity));
         match self {
-            ToGame::Frame { pixels_per_point, cursor, set, free, meshes } => {
+            ToGame::Frame {
+                pixels_per_point,
+                cursor,
+                set,
+                free,
+                meshes,
+            } => {
                 w.u8(FRAME);
                 w.f32(*pixels_per_point);
                 w.u8(*cursor);
@@ -400,7 +482,12 @@ impl ToGame {
                 w.u8(SET_OPEN);
                 w.u8(*open as u8);
             }
-            ToGame::Config { overlay_mods, overlay_vk, shot_mods, shot_vk } => {
+            ToGame::Config {
+                overlay_mods,
+                overlay_vk,
+                shot_mods,
+                shot_vk,
+            } => {
                 w.u8(CONFIG);
                 w.u8(*overlay_mods);
                 w.u32(*overlay_vk);
@@ -424,7 +511,11 @@ impl ToGame {
                 let mut set = Vec::with_capacity(n);
                 for _ in 0..n {
                     let id = r.u64()?;
-                    let pos = if r.u8()? != 0 { Some([r.u32()?, r.u32()?]) } else { None };
+                    let pos = if r.u8()? != 0 {
+                        Some([r.u32()?, r.u32()?])
+                    } else {
+                        None
+                    };
                     let size = [r.u32()?, r.u32()?];
                     let linear = r.u8()? != 0;
                     let rgba = r.bytes()?.to_vec();
@@ -435,7 +526,13 @@ impl ToGame {
                     if rgba.len() as u64 != expected {
                         return Err(bad());
                     }
-                    set.push(TexSet { id, pos, size, linear, rgba });
+                    set.push(TexSet {
+                        id,
+                        pos,
+                        size,
+                        linear,
+                        rgba,
+                    });
                 }
                 let n = r.count(8)?;
                 let mut free = Vec::with_capacity(n);
@@ -453,10 +550,24 @@ impl ToGame {
                     }
                     let k = r.count(4)?;
                     let raw = r.take(k * 4)?;
-                    let indices = raw.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect();
-                    meshes.push(Mesh { clip, texture, vertices, indices });
+                    let indices = raw
+                        .chunks_exact(4)
+                        .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
+                        .collect();
+                    meshes.push(Mesh {
+                        clip,
+                        texture,
+                        vertices,
+                        indices,
+                    });
                 }
-                ToGame::Frame { pixels_per_point, cursor, set, free, meshes }
+                ToGame::Frame {
+                    pixels_per_point,
+                    cursor,
+                    set,
+                    free,
+                    meshes,
+                }
             }
             SET_OPEN => ToGame::SetOpen(r.u8()? != 0),
             CONFIG => ToGame::Config {
@@ -497,8 +608,14 @@ pub fn read_message(r: &mut impl Read) -> io::Result<Vec<u8>> {
 mod tests {
     #[test]
     fn overlay_address_under_proton() {
-        assert_eq!(super::pipe_name(r"\\.\pipe\steaminrust-1-ab"), r"\\.\pipe\steaminrust-1-ab-overlay");
-        assert_eq!(super::pipe_name("tcp:127.0.0.1:4000/4001"), "tcp:127.0.0.1:4001");
+        assert_eq!(
+            super::pipe_name(r"\\.\pipe\steaminrust-1-ab"),
+            r"\\.\pipe\steaminrust-1-ab-overlay"
+        );
+        assert_eq!(
+            super::pipe_name("tcp:127.0.0.1:4000/4001"),
+            "tcp:127.0.0.1:4001"
+        );
         assert_eq!(super::ipc_addr("127.0.0.1:4000/4001"), "127.0.0.1:4000");
         assert_eq!(super::ipc_addr("127.0.0.1:4000"), "127.0.0.1:4000");
     }
@@ -508,12 +625,23 @@ mod tests {
     #[test]
     fn round_trips() {
         let msgs = [
-            FromGame::Hello { token: "abc".into(), pid: 7, width: 1920, height: 1080 },
-            FromGame::Resize { width: 1, height: 2 },
+            FromGame::Hello {
+                token: "abc".into(),
+                pid: 7,
+                width: 1920,
+                height: 1080,
+            },
+            FromGame::Resize {
+                width: 1,
+                height: 2,
+            },
             FromGame::Opened(true),
             FromGame::Fps(144),
             FromGame::Screenshot(true),
-            FromGame::ScreenshotStart { width: 2, height: 1 },
+            FromGame::ScreenshotStart {
+                width: 2,
+                height: 1,
+            },
             FromGame::ScreenshotChunk(vec![1, 2, 3, 4, 5, 6]),
             FromGame::ScreenshotEnd,
             FromGame::SoftCursor(true),
@@ -522,9 +650,18 @@ mod tests {
                 modifiers: MOD_SHIFT | MOD_CTRL,
                 events: vec![
                     Input::Move { x: 1.5, y: 2.5 },
-                    Input::Button { button: 1, down: true, x: 3.0, y: 4.0 },
+                    Input::Button {
+                        button: 1,
+                        down: true,
+                        x: 3.0,
+                        y: 4.0,
+                    },
                     Input::Wheel { x: 0.0, y: -1.0 },
-                    Input::Key { vk: 0x41, down: false, repeat: true },
+                    Input::Key {
+                        vk: 0x41,
+                        down: false,
+                        repeat: true,
+                    },
                     Input::Text("привет".into()),
                     Input::Paste("x".into()),
                     Input::Leave,
@@ -537,18 +674,43 @@ mod tests {
         let frame = ToGame::Frame {
             pixels_per_point: 1.25,
             cursor: cursor::TEXT,
-            set: vec![TexSet { id: 3, pos: Some([4, 5]), size: [1, 2], linear: true, rgba: vec![1; 8] }],
+            set: vec![TexSet {
+                id: 3,
+                pos: Some([4, 5]),
+                size: [1, 2],
+                linear: true,
+                rgba: vec![1; 8],
+            }],
             free: vec![9],
-            meshes: vec![Mesh { clip: [0.0, 0.0, 10.0, 10.0], texture: 3, vertices: vec![0; VERTEX_SIZE * 3], indices: vec![0, 1, 2] }],
+            meshes: vec![Mesh {
+                clip: [0.0, 0.0, 10.0, 10.0],
+                texture: 3,
+                vertices: vec![0; VERTEX_SIZE * 3],
+                indices: vec![0, 1, 2],
+            }],
         };
         assert_eq!(ToGame::decode(&frame.encode()).unwrap(), frame);
-        assert_eq!(ToGame::decode(&ToGame::SetOpen(false).encode()).unwrap(), ToGame::SetOpen(false));
-        let cfg = ToGame::Config { overlay_mods: MOD_SHIFT, overlay_vk: 0x09, shot_mods: 0, shot_vk: 0x7B };
+        assert_eq!(
+            ToGame::decode(&ToGame::SetOpen(false).encode()).unwrap(),
+            ToGame::SetOpen(false)
+        );
+        let cfg = ToGame::Config {
+            overlay_mods: MOD_SHIFT,
+            overlay_vk: 0x09,
+            shot_mods: 0,
+            shot_vk: 0x7B,
+        };
         assert_eq!(ToGame::decode(&cfg.encode()).unwrap(), cfg);
-        assert_eq!(ToGame::decode(&ToGame::TakeScreenshot.encode()).unwrap(), ToGame::TakeScreenshot);
+        assert_eq!(
+            ToGame::decode(&ToGame::TakeScreenshot.encode()).unwrap(),
+            ToGame::TakeScreenshot
+        );
         let mut pipe = Vec::new();
         write_message(&mut pipe, &frame.encode()).unwrap();
-        assert_eq!(ToGame::decode(&read_message(&mut &pipe[..]).unwrap()).unwrap(), frame);
+        assert_eq!(
+            ToGame::decode(&read_message(&mut &pipe[..]).unwrap()).unwrap(),
+            frame
+        );
     }
 
     #[test]

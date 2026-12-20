@@ -5,7 +5,10 @@
 //! without installing an egui `file://` image loader.
 
 use client::ingame::LocalScreenshot;
-use egui::{Align, Color32, CornerRadius, Layout, Margin, Rect, Sense, Stroke, TextureHandle, TextureOptions, Ui, vec2};
+use egui::{
+    Align, Color32, CornerRadius, Layout, Margin, Rect, Sense, Stroke, TextureHandle,
+    TextureOptions, Ui, vec2,
+};
 use extensions::{Ctx, Extension, Manifest, PageSpec};
 use i18n::t;
 use model::AppId;
@@ -36,8 +39,14 @@ struct ShotEntry {
 }
 
 enum DecodeResult {
-    Thumb { key: PathBuf, image: Result<egui::ColorImage, String> },
-    Full { key: PathBuf, image: Result<egui::ColorImage, String> },
+    Thumb {
+        key: PathBuf,
+        image: Result<egui::ColorImage, String>,
+    },
+    Full {
+        key: PathBuf,
+        image: Result<egui::ColorImage, String>,
+    },
 }
 
 pub struct Screenshots {
@@ -93,7 +102,11 @@ impl Screenshots {
             }
         }
         if !ctx.local.steam_root.as_os_str().is_empty() {
-            for (app_id, s) in scan_steam_userdata_screenshots(&ctx.local.steam_root, ctx.state.steam_id, &ctx.local.accounts) {
+            for (app_id, s) in scan_steam_userdata_screenshots(
+                &ctx.local.steam_root,
+                ctx.state.steam_id,
+                &ctx.local.accounts,
+            ) {
                 if seen.insert(s.path.clone()) {
                     all.push(ShotEntry {
                         app_id,
@@ -109,7 +122,10 @@ impl Screenshots {
         self.shots = all;
     }
 
-    fn decode_image_capped(path: &Path, max_thumb: Option<(u32, u32)>) -> Result<egui::ColorImage, String> {
+    fn decode_image_capped(
+        path: &Path,
+        max_thumb: Option<(u32, u32)>,
+    ) -> Result<egui::ColorImage, String> {
         let meta = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
         if meta.file_type().is_symlink() || !meta.is_file() {
             return Err("Refused non-regular file or symlink".into());
@@ -132,7 +148,10 @@ impl Screenshots {
         }
         let rgba = img.to_rgba8();
         let size = [rgba.width() as usize, rgba.height() as usize];
-        Ok(egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()))
+        Ok(egui::ColorImage::from_rgba_unmultiplied(
+            size,
+            rgba.as_raw(),
+        ))
     }
 
     fn request_thumb(&mut self, key: &Path, src: &Path) {
@@ -145,7 +164,10 @@ impl Screenshots {
         let egui_ctx = self.ctx.clone();
         self.rt.spawn_blocking(move || {
             let image = Self::decode_image_capped(&src_owned, Some((420, 260)));
-            let _ = tx.send(DecodeResult::Thumb { key: key_owned, image });
+            let _ = tx.send(DecodeResult::Thumb {
+                key: key_owned,
+                image,
+            });
             egui_ctx.request_repaint();
         });
     }
@@ -158,7 +180,10 @@ impl Screenshots {
         let egui_ctx = self.ctx.clone();
         self.rt.spawn_blocking(move || {
             let image = Self::decode_image_capped(&key_owned, Some((1920, 1200)));
-            let _ = tx.send(DecodeResult::Full { key: key_owned, image });
+            let _ = tx.send(DecodeResult::Full {
+                key: key_owned,
+                image,
+            });
             egui_ctx.request_repaint();
         });
     }
@@ -170,7 +195,11 @@ impl Screenshots {
                     self.in_flight.remove(&key);
                     match image {
                         Ok(ci) => {
-                            let h = egui_ctx.load_texture(format!("shot-thumb:{}", key.display()), ci, TextureOptions::LINEAR);
+                            let h = egui_ctx.load_texture(
+                                format!("shot-thumb:{}", key.display()),
+                                ci,
+                                TextureOptions::LINEAR,
+                            );
                             self.thumbs.insert(key, Some(h));
                         }
                         Err(_) => {
@@ -182,7 +211,11 @@ impl Screenshots {
                     if self.viewer.as_ref() == Some(&key) {
                         match image {
                             Ok(ci) => {
-                                let h = egui_ctx.load_texture(format!("shot-full:{}", key.display()), ci, TextureOptions::LINEAR);
+                                let h = egui_ctx.load_texture(
+                                    format!("shot-full:{}", key.display()),
+                                    ci,
+                                    TextureOptions::LINEAR,
+                                );
                                 self.viewer_tex = Some((key, h));
                                 self.viewer_err = None;
                             }
@@ -214,14 +247,26 @@ fn scan_steam_userdata_screenshots(
     }
     let mut out = Vec::new();
     for acct in account_ids {
-        let remote = steam_root.join("userdata").join(acct.to_string()).join("760").join("remote");
-        let Ok(app_dirs) = std::fs::read_dir(&remote) else { continue };
+        let remote = steam_root
+            .join("userdata")
+            .join(acct.to_string())
+            .join("760")
+            .join("remote");
+        let Ok(app_dirs) = std::fs::read_dir(&remote) else {
+            continue;
+        };
         for app_entry in app_dirs.flatten() {
-            let Ok(ft) = app_entry.file_type() else { continue };
+            let Ok(ft) = app_entry.file_type() else {
+                continue;
+            };
             if ft.is_symlink() || !ft.is_dir() {
                 continue;
             }
-            let Some(app_id) = app_entry.file_name().to_str().and_then(|s| s.parse::<AppId>().ok()) else {
+            let Some(app_id) = app_entry
+                .file_name()
+                .to_str()
+                .and_then(|s| s.parse::<AppId>().ok())
+            else {
                 continue;
             };
             let shot_dir = app_entry.path().join("screenshots");
@@ -232,25 +277,50 @@ fn scan_steam_userdata_screenshots(
             } else {
                 continue;
             }
-            let Ok(files) = std::fs::read_dir(&shot_dir) else { continue };
+            let Ok(files) = std::fs::read_dir(&shot_dir) else {
+                continue;
+            };
             for f in files.flatten() {
                 let p = f.path();
-                let Ok(m) = std::fs::symlink_metadata(&p) else { continue };
+                let Ok(m) = std::fs::symlink_metadata(&p) else {
+                    continue;
+                };
                 if m.file_type().is_symlink() || !m.is_file() {
                     continue;
                 }
-                let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+                let ext = p
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
                 if !matches!(ext.as_str(), "jpg" | "jpeg" | "png") {
                     continue;
                 }
-                let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                let name = p
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned();
                 let thumb_cand = shot_dir.join("thumbnails").join(&name);
                 let thumb = std::fs::symlink_metadata(&thumb_cand)
                     .ok()
                     .is_some_and(|tm| !tm.file_type().is_symlink() && tm.is_file())
                     .then_some(thumb_cand);
-                let modified = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
-                out.push((app_id, LocalScreenshot { path: p, thumb, name, modified }));
+                let modified = m
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                out.push((
+                    app_id,
+                    LocalScreenshot {
+                        path: p,
+                        thumb,
+                        name,
+                        modified,
+                    },
+                ));
             }
         }
     }
@@ -270,7 +340,11 @@ impl Extension for Screenshots {
     }
 
     fn pages(&self) -> Vec<PageSpec> {
-        vec![PageSpec::new("screenshots", "Screenshots", icons::CAMERA).hidden().order(68)]
+        vec![
+            PageSpec::new("screenshots", "Screenshots", icons::CAMERA)
+                .hidden()
+                .order(68),
+        ]
     }
 
     fn on_navigate(&mut self, _page: &str, arg: Option<&str>) {
@@ -289,157 +363,291 @@ impl Extension for Screenshots {
         let mut delete_shot: Option<PathBuf> = None;
         let mut reload_now = false;
 
-        egui::Frame::new().inner_margin(Margin::same(22)).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(w::text_bold(format!("{}  {}", icons::CAMERA, t!("Screenshots")), 20.0, t.text));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if w::button(ui, &t, Some(icons::REFRESH), t!("Refresh"), w::Kind::Primary, w::Size::Sm).clicked() {
-                        reload_now = true;
-                    }
+        egui::Frame::new()
+            .inner_margin(Margin::same(22))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(w::text_bold(
+                        format!("{}  {}", icons::CAMERA, t!("Screenshots")),
+                        20.0,
+                        t.text,
+                    ));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if w::button(
+                            ui,
+                            &t,
+                            Some(icons::REFRESH),
+                            t!("Refresh"),
+                            w::Kind::Primary,
+                            w::Size::Sm,
+                        )
+                        .clicked()
+                        {
+                            reload_now = true;
+                        }
+                    });
                 });
-            });
-            ui.add_space(10.0);
+                ui.add_space(10.0);
 
-            let mut app_counts: BTreeMap<AppId, usize> = BTreeMap::new();
-            for s in &self.shots {
-                *app_counts.entry(s.app_id).or_insert(0) += 1;
-            }
-            ui.horizontal(|ui| {
-                let selected_label = self
-                    .filter_app
-                    .map(|id| {
-                        ctx.state
-                            .app_name(id)
-                            .map(String::from)
-                            .unwrap_or_else(|| format!("App {id}"))
-                    })
-                    .unwrap_or_else(|| t!("All games").to_string());
-                w::dropdown(ui, &t, &selected_label, Some(240.0), |ui| {
-                    if w::menu_row(ui, &t, if self.filter_app.is_none() { icons::CHECK } else { "" }, t!("All games"), self.filter_app.is_none()).clicked() {
-                        self.filter_app = None;
-                        ui.close();
-                    }
-                    for (app_id, count) in app_counts {
-                        let name = ctx
-                            .state
-                            .app_name(app_id)
-                            .map(String::from)
-                            .unwrap_or_else(|| format!("App {app_id}"));
-                        let on = self.filter_app == Some(app_id);
-                        if w::menu_row(ui, &t, if on { icons::CHECK } else { "" }, &format!("{name} ({count})"), on).clicked() {
-                            self.filter_app = Some(app_id);
+                let mut app_counts: BTreeMap<AppId, usize> = BTreeMap::new();
+                for s in &self.shots {
+                    *app_counts.entry(s.app_id).or_insert(0) += 1;
+                }
+                ui.horizontal(|ui| {
+                    let selected_label = self
+                        .filter_app
+                        .map(|id| {
+                            ctx.state
+                                .app_name(id)
+                                .map(String::from)
+                                .unwrap_or_else(|| format!("App {id}"))
+                        })
+                        .unwrap_or_else(|| t!("All games").to_string());
+                    w::dropdown(ui, &t, &selected_label, Some(240.0), |ui| {
+                        if w::menu_row(
+                            ui,
+                            &t,
+                            if self.filter_app.is_none() {
+                                icons::CHECK
+                            } else {
+                                ""
+                            },
+                            t!("All games"),
+                            self.filter_app.is_none(),
+                        )
+                        .clicked()
+                        {
+                            self.filter_app = None;
                             ui.close();
                         }
-                    }
-                });
-                ui.add_space(8.0);
-                if w::chip(ui, &t, t!("Newest"), self.sort == ShotSort::Newest).clicked() {
-                    self.sort = ShotSort::Newest;
-                }
-                if w::chip(ui, &t, t!("Oldest"), self.sort == ShotSort::Oldest).clicked() {
-                    self.sort = ShotSort::Oldest;
-                }
-                if w::chip(ui, &t, t!("Name"), self.sort == ShotSort::Name).clicked() {
-                    self.sort = ShotSort::Name;
-                }
-            });
-            ui.add_space(12.0);
-
-            let mut visible: Vec<ShotEntry> = self
-                .shots
-                .iter()
-                .filter(|s| self.filter_app.is_none_or(|id| id == s.app_id))
-                .cloned()
-                .collect();
-            match self.sort {
-                ShotSort::Newest => visible.sort_by(|a, b| b.modified.cmp(&a.modified).then_with(|| b.name.cmp(&a.name))),
-                ShotSort::Oldest => visible.sort_by(|a, b| a.modified.cmp(&b.modified).then_with(|| a.name.cmp(&b.name))),
-                ShotSort::Name => visible.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase())),
-            }
-
-            if visible.is_empty() {
-                w::empty(ui, &t, icons::CAMERA, t!("No screenshots yet"), t!("Take screenshots in-game with F12 or from the Shift+Tab overlay."));
-                return;
-            }
-
-            let cols = ((ui.available_width() + 12.0) / 252.0).floor().max(1.0) as usize;
-            let card_w = ((ui.available_width() - 12.0 * (cols as f32 - 1.0)) / cols as f32).clamp(180.0, 280.0);
-            let img_h = (card_w * 9.0 / 16.0).round();
-            let row_h_id = egui::Id::unique(("shots-row-h", cols, img_h.to_bits()));
-            let row_h = ui.ctx().data(|d| d.get_temp::<f32>(row_h_id)).unwrap_or(img_h + 76.0);
-
-            egui::ScrollArea::vertical().id_salt("shots-grid").auto_shrink([false, false]).show(ui, |ui| {
-                for row in visible.chunks(cols) {
-                    if w::skip_offscreen_row(ui, row_h) {
-                        ui.add_space(12.0);
-                        continue;
-                    }
-                    let row_resp = ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 12.0;
-                        for shot in row {
-                            let src = shot.thumb.as_deref().unwrap_or(&shot.path);
-                            self.request_thumb(&shot.path, src);
-                            let game_name = ctx
+                        for (app_id, count) in app_counts {
+                            let name = ctx
                                 .state
-                                .app_name(shot.app_id)
+                                .app_name(app_id)
                                 .map(String::from)
-                                .unwrap_or_else(|| format!("App {}", shot.app_id));
-                            let frame_resp = egui::Frame::new()
-                                .fill(t.surface)
-                                .stroke(if t.widget_style == ui::WidgetStyle::Adwaita { Stroke::NONE } else { Stroke::new(1.0, t.border) })
-                                .corner_radius(t.corner_small())
-                                .inner_margin(Margin::same(8))
-                                .show(ui, |ui| {
-                                    ui.set_width(card_w - 16.0);
-                                    let (img_rect, img_resp) = ui.allocate_exact_size(vec2(card_w - 16.0, img_h), Sense::click());
-                                    match self.thumbs.get(&shot.path).and_then(|o| o.as_ref()) {
-                                        Some(tex) => {
-                                            ui.painter().rect_filled(img_rect, CornerRadius::same(4), t.raised);
-                                            let ts = tex.size_vec2();
-                                            let scale = (img_rect.width() / ts.x.max(1.0)).min(img_rect.height() / ts.y.max(1.0)).min(1.0);
-                                            let dst = Rect::from_center_size(img_rect.center(), ts * scale);
-                                            ui.painter().image(
-                                                tex.id(),
-                                                dst,
-                                                Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                                                Color32::WHITE,
-                                            );
-                                        }
-                                        None => {
-                                            w::skeleton(ui, &t, img_rect, CornerRadius::same(4));
-                                        }
-                                    }
-                                    if img_resp.on_hover_cursor(egui::CursorIcon::ZoomIn).clicked() {
-                                        open_shot = Some(shot.path.clone());
-                                    }
-                                    ui.add_space(6.0);
-                                    ui.add(egui::Label::new(w::text_semibold(&game_name, 13.0, t.text)).truncate());
-                                    ui.horizontal(|ui| {
-                                        let when = if shot.modified > 0 { ui::date(shot.modified) } else { shot.name.clone() };
-                                        ui.add(egui::Label::new(w::text(when, 11.5, t.text_dim)).truncate());
-                                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                            if !shot.from_steam_userdata && w::icon_button(ui, &t, icons::TRASH, t!("Delete"), false, 0).clicked() {
-                                                delete_shot = Some(shot.path.clone());
-                                            }
-                                            if w::icon_button(ui, &t, icons::FOLDER, t!("Open folder"), false, 0).clicked() {
-                                                if let Some(dir) = shot.path.parent() {
-                                                    let _ = open::that_detached(dir);
-                                                }
-                                            }
-                                        });
-                                    });
-                                })
-                                .response;
-                            if frame_resp.hovered() && t.widget_style != ui::WidgetStyle::Adwaita {
-                                ui.painter().rect_stroke(frame_resp.rect, t.corner_small(), Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
+                                .unwrap_or_else(|| format!("App {app_id}"));
+                            let on = self.filter_app == Some(app_id);
+                            if w::menu_row(
+                                ui,
+                                &t,
+                                if on { icons::CHECK } else { "" },
+                                &format!("{name} ({count})"),
+                                on,
+                            )
+                            .clicked()
+                            {
+                                self.filter_app = Some(app_id);
+                                ui.close();
                             }
                         }
                     });
-                    ui.ctx().data_mut(|d| d.insert_temp(row_h_id, row_resp.response.rect.height()));
-                    ui.add_space(12.0);
+                    ui.add_space(8.0);
+                    if w::chip(ui, &t, t!("Newest"), self.sort == ShotSort::Newest).clicked() {
+                        self.sort = ShotSort::Newest;
+                    }
+                    if w::chip(ui, &t, t!("Oldest"), self.sort == ShotSort::Oldest).clicked() {
+                        self.sort = ShotSort::Oldest;
+                    }
+                    if w::chip(ui, &t, t!("Name"), self.sort == ShotSort::Name).clicked() {
+                        self.sort = ShotSort::Name;
+                    }
+                });
+                ui.add_space(12.0);
+
+                let mut visible: Vec<ShotEntry> = self
+                    .shots
+                    .iter()
+                    .filter(|s| self.filter_app.is_none_or(|id| id == s.app_id))
+                    .cloned()
+                    .collect();
+                match self.sort {
+                    ShotSort::Newest => visible.sort_by(|a, b| {
+                        b.modified
+                            .cmp(&a.modified)
+                            .then_with(|| b.name.cmp(&a.name))
+                    }),
+                    ShotSort::Oldest => visible.sort_by(|a, b| {
+                        a.modified
+                            .cmp(&b.modified)
+                            .then_with(|| a.name.cmp(&b.name))
+                    }),
+                    ShotSort::Name => {
+                        visible.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+                    }
                 }
+
+                if visible.is_empty() {
+                    w::empty(
+                        ui,
+                        &t,
+                        icons::CAMERA,
+                        t!("No screenshots yet"),
+                        t!("Take screenshots in-game with F12 or from the Shift+Tab overlay."),
+                    );
+                    return;
+                }
+
+                let cols = ((ui.available_width() + 12.0) / 252.0).floor().max(1.0) as usize;
+                let card_w = ((ui.available_width() - 12.0 * (cols as f32 - 1.0)) / cols as f32)
+                    .clamp(180.0, 280.0);
+                let img_h = (card_w * 9.0 / 16.0).round();
+                let row_h_id = egui::Id::unique(("shots-row-h", cols, img_h.to_bits()));
+                let row_h = ui
+                    .ctx()
+                    .data(|d| d.get_temp::<f32>(row_h_id))
+                    .unwrap_or(img_h + 76.0);
+
+                egui::ScrollArea::vertical()
+                    .id_salt("shots-grid")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        for row in visible.chunks(cols) {
+                            if w::skip_offscreen_row(ui, row_h) {
+                                ui.add_space(12.0);
+                                continue;
+                            }
+                            let row_resp = ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 12.0;
+                                for shot in row {
+                                    let src = shot.thumb.as_deref().unwrap_or(&shot.path);
+                                    self.request_thumb(&shot.path, src);
+                                    let game_name = ctx
+                                        .state
+                                        .app_name(shot.app_id)
+                                        .map(String::from)
+                                        .unwrap_or_else(|| format!("App {}", shot.app_id));
+                                    let frame_resp = egui::Frame::new()
+                                        .fill(t.surface)
+                                        .stroke(if t.widget_style == ui::WidgetStyle::Adwaita {
+                                            Stroke::NONE
+                                        } else {
+                                            Stroke::new(1.0, t.border)
+                                        })
+                                        .corner_radius(t.corner_small())
+                                        .inner_margin(Margin::same(8))
+                                        .show(ui, |ui| {
+                                            ui.set_width(card_w - 16.0);
+                                            let (img_rect, img_resp) = ui.allocate_exact_size(
+                                                vec2(card_w - 16.0, img_h),
+                                                Sense::click(),
+                                            );
+                                            match self
+                                                .thumbs
+                                                .get(&shot.path)
+                                                .and_then(|o| o.as_ref())
+                                            {
+                                                Some(tex) => {
+                                                    ui.painter().rect_filled(
+                                                        img_rect,
+                                                        CornerRadius::same(4),
+                                                        t.raised,
+                                                    );
+                                                    let ts = tex.size_vec2();
+                                                    let scale = (img_rect.width() / ts.x.max(1.0))
+                                                        .min(img_rect.height() / ts.y.max(1.0))
+                                                        .min(1.0);
+                                                    let dst = Rect::from_center_size(
+                                                        img_rect.center(),
+                                                        ts * scale,
+                                                    );
+                                                    ui.painter().image(
+                                                        tex.id(),
+                                                        dst,
+                                                        Rect::from_min_max(
+                                                            egui::pos2(0.0, 0.0),
+                                                            egui::pos2(1.0, 1.0),
+                                                        ),
+                                                        Color32::WHITE,
+                                                    );
+                                                }
+                                                None => {
+                                                    w::skeleton(
+                                                        ui,
+                                                        &t,
+                                                        img_rect,
+                                                        CornerRadius::same(4),
+                                                    );
+                                                }
+                                            }
+                                            if img_resp
+                                                .on_hover_cursor(egui::CursorIcon::ZoomIn)
+                                                .clicked()
+                                            {
+                                                open_shot = Some(shot.path.clone());
+                                            }
+                                            ui.add_space(6.0);
+                                            ui.add(
+                                                egui::Label::new(w::text_semibold(
+                                                    &game_name, 13.0, t.text,
+                                                ))
+                                                .truncate(),
+                                            );
+                                            ui.horizontal(|ui| {
+                                                let when = if shot.modified > 0 {
+                                                    ui::date(shot.modified)
+                                                } else {
+                                                    shot.name.clone()
+                                                };
+                                                ui.add(
+                                                    egui::Label::new(w::text(
+                                                        when, 11.5, t.text_dim,
+                                                    ))
+                                                    .truncate(),
+                                                );
+                                                ui.with_layout(
+                                                    Layout::right_to_left(Align::Center),
+                                                    |ui| {
+                                                        if !shot.from_steam_userdata
+                                                            && w::icon_button(
+                                                                ui,
+                                                                &t,
+                                                                icons::TRASH,
+                                                                t!("Delete"),
+                                                                false,
+                                                                0,
+                                                            )
+                                                            .clicked()
+                                                        {
+                                                            delete_shot = Some(shot.path.clone());
+                                                        }
+                                                        if w::icon_button(
+                                                            ui,
+                                                            &t,
+                                                            icons::FOLDER,
+                                                            t!("Open folder"),
+                                                            false,
+                                                            0,
+                                                        )
+                                                        .clicked()
+                                                        {
+                                                            if let Some(dir) = shot.path.parent() {
+                                                                let _ = open::that_detached(dir);
+                                                            }
+                                                        }
+                                                    },
+                                                );
+                                            });
+                                        })
+                                        .response;
+                                    if frame_resp.hovered()
+                                        && t.widget_style != ui::WidgetStyle::Adwaita
+                                    {
+                                        ui.painter().rect_stroke(
+                                            frame_resp.rect,
+                                            t.corner_small(),
+                                            Stroke::new(1.5, t.accent),
+                                            egui::StrokeKind::Inside,
+                                        );
+                                    }
+                                }
+                            });
+                            ui.ctx().data_mut(|d| {
+                                d.insert_temp(row_h_id, row_resp.response.rect.height())
+                            });
+                            ui.add_space(12.0);
+                        }
+                    });
             });
-        });
 
         if reload_now {
             self.thumbs.clear();
@@ -465,49 +673,94 @@ impl Extension for Screenshots {
         // Lightbox preview modal
         if let Some(view_path) = self.viewer.clone() {
             let mut close = ui.input(|i| i.key_pressed(egui::Key::Escape));
-            ui::widgets::modal(ui.ctx(), egui::Id::unique("screenshot-viewer-modal")).show(ui.ctx(), |ui| {
-                ui.set_width(820.0);
-                ui.horizontal(|ui| {
-                    let name = view_path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-                    ui.label(w::text_semibold(name, 14.5, t.text));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if w::button(ui, &t, Some(icons::X), t!("Close"), w::Kind::Secondary, w::Size::Sm).clicked() {
-                            close = true;
+            ui::widgets::modal(ui.ctx(), egui::Id::unique("screenshot-viewer-modal")).show(
+                ui.ctx(),
+                |ui| {
+                    ui.set_width(820.0);
+                    ui.horizontal(|ui| {
+                        let name = view_path
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .into_owned();
+                        ui.label(w::text_semibold(name, 14.5, t.text));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if w::button(
+                                ui,
+                                &t,
+                                Some(icons::X),
+                                t!("Close"),
+                                w::Kind::Secondary,
+                                w::Size::Sm,
+                            )
+                            .clicked()
+                            {
+                                close = true;
+                            }
+                            if w::button(
+                                ui,
+                                &t,
+                                Some(icons::COPY),
+                                t!("Copy path"),
+                                w::Kind::Secondary,
+                                w::Size::Sm,
+                            )
+                            .clicked()
+                            {
+                                ui.ctx().copy_text(view_path.display().to_string());
+                            }
+                            if w::button(
+                                ui,
+                                &t,
+                                Some(icons::FOLDER),
+                                t!("Open folder"),
+                                w::Kind::Primary,
+                                w::Size::Sm,
+                            )
+                            .clicked()
+                            {
+                                if let Some(dir) = view_path.parent() {
+                                    let _ = open::that_detached(dir);
+                                }
+                            }
+                        });
+                    });
+                    ui.add_space(8.0);
+                    let (rect, _) = ui.allocate_exact_size(vec2(820.0, 480.0), Sense::hover());
+                    match &self.viewer_tex {
+                        Some((p, tex)) if *p == view_path => {
+                            let ts = tex.size_vec2();
+                            let scale = (rect.width() / ts.x.max(1.0))
+                                .min(rect.height() / ts.y.max(1.0))
+                                .min(1.0);
+                            let sz = ts * scale;
+                            let dst = Rect::from_center_size(rect.center(), sz);
+                            ui.painter().image(
+                                tex.id(),
+                                dst,
+                                Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                                Color32::WHITE,
+                            );
                         }
-                        if w::button(ui, &t, Some(icons::COPY), t!("Copy path"), w::Kind::Secondary, w::Size::Sm).clicked() {
-                            ui.ctx().copy_text(view_path.display().to_string());
-                        }
-                        if w::button(ui, &t, Some(icons::FOLDER), t!("Open folder"), w::Kind::Primary, w::Size::Sm).clicked() {
-                            if let Some(dir) = view_path.parent() {
-                                let _ = open::that_detached(dir);
+                        _ => {
+                            if let Some(err) = &self.viewer_err {
+                                ui.painter().text(
+                                    rect.center(),
+                                    egui::Align2::CENTER_CENTER,
+                                    err,
+                                    w::font(13.0),
+                                    t.danger,
+                                );
+                            } else {
+                                ui.put(
+                                    Rect::from_center_size(rect.center(), vec2(32.0, 32.0)),
+                                    egui::Spinner::new().size(28.0).color(t.accent),
+                                );
                             }
                         }
-                    });
-                });
-                ui.add_space(8.0);
-                let (rect, _) = ui.allocate_exact_size(vec2(820.0, 480.0), Sense::hover());
-                match &self.viewer_tex {
-                    Some((p, tex)) if *p == view_path => {
-                        let ts = tex.size_vec2();
-                        let scale = (rect.width() / ts.x.max(1.0)).min(rect.height() / ts.y.max(1.0)).min(1.0);
-                        let sz = ts * scale;
-                        let dst = Rect::from_center_size(rect.center(), sz);
-                        ui.painter().image(
-                            tex.id(),
-                            dst,
-                            Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                            Color32::WHITE,
-                        );
                     }
-                    _ => {
-                        if let Some(err) = &self.viewer_err {
-                            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, err, w::font(13.0), t.danger);
-                        } else {
-                            ui.put(Rect::from_center_size(rect.center(), vec2(32.0, 32.0)), egui::Spinner::new().size(28.0).color(t.accent));
-                        }
-                    }
-                }
-            });
+                },
+            );
             if close {
                 self.viewer = None;
                 self.viewer_tex = None;

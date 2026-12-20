@@ -38,7 +38,10 @@ const CONSENT: Duration = Duration::from_secs(2);
 
 pub fn base64_30bits(n: u32) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    [24, 18, 12, 6, 0].iter().map(|s| T[(n >> s & 63) as usize] as char).collect()
+    [24, 18, 12, 6, 0]
+        .iter()
+        .map(|s| T[(n >> s & 63) as usize] as char)
+        .collect()
 }
 
 // ---------------------------------------------------------------- STUN
@@ -56,7 +59,11 @@ pub fn is_stun(d: &[u8]) -> bool {
 
 impl Stun {
     pub fn new(kind: u16) -> Self {
-        Stun { kind, txid: super::crypto::random(), attrs: Vec::new() }
+        Stun {
+            kind,
+            txid: super::crypto::random(),
+            attrs: Vec::new(),
+        }
     }
 
     pub fn attr(&self, k: u16) -> Option<&[u8]> {
@@ -78,7 +85,11 @@ impl Stun {
             attrs.push((k, body.get(at + 4..at + 4 + l)?.to_vec()));
             at += 4 + l.div_ceil(4) * 4;
         }
-        Some(Stun { kind, txid: d[8..20].try_into().unwrap(), attrs })
+        Some(Stun {
+            kind,
+            txid: d[8..20].try_into().unwrap(),
+            attrs,
+        })
     }
 
     fn header(&self, len: usize) -> Vec<u8> {
@@ -120,13 +131,20 @@ impl Stun {
 
 /// Checks MESSAGE-INTEGRITY in raw message `d` with `key`.
 pub fn integrity_ok(d: &[u8], key: &[u8]) -> bool {
-    let Some(len) = d.get(2..4).map(|l| u16::from_be_bytes([l[0], l[1]]) as usize) else { return false };
+    let Some(len) = d
+        .get(2..4)
+        .map(|l| u16::from_be_bytes([l[0], l[1]]) as usize)
+    else {
+        return false;
+    };
     let mut at = 20;
     while at + 4 <= 20 + len && at + 4 <= d.len() {
         let k = u16::from_be_bytes([d[at], d[at + 1]]);
         let l = u16::from_be_bytes([d[at + 2], d[at + 3]]) as usize;
         if k == A_INTEGRITY {
-            let Some(mac) = d.get(at + 4..at + 24) else { return false };
+            let Some(mac) = d.get(at + 4..at + 24) else {
+                return false;
+            };
             let mut m = d[..at].to_vec();
             let fake = (at + 24 - 20) as u16;
             m[2..4].copy_from_slice(&fake.to_be_bytes());
@@ -140,7 +158,9 @@ pub fn integrity_ok(d: &[u8], key: &[u8]) -> bool {
 }
 
 pub fn xor_address(a: SocketAddr) -> Vec<u8> {
-    let SocketAddr::V4(a) = a else { return Vec::new() };
+    let SocketAddr::V4(a) = a else {
+        return Vec::new();
+    };
     let port = a.port() ^ 0x2112;
     let ip = u32::from(*a.ip()) ^ u32::from_be_bytes(COOKIE);
     let mut v = vec![0, 1];
@@ -156,7 +176,10 @@ pub fn mapped_address(m: &Stun) -> Option<SocketAddr> {
         return Some(SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::from(ip), port)));
     }
     let v = m.attr(A_MAPPED).filter(|v| v.len() >= 8 && v[1] == 1)?;
-    Some(SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::new(v[4], v[5], v[6], v[7]), u16::from_be_bytes([v[2], v[3]]))))
+    Some(SocketAddr::V4(SocketAddrV4::new(
+        Ipv4Addr::new(v[4], v[5], v[6], v[7]),
+        u16::from_be_bytes([v[2], v[3]]),
+    )))
 }
 
 /// A plain binding request to a STUN server (our public address).
@@ -200,7 +223,12 @@ pub fn priority(kind: Kind, local_pref: u32) -> u32 {
 impl Candidate {
     pub fn new(addr: SocketAddr, kind: Kind) -> Self {
         let foundation = crc32fast::hash(format!("{kind:?}{}", addr.ip()).as_bytes());
-        Candidate { addr, kind, priority: priority(kind, 65535), foundation }
+        Candidate {
+            addr,
+            kind,
+            priority: priority(kind, 65535),
+            foundation,
+        }
     }
 
     /// The SDP line Steam's ICE parses.
@@ -211,7 +239,14 @@ impl Candidate {
             Kind::Prflx => "prflx",
             Kind::Relay => "relay",
         };
-        format!("candidate:{} 0 udp {} {} {} typ {} generation 0", self.foundation, self.priority, self.addr.ip(), self.addr.port(), typ)
+        format!(
+            "candidate:{} 0 udp {} {} {} typ {} generation 0",
+            self.foundation,
+            self.priority,
+            self.addr.ip(),
+            self.addr.port(),
+            typ
+        )
     }
 
     /// An SDP candidate line; only UDP IPv4 ones are useful to us.
@@ -233,7 +268,12 @@ impl Candidate {
             "relay" => Kind::Relay,
             _ => return None,
         };
-        Some(Candidate { addr: SocketAddr::new(ip, f[5].parse().ok()?), kind, priority: f[3].parse().ok()?, foundation: f[0].parse().unwrap_or(0) })
+        Some(Candidate {
+            addr: SocketAddr::new(ip, f[5].parse().ok()?),
+            kind,
+            priority: f[3].parse().ok()?,
+            foundation: f[0].parse().unwrap_or(0),
+        })
     }
 }
 
@@ -289,21 +329,41 @@ impl Agent {
             p.priority = p.priority.max(c.priority);
             return;
         }
-        self.pairs.push(Pair { remote: c.addr, priority: c.priority, txid: None, last_sent: None, tries: 0, ok: false, heard: false });
+        self.pairs.push(Pair {
+            remote: c.addr,
+            priority: c.priority,
+            txid: None,
+            last_sent: None,
+            tries: 0,
+            ok: false,
+            heard: false,
+        });
         self.pairs.sort_by_key(|p| std::cmp::Reverse(p.priority));
     }
 
     fn check(&self, txid: [u8; 12]) -> Option<Vec<u8>> {
         let pwd = self.remote_pwd.as_ref()?;
-        let mut m = Stun { kind: BINDING_REQUEST, txid, attrs: Vec::new() };
-        m.attrs.push((A_USERNAME, format!("{}:{}", self.remote_ufrag, self.local_ufrag).into_bytes()));
-        m.attrs.push((A_PRIORITY, priority(Kind::Prflx, 65535).to_be_bytes().to_vec()));
+        let mut m = Stun {
+            kind: BINDING_REQUEST,
+            txid,
+            attrs: Vec::new(),
+        };
+        m.attrs.push((
+            A_USERNAME,
+            format!("{}:{}", self.remote_ufrag, self.local_ufrag).into_bytes(),
+        ));
+        m.attrs.push((
+            A_PRIORITY,
+            priority(Kind::Prflx, 65535).to_be_bytes().to_vec(),
+        ));
         if self.controlling {
-            m.attrs.push((A_CONTROLLING, self.tiebreaker.to_be_bytes().to_vec()));
+            m.attrs
+                .push((A_CONTROLLING, self.tiebreaker.to_be_bytes().to_vec()));
             // Aggressive nomination: every check nominates.
             m.attrs.push((A_USE_CANDIDATE, Vec::new()));
         } else {
-            m.attrs.push((A_CONTROLLED, self.tiebreaker.to_be_bytes().to_vec()));
+            m.attrs
+                .push((A_CONTROLLED, self.tiebreaker.to_be_bytes().to_vec()));
         }
         Some(m.encode(Some(pwd.as_bytes())))
     }
@@ -311,7 +371,11 @@ impl Agent {
     /// Checks to send now: (to, bytes).
     pub fn poll(&mut self, now: Instant) -> Vec<(SocketAddr, Vec<u8>)> {
         let mut out = Vec::new();
-        if self.remote_pwd.is_none() || self.last_check.is_some_and(|t| now.duration_since(t) < PACE) {
+        if self.remote_pwd.is_none()
+            || self
+                .last_check
+                .is_some_and(|t| now.duration_since(t) < PACE)
+        {
             return out;
         }
         let selected = self.selected;
@@ -320,8 +384,15 @@ impl Agent {
             .iter()
             .enumerate()
             .filter(|(_, p)| {
-                let gap = if p.ok { CONSENT } else if p.tries > 20 { Duration::from_secs(3) } else { RETRY };
-                p.last_sent.is_none_or(|t| now.duration_since(t) >= gap) && (selected.is_none() || p.ok || p.tries < 6)
+                let gap = if p.ok {
+                    CONSENT
+                } else if p.tries > 20 {
+                    Duration::from_secs(3)
+                } else {
+                    RETRY
+                };
+                p.last_sent.is_none_or(|t| now.duration_since(t) >= gap)
+                    && (selected.is_none() || p.ok || p.tries < 6)
             })
             .min_by_key(|(_, p)| (p.last_sent.is_some(), p.last_sent))
             .map(|(i, _)| i);
@@ -348,13 +419,26 @@ impl Agent {
                     crate::log!("gns/ice: check from {from} with bad integrity");
                     return None;
                 }
-                let mut r = Stun { kind: BINDING_SUCCESS, txid: m.txid, attrs: Vec::new() };
+                let mut r = Stun {
+                    kind: BINDING_SUCCESS,
+                    txid: m.txid,
+                    attrs: Vec::new(),
+                };
                 r.attrs.push((A_XOR_MAPPED, xor_address(from)));
                 let reply = r.encode(Some(self.local_pwd.as_bytes()));
                 // A peer-reflexive candidate, if new.
                 if !self.pairs.iter().any(|p| p.remote == from) {
-                    let prio = m.attr(A_PRIORITY).and_then(|v| v.try_into().ok()).map(u32::from_be_bytes).unwrap_or(0);
-                    self.add_remote(&Candidate { addr: from, kind: Kind::Prflx, priority: prio, foundation: 0 });
+                    let prio = m
+                        .attr(A_PRIORITY)
+                        .and_then(|v| v.try_into().ok())
+                        .map(u32::from_be_bytes)
+                        .unwrap_or(0);
+                    self.add_remote(&Candidate {
+                        addr: from,
+                        kind: Kind::Prflx,
+                        priority: prio,
+                        foundation: 0,
+                    });
                 }
                 if let Some(p) = self.pairs.iter_mut().find(|p| p.remote == from) {
                     p.heard = true;
@@ -363,7 +447,10 @@ impl Agent {
                         p.last_sent = None;
                     }
                 }
-                if !self.controlling && m.attr(A_USE_CANDIDATE).is_some() && self.selected != Some(from) {
+                if !self.controlling
+                    && m.attr(A_USE_CANDIDATE).is_some()
+                    && self.selected != Some(from)
+                {
                     crate::log!("gns/ice: peer nominated {from}");
                     self.selected = Some(from);
                 }
@@ -394,7 +481,11 @@ impl Agent {
             }
             BINDING_ERROR => {
                 if let Some(p) = self.pairs.iter_mut().find(|p| p.txid == Some(m.txid)) {
-                    let code = m.attr(A_ERROR).filter(|e| e.len() >= 4).map(|e| e[2] as u32 * 100 + e[3] as u32).unwrap_or(0);
+                    let code = m
+                        .attr(A_ERROR)
+                        .filter(|e| e.len() >= 4)
+                        .map(|e| e[2] as u32 * 100 + e[3] as u32)
+                        .unwrap_or(0);
                     crate::log!("gns/ice: check to {} failed ({code})", p.remote);
                     if code == 487 {
                         // Role conflict: flip like RFC 8445 says.
@@ -410,7 +501,9 @@ impl Agent {
     /// Does this STUN message belong to us?
     pub fn owns(&self, m: &Stun) -> bool {
         match m.kind {
-            BINDING_REQUEST => m.attr(A_USERNAME).is_some_and(|u| u.starts_with(format!("{}:", self.local_ufrag).as_bytes())),
+            BINDING_REQUEST => m
+                .attr(A_USERNAME)
+                .is_some_and(|u| u.starts_with(format!("{}:", self.local_ufrag).as_bytes())),
             _ => self.pairs.iter().any(|p| p.txid == Some(m.txid)),
         }
     }
@@ -429,7 +522,10 @@ mod tests {
         assert_eq!(base64_30bits(0), "AAAAA");
         assert_eq!(base64_30bits(0x3fff_ffff), "/////");
         let c = Candidate::parse("candidate:2442523459 0 udp 2122262784 192.168.1.5 63368 typ host generation 0 ufrag WLM82 network-id 2").unwrap();
-        assert_eq!((c.addr.port(), c.kind, c.priority), (63368, Kind::Host, 2122262784));
+        assert_eq!(
+            (c.addr.port(), c.kind, c.priority),
+            (63368, Kind::Host, 2122262784)
+        );
         assert!(Candidate::parse("candidate:1 0 udp 1 2602:801::1 5 typ host").is_none());
         let ours = Candidate::new("1.2.3.4:5".parse().unwrap(), Kind::Srflx);
         assert_eq!(Candidate::parse(&ours.to_sdp()).unwrap().addr, ours.addr);
@@ -438,7 +534,10 @@ mod tests {
     #[test]
     fn two_agents_find_each_other() {
         let now = Instant::now();
-        let (a_addr, b_addr): (SocketAddr, SocketAddr) = ("10.0.0.1:1000".parse().unwrap(), "10.0.0.2:2000".parse().unwrap());
+        let (a_addr, b_addr): (SocketAddr, SocketAddr) = (
+            "10.0.0.1:1000".parse().unwrap(),
+            "10.0.0.2:2000".parse().unwrap(),
+        );
         let mut a = Agent::new(false, 111, 222, now);
         let mut b = Agent::new(true, 222, 111, now);
         a.remote_pwd = Some(b.local_pwd.clone());
@@ -476,10 +575,16 @@ mod tests {
         // RFC 5769 2.1 sample request.
         let hex = "000100582112a442b7e7a701bc34d686fa87dfae802200105354554e207465737420636c69656e74                   002400046e0001ff80290008932ff9b151263b36000600096576746a3a68367659202020                   000800149aeaa70cbfd8cb56781ef2b5b2d3f249c1b571a280280004e57a3bcf";
         let hex: String = hex.split_whitespace().collect();
-        let sample: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
+        let sample: Vec<u8> = (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+            .collect();
         assert!(integrity_ok(&sample, b"VOkJxbRl1RmTxUk/WvJxBt"));
         let n = sample.len();
-        assert_eq!(&sample[n - 4..], &(crc32fast::hash(&sample[..n - 8]) ^ 0x5354_554e).to_be_bytes());
+        assert_eq!(
+            &sample[n - 4..],
+            &(crc32fast::hash(&sample[..n - 8]) ^ 0x5354_554e).to_be_bytes()
+        );
         let mut m = Stun::new(BINDING_REQUEST);
         m.attrs.push((A_USERNAME, b"evtj:h6vY".to_vec()));
         let raw = m.encode(Some(b"VOkJxbRl1RmTxUk/WvJxBt"));

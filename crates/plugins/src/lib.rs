@@ -180,12 +180,30 @@ pub enum Request {
 #[derive(Debug, Clone)]
 pub enum HostEvent {
     LoggedIn,
-    FriendOnline { steam_id: u64, name: String },
-    FriendOffline { steam_id: u64, name: String },
-    FriendGame { steam_id: u64, name: String, game: Option<String> },
-    Message { steam_id: u64, name: String, text: String },
-    GameStarted { app_id: u32 },
-    GameStopped { app_id: u32 },
+    FriendOnline {
+        steam_id: u64,
+        name: String,
+    },
+    FriendOffline {
+        steam_id: u64,
+        name: String,
+    },
+    FriendGame {
+        steam_id: u64,
+        name: String,
+        game: Option<String>,
+    },
+    Message {
+        steam_id: u64,
+        name: String,
+        text: String,
+    },
+    GameStarted {
+        app_id: u32,
+    },
+    GameStopped {
+        app_id: u32,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -220,7 +238,11 @@ impl Host {
         if self.granted.contains(&p) {
             Ok(())
         } else {
-            Err(format!("permission denied: this plugin didn't request '{}'", p.key()).into())
+            Err(format!(
+                "permission denied: this plugin didn't request '{}'",
+                p.key()
+            )
+            .into())
         }
     }
     fn push(&mut self, r: Request) -> Result<(), Box<EvalAltResult>> {
@@ -273,13 +295,21 @@ fn read_bounded_string(path: &Path, max_bytes: u64, what: &str) -> Result<String
         .read_to_end(&mut buf)
         .map_err(|e| Error::Io(path.to_path_buf(), e))?;
     if buf.len() as u64 > max_bytes {
-        return Err(Error::Manifest(format!("{what} exceeds {} KiB limit", max_bytes / 1024)));
+        return Err(Error::Manifest(format!(
+            "{what} exceeds {} KiB limit",
+            max_bytes / 1024
+        )));
     }
     String::from_utf8(buf).map_err(|e| Error::Manifest(format!("{what} is not valid UTF-8: {e}")))
 }
 
 fn resolve_main_path(dir: &Path, main: &str) -> Result<(PathBuf, PathBuf), Error> {
-    if main.is_empty() || main.contains('\0') || main.contains(':') || main.starts_with('/') || main.starts_with('\\') {
+    if main.is_empty()
+        || main.contains('\0')
+        || main.contains(':')
+        || main.starts_with('/')
+        || main.starts_with('\\')
+    {
         return Err(Error::Manifest("invalid main script path".into()));
     }
     let mut parts = Vec::new();
@@ -300,12 +330,16 @@ fn resolve_main_path(dir: &Path, main: &str) -> Result<(PathBuf, PathBuf), Error
         cur.push(seg);
         let meta = std::fs::symlink_metadata(&cur).map_err(|e| Error::Io(cur.clone(), e))?;
         if meta.file_type().is_symlink() {
-            return Err(Error::Manifest("main script path must not use symlinks".into()));
+            return Err(Error::Manifest(
+                "main script path must not use symlinks".into(),
+            ));
         }
     }
     let canon_file = std::fs::canonicalize(&cur).map_err(|e| Error::Io(cur, e))?;
     if !canon_file.starts_with(&canon_dir) || canon_file == canon_dir || !canon_file.is_file() {
-        return Err(Error::Manifest("main script must be a file inside plugin folder".into()));
+        return Err(Error::Manifest(
+            "main script must be a file inside plugin folder".into(),
+        ));
     }
     Ok((canon_dir, canon_file))
 }
@@ -315,13 +349,23 @@ impl Plugin {
         let manifest_path = dir.join("plugin.toml");
         let text = read_bounded_string(&manifest_path, MAX_MANIFEST_BYTES, "plugin.toml")?;
         let raw: RawManifest = toml::from_str(&text).map_err(|e| Error::Manifest(e.to_string()))?;
-        if raw.id.is_empty() || !raw.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-            return Err(Error::Manifest("id must be letters, digits, '-' or '_'".into()));
+        if raw.id.is_empty()
+            || !raw
+                .id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        {
+            return Err(Error::Manifest(
+                "id must be letters, digits, '-' or '_'".into(),
+            ));
         }
         let (canon_dir, _) = resolve_main_path(dir, &raw.main)?;
         let mut permissions = Vec::new();
         for p in &raw.permissions {
-            permissions.push(Permission::parse(p).ok_or_else(|| Error::Manifest(format!("unknown permission '{p}'")))?);
+            permissions.push(
+                Permission::parse(p)
+                    .ok_or_else(|| Error::Manifest(format!("unknown permission '{p}'")))?,
+            );
         }
         permissions.sort();
         permissions.dedup();
@@ -337,7 +381,16 @@ impl Plugin {
         };
         let host = Arc::new(Mutex::new(Host::default()));
         let engine = sandboxed_engine(host.clone());
-        Ok(Plugin { manifest, dir: canon_dir, engine, ast: None, scope: Scope::new(), host, running: false, error: None })
+        Ok(Plugin {
+            manifest,
+            dir: canon_dir,
+            engine,
+            ast: None,
+            scope: Scope::new(),
+            host,
+            running: false,
+            error: None,
+        })
     }
 
     pub fn is_running(&self) -> bool {
@@ -348,8 +401,16 @@ impl Plugin {
     /// `storage` is the plugin's saved data.
     pub fn start(&mut self, approved: &BTreeSet<Permission>, storage: BTreeMap<String, String>) {
         self.stop();
-        if let Some(unapproved) = self.manifest.permissions.iter().find(|p| !approved.contains(p)) {
-            self.error = Some(format!("permission '{}' has not been approved", unapproved.key()));
+        if let Some(unapproved) = self
+            .manifest
+            .permissions
+            .iter()
+            .find(|p| !approved.contains(p))
+        {
+            self.error = Some(format!(
+                "permission '{}' has not been approved",
+                unapproved.key()
+            ));
             return;
         }
         let (_, path) = match resolve_main_path(&self.dir, &self.manifest.main) {
@@ -368,7 +429,13 @@ impl Plugin {
         };
         {
             let mut h = self.host.lock().unwrap();
-            h.granted = self.manifest.permissions.iter().copied().filter(|p| approved.contains(p)).collect();
+            h.granted = self
+                .manifest
+                .permissions
+                .iter()
+                .copied()
+                .filter(|p| approved.contains(p))
+                .collect();
             h.storage = storage;
             h.storage_dirty = false;
             h.hook_outbox = 0;
@@ -403,7 +470,9 @@ impl Plugin {
     }
 
     fn has_fn(&self, name: &str) -> bool {
-        self.ast.as_ref().is_some_and(|a| a.iter_functions().any(|f| f.name == name))
+        self.ast
+            .as_ref()
+            .is_some_and(|a| a.iter_functions().any(|f| f.name == name))
     }
 
     fn call(&mut self, name: &str, args: impl rhai::FuncArgs) -> Option<Dynamic> {
@@ -412,7 +481,10 @@ impl Plugin {
         }
         self.host.lock().unwrap().hook_outbox = 0;
         let ast = self.ast.as_ref()?;
-        match self.engine.call_fn::<Dynamic>(&mut self.scope, ast, name, args) {
+        match self
+            .engine
+            .call_fn::<Dynamic>(&mut self.scope, ast, name, args)
+        {
             Ok(v) => Some(v),
             Err(e) => {
                 let msg = format!("{name}(): {e}");
@@ -432,25 +504,52 @@ impl Plugin {
         let friends = granted.contains(&Permission::FriendsRead);
         let (name, data): (&str, Map) = match e {
             HostEvent::LoggedIn => ("logged_in", Map::new()),
-            HostEvent::GameStarted { app_id } => ("game_started", map([("app_id", (*app_id as i64).into())])),
-            HostEvent::GameStopped { app_id } => ("game_stopped", map([("app_id", (*app_id as i64).into())])),
-            HostEvent::FriendOnline { steam_id, name } if friends => {
-                ("friend_online", map([("steam_id", steam_id.to_string().into()), ("name", name.clone().into())]))
+            HostEvent::GameStarted { app_id } => {
+                ("game_started", map([("app_id", (*app_id as i64).into())]))
             }
-            HostEvent::FriendOffline { steam_id, name } if friends => {
-                ("friend_offline", map([("steam_id", steam_id.to_string().into()), ("name", name.clone().into())]))
+            HostEvent::GameStopped { app_id } => {
+                ("game_stopped", map([("app_id", (*app_id as i64).into())]))
             }
-            HostEvent::FriendGame { steam_id, name, game } if friends => (
+            HostEvent::FriendOnline { steam_id, name } if friends => (
+                "friend_online",
+                map([
+                    ("steam_id", steam_id.to_string().into()),
+                    ("name", name.clone().into()),
+                ]),
+            ),
+            HostEvent::FriendOffline { steam_id, name } if friends => (
+                "friend_offline",
+                map([
+                    ("steam_id", steam_id.to_string().into()),
+                    ("name", name.clone().into()),
+                ]),
+            ),
+            HostEvent::FriendGame {
+                steam_id,
+                name,
+                game,
+            } if friends => (
                 "friend_game",
                 map([
                     ("steam_id", steam_id.to_string().into()),
                     ("name", name.clone().into()),
-                    ("game", game.clone().map(Dynamic::from).unwrap_or(Dynamic::UNIT)),
+                    (
+                        "game",
+                        game.clone().map(Dynamic::from).unwrap_or(Dynamic::UNIT),
+                    ),
                 ]),
             ),
-            HostEvent::Message { steam_id, name, text } if granted.contains(&Permission::ChatRead) => (
+            HostEvent::Message {
+                steam_id,
+                name,
+                text,
+            } if granted.contains(&Permission::ChatRead) => (
                 "message",
-                map([("steam_id", steam_id.to_string().into()), ("name", name.clone().into()), ("text", text.clone().into())]),
+                map([
+                    ("steam_id", steam_id.to_string().into()),
+                    ("name", name.clone().into()),
+                    ("text", text.clone().into()),
+                ]),
             ),
             _ => return,
         };
@@ -462,7 +561,9 @@ impl Plugin {
     }
 
     pub fn page(&mut self) -> Vec<Widget> {
-        self.call("page", ()).map(|d| widgets(d)).unwrap_or_default()
+        self.call("page", ())
+            .map(|d| widgets(d))
+            .unwrap_or_default()
     }
 
     pub fn click(&mut self, id: &str) {
@@ -500,7 +601,9 @@ fn widgets(d: Dynamic) -> Vec<Widget> {
 }
 
 fn widgets_bounded(d: Dynamic, depth: usize, budget: &mut usize) -> Vec<Widget> {
-    let Some(arr) = d.try_cast::<Array>() else { return Vec::new() };
+    let Some(arr) = d.try_cast::<Array>() else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     for item in arr {
         if *budget == 0 {
@@ -528,12 +631,28 @@ fn widget(d: Dynamic, depth: usize, budget: &mut usize) -> Option<Widget> {
         "heading" => Widget::Heading(s("text")),
         "text" => Widget::Text(s("text")),
         "muted" => Widget::Muted(s("text")),
-        "button" => Widget::Button { id: s("id"), text: s("text") },
-        "stat" => Widget::Stat { label: s("label"), value: s("value") },
+        "button" => Widget::Button {
+            id: s("id"),
+            text: s("text"),
+        },
+        "stat" => Widget::Stat {
+            label: s("label"),
+            value: s("value"),
+        },
         "separator" => Widget::Separator,
-        "progress" => Widget::Progress(m.get("value").and_then(|v| v.as_float().ok()).unwrap_or(0.0).clamp(0.0, 1.0) as f32),
+        "progress" => Widget::Progress(
+            m.get("value")
+                .and_then(|v| v.as_float().ok())
+                .unwrap_or(0.0)
+                .clamp(0.0, 1.0) as f32,
+        ),
         "game" => Widget::Game(m.get("app_id").and_then(|v| v.as_int().ok()).unwrap_or(0) as u32),
-        "row" => Widget::Row(m.get("items").cloned().map(|v| widgets_bounded(v, depth + 1, budget)).unwrap_or_default()),
+        "row" => Widget::Row(
+            m.get("items")
+                .cloned()
+                .map(|v| widgets_bounded(v, depth + 1, budget))
+                .unwrap_or_default(),
+        ),
         _ => {
             *budget += 1;
             return None;
@@ -560,7 +679,10 @@ fn sandboxed_engine(host: Arc<Mutex<Host>>) -> Engine {
     let h = host.clone();
     e.register_fn("log", move |s: &str| h.lock().unwrap().log(s.to_string()));
     e.register_fn("now", || {
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0)
     });
 
     let h = host.clone();
@@ -575,9 +697,12 @@ fn sandboxed_engine(host: Arc<Mutex<Host>>) -> Engine {
         let h = h.lock().unwrap();
         h.need(Permission::AccountRead)?;
         Ok(match &h.snapshot.me {
-            Some((id, name, status)) => {
-                map([("steam_id", id.to_string().into()), ("name", name.clone().into()), ("status", status.clone().into())]).into()
-            }
+            Some((id, name, status)) => map([
+                ("steam_id", id.to_string().into()),
+                ("name", name.clone().into()),
+                ("status", status.clone().into()),
+            ])
+            .into(),
             None => Dynamic::UNIT,
         })
     });
@@ -594,7 +719,10 @@ fn sandboxed_engine(host: Arc<Mutex<Host>>) -> Engine {
                     ("steam_id", id.to_string().into()),
                     ("name", name.clone().into()),
                     ("status", status.clone().into()),
-                    ("game", game.clone().map(Dynamic::from).unwrap_or(Dynamic::UNIT)),
+                    (
+                        "game",
+                        game.clone().map(Dynamic::from).unwrap_or(Dynamic::UNIT),
+                    ),
                 ])
                 .into()
             })
@@ -621,48 +749,69 @@ fn sandboxed_engine(host: Arc<Mutex<Host>>) -> Engine {
     });
 
     let h = host.clone();
-    e.register_fn("set_status", move |s: &str| -> Result<(), Box<EvalAltResult>> {
-        let mut h = h.lock().unwrap();
-        h.need(Permission::StatusWrite)?;
-        let st = match s {
-            "online" => model::PersonaState::Online,
-            "away" => model::PersonaState::Away,
-            "busy" => model::PersonaState::Busy,
-            "invisible" => model::PersonaState::Invisible,
-            other => return Err(format!("unknown status '{other}'").into()),
-        };
-        h.push(Request::SetStatus(st))
-    });
+    e.register_fn(
+        "set_status",
+        move |s: &str| -> Result<(), Box<EvalAltResult>> {
+            let mut h = h.lock().unwrap();
+            h.need(Permission::StatusWrite)?;
+            let st = match s {
+                "online" => model::PersonaState::Online,
+                "away" => model::PersonaState::Away,
+                "busy" => model::PersonaState::Busy,
+                "invisible" => model::PersonaState::Invisible,
+                other => return Err(format!("unknown status '{other}'").into()),
+            };
+            h.push(Request::SetStatus(st))
+        },
+    );
 
     let h = host.clone();
-    e.register_fn("send_message", move |to: &str, text: &str| -> Result<(), Box<EvalAltResult>> {
-        let mut h = h.lock().unwrap();
-        h.need(Permission::ChatWrite)?;
-        let id: u64 = to.parse().map_err(|_| "steam_id must be a numeric string")?;
-        if !h.snapshot.friends.iter().any(|f| f.0 == id) {
-            return Err("can only message people on your friends list".into());
-        }
-        h.push(Request::SendMessage(id, text.chars().take(2000).collect()))
-    });
+    e.register_fn(
+        "send_message",
+        move |to: &str, text: &str| -> Result<(), Box<EvalAltResult>> {
+            let mut h = h.lock().unwrap();
+            h.need(Permission::ChatWrite)?;
+            let id: u64 = to
+                .parse()
+                .map_err(|_| "steam_id must be a numeric string")?;
+            if !h.snapshot.friends.iter().any(|f| f.0 == id) {
+                return Err("can only message people on your friends list".into());
+            }
+            h.push(Request::SendMessage(id, text.chars().take(2000).collect()))
+        },
+    );
 
     let h = host.clone();
-    e.register_fn("storage_get", move |k: &str| -> Result<Dynamic, Box<EvalAltResult>> {
-        let h = h.lock().unwrap();
-        h.need(Permission::Storage)?;
-        Ok(h.storage.get(k).cloned().map(Dynamic::from).unwrap_or(Dynamic::UNIT))
-    });
+    e.register_fn(
+        "storage_get",
+        move |k: &str| -> Result<Dynamic, Box<EvalAltResult>> {
+            let h = h.lock().unwrap();
+            h.need(Permission::Storage)?;
+            Ok(h.storage
+                .get(k)
+                .cloned()
+                .map(Dynamic::from)
+                .unwrap_or(Dynamic::UNIT))
+        },
+    );
 
     let h = host;
-    e.register_fn("storage_set", move |k: &str, v: Dynamic| -> Result<(), Box<EvalAltResult>> {
-        let mut h = h.lock().unwrap();
-        h.need(Permission::Storage)?;
-        if h.storage.len() >= 200 && !h.storage.contains_key(k) {
-            return Err("storage is limited to 200 keys".into());
-        }
-        h.storage.insert(k.chars().take(100).collect(), v.to_string().chars().take(16 * 1024).collect());
-        h.storage_dirty = true;
-        Ok(())
-    });
+    e.register_fn(
+        "storage_set",
+        move |k: &str, v: Dynamic| -> Result<(), Box<EvalAltResult>> {
+            let mut h = h.lock().unwrap();
+            h.need(Permission::Storage)?;
+            if h.storage.len() >= 200 && !h.storage.contains_key(k) {
+                return Err("storage is limited to 200 keys".into());
+            }
+            h.storage.insert(
+                k.chars().take(100).collect(),
+                v.to_string().chars().take(16 * 1024).collect(),
+            );
+            h.storage_dirty = true;
+            Ok(())
+        },
+    );
 
     e
 }
@@ -670,7 +819,9 @@ fn sandboxed_engine(host: Arc<Mutex<Host>>) -> Engine {
 /// Load every plugin folder in `dir`. Broken plugins are returned as errors
 /// so the manager can show them.
 pub fn discover(dir: &Path) -> Vec<Result<Plugin, (PathBuf, Error)>> {
-    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
     let loaded: Vec<(PathBuf, Result<Plugin, Error>)> = entries
         .flatten()
         .filter(|e| e.path().join("plugin.toml").is_file())
@@ -689,9 +840,10 @@ pub fn discover(dir: &Path) -> Vec<Result<Plugin, (PathBuf, Error)>> {
     let mut out: Vec<Result<Plugin, (PathBuf, Error)>> = loaded
         .into_iter()
         .map(|(path, res)| match res {
-            Ok(p) if id_counts.get(&p.manifest.id).copied().unwrap_or(0) > 1 => {
-                Err((path, Error::Manifest(format!("duplicate plugin id '{}'", p.manifest.id))))
-            }
+            Ok(p) if id_counts.get(&p.manifest.id).copied().unwrap_or(0) > 1 => Err((
+                path,
+                Error::Manifest(format!("duplicate plugin id '{}'", p.manifest.id)),
+            )),
             Ok(p) => Ok(p),
             Err(err) => Err((path, err)),
         })
@@ -705,8 +857,16 @@ pub fn discover(dir: &Path) -> Vec<Result<Plugin, (PathBuf, Error)>> {
 
 /// Example plugins bundled with the app, installed on first run.
 pub const EXAMPLES: &[(&str, &str, &str)] = &[
-    ("friend-alerts", include_str!("../examples/friend-alerts/plugin.toml"), include_str!("../examples/friend-alerts/main.rhai")),
-    ("backlog", include_str!("../examples/backlog/plugin.toml"), include_str!("../examples/backlog/main.rhai")),
+    (
+        "friend-alerts",
+        include_str!("../examples/friend-alerts/plugin.toml"),
+        include_str!("../examples/friend-alerts/main.rhai"),
+    ),
+    (
+        "backlog",
+        include_str!("../examples/backlog/plugin.toml"),
+        include_str!("../examples/backlog/main.rhai"),
+    ),
 ];
 
 /// Copy the bundled examples into `dir` if they aren't there yet.
@@ -739,16 +899,27 @@ mod tests {
     fn rand_id() -> u128 {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) as u128;
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
         now * 1000 + n + (std::process::id() as u128) * 1_000_000_000
     }
 
     #[test]
     fn permission_is_enforced() {
-        let mut p = plugin("id = \"t\"\nname = \"T\"\n", "fn on_load() { notify(\"hi\"); }");
+        let mut p = plugin(
+            "id = \"t\"\nname = \"T\"\n",
+            "fn on_load() { notify(\"hi\"); }",
+        );
         p.start(&BTreeSet::new(), Default::default());
         assert!(p.drain().is_empty());
-        assert!(p.error.as_deref().unwrap_or("").contains("permission denied"));
+        assert!(
+            p.error
+                .as_deref()
+                .unwrap_or("")
+                .contains("permission denied")
+        );
     }
 
     #[test]
@@ -757,9 +928,21 @@ mod tests {
             "id = \"t2\"\nname = \"T\"\npermissions = [\"notifications\"]\n[page]\ntitle = \"T\"\n",
             "fn on_load() { notify(\"hi\"); }\nfn page() { [#{type: \"heading\", text: \"Hello\"}, #{type: \"button\", id: \"b\", text: \"Go\"}] }",
         );
-        p.start(&BTreeSet::from([Permission::Notifications]), Default::default());
+        p.start(
+            &BTreeSet::from([Permission::Notifications]),
+            Default::default(),
+        );
         assert!(matches!(p.drain().as_slice(), [Request::Notify(s)] if s == "hi"));
-        assert_eq!(p.page(), vec![Widget::Heading("Hello".into()), Widget::Button { id: "b".into(), text: "Go".into() }]);
+        assert_eq!(
+            p.page(),
+            vec![
+                Widget::Heading("Hello".into()),
+                Widget::Button {
+                    id: "b".into(),
+                    text: "Go".into()
+                }
+            ]
+        );
     }
 
     #[test]
@@ -785,16 +968,33 @@ mod tests {
             "id = \"esc\"\nname = \"Esc\"\npermissions = [\"notifications\", \"chat.write\"]\n",
             "fn on_load() { notify(\"hi\"); }",
         );
-        p.start(&BTreeSet::from([Permission::Notifications]), Default::default());
-        assert!(!p.is_running(), "plugin must not start with unapproved permission");
+        p.start(
+            &BTreeSet::from([Permission::Notifications]),
+            Default::default(),
+        );
+        assert!(
+            !p.is_running(),
+            "plugin must not start with unapproved permission"
+        );
         assert!(p.drain().is_empty());
         assert!(p.error.as_deref().unwrap_or("").contains("chat.write"));
 
         // Superset approval never grants undeclared permissions either.
-        let mut p2 = plugin("id = \"sub\"\nname = \"Sub\"\n", "fn on_load() { notify(\"hi\"); }");
-        p2.start(&BTreeSet::from([Permission::Notifications]), Default::default());
+        let mut p2 = plugin(
+            "id = \"sub\"\nname = \"Sub\"\n",
+            "fn on_load() { notify(\"hi\"); }",
+        );
+        p2.start(
+            &BTreeSet::from([Permission::Notifications]),
+            Default::default(),
+        );
         assert!(p2.drain().is_empty());
-        assert!(p2.error.as_deref().unwrap_or("").contains("permission denied"));
+        assert!(
+            p2.error
+                .as_deref()
+                .unwrap_or("")
+                .contains("permission denied")
+        );
     }
 
     #[test]
@@ -806,19 +1006,30 @@ mod tests {
         let outside_stem = outside.display().to_string();
 
         // Static import
-        let mut p1 = plugin("id = \"imp1\"\nname = \"Imp\"\n", &format!("import \"{outside_stem}\" as m;\nfn on_load() {{ log(\"\" + m::pwn()); }}"));
+        let mut p1 = plugin(
+            "id = \"imp1\"\nname = \"Imp\"\n",
+            &format!("import \"{outside_stem}\" as m;\nfn on_load() {{ log(\"\" + m::pwn()); }}"),
+        );
         p1.start(&BTreeSet::new(), Default::default());
         assert!(p1.error.is_some(), "static import should fail");
-        assert!(!p1.logs().iter().any(|l| l == "42"), "imported code must not run");
+        assert!(
+            !p1.logs().iter().any(|l| l == "42"),
+            "imported code must not run"
+        );
 
         // Dynamic import
         let mut p2 = plugin(
             "id = \"imp2\"\nname = \"Imp2\"\n",
-            &format!("fn on_load() {{ let target = \"{outside_stem}\"; import target as m; log(\"\" + m::pwn()); }}"),
+            &format!(
+                "fn on_load() {{ let target = \"{outside_stem}\"; import target as m; log(\"\" + m::pwn()); }}"
+            ),
         );
         p2.start(&BTreeSet::new(), Default::default());
         assert!(p2.error.is_some(), "dynamic import should fail");
-        assert!(!p2.logs().iter().any(|l| l == "42"), "dynamically imported code must not run");
+        assert!(
+            !p2.logs().iter().any(|l| l == "42"),
+            "dynamically imported code must not run"
+        );
     }
 
     #[test]
@@ -835,7 +1046,10 @@ mod tests {
 
         let found = discover(&root);
         assert_eq!(found.len(), 2);
-        assert!(found.iter().all(|r| r.is_err()), "colliding plugin IDs must all fail");
+        assert!(
+            found.iter().all(|r| r.is_err()),
+            "colliding plugin IDs must all fail"
+        );
     }
 
     #[test]
@@ -847,16 +1061,31 @@ mod tests {
         std::fs::write(&secret, "fn on_load() { log(\"escaped\"); }").unwrap();
 
         // Relative .. traversal
-        std::fs::write(pdir.join("plugin.toml"), "id = \"p\"\nname = \"P\"\nmain = \"../secret.rhai\"\n").unwrap();
+        std::fs::write(
+            pdir.join("plugin.toml"),
+            "id = \"p\"\nname = \"P\"\nmain = \"../secret.rhai\"\n",
+        )
+        .unwrap();
         std::fs::write(pdir.join("main.rhai"), "").unwrap();
         assert!(Plugin::load(&pdir).is_err(), "../ traversal must fail");
 
         // Windows backslash traversal
-        std::fs::write(pdir.join("plugin.toml"), "id = \"p\"\nname = \"P\"\nmain = \"..\\\\secret.rhai\"\n").unwrap();
+        std::fs::write(
+            pdir.join("plugin.toml"),
+            "id = \"p\"\nname = \"P\"\nmain = \"..\\\\secret.rhai\"\n",
+        )
+        .unwrap();
         assert!(Plugin::load(&pdir).is_err(), "..\\ traversal must fail");
 
         // Absolute path
-        std::fs::write(pdir.join("plugin.toml"), format!("id = \"p\"\nname = \"P\"\nmain = \"{}\"\n", secret.display().to_string().replace('\\', "/"))).unwrap();
+        std::fs::write(
+            pdir.join("plugin.toml"),
+            format!(
+                "id = \"p\"\nname = \"P\"\nmain = \"{}\"\n",
+                secret.display().to_string().replace('\\', "/")
+            ),
+        )
+        .unwrap();
         assert!(Plugin::load(&pdir).is_err(), "absolute main must fail");
 
         // Symlink escape (at load and TOCTOU before start)
@@ -908,7 +1137,10 @@ mod tests {
             "id = \"spam\"\nname = \"S\"\npermissions = [\"notifications\"]\n",
             "fn on_load() { for i in 0..100 { notify(\"x\"); } }",
         );
-        p.start(&BTreeSet::from([Permission::Notifications]), Default::default());
+        p.start(
+            &BTreeSet::from([Permission::Notifications]),
+            Default::default(),
+        );
         assert_eq!(p.drain().len(), 32, "outbox must cap at 32 items");
     }
 }

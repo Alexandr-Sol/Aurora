@@ -172,49 +172,106 @@ fn reads_friends_activity() {
     let feed = parse_activity(&body).unwrap();
     assert_eq!(feed.next, 1699913600);
     let kinds: Vec<PostKind> = feed.posts.iter().map(|p| p.kind).collect();
-    assert_eq!(kinds, [PostKind::Status, PostKind::Status, PostKind::Achievement, PostKind::Artwork, PostKind::Review, PostKind::Purchase, PostKind::Announcement, PostKind::Status]);
+    assert_eq!(
+        kinds,
+        [
+            PostKind::Status,
+            PostKind::Status,
+            PostKind::Achievement,
+            PostKind::Artwork,
+            PostKind::Review,
+            PostKind::Purchase,
+            PostKind::Announcement,
+            PostKind::Status
+        ]
+    );
     assert!(feed.posts.iter().all(|p| p.when == "12 Sep"));
 
     let friends = &feed.posts[0];
     assert_eq!(friends.author, BASE_ID + 1001);
     assert_eq!(friends.author_name, "Sample One");
     assert_eq!(friends.action, "Sample One and Sample Two are now friends.");
-    assert_eq!(friends.avatar.as_deref(), Some("https://avatars.akamai.steamstatic.com/aaaa.jpg"));
+    assert_eq!(
+        friends.avatar.as_deref(),
+        Some("https://avatars.akamai.steamstatic.com/aaaa.jpg")
+    );
     let wish = &feed.posts[1];
     assert_eq!(wish.app_id, 620);
     assert_eq!(wish.author, BASE_ID + 1002);
 
     let ach = &feed.posts[2];
     assert_eq!(ach.action, "Sample Two achieved Portal 2 :");
-    assert_eq!(ach.images, ["https://shared.akamai.steamstatic.com/community_assets/images/apps/620/ach.jpg"]);
+    assert_eq!(
+        ach.images,
+        ["https://shared.akamai.steamstatic.com/community_assets/images/apps/620/ach.jpg"]
+    );
     assert_eq!(ach.text, "Wake Up Call\nSurvive the manual override.");
 
     let art = &feed.posts[3];
-    assert_eq!((art.author, art.author_name.as_str(), art.app_id, art.file_id), (BASE_ID + 1001, "Sample One", 440, 555));
+    assert_eq!(
+        (
+            art.author,
+            art.author_name.as_str(),
+            art.app_id,
+            art.file_id
+        ),
+        (BASE_ID + 1001, "Sample One", 440, 555)
+    );
     assert_eq!(art.action, "published artwork for Team Fortress 2");
-    assert_eq!(art.images, ["https://images.steamusercontent.com/ugc/1/ABC/?imw=320&imh=181"]);
-    assert_eq!((art.title.as_str(), art.text.as_str()), ("A drawing", "My first one >w<"));
+    assert_eq!(
+        art.images,
+        ["https://images.steamusercontent.com/ugc/1/ABC/?imw=320&imh=181"]
+    );
+    assert_eq!(
+        (art.title.as_str(), art.text.as_str()),
+        ("A drawing", "My first one >w<")
+    );
     assert_eq!((art.votes_up, art.comments), (8, 3));
-    assert_eq!(art.avatar.as_deref(), Some("https://avatars.akamai.steamstatic.com/aaaa_medium.jpg"));
-    assert_eq!(art.url, "https://steamcommunity.com/sharedfiles/filedetails/?id=555");
+    assert_eq!(
+        art.avatar.as_deref(),
+        Some("https://avatars.akamai.steamstatic.com/aaaa_medium.jpg")
+    );
+    assert_eq!(
+        art.url,
+        "https://steamcommunity.com/sharedfiles/filedetails/?id=555"
+    );
 
     let review = &feed.posts[4];
     assert_eq!(review.recommended, Some(true));
     assert_eq!(review.hours, "3 hrs last two weeks / 30.5 hrs on record");
     assert_eq!(review.text, "best game ever\nreally");
     assert_eq!((review.votes_up, review.funny), (12, 3));
-    assert_eq!(review.url, "https://steamcommunity.com/profiles/76561197960266730/recommended/620/");
+    assert_eq!(
+        review.url,
+        "https://steamcommunity.com/profiles/76561197960266730/recommended/620/"
+    );
     assert_eq!(review.action, "reviewed Portal 2");
 
     let bought = &feed.posts[5];
-    assert_eq!((bought.app_id, bought.text.as_str()), (400, "A puzzle game with portals."));
+    assert_eq!(
+        (bought.app_id, bought.text.as_str()),
+        (400, "A puzzle game with portals.")
+    );
     assert_eq!(bought.action, "now owns Portal");
 
     let news = &feed.posts[6];
-    assert_eq!((news.app_id, news.game.as_str(), news.title.as_str()), (570, "Sample Game", "Big update"));
-    assert_eq!(news.url, "https://steamcommunity.com/games/570/announcements/detail/1");
-    assert!(news.text.starts_with("What's new\nNew maps."), "{:?}", news.text);
-    assert_eq!(news.images, ["https://clan.akamai.steamstatic.com/images/1/banner.png"]);
+    assert_eq!(
+        (news.app_id, news.game.as_str(), news.title.as_str()),
+        (570, "Sample Game", "Big update")
+    );
+    assert_eq!(
+        news.url,
+        "https://steamcommunity.com/games/570/announcements/detail/1"
+    );
+    assert!(
+        news.text.starts_with("What's new\nNew maps."),
+        "{:?}",
+        news.text
+    );
+    assert_eq!(
+        news.images,
+        ["https://clan.akamai.steamstatic.com/images/1/banner.png"]
+    );
 
     let status = &feed.posts[7];
     assert_eq!((status.author, status.app_id), (BASE_ID + 1001, 440));
@@ -325,7 +382,15 @@ data-appid="440" data-publishedfileid="777">
 fn reads_community_cards() {
     let posts = parse_explore(EXPLORE);
     let kinds: Vec<PostKind> = posts.iter().map(|p| p.kind).collect();
-    assert_eq!(kinds, [PostKind::Review, PostKind::Screenshot, PostKind::Guide, PostKind::Broadcast]);
+    assert_eq!(
+        kinds,
+        [
+            PostKind::Review,
+            PostKind::Screenshot,
+            PostKind::Guide,
+            PostKind::Broadcast
+        ]
+    );
 
     let review = &posts[0];
     assert_eq!((review.app_id, review.game.as_str()), (620, "Portal 2"));
@@ -333,24 +398,50 @@ fn reads_community_cards() {
     assert_eq!(review.hours, "168.7 hrs on record");
     assert_eq!(review.when, "Posted: November 12");
     assert_eq!(review.text, "too hard\nstill playing");
-    assert_eq!((review.votes_up, review.funny, review.comments), (1579, 6, 8));
+    assert_eq!(
+        (review.votes_up, review.funny, review.comments),
+        (1579, 6, 8)
+    );
     assert_eq!(review.author, 76561197960266731);
 
     let shot = &posts[1];
-    assert_eq!((shot.app_id, shot.file_id, shot.game.as_str(), shot.title.as_str()), (440, 777, "Team Fortress 2", "sunset"));
-    assert_eq!(shot.images, ["https://images.steamusercontent.com/ugc/2/DEF/?imw=1024&ima=fit"]);
+    assert_eq!(
+        (
+            shot.app_id,
+            shot.file_id,
+            shot.game.as_str(),
+            shot.title.as_str()
+        ),
+        (440, 777, "Team Fortress 2", "sunset")
+    );
+    assert_eq!(
+        shot.images,
+        ["https://images.steamusercontent.com/ugc/2/DEF/?imw=1024&ima=fit"]
+    );
     assert_eq!((shot.votes_up, shot.comments), (336, 19));
 
     let guide = &posts[2];
-    assert_eq!((guide.title.as_str(), guide.text.as_str(), guide.app_id), ("All endings", "How to get every ending.", 2638080));
+    assert_eq!(
+        (guide.title.as_str(), guide.text.as_str(), guide.app_id),
+        ("All endings", "How to get every ending.", 2638080)
+    );
     assert_eq!(guide.votes_up, 0);
 
     let live = &posts[3];
     assert!(live.live);
-    assert_eq!((live.views, live.author, live.author_name.as_str()), (3841, BASE_ID + 1004, "Sample Streamer"));
-    assert_eq!(live.url, "https://steamcommunity.com/broadcast/watch/76561197960266732");
+    assert_eq!(
+        (live.views, live.author, live.author_name.as_str()),
+        (3841, BASE_ID + 1004, "Sample Streamer")
+    );
+    assert_eq!(
+        live.url,
+        "https://steamcommunity.com/broadcast/watch/76561197960266732"
+    );
     assert_eq!(live.game, "Sample Racer");
-    assert_eq!(live.avatar.as_deref(), Some("https://avatars.akamai.steamstatic.com/dddd.jpg"));
+    assert_eq!(
+        live.avatar.as_deref(),
+        Some("https://avatars.akamai.steamstatic.com/dddd.jpg")
+    );
 }
 
 /// A game's hub in Russian (`/app/<id>/homecontent/`): the kind labels are
@@ -439,38 +530,99 @@ fn reads_a_hub_in_another_language() {
     let posts = parse_explore(HUB_RU);
     let kinds: Vec<PostKind> = posts.iter().map(|p| p.kind).collect();
     // The last card has only a count: left out.
-    assert_eq!(kinds, [PostKind::Announcement, PostKind::Discussion, PostKind::Workshop, PostKind::Guide, PostKind::Screenshot]);
+    assert_eq!(
+        kinds,
+        [
+            PostKind::Announcement,
+            PostKind::Discussion,
+            PostKind::Workshop,
+            PostKind::Guide,
+            PostKind::Screenshot
+        ]
+    );
 
     let news = &posts[0];
-    assert_eq!((news.app_id, news.title.as_str(), news.when.as_str()), (570, "Обновление 1.2", "12:00"));
-    assert_eq!(news.images, ["https://clan.fastly.steamstatic.com/images/1/banner.png"]);
+    assert_eq!(
+        (news.app_id, news.title.as_str(), news.when.as_str()),
+        (570, "Обновление 1.2", "12:00")
+    );
+    assert_eq!(
+        news.images,
+        ["https://clan.fastly.steamstatic.com/images/1/banner.png"]
+    );
     assert_eq!(news.text, "Вышло обновление.\nИсправлены ошибки.");
 
     let topic = &posts[1];
-    assert_eq!((topic.title.as_str(), topic.text.as_str()), ("Второй акт?", "У всех обновление зависает?"));
-    assert_eq!((topic.author, topic.author_name.as_str(), topic.when.as_str()), (BASE_ID + 1005, "Пример", "3 ч. назад"));
-    assert_eq!((topic.action.as_str(), topic.comments), ("Общие обсуждения", 14));
-    assert_eq!(topic.avatar.as_deref(), Some("https://avatars.fastly.steamstatic.com/eeee.jpg"));
+    assert_eq!(
+        (topic.title.as_str(), topic.text.as_str()),
+        ("Второй акт?", "У всех обновление зависает?")
+    );
+    assert_eq!(
+        (
+            topic.author,
+            topic.author_name.as_str(),
+            topic.when.as_str()
+        ),
+        (BASE_ID + 1005, "Пример", "3 ч. назад")
+    );
+    assert_eq!(
+        (topic.action.as_str(), topic.comments),
+        ("Общие обсуждения", 14)
+    );
+    assert_eq!(
+        topic.avatar.as_deref(),
+        Some("https://avatars.fastly.steamstatic.com/eeee.jpg")
+    );
 
     let item = &posts[2];
     assert_eq!((item.file_id, item.title.as_str()), (901, "Новый шлем"));
-    assert_eq!(item.images, ["https://images.steamusercontent.com/ugc/9/AAA/?imw=512"]);
+    assert_eq!(
+        item.images,
+        ["https://images.steamusercontent.com/ugc/9/AAA/?imw=512"]
+    );
 
     let guide = &posts[3];
-    assert_eq!((guide.title.as_str(), guide.text.as_str(), guide.comments), ("Как начать", "", 47));
+    assert_eq!(
+        (guide.title.as_str(), guide.text.as_str(), guide.comments),
+        ("Как начать", "", 47)
+    );
 
     let shot = &posts[4];
-    assert_eq!((shot.file_id, shot.votes_up, shot.comments, shot.title.as_str()), (903, 3599, 582, ""));
+    assert_eq!(
+        (
+            shot.file_id,
+            shot.votes_up,
+            shot.comments,
+            shot.title.as_str()
+        ),
+        (903, 3599, 582, "")
+    );
     assert_eq!(shot.images.len(), 1);
 }
 
 #[test]
 fn file_details_tell_the_kind() {
-    let mut p = Post { kind: PostKind::Screenshot, file_id: 1, ..Default::default() };
+    let mut p = Post {
+        kind: PostKind::Screenshot,
+        file_id: 1,
+        ..Default::default()
+    };
     super::super::fill_from_details(&mut p, 76561197960266729, 3, "Ink sketch", 1_700_000_000);
-    assert_eq!((p.kind, p.author, p.title.as_str(), p.time), (PostKind::Artwork, 76561197960266729, "Ink sketch", 1_700_000_000));
+    assert_eq!(
+        (p.kind, p.author, p.title.as_str(), p.time),
+        (
+            PostKind::Artwork,
+            76561197960266729,
+            "Ink sketch",
+            1_700_000_000
+        )
+    );
     // A guide keeps its own card.
-    let mut g = Post { kind: PostKind::Guide, title: "Mine".into(), ..Default::default() };
+    let mut g = Post {
+        kind: PostKind::Guide,
+        title: "Mine".into(),
+        ..Default::default()
+    };
     super::super::fill_from_details(&mut g, 5, 0, "Theirs", 0);
     assert_eq!((g.kind, g.title.as_str()), (PostKind::Guide, "Mine"));
 }
@@ -501,10 +653,19 @@ title="Второе
     assert_eq!(posts.len(), 1);
     let p = &posts[0];
     assert_eq!(p.kind, PostKind::Achievement);
-    assert_eq!((p.app_id, p.game.as_str(), p.more, p.author), (620, "Portal 2", 18, BASE_ID + 1006));
+    assert_eq!(
+        (p.app_id, p.game.as_str(), p.more, p.author),
+        (620, "Portal 2", 18, BASE_ID + 1006)
+    );
     assert_eq!(p.images.len(), 2);
-    assert_eq!(p.text, "Первое\nОписание первого.\n\nВторое\nОписание второго.");
-    assert_eq!(p.avatar.as_deref(), Some("https://avatars.akamai.steamstatic.com/ffff.jpg"));
+    assert_eq!(
+        p.text,
+        "Первое\nОписание первого.\n\nВторое\nОписание второго."
+    );
+    assert_eq!(
+        p.avatar.as_deref(),
+        Some("https://avatars.akamai.steamstatic.com/ffff.jpg")
+    );
     assert_eq!(p.when, "17 нояб.");
 }
 

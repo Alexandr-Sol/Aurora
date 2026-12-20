@@ -69,9 +69,20 @@ impl Focus {
 
     /// Drawer rows are registered in reading order. Scrolling moves their
     /// rectangles, so geometry alone cannot identify the previous or next row.
-    pub fn begin_drawer(&mut self, ui: &Ui, dir: Option<Dir>, press: bool, skip: impl Fn(Id) -> bool, wrap: bool) {
+    pub fn begin_drawer(
+        &mut self,
+        ui: &Ui,
+        dir: Option<Dir>,
+        press: bool,
+        skip: impl Fn(Id) -> bool,
+        wrap: bool,
+    ) {
         self.begin_frame(ui, dir, press, |focus, dir, now| {
-            let ordered = focus.last.iter().filter(|item| !skip(item.id)).map(|item| item.id);
+            let ordered = focus
+                .last
+                .iter()
+                .filter(|item| !skip(item.id))
+                .map(|item| item.id);
             let current = focus.current;
             let next = match dir {
                 Dir::Down => drawer_neighbor(ordered, current, wrap),
@@ -88,7 +99,13 @@ impl Focus {
         });
     }
 
-    fn begin_frame(&mut self, ui: &Ui, dir: Option<Dir>, press: bool, step: impl FnOnce(&mut Self, Dir, f64)) {
+    fn begin_frame(
+        &mut self,
+        ui: &Ui,
+        dir: Option<Dir>,
+        press: bool,
+        step: impl FnOnce(&mut Self, Dir, f64),
+    ) {
         if self.opened == 0.0 {
             self.opened = ui.input(|i| i.time).max(0.001);
         }
@@ -104,7 +121,8 @@ impl Focus {
         // The first position seen is just where the cursor already was (the
         // window appeared under it): only a move after that counts.
         let pos = ui.input(|i| i.pointer.latest_pos());
-        self.pointer_moved = matches!((self.last_pointer, pos), (Some(a), Some(b)) if (a - b).length() > 1.0) && now - self.opened > 0.6;
+        self.pointer_moved = matches!((self.last_pointer, pos), (Some(a), Some(b)) if (a - b).length() > 1.0)
+            && now - self.opened > 0.6;
         if pos.is_some() {
             self.last_pointer = pos;
         }
@@ -131,7 +149,11 @@ impl Focus {
 
     fn step(&mut self, dir: Dir, now: f64) {
         self.by_pointer = false;
-        let Some(from) = self.current.and_then(|c| self.last.iter().find(|i| i.id == c)).copied() else {
+        let Some(from) = self
+            .current
+            .and_then(|c| self.last.iter().find(|i| i.id == c))
+            .copied()
+        else {
             self.current = self.last.first().map(|i| i.id);
             self.moved = true;
             return;
@@ -151,7 +173,9 @@ impl Focus {
         self.items.push(Item { id, rect, place });
         let mut activated = false;
         let visible = rect.intersect(clip);
-        let response = visible.is_positive().then(|| ui.interact(visible, id, Sense::click()));
+        let response = visible
+            .is_positive()
+            .then(|| ui.interact(visible, id, Sense::click()));
         if let Some(r) = &response {
             if r.hovered() && self.pointer_moved && self.current != Some(id) {
                 self.current = Some(id);
@@ -168,11 +192,18 @@ impl Focus {
             activated = true;
             self.press = false;
         }
-        let glow = ui.ctx().animate_bool_with_time(id.with("bp-focus"), focused, 0.18);
+        let glow = ui
+            .ctx()
+            .animate_bool_with_time(id.with("bp-focus"), focused, 0.18);
         if focused {
             self.ring_target = Some((id, rect, 0.0, None));
         }
-        Hit { focused, activated, glow, response }
+        Hit {
+            focused,
+            activated,
+            glow,
+            response,
+        }
     }
 
     /// Ring around a different shape than the item (a grown tile, a pill).
@@ -205,7 +236,12 @@ impl Focus {
             .iter()
             .copied()
             .find(|f| self.exists(*f))
-            .or_else(|| self.items.iter().find(|i| i.place == Place::Page).map(|i| i.id))
+            .or_else(|| {
+                self.items
+                    .iter()
+                    .find(|i| i.place == Place::Page)
+                    .map(|i| i.id)
+            })
             .or_else(|| Some(last).filter(|l| self.exists(*l)))
             .or_else(|| self.items.first().map(|i| i.id));
         let changed = next != self.current;
@@ -216,13 +252,19 @@ impl Focus {
 
     pub fn current_place(&self) -> Option<Place> {
         let id = self.current?;
-        self.items.iter().find(|item| item.id == id).map(|item| item.place)
+        self.items
+            .iter()
+            .find(|item| item.id == id)
+            .map(|item| item.place)
     }
 
     /// The focused item's rect and place this frame.
     pub fn focused(&self) -> Option<(Rect, Place)> {
         let c = self.current?;
-        self.items.iter().find(|i| i.id == c).map(|i| (i.rect, i.place))
+        self.items
+            .iter()
+            .find(|i| i.id == c)
+            .map(|i| (i.rect, i.place))
     }
 
     /// Paint the ring around the current visual bounds, clipped to its region.
@@ -231,7 +273,9 @@ impl Focus {
         if self.no_ring {
             return;
         }
-        let Some((bounds, place)) = self.focused() else { return };
+        let Some((bounds, place)) = self.focused() else {
+            return;
+        };
         let (_, rect, r_override, clip_override) = self
             .ring_target
             .filter(|(id, _, _, _)| Some(*id) == self.current)
@@ -262,14 +306,28 @@ impl Focus {
         for i in 1..=5 {
             let grow = i as f32 * 3.0 * s + pulse * 2.0 * s;
             let a = (0.16 - i as f32 * 0.025).max(0.0) * (0.75 + 0.25 * pulse);
-            p.rect_stroke(rect.expand(grow), CornerRadius::same((radius + grow).min(255.0) as u8), Stroke::new(3.0 * s, t.accent.gamma_multiply(a)), StrokeKind::Outside);
+            p.rect_stroke(
+                rect.expand(grow),
+                CornerRadius::same((radius + grow).min(255.0) as u8),
+                Stroke::new(3.0 * s, t.accent.gamma_multiply(a)),
+                StrokeKind::Outside,
+            );
         }
         let ring_color = ui::widgets::mix(t.accent, Color32::WHITE, 0.25 + 0.2 * pulse);
-        p.rect_stroke(rect.expand(2.0 * s), CornerRadius::same((radius + 2.0 * s).min(255.0) as u8), Stroke::new(3.5 * s, ring_color), StrokeKind::Outside);
+        p.rect_stroke(
+            rect.expand(2.0 * s),
+            CornerRadius::same((radius + 2.0 * s).min(255.0) as u8),
+            Stroke::new(3.5 * s, ring_color),
+            StrokeKind::Outside,
+        );
     }
 }
 
-fn drawer_neighbor(mut items: impl Iterator<Item = Id>, current: Option<Id>, wrap: bool) -> Option<Id> {
+fn drawer_neighbor(
+    mut items: impl Iterator<Item = Id>,
+    current: Option<Id>,
+    wrap: bool,
+) -> Option<Id> {
     let first = items.next()?;
     if current == Some(first) || items.by_ref().any(|id| Some(id) == current) {
         items.next().or_else(|| wrap.then_some(first))
@@ -291,10 +349,30 @@ fn nearest(items: &[Item], from: Rect, dir: Dir) -> Option<Id> {
         let rc = r.center();
         // Gap along the move, and how far off-line across it.
         let (ahead, gap, off, off_center) = match dir {
-            Dir::Down => (rc.y > c.y + 1.0 && r.bottom() > from.bottom() - 1.0, r.top() - from.bottom(), span_gap(from.x_range(), r.x_range()), (rc.x - c.x).abs()),
-            Dir::Up => (rc.y < c.y - 1.0 && r.top() < from.top() + 1.0, from.top() - r.bottom(), span_gap(from.x_range(), r.x_range()), (rc.x - c.x).abs()),
-            Dir::Right => (rc.x > c.x + 1.0 && r.right() > from.right() - 1.0, r.left() - from.right(), span_gap(from.y_range(), r.y_range()), (rc.y - c.y).abs()),
-            Dir::Left => (rc.x < c.x - 1.0 && r.left() < from.left() + 1.0, from.left() - r.right(), span_gap(from.y_range(), r.y_range()), (rc.y - c.y).abs()),
+            Dir::Down => (
+                rc.y > c.y + 1.0 && r.bottom() > from.bottom() - 1.0,
+                r.top() - from.bottom(),
+                span_gap(from.x_range(), r.x_range()),
+                (rc.x - c.x).abs(),
+            ),
+            Dir::Up => (
+                rc.y < c.y - 1.0 && r.top() < from.top() + 1.0,
+                from.top() - r.bottom(),
+                span_gap(from.x_range(), r.x_range()),
+                (rc.x - c.x).abs(),
+            ),
+            Dir::Right => (
+                rc.x > c.x + 1.0 && r.right() > from.right() - 1.0,
+                r.left() - from.right(),
+                span_gap(from.y_range(), r.y_range()),
+                (rc.y - c.y).abs(),
+            ),
+            Dir::Left => (
+                rc.x < c.x - 1.0 && r.left() < from.left() + 1.0,
+                from.left() - r.right(),
+                span_gap(from.y_range(), r.y_range()),
+                (rc.y - c.y).abs(),
+            ),
         };
         // Sideways moves stay in the row: the end of a shelf stops there
         // instead of jumping to a shelf above or below.
@@ -383,20 +461,35 @@ mod tests {
         let screen = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(300.0, 240.0));
         let content = Rect::from_min_max(screen.min, egui::pos2(300.0, 180.0));
         let id = Id::unique("scrolling-card");
-        let mut focus = Focus { current: Some(id), ..Default::default() };
+        let mut focus = Focus {
+            current: Some(id),
+            ..Default::default()
+        };
         for y in [134.0, 112.0] {
             let bounds = Rect::from_min_size(egui::pos2(50.0, y), egui::vec2(110.0, 85.0));
-            let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
-                focus.begin(ui, None, false);
-                focus.item(ui, id, bounds, content, Place::Page);
-                focus.ring_around(bounds, 12.0);
-                focus.paint_ring(ui, &Theme::default(), 1.0, 12.0, content);
-            });
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ui| {
+                    focus.begin(ui, None, false);
+                    focus.item(ui, id, bounds, content, Place::Page);
+                    focus.ring_around(bounds, 12.0);
+                    focus.paint_ring(ui, &Theme::default(), 1.0, 12.0, content);
+                },
+            );
             output.textures_delta.clear();
-            let rectangles: Vec<_> = output.shapes.iter().filter_map(|shape| match &shape.shape {
-                egui::Shape::Rect(rect) if rect.stroke.width > 0.0 => Some((shape.clip_rect, rect.rect)),
-                _ => None,
-            }).collect();
+            let rectangles: Vec<_> = output
+                .shapes
+                .iter()
+                .filter_map(|shape| match &shape.shape {
+                    egui::Shape::Rect(rect) if rect.stroke.width > 0.0 => {
+                        Some((shape.clip_rect, rect.rect))
+                    }
+                    _ => None,
+                })
+                .collect();
             assert_eq!(rectangles.len(), 6);
             for (clip, rect) in &rectangles {
                 assert_eq!(*clip, content);
@@ -412,19 +505,32 @@ mod tests {
         let screen = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(400.0, 300.0));
         let drawer = Rect::from_min_max(egui::pos2(200.0, 20.0), egui::pos2(390.0, 220.0));
         let id = Id::unique("drawer-row");
-        let mut focus = Focus { current: Some(id), ..Default::default() };
+        let mut focus = Focus {
+            current: Some(id),
+            ..Default::default()
+        };
         let bounds = Rect::from_min_size(egui::pos2(210.0, 40.0), egui::vec2(160.0, 50.0));
-        let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
-            focus.begin(ui, None, false);
-            focus.item(ui, id, bounds, drawer, Place::Bar);
-            focus.ring_around_clipped(bounds, 10.0, drawer);
-            focus.paint_ring(ui, &Theme::default(), 1.0, 10.0, screen);
-        });
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ui| {
+                focus.begin(ui, None, false);
+                focus.item(ui, id, bounds, drawer, Place::Bar);
+                focus.ring_around_clipped(bounds, 10.0, drawer);
+                focus.paint_ring(ui, &Theme::default(), 1.0, 10.0, screen);
+            },
+        );
         output.textures_delta.clear();
-        let clips: Vec<_> = output.shapes.iter().filter_map(|shape| match &shape.shape {
-            egui::Shape::Rect(rect) if rect.stroke.width > 0.0 => Some(shape.clip_rect),
-            _ => None,
-        }).collect();
+        let clips: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Rect(rect) if rect.stroke.width > 0.0 => Some(shape.clip_rect),
+                _ => None,
+            })
+            .collect();
         assert_eq!(clips.len(), 6);
         assert!(clips.iter().all(|c| *c == drawer));
     }
@@ -435,13 +541,22 @@ mod tests {
         let screen = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(300.0, 200.0));
         let clip = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(300.0, 100.0));
         let id = Id::unique("offscreen-item");
-        let mut focus = Focus { current: Some(id), ..Default::default() };
+        let mut focus = Focus {
+            current: Some(id),
+            ..Default::default()
+        };
         let offscreen = Rect::from_min_size(egui::pos2(10.0, 150.0), egui::vec2(100.0, 40.0));
         let mut activated = true;
-        let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
-            focus.begin(ui, None, true);
-            activated = focus.item(ui, id, offscreen, clip, Place::Page).activated;
-        });
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ui| {
+                focus.begin(ui, None, true);
+                activated = focus.item(ui, id, offscreen, clip, Place::Page).activated;
+            },
+        );
         output.textures_delta.clear();
         assert!(!activated);
     }
@@ -451,18 +566,33 @@ mod tests {
         let ctx = egui::Context::default();
         let screen = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(300.0, 200.0));
         let id = Id::unique("keep-focus");
-        let mut focus = Focus { current: Some(id), ..Default::default() };
-        let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
-            focus.begin(ui, None, false);
-            focus.item(ui, id, screen, screen, Place::Page);
-        });
+        let mut focus = Focus {
+            current: Some(id),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ui| {
+                focus.begin(ui, None, false);
+                focus.item(ui, id, screen, screen, Place::Page);
+            },
+        );
         output.textures_delta.clear();
-        let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
-            focus.begin(ui, Some(Dir::Right), true);
-            focus.item(ui, id, screen, screen, Place::Page);
-            assert_eq!(focus.last_dir, Some(Dir::Right));
-            focus.pause_frame();
-        });
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ui| {
+                focus.begin(ui, Some(Dir::Right), true);
+                focus.item(ui, id, screen, screen, Place::Page);
+                assert_eq!(focus.last_dir, Some(Dir::Right));
+                focus.pause_frame();
+            },
+        );
         output.textures_delta.clear();
         assert_eq!(focus.current, Some(id));
         assert_eq!(focus.last_dir, None);
@@ -479,7 +609,10 @@ fn drawer_up_reaches_scrolled_rows_before_fixed_controls() {
     let other_tab = Id::unique("other-tab");
     let banner = Id::unique("banner");
     let rows = [Id::unique("first"), Id::unique("second")];
-    let mut focus = Focus { current: Some(rows[1]), ..Default::default() };
+    let mut focus = Focus {
+        current: Some(rows[1]),
+        ..Default::default()
+    };
     let mut frame = |dir, expected| {
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             focus.begin_drawer(ui, dir, false, |id| id == other_tab, false);

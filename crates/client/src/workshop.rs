@@ -29,7 +29,11 @@ pub struct SyncOptions {
 
 impl Default for SyncOptions {
     fn default() -> Self {
-        Self { concurrency: 16, limit_kbps: 0, preferred_host: None }
+        Self {
+            concurrency: 16,
+            limit_kbps: 0,
+            preferred_host: None,
+        }
     }
 }
 
@@ -47,8 +51,13 @@ pub struct Report {
 pub fn library_of(install_dir: &Path) -> Option<PathBuf> {
     let common = install_dir.parent()?;
     let steamapps = common.parent()?;
-    let named = |p: &Path, n: &str| p.file_name().is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(n));
-    (named(common, "common") && named(steamapps, "steamapps")).then(|| steamapps.parent().map(Path::to_path_buf)).flatten()
+    let named = |p: &Path, n: &str| {
+        p.file_name()
+            .is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(n))
+    };
+    (named(common, "common") && named(steamapps, "steamapps"))
+        .then(|| steamapps.parent().map(Path::to_path_buf))
+        .flatten()
 }
 
 /// Every item this account subscribes to for `app`.
@@ -65,7 +74,10 @@ pub async fn subscribed(conn: &Connection, me: SteamId, app: AppId) -> Result<Ve
             return_vote_data: Some(false),
             ..Default::default()
         };
-        let r: CPublishedFileGetUserFilesResponse = conn.call("PublishedFile.GetUserFiles#1", &req).await.map_err(|e| e.to_string())?;
+        let r: CPublishedFileGetUserFilesResponse = conn
+            .call("PublishedFile.GetUserFiles#1", &req)
+            .await
+            .map_err(|e| e.to_string())?;
         let got = r.publishedfiledetails.len();
         ids.extend(r.publishedfiledetails.iter().map(|d| d.publishedfileid()));
         if got < 100 || ids.len() as u32 >= r.total() {
@@ -86,17 +98,32 @@ pub async fn sync(
     items: Vec<u64>,
     options: SyncOptions,
 ) -> Result<Report, String> {
-    let ids = if items.is_empty() { subscribed(conn, me, app).await? } else { items };
+    let ids = if items.is_empty() {
+        subscribed(conn, me, app).await?
+    } else {
+        items
+    };
     let mut report = Report::default();
     if ids.is_empty() {
         return Ok(report);
     }
-    let req = CPublishedFileGetDetailsRequest { publishedfileids: ids, includechildren: Some(true), ..Default::default() };
-    let details: CPublishedFileGetDetailsResponse = conn.call("PublishedFile.GetDetails#1", &req).await.map_err(|e| e.to_string())?;
+    let req = CPublishedFileGetDetailsRequest {
+        publishedfileids: ids,
+        includechildren: Some(true),
+        ..Default::default()
+    };
+    let details: CPublishedFileGetDetailsResponse = conn
+        .call("PublishedFile.GetDetails#1", &req)
+        .await
+        .map_err(|e| e.to_string())?;
     let ws = library.join("steamapps").join("workshop");
     let mut record = Record::load(&ws, app);
     let mut cdn: Option<Arc<depot::Cdn>> = None;
-    for d in details.publishedfiledetails.iter().filter(|d| d.result() == 1) {
+    for d in details
+        .publishedfiledetails
+        .iter()
+        .filter(|d| d.result() == 1)
+    {
         let id = d.publishedfileid();
         let title = d.title().to_string();
         let manifest = d.hcontent_file();
@@ -107,25 +134,54 @@ pub async fn sync(
                 continue;
             }
         };
-        if record.installed.get(&id).is_some_and(|i| i.manifest == manifest && i.updated >= d.time_updated()) && dir.is_dir() {
+        if record
+            .installed
+            .get(&id)
+            .is_some_and(|i| i.manifest == manifest && i.updated >= d.time_updated())
+            && dir.is_dir()
+        {
             continue;
         }
         let result = if manifest != 0 {
             if cdn.is_none() {
                 let mut servers = crate::download::content_servers(conn, cell_id).await?;
-                if let Some(host) = options.preferred_host.clone().filter(|h| depot::cdn::valid_host(h)) {
+                if let Some(host) = options
+                    .preferred_host
+                    .clone()
+                    .filter(|h| depot::cdn::valid_host(h))
+                {
                     servers.retain(|s| s.host != host);
-                    servers.insert(0, depot::Server { host, https: true, load: 0.0 });
+                    servers.insert(
+                        0,
+                        depot::Server {
+                            host,
+                            https: true,
+                            load: 0.0,
+                        },
+                    );
                 }
                 let c = Arc::new(depot::Cdn::new(servers));
                 if c.server_count() == 0 {
-                    report.failed.push((id, title, "Steam returned no HTTPS content servers".into()));
+                    report.failed.push((
+                        id,
+                        title,
+                        "Steam returned no HTTPS content servers".into(),
+                    ));
                     continue;
                 }
                 c.rank().await;
                 cdn = Some(c);
             }
-            depot_item(conn, cdn.clone().unwrap(), app, manifest, &dir, options.concurrency, options.limit_kbps).await
+            depot_item(
+                conn,
+                cdn.clone().unwrap(),
+                app,
+                manifest,
+                &dir,
+                options.concurrency,
+                options.limit_kbps,
+            )
+            .await
         } else if !d.file_url().is_empty() {
             if d.file_size() > MAX_LEGACY_ITEM_BYTES as u64 {
                 Err("Workshop item exceeds 512 MiB limit".into())
@@ -138,7 +194,15 @@ pub async fn sync(
         match result {
             Ok(size) => {
                 tracing::info!("workshop {app}/{id} ({title}): {size} bytes");
-                record.installed.insert(id, Installed { size, updated: d.time_updated(), manifest, subscribed_by: me });
+                record.installed.insert(
+                    id,
+                    Installed {
+                        size,
+                        updated: d.time_updated(),
+                        manifest,
+                        subscribed_by: me,
+                    },
+                );
                 // Saved after each item, so an interrupted sync keeps what's done.
                 record.save(&ws, app).map_err(|e| e.to_string())?;
                 report.downloaded.push((id, title));
@@ -154,9 +218,17 @@ pub async fn sync(
 
 fn workshop_progress(concurrency: u32, limit_kbps: u64) -> Arc<depot::Progress> {
     let progress = Arc::new(depot::Progress::default());
-    let concurrency = if concurrency == 0 { 16 } else { concurrency.clamp(1, 64) };
-    progress.concurrency.store(concurrency, std::sync::atomic::Ordering::Relaxed);
-    progress.limit_kbps.store(limit_kbps, std::sync::atomic::Ordering::Relaxed);
+    let concurrency = if concurrency == 0 {
+        16
+    } else {
+        concurrency.clamp(1, 64)
+    };
+    progress
+        .concurrency
+        .store(concurrency, std::sync::atomic::Ordering::Relaxed);
+    progress
+        .limit_kbps
+        .store(limit_kbps, std::sync::atomic::Ordering::Relaxed);
     progress
 }
 
@@ -170,16 +242,33 @@ async fn depot_item(
     concurrency: u32,
     limit_kbps: u64,
 ) -> Result<u64, String> {
-    let key = crate::download::depot_key(conn, app, app).await.map_err(|e| e.to_string())?;
+    let key = crate::download::depot_key(conn, app, app)
+        .await
+        .map_err(|e| e.to_string())?;
     let code = crate::download::request_code(conn, app, app, gid, "public").await;
-    let raw = cdn.manifest(app, gid, code).await.map_err(|e| e.to_string())?;
+    let raw = cdn
+        .manifest(app, gid, code)
+        .await
+        .map_err(|e| e.to_string())?;
     let mut manifest = depot::Manifest::from_cdn(&raw).map_err(|e| e.to_string())?;
     manifest.decrypt_names(&key).map_err(|e| e.to_string())?;
     let size = manifest.original_size;
     depot::install::ensure_real_dir(dir).map_err(|e| e.to_string())?;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let job = depot::DepotJob { depot: app, manifest, key, old: None };
-    depot::install(cdn, dir, vec![job], workshop_progress(concurrency, limit_kbps)).await.map_err(|e| e.to_string())?;
+    let job = depot::DepotJob {
+        depot: app,
+        manifest,
+        key,
+        old: None,
+    };
+    depot::install(
+        cdn,
+        dir,
+        vec![job],
+        workshop_progress(concurrency, limit_kbps),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
     Ok(size)
 }
 
@@ -211,14 +300,18 @@ fn validate_https_url(url: &str) -> Result<reqwest::Url, String> {
     if parsed.scheme() != "https" {
         return Err("refusing non-HTTPS Workshop item URL".into());
     }
-    if !parsed.username().is_empty() || parsed.password().is_some() || parsed.host_str().is_none_or(|h| h.is_empty()) {
+    if !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.host_str().is_none_or(|h| h.is_empty())
+    {
         return Err("invalid Workshop item URL authority".into());
     }
     Ok(parsed)
 }
 
 fn is_safe_filename(name: &str) -> bool {
-    if name.is_empty() || name == "." || name == ".." || name.ends_with(' ') || name.ends_with('.') {
+    if name.is_empty() || name == "." || name == ".." || name.ends_with(' ') || name.ends_with('.')
+    {
         return false;
     }
     if name.contains(['/', '\\', ':', '\0']) || name.chars().any(|c| (c as u32) < 0x20) {
@@ -305,11 +398,15 @@ fn parse_expected_sha1(file_sha: &[u8]) -> Result<Option<[u8; 20]>, String> {
         out.copy_from_slice(file_sha);
         return Ok(Some(out));
     }
-    let text = std::str::from_utf8(file_sha).map_err(|_| "invalid Workshop SHA-1 checksum".to_string())?.trim();
+    let text = std::str::from_utf8(file_sha)
+        .map_err(|_| "invalid Workshop SHA-1 checksum".to_string())?
+        .trim();
     if text.is_empty() {
         return Ok(None);
     }
-    decode_hex_sha1(text).map(Some).ok_or_else(|| "invalid Workshop SHA-1 checksum".into())
+    decode_hex_sha1(text)
+        .map(Some)
+        .ok_or_else(|| "invalid Workshop SHA-1 checksum".into())
 }
 
 fn verify_legacy_sha1(bytes: &[u8], file_sha: &[u8]) -> Result<(), String> {
@@ -323,16 +420,27 @@ fn verify_legacy_sha1(bytes: &[u8], file_sha: &[u8]) -> Result<(), String> {
 }
 
 fn append_capped(buf: &mut Vec<u8>, chunk: &[u8], max_bytes: usize) -> Result<(), String> {
-    let new_len = buf.len().checked_add(chunk.len()).ok_or("Workshop item size overflow")?;
+    let new_len = buf
+        .len()
+        .checked_add(chunk.len())
+        .ok_or("Workshop item size overflow")?;
     if new_len > max_bytes {
-        return Err(format!("Workshop item exceeds {} MiB limit", max_bytes / (1024 * 1024)));
+        return Err(format!(
+            "Workshop item exceeds {} MiB limit",
+            max_bytes / (1024 * 1024)
+        ));
     }
     buf.extend_from_slice(chunk);
     Ok(())
 }
 
 /// An old-style item: one file on Steam's UGC servers.
-async fn legacy_item(url: &str, filename: &str, file_sha: &[u8], dir: &Path) -> Result<u64, String> {
+async fn legacy_item(
+    url: &str,
+    filename: &str,
+    file_sha: &[u8],
+    dir: &Path,
+) -> Result<u64, String> {
     let parsed_url = validate_https_url(url)?;
     let _ = parse_expected_sha1(file_sha)?;
     let name = safe_legacy_filename(filename);
@@ -346,7 +454,10 @@ async fn legacy_item(url: &str, filename: &str, file_sha: &[u8], dir: &Path) -> 
     if resp.url().scheme() != "https" {
         return Err("refusing non-HTTPS Workshop redirect".into());
     }
-    if resp.content_length().is_some_and(|len| len > MAX_LEGACY_ITEM_BYTES as u64) {
+    if resp
+        .content_length()
+        .is_some_and(|len| len > MAX_LEGACY_ITEM_BYTES as u64)
+    {
         return Err("Workshop item exceeds 512 MiB limit".into());
     }
     let init_cap = resp.content_length().unwrap_or(0).min(1024 * 1024) as usize;
@@ -377,16 +488,27 @@ mod legacy_tests {
 
     #[test]
     fn legacy_item_rejects_plaintext_http() {
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         rt.block_on(async {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let addr = listener.local_addr().unwrap();
             let hit = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             let hit_srv = hit.clone();
             let srv = tokio::spawn(async move {
-                if let Ok((mut sock, _)) = tokio::time::timeout(std::time::Duration::from_millis(250), listener.accept()).await.unwrap_or(Err(std::io::Error::other("timeout"))) {
+                if let Ok((mut sock, _)) =
+                    tokio::time::timeout(std::time::Duration::from_millis(250), listener.accept())
+                        .await
+                        .unwrap_or(Err(std::io::Error::other("timeout")))
+                {
                     hit_srv.store(true, std::sync::atomic::Ordering::SeqCst);
-                    let _ = tokio::io::AsyncWriteExt::write_all(&mut sock, b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\ntest").await;
+                    let _ = tokio::io::AsyncWriteExt::write_all(
+                        &mut sock,
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\ntest",
+                    )
+                    .await;
                 }
             });
 
@@ -398,22 +520,35 @@ mod legacy_tests {
             let _ = std::fs::remove_dir_all(&dir);
 
             assert!(res.is_err(), "legacy_item accepted plaintext HTTP URL!");
-            assert!(!hit.load(std::sync::atomic::Ordering::SeqCst), "legacy_item connected over plaintext HTTP!");
+            assert!(
+                !hit.load(std::sync::atomic::Ordering::SeqCst),
+                "legacy_item connected over plaintext HTTP!"
+            );
         });
     }
 
     #[test]
     fn legacy_filename_cap_and_sha1_verification() {
-        assert_eq!(safe_legacy_filename(r"nested\folder\cool_map.bsp"), "cool_map.bsp");
-        assert_eq!(safe_legacy_filename("nested/folder/cool_map.bsp"), "cool_map.bsp");
+        assert_eq!(
+            safe_legacy_filename(r"nested\folder\cool_map.bsp"),
+            "cool_map.bsp"
+        );
+        assert_eq!(
+            safe_legacy_filename("nested/folder/cool_map.bsp"),
+            "cool_map.bsp"
+        );
         assert_eq!(safe_legacy_filename(r"..\.."), "item");
         assert_eq!(safe_legacy_filename(".."), "item");
         assert_eq!(safe_legacy_filename("."), "item");
         assert_eq!(safe_legacy_filename(""), "item");
         assert_eq!(safe_legacy_filename("CON.zip"), "item");
 
-        assert!(validate_https_url("https://steamuserimages-a.akamaihd.net/ugc/123/mod.zip").is_ok());
-        assert!(validate_https_url("http://steamuserimages-a.akamaihd.net/ugc/123/mod.zip").is_err());
+        assert!(
+            validate_https_url("https://steamuserimages-a.akamaihd.net/ugc/123/mod.zip").is_ok()
+        );
+        assert!(
+            validate_https_url("http://steamuserimages-a.akamaihd.net/ugc/123/mod.zip").is_err()
+        );
         assert!(validate_https_url("file:///etc/passwd").is_err());
         assert!(validate_https_url("https://user:pass@example.com/mod.zip").is_err());
 
@@ -451,16 +586,27 @@ struct Record {
 impl Record {
     fn load(ws: &Path, app: AppId) -> Record {
         let mut installed = BTreeMap::new();
-        let text = std::fs::read_to_string(ws.join(format!("appworkshop_{app}.acf"))).unwrap_or_default();
+        let text =
+            std::fs::read_to_string(ws.join(format!("appworkshop_{app}.acf"))).unwrap_or_default();
         if let Ok(doc) = vdf::parse(&text) {
             let details = doc.path(&["AppWorkshop", "WorkshopItemDetails"]);
             if let Some(items) = doc.path(&["AppWorkshop", "WorkshopItemsInstalled"]) {
                 for (id, v) in items.iter() {
-                    let (Ok(id), Some(o)) = (id.parse::<u64>(), v.as_obj()) else { continue };
-                    let by = details.and_then(|d| d.obj(&id.to_string())).and_then(|d| d.u64("subscribedby")).unwrap_or(0);
+                    let (Ok(id), Some(o)) = (id.parse::<u64>(), v.as_obj()) else {
+                        continue;
+                    };
+                    let by = details
+                        .and_then(|d| d.obj(&id.to_string()))
+                        .and_then(|d| d.u64("subscribedby"))
+                        .unwrap_or(0);
                     installed.insert(
                         id,
-                        Installed { size: o.u64("size").unwrap_or(0), updated: o.u64("timeupdated").unwrap_or(0) as u32, manifest: o.u64("manifest").unwrap_or(0), subscribed_by: by },
+                        Installed {
+                            size: o.u64("size").unwrap_or(0),
+                            updated: o.u64("timeupdated").unwrap_or(0) as u32,
+                            manifest: o.u64("manifest").unwrap_or(0),
+                            subscribed_by: by,
+                        },
                     );
                 }
             }
@@ -469,13 +615,19 @@ impl Record {
     }
 
     fn save(&self, ws: &Path, app: AppId) -> std::io::Result<()> {
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
         let mut installed = vdf::Obj::default();
         let mut details = vdf::Obj::default();
         for (id, i) in &self.installed {
             installed = installed.with_obj(
                 &id.to_string(),
-                vdf::Obj::default().with("size", i.size.to_string()).with("timeupdated", i.updated.to_string()).with("manifest", i.manifest.to_string()),
+                vdf::Obj::default()
+                    .with("size", i.size.to_string())
+                    .with("timeupdated", i.updated.to_string())
+                    .with("manifest", i.manifest.to_string()),
             );
             details = details.with_obj(
                 &id.to_string(),
@@ -517,7 +669,10 @@ mod tests {
         #[cfg(windows)]
         {
             let wp = Path::new(r"D:\Games\SteamLibrary\steamapps\common\Human Fall Flat");
-            assert_eq!(library_of(wp), Some(PathBuf::from(r"D:\Games\SteamLibrary")));
+            assert_eq!(
+                library_of(wp),
+                Some(PathBuf::from(r"D:\Games\SteamLibrary"))
+            );
             assert_eq!(library_of(Path::new(r"C:\Games\Somewhere")), None);
         }
     }
@@ -525,12 +680,25 @@ mod tests {
     #[test]
     fn record_round_trips() {
         let dir = std::env::temp_dir().join(format!("sir-ws-{}", std::process::id()));
-        let mut r = Record { installed: BTreeMap::new() };
-        r.installed.insert(42, Installed { size: 10, updated: 5, manifest: 7, subscribed_by: 9 });
+        let mut r = Record {
+            installed: BTreeMap::new(),
+        };
+        r.installed.insert(
+            42,
+            Installed {
+                size: 10,
+                updated: 5,
+                manifest: 7,
+                subscribed_by: 9,
+            },
+        );
         r.save(&dir, 477160).unwrap();
         let back = Record::load(&dir, 477160);
         let i = &back.installed[&42];
-        assert_eq!((i.size, i.updated, i.manifest, i.subscribed_by), (10, 5, 7, 9));
+        assert_eq!(
+            (i.size, i.updated, i.manifest, i.subscribed_by),
+            (10, 5, 7, 9)
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 

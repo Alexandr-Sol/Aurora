@@ -59,8 +59,15 @@ pub fn pending(app: &OwnedApp, install_dir: &Path) -> Option<Pending> {
     let scope = scope(app.app_id);
     let mut steps = Vec::new();
     for script in find(app, install_dir) {
-        let Some(kv) = std::fs::read_to_string(&script).ok().and_then(|t| vdf::parse(t.trim_start_matches('\u{feff}')).ok()) else { continue };
-        let Some(root) = kv.obj("installscript") else { continue };
+        let Some(kv) = std::fs::read_to_string(&script)
+            .ok()
+            .and_then(|t| vdf::parse(t.trim_start_matches('\u{feff}')).ok())
+        else {
+            continue;
+        };
+        let Some(root) = kv.obj("installscript") else {
+            continue;
+        };
         steps.extend(plan(root, &script, install_dir, &scope, app, &done));
     }
     if steps.is_empty() {
@@ -69,7 +76,11 @@ pub fn pending(app: &OwnedApp, install_dir: &Path) -> Option<Pending> {
     // Once a session: a step that fails (admin rights refused) doesn't hold
     // up every later Play, and Play pressed again doesn't run it twice.
     tried.insert(app.app_id);
-    Some(Pending { app: app.clone(), install_dir: install_dir.to_path_buf(), steps })
+    Some(Pending {
+        app: app.clone(),
+        install_dir: install_dir.to_path_buf(),
+        steps,
+    })
 }
 
 /// Run the steps (blocking). `progress` gets each step's label.
@@ -94,7 +105,11 @@ pub fn run(p: Pending, mut progress: impl FnMut(&str)) {
                 tracing::info!("install script for {}: {} done", p.app.app_id, step.label);
                 mark_done(&step.key);
             }
-            Err(e) => tracing::warn!("install script for {}: {} failed: {e}", p.app.app_id, step.label),
+            Err(e) => tracing::warn!(
+                "install script for {}: {} failed: {e}",
+                p.app.app_id,
+                step.label
+            ),
         }
     }
 }
@@ -102,7 +117,12 @@ pub fn run(p: Pending, mut progress: impl FnMut(&str)) {
 /// Resolve a relative path strictly inside `install_dir` (no `..`, no absolute
 /// paths, no symlink escape).
 fn resolve_inside_install_dir(install_dir: &Path, rel: &str) -> Option<PathBuf> {
-    if rel.is_empty() || rel.contains('\0') || rel.contains(':') || rel.starts_with('/') || rel.starts_with('\\') {
+    if rel.is_empty()
+        || rel.contains('\0')
+        || rel.contains(':')
+        || rel.starts_with('/')
+        || rel.starts_with('\\')
+    {
         return None;
     }
     let canon_root = std::fs::canonicalize(install_dir).ok()?;
@@ -135,7 +155,11 @@ fn find(app: &OwnedApp, install_dir: &Path) -> Vec<PathBuf> {
         if let Some(p) = resolve_inside_install_dir(install_dir, rel) {
             out.push(p);
         } else {
-            tracing::warn!("ignoring unsafe install_script path {:?} for app {}", rel, app.app_id);
+            tracing::warn!(
+                "ignoring unsafe install_script path {:?} for app {}",
+                rel,
+                app.app_id
+            );
         }
     }
     walk(install_dir, 0, &mut out);
@@ -145,13 +169,20 @@ fn find(app: &OwnedApp, install_dir: &Path) -> Vec<PathBuf> {
 }
 
 fn walk(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
-    let Ok(read) = std::fs::read_dir(dir) else { return };
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in read.flatten() {
         let path = e.path();
         let Ok(kind) = e.file_type() else { continue };
         if kind.is_dir() && depth < 3 {
             walk(&path, depth + 1, out);
-        } else if kind.is_file() && path.extension().is_some_and(|x| x.eq_ignore_ascii_case("vdf")) && is_script(&path) {
+        } else if kind.is_file()
+            && path
+                .extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case("vdf"))
+            && is_script(&path)
+        {
             out.push(path);
         }
     }
@@ -161,47 +192,87 @@ fn walk(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
 fn is_script(path: &Path) -> bool {
     use std::io::Read;
     let mut head = [0u8; 256];
-    let Ok(n) = std::fs::File::open(path).and_then(|mut f| f.read(&mut head)) else { return false };
+    let Ok(n) = std::fs::File::open(path).and_then(|mut f| f.read(&mut head)) else {
+        return false;
+    };
     let text = String::from_utf8_lossy(&head[..n]);
     let text = text.trim_start_matches('\u{feff}').trim_start();
-    text.get(..15).is_some_and(|t| t.eq_ignore_ascii_case("\"installscript\""))
+    text.get(..15)
+        .is_some_and(|t| t.eq_ignore_ascii_case("\"installscript\""))
 }
 
 /// Where "already done" applies: the whole PC on Windows, the game's
 /// prefix on Linux.
 fn scope(app: AppId) -> String {
-    if cfg!(windows) { "pc".into() } else { format!("app{app}") }
+    if cfg!(windows) {
+        "pc".into()
+    } else {
+        format!("app{app}")
+    }
 }
 
-fn plan(root: &vdf::Obj, script: &Path, install_dir: &Path, scope: &str, app: &OwnedApp, done: &BTreeSet<String>) -> Vec<Step> {
+fn plan(
+    root: &vdf::Obj,
+    script: &Path,
+    install_dir: &Path,
+    scope: &str,
+    app: &OwnedApp,
+    done: &BTreeSet<String>,
+) -> Vec<Step> {
     let mut steps = Vec::new();
     let vars = Vars::new(install_dir);
     // Registry keys: once per script version.
     if let Some(reg) = root.obj("registry") {
-        let stamp = std::fs::metadata(script).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+        let stamp = std::fs::metadata(script)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
         let key = format!("{scope}|reg|{}|{stamp}", script.display());
         let text = reg_file(reg, &vars);
         if !done.contains(&key) && text.lines().count() > 2 {
-            steps.push(Step { label: "Registry".into(), key, kind: Kind::Registry(text) });
+            steps.push(Step {
+                label: "Registry".into(),
+                key,
+                kind: Kind::Registry(text),
+            });
         }
     }
-    let Some(runs) = root.obj("run process") else { return steps };
+    let Some(runs) = root.obj("run process") else {
+        return steps;
+    };
     for (name, v) in runs.iter() {
         let Some(o) = v.as_obj() else { continue };
         if !os_ok(o) {
             continue;
         }
         let has_run = o.str("hasrunkey").unwrap_or_default();
-        let key = format!("{scope}|run|{}|{name}", if has_run.is_empty() { script.display().to_string() } else { has_run.to_lowercase() });
+        let key = format!(
+            "{scope}|run|{}|{name}",
+            if has_run.is_empty() {
+                script.display().to_string()
+            } else {
+                has_run.to_lowercase()
+            }
+        );
         let minimum = o.u64("minimumhasrunvalue").unwrap_or(1);
-        if done.contains(&key) || (!has_run.is_empty() && has_run_value(app, install_dir, has_run, name).is_some_and(|v| v >= minimum)) {
+        if done.contains(&key)
+            || (!has_run.is_empty()
+                && has_run_value(app, install_dir, has_run, name).is_some_and(|v| v >= minimum))
+        {
             continue;
         }
         let mut procs = Vec::new();
         for n in 1.. {
-            let Some(process) = o.str(&format!("process {n}")) else { break };
+            let Some(process) = o.str(&format!("process {n}")) else {
+                break;
+            };
             let Some(exe) = vars.real_path(&vars.expand(process)) else {
-                tracing::warn!("install script step {name}: refusing unsafe process path {:?}", process);
+                tracing::warn!(
+                    "install script step {name}: refusing unsafe process path {:?}",
+                    process
+                );
                 continue;
             };
             let args = vars.expand(o.str(&format!("command {n}")).unwrap_or_default());
@@ -212,7 +283,11 @@ fn plan(root: &vdf::Obj, script: &Path, install_dir: &Path, scope: &str, app: &O
             procs.push((exe, args));
         }
         if !procs.is_empty() {
-            steps.push(Step { label: name.to_string(), key, kind: Kind::Run(procs) });
+            steps.push(Step {
+                label: name.to_string(),
+                key,
+                kind: Kind::Run(procs),
+            });
         }
     }
     steps
@@ -221,7 +296,10 @@ fn plan(root: &vdf::Obj, script: &Path, install_dir: &Path, scope: &str, app: &O
 /// `Requirement_OS`: only "64-bit Windows" (or 32-bit) matters here; the
 /// prefix and every Windows we run on is 64-bit.
 fn os_ok(o: &vdf::Obj) -> bool {
-    match o.obj("requirement_os").and_then(|r| r.str("is64bitwindows")) {
+    match o
+        .obj("requirement_os")
+        .and_then(|r| r.str("is64bitwindows"))
+    {
         Some(v) => v.trim() != "0",
         None => true,
     }
@@ -234,19 +312,34 @@ struct Vars {
 
 impl Vars {
     fn new(install_dir: &Path) -> Self {
-        Self { install_dir: install_dir.to_path_buf() }
+        Self {
+            install_dir: install_dir.to_path_buf(),
+        }
     }
 
     /// A Windows path for something on this disk (Linux: Wine's `Z:` drive).
     fn win_path(p: &Path) -> String {
-        if cfg!(windows) { p.display().to_string() } else { format!("Z:{}", p.display().to_string().replace('/', "\\")) }
+        if cfg!(windows) {
+            p.display().to_string()
+        } else {
+            format!("Z:{}", p.display().to_string().replace('/', "\\"))
+        }
     }
 
     fn expand(&self, s: &str) -> String {
         let install = Self::win_path(&self.install_dir);
-        let windir = if cfg!(windows) { std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into()) } else { "C:\\windows".into() };
+        let windir = if cfg!(windows) {
+            std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into())
+        } else {
+            "C:\\windows".into()
+        };
         let mut out = s.to_string();
-        for (var, value) in [("%INSTALLDIR%", install.as_str()), ("%ROOTDRIVE%", "C:"), ("%WINDIR%", windir.as_str()), ("%LANGUAGE%", "english")] {
+        for (var, value) in [
+            ("%INSTALLDIR%", install.as_str()),
+            ("%ROOTDRIVE%", "C:"),
+            ("%WINDIR%", windir.as_str()),
+            ("%LANGUAGE%", "english"),
+        ] {
             out = replace_ci(&out, var, value);
         }
         out
@@ -287,7 +380,9 @@ fn is_safe_reg_key(key: &str) -> bool {
         && !rest.starts_with("microsoft\\windows\\currentversion\\run")
         && !rest.starts_with("microsoft\\windows nt\\currentversion\\image file execution options")
         && !rest.starts_with("wow6432node\\microsoft\\windows\\currentversion\\run")
-        && !rest.starts_with("wow6432node\\microsoft\\windows nt\\currentversion\\image file execution options")
+        && !rest.starts_with(
+            "wow6432node\\microsoft\\windows nt\\currentversion\\image file execution options",
+        )
 }
 
 fn has_reg_control(s: &str) -> bool {
@@ -321,13 +416,21 @@ fn reg_file(reg: &vdf::Obj, vars: &Vars) -> String {
         let mut lines = Vec::new();
         for src in [Some(o), o.obj("english")].into_iter().flatten() {
             for (kind, values) in src.iter() {
-                let Some(values) = values.as_obj() else { continue };
+                let Some(values) = values.as_obj() else {
+                    continue;
+                };
                 for (name, value) in values.iter() {
-                    let Some(value) = value.as_str() else { continue };
+                    let Some(value) = value.as_str() else {
+                        continue;
+                    };
                     if has_reg_control(name) {
                         continue;
                     }
-                    let name = if name.is_empty() { "@".to_string() } else { format!("\"{}\"", esc(name)) };
+                    let name = if name.is_empty() {
+                        "@".to_string()
+                    } else {
+                        format!("\"{}\"", esc(name))
+                    };
                     if kind.eq_ignore_ascii_case("string") {
                         let expanded = vars.expand(value);
                         if has_reg_control(&expanded) {
@@ -362,7 +465,11 @@ fn has_run_value(app: &OwnedApp, install_dir: &Path, key: &str, name: &str) -> O
             .output()
             .ok()?;
         let text = String::from_utf8_lossy(&out.stdout);
-        let hex = text.lines().find(|l| l.contains("REG_DWORD"))?.split_whitespace().last()?;
+        let hex = text
+            .lines()
+            .find(|l| l.contains("REG_DWORD"))?
+            .split_whitespace()
+            .last()?;
         return u64::from_str_radix(hex.trim_start_matches("0x"), 16).ok();
     }
     #[cfg(not(windows))]
@@ -370,17 +477,25 @@ fn has_run_value(app: &OwnedApp, install_dir: &Path, key: &str, name: &str) -> O
         // The prefix's registry files: HKLM in system.reg, HKCU in user.reg.
         let pfx = local::compat::compat_data(install_dir, app.app_id)?.join("pfx");
         let (file, sub) = match key.split_once('\\') {
-            Some((hive, sub)) if hive.eq_ignore_ascii_case("HKEY_LOCAL_MACHINE") => ("system.reg", sub),
-            Some((hive, sub)) if hive.eq_ignore_ascii_case("HKEY_CURRENT_USER") => ("user.reg", sub),
+            Some((hive, sub)) if hive.eq_ignore_ascii_case("HKEY_LOCAL_MACHINE") => {
+                ("system.reg", sub)
+            }
+            Some((hive, sub)) if hive.eq_ignore_ascii_case("HKEY_CURRENT_USER") => {
+                ("user.reg", sub)
+            }
             _ => return None,
         };
         let text = std::fs::read_to_string(pfx.join(file)).ok()?;
         // Steam writes the 32-bit view (Wow6432Node); look in both.
         let wow = match sub.split_once('\\') {
-            Some((first, rest)) if first.eq_ignore_ascii_case("software") => format!("Software\\Wow6432Node\\{rest}"),
+            Some((first, rest)) if first.eq_ignore_ascii_case("software") => {
+                format!("Software\\Wow6432Node\\{rest}")
+            }
             _ => sub.to_string(),
         };
-        [sub.to_string(), wow].iter().find_map(|k| reg_text_dword(&text, k, name))
+        [sub.to_string(), wow]
+            .iter()
+            .find_map(|k| reg_text_dword(&text, k, name))
     }
 }
 
@@ -388,10 +503,16 @@ fn has_run_value(app: &OwnedApp, install_dir: &Path, key: &str, name: &str) -> O
 #[cfg(not(windows))]
 fn reg_text_dword(text: &str, key: &str, name: &str) -> Option<u64> {
     let header = format!("[{}]", key.replace('\\', "\\\\")).to_ascii_lowercase();
-    let mut lines = text.lines().skip_while(|l| !l.to_ascii_lowercase().starts_with(&header));
+    let mut lines = text
+        .lines()
+        .skip_while(|l| !l.to_ascii_lowercase().starts_with(&header));
     lines.next()?;
     let want = format!("\"{}\"=dword:", name.to_ascii_lowercase());
-    lines.take_while(|l| !l.starts_with('[')).find_map(|l| l.to_ascii_lowercase().strip_prefix(&want).and_then(|h| u64::from_str_radix(h.trim(), 16).ok()))
+    lines.take_while(|l| !l.starts_with('[')).find_map(|l| {
+        l.to_ascii_lowercase()
+            .strip_prefix(&want)
+            .and_then(|h| u64::from_str_radix(h.trim(), 16).ok())
+    })
 }
 
 /// `reg import` of the script's keys (an admin prompt on Windows when it
@@ -404,18 +525,33 @@ fn import(app: &OwnedApp, install_dir: &Path, text: &str) -> Result<(), String> 
         {
             let _ = install_dir;
             let path = file.display().to_string();
-            let status = quiet(Command::new("reg").args(["import", &path, "/reg:32"])).status().map_err(|e| e.to_string())?;
+            let status = quiet(Command::new("reg").args(["import", &path, "/reg:32"]))
+                .status()
+                .map_err(|e| e.to_string())?;
             if status.success() {
                 return Ok(());
             }
-            return elevated::run_wait(Path::new("reg.exe"), &format!("import \"{path}\" /reg:32"), &data_dir());
+            return elevated::run_wait(
+                Path::new("reg.exe"),
+                &format!("import \"{path}\" /reg:32"),
+                &data_dir(),
+            );
         }
         #[cfg(not(windows))]
         {
-            let args = ["import".to_string(), Vars::win_path(&file), "/reg:32".to_string()];
-            let mut cmd = crate::launch::in_prefix(app, install_dir, "reg", &args).ok_or("not a Proton game")?;
+            let args = [
+                "import".to_string(),
+                Vars::win_path(&file),
+                "/reg:32".to_string(),
+            ];
+            let mut cmd = crate::launch::in_prefix(app, install_dir, "reg", &args)
+                .ok_or("not a Proton game")?;
             let status = quiet(&mut cmd).status().map_err(|e| e.to_string())?;
-            if status.success() { Ok(()) } else { Err(format!("reg import exited with {status}")) }
+            if status.success() {
+                Ok(())
+            } else {
+                Err(format!("reg import exited with {status}"))
+            }
         }
     })();
     let _ = std::fs::remove_file(&file);
@@ -451,7 +587,9 @@ fn run_process(app: &OwnedApp, install_dir: &Path, exe: &Path, args: &str) -> Re
     }
     #[cfg(not(windows))]
     {
-        let is_batch = exe.extension().is_some_and(|x| x.eq_ignore_ascii_case("cmd") || x.eq_ignore_ascii_case("bat"));
+        let is_batch = exe
+            .extension()
+            .is_some_and(|x| x.eq_ignore_ascii_case("cmd") || x.eq_ignore_ascii_case("bat"));
         let mut cmd = if is_batch {
             let mut a = vec!["/c".to_string(), Vars::win_path(exe)];
             a.extend(split);
@@ -499,11 +637,15 @@ fn quiet(cmd: &mut Command) -> &mut Command {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
 }
 
 fn data_dir() -> PathBuf {
-    let dir = directories::ProjectDirs::from("dev", "SteamInRust", "SteamInRust").map(|d| d.data_dir().to_path_buf()).unwrap_or_else(|| PathBuf::from("."));
+    let dir = directories::ProjectDirs::from("dev", "SteamInRust", "SteamInRust")
+        .map(|d| d.data_dir().to_path_buf())
+        .unwrap_or_else(|| PathBuf::from("."));
     let _ = std::fs::create_dir_all(&dir);
     dir
 }
@@ -513,12 +655,18 @@ fn done_file() -> PathBuf {
 }
 
 fn load_done() -> BTreeSet<String> {
-    std::fs::read_to_string(done_file()).map(|t| t.lines().map(String::from).collect()).unwrap_or_default()
+    std::fs::read_to_string(done_file())
+        .map(|t| t.lines().map(String::from).collect())
+        .unwrap_or_default()
 }
 
 fn mark_done(key: &str) {
     use std::io::Write;
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(done_file()) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(done_file())
+    {
         let _ = writeln!(f, "{key}");
     }
 }
@@ -569,7 +717,12 @@ mod elevated {
         const SEE_MASK_NOCLOSEPROCESS: u32 = 0x40;
         const SEE_MASK_NOASYNC: u32 = 0x100;
         const SW_HIDE: i32 = 0;
-        let (verb, file, params, d) = (wide("runas"), wide(&exe.to_string_lossy()), wide(args), wide(&dir.to_string_lossy()));
+        let (verb, file, params, d) = (
+            wide("runas"),
+            wide(&exe.to_string_lossy()),
+            wide(args),
+            wide(&dir.to_string_lossy()),
+        );
         let mut info = ShellExecuteInfo {
             size: std::mem::size_of::<ShellExecuteInfo>() as u32,
             mask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
@@ -590,7 +743,11 @@ mod elevated {
         // SAFETY: the strings outlive the call; `info` is a valid SHELLEXECUTEINFOW.
         if unsafe { ShellExecuteExW(&mut info) } == 0 {
             // 1223: the player said no to the admin prompt.
-            return Err(format!("couldn't start {} with admin rights (error {})", exe.display(), unsafe { GetLastError() }));
+            return Err(format!(
+                "couldn't start {} with admin rights (error {})",
+                exe.display(),
+                unsafe { GetLastError() }
+            ));
         }
         let mut exit_code: u32 = 0;
         let mut got_code = false;
@@ -617,12 +774,17 @@ mod tests {
     fn expands_and_maps_install_dir() {
         let dir = std::env::temp_dir().join(format!("aurora-inst-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let eac = dir.join("EasyAntiCheat").join("EasyAntiCheat_EOS_Setup.exe");
+        let eac = dir
+            .join("EasyAntiCheat")
+            .join("EasyAntiCheat_EOS_Setup.exe");
         std::fs::create_dir_all(eac.parent().unwrap()).unwrap();
         std::fs::write(&eac, b"ok").unwrap();
         let v = Vars::new(&dir);
         let win = v.expand("%INSTALLDIR%\\EasyAntiCheat\\EasyAntiCheat_EOS_Setup.exe");
-        assert_eq!(v.real_path(&win), Some(std::fs::canonicalize(&eac).unwrap()));
+        assert_eq!(
+            v.real_path(&win),
+            Some(std::fs::canonicalize(&eac).unwrap())
+        );
         assert_eq!(v.expand("%installdir%"), Vars::win_path(&dir));
         // Reject traversal and arbitrary external executables.
         assert_eq!(v.real_path(&v.expand("%INSTALLDIR%\\..\\escape.exe")), None);
@@ -640,7 +802,9 @@ mod tests {
         let text = reg_file(kv.path(&["installscript", "registry"]).unwrap(), &v);
         assert!(!text.contains("CurrentVersion\\Run"));
         assert!(text.contains("[HKEY_LOCAL_MACHINE\\Software\\Game]"));
-        assert!(!is_safe_reg_key("HKEY_LOCAL_MACHINE\\Software\\Game]\r\n[HKEY_LOCAL_MACHINE\\Bad"));
+        assert!(!is_safe_reg_key(
+            "HKEY_LOCAL_MACHINE\\Software\\Game]\r\n[HKEY_LOCAL_MACHINE\\Bad"
+        ));
     }
 
     #[test]
@@ -654,7 +818,10 @@ mod tests {
         assert!(text.contains("[HKEY_LOCAL_MACHINE\\Software\\Game]"));
         assert!(text.contains("\"Version\"=dword:00000003"));
         assert!(text.contains("\"Language\"=\"english\""));
-        assert!(text.contains(&format!("\"InstallPath\"=\"{}\"", esc(&Vars::win_path(Path::new("/g"))))));
+        assert!(text.contains(&format!(
+            "\"InstallPath\"=\"{}\"",
+            esc(&Vars::win_path(Path::new("/g")))
+        )));
     }
 
     #[test]
@@ -664,7 +831,14 @@ mod tests {
         #[cfg(not(windows))]
         {
             let reg = "[Software\\\\Wow6432Node\\\\Valve\\\\Steam\\\\Apps\\\\1304930] 1700000000\n\"EasyAntiCheat\"=dword:00000001\n";
-            assert_eq!(reg_text_dword(reg, "Software\\Wow6432Node\\Valve\\Steam\\Apps\\1304930", "EasyAntiCheat"), Some(1));
+            assert_eq!(
+                reg_text_dword(
+                    reg,
+                    "Software\\Wow6432Node\\Valve\\Steam\\Apps\\1304930",
+                    "EasyAntiCheat"
+                ),
+                Some(1)
+            );
         }
     }
 }

@@ -4,6 +4,7 @@ fn main() {
     for size in [16u32, 24, 32, 48, 64, 128, 256] {
         let rgba = ui::brand::icon_rgba(size);
         let img = image::RgbaImage::from_raw(size, size, rgba).expect("size");
-        img.save(dir.join(format!("icon-{size}.png"))).expect("save");
+        img.save(dir.join(format!("icon-{size}.png")))
+            .expect("save");
     }
 }

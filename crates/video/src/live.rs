@@ -56,13 +56,19 @@ pub fn validate_live_hls_url(raw: &str) -> Result<String, String> {
                     || (v6.segments()[0] & 0xfe00) == 0xfc00
                     || (v6.segments()[0] & 0xffc0) == 0xfe80
                     || v6.to_ipv4_mapped().is_some_and(|v4| {
-                        v4.is_loopback() || v4.is_private() || v4.is_link_local() || v4.is_unspecified()
+                        v4.is_loopback()
+                            || v4.is_private()
+                            || v4.is_link_local()
+                            || v4.is_unspecified()
                     })
             }
         }
     } else {
         let dl = host_unbracketed.to_ascii_lowercase();
-        dl == "localhost" || dl.ends_with(".localhost") || dl.ends_with(".local") || dl.ends_with(".internal")
+        dl == "localhost"
+            || dl.ends_with(".localhost")
+            || dl.ends_with(".local")
+            || dl.ends_with(".internal")
     };
     if is_private_host {
         return Err("Broadcast stream URL points to a disallowed local or private address.".into());
@@ -112,7 +118,12 @@ impl DvrState {
         self.behind = self.behind.clamp(0.0, max);
     }
 
-    fn push_video(&mut self, image: Arc<egui::ColorImage>, rgb: &[u8], push_dvr: bool) -> Option<Arc<egui::ColorImage>> {
+    fn push_video(
+        &mut self,
+        image: Arc<egui::ColorImage>,
+        rgb: &[u8],
+        push_dvr: bool,
+    ) -> Option<Arc<egui::ColorImage>> {
         if push_dvr {
             let mut small = if self.frames.len() >= DVR_MAX_CHUNKS {
                 self.frames.pop_front().unwrap()
@@ -157,11 +168,11 @@ impl DvrState {
         }
         let back_idx = (self.behind * DVR_FPS as f32).round() as usize;
         let idx = self.frames.len().saturating_sub(1).saturating_sub(back_idx);
-        self.frames.get(idx)
+        self.frames
+            .get(idx)
             .map(|rgb| Arc::new(egui::ColorImage::from_rgb([DVR_W, DVR_H], rgb)))
             .or_else(|| self.live_frame.clone())
     }
-
 }
 
 /// Fast 2×2 nearest downsample of an RGB24 frame (`w×h` -> `(w/2)×(h/2)`).
@@ -239,7 +250,11 @@ impl LivePlayer {
             } else {
                 url
             };
-            let whitelist = if uses_local_proxy { "http,https,tls,tcp,crypto" } else { "https,tls,tcp,crypto" };
+            let whitelist = if uses_local_proxy {
+                "http,https,tls,tcp,crypto"
+            } else {
+                "https,tls,tcp,crypto"
+            };
 
             let bin = std::env::var("STEAMINRUST_FFMPEG").unwrap_or_else(|_| "ffmpeg".into());
 
@@ -401,78 +416,88 @@ impl LivePlayer {
                 let stop_a = stop.clone();
                 // Drain FFmpeg's audio pipe without ever blocking on PulseAudio:
                 // otherwise the synchronous `tee` muxer stalls video & HLS reads.
-                let _ = std::thread::Builder::new().name("live-audio-read".into()).spawn(move || {
-                    let mut raw = vec![0u8; AUDIO_CHUNK_SAMPLES * 4];
-                    while !stop_a.load(Ordering::Relaxed) {
-                        let mut got = 0;
-                        while got < raw.len() && !stop_a.load(Ordering::Relaxed) {
-                            match audio_input.read(&mut raw[got..]) {
-                                Ok(0) | Err(_) => break,
-                                Ok(n) => got += n,
+                let _ = std::thread::Builder::new()
+                    .name("live-audio-read".into())
+                    .spawn(move || {
+                        let mut raw = vec![0u8; AUDIO_CHUNK_SAMPLES * 4];
+                        while !stop_a.load(Ordering::Relaxed) {
+                            let mut got = 0;
+                            while got < raw.len() && !stop_a.load(Ordering::Relaxed) {
+                                match audio_input.read(&mut raw[got..]) {
+                                    Ok(0) | Err(_) => break,
+                                    Ok(n) => got += n,
+                                }
                             }
+                            if got < 8 {
+                                break;
+                            }
+                            let count = got / 4;
+                            let mut chunk = Vec::with_capacity(count);
+                            for ch in raw[..count * 4].chunks_exact(4) {
+                                chunk.push(f32::from_le_bytes([ch[0], ch[1], ch[2], ch[3]]));
+                            }
+                            let to_play = dvr_a.lock().unwrap().push_audio_and_pick(chunk);
+                            // Non-blocking send: drop if PulseAudio is temporarily behind.
+                            let _ = audio_tx.try_send(to_play);
                         }
-                        if got < 8 {
-                            break;
-                        }
-                        let count = got / 4;
-                        let mut chunk = Vec::with_capacity(count);
-                        for ch in raw[..count * 4].chunks_exact(4) {
-                            chunk.push(f32::from_le_bytes([ch[0], ch[1], ch[2], ch[3]]));
-                        }
-                        let to_play = dvr_a.lock().unwrap().push_audio_and_pick(chunk);
-                        // Non-blocking send: drop if PulseAudio is temporarily behind.
-                        let _ = audio_tx.try_send(to_play);
-                    }
-                });
+                    });
 
                 let muted_p = muted.clone();
                 let vol_p = volume.clone();
                 let stop_p = stop.clone();
-                let _ = std::thread::Builder::new().name("live-audio-play".into()).spawn(move || {
-                    let mut out = None;
-                    let mut attempted_audio = false;
-                    let mut scaled = vec![0.0f32; AUDIO_CHUNK_SAMPLES];
-                    let mut was_paused = false;
-                    while !stop_p.load(Ordering::Relaxed) {
-                        let Ok(to_play) = audio_rx.recv() else { break };
-                        if stop_p.load(Ordering::Relaxed) {
-                            break;
-                        }
-                        if !attempted_audio {
-                            attempted_audio = true;
-                            match crate::pulse::Output::new(AUDIO_RATE, AUDIO_CHANNELS as u16)
-                                .and_then(|mut output| {
-                                    output.start()?;
-                                    Ok(output)
-                                })
-                            {
-                                Ok(output) => out = Some(output),
-                                Err(error) => tracing::warn!("broadcast audio output unavailable: {error}"),
+                let _ = std::thread::Builder::new()
+                    .name("live-audio-play".into())
+                    .spawn(move || {
+                        let mut out = None;
+                        let mut attempted_audio = false;
+                        let mut scaled = vec![0.0f32; AUDIO_CHUNK_SAMPLES];
+                        let mut was_paused = false;
+                        while !stop_p.load(Ordering::Relaxed) {
+                            let Ok(to_play) = audio_rx.recv() else { break };
+                            if stop_p.load(Ordering::Relaxed) {
+                                break;
                             }
-                        }
-                        let Some(output) = &mut out else { continue };
-                        match to_play {
-                            None => {
-                                if !was_paused {
-                                    let _ = output.reset();
-                                    let _ = output.start();
-                                    was_paused = true;
+                            if !attempted_audio {
+                                attempted_audio = true;
+                                match crate::pulse::Output::new(AUDIO_RATE, AUDIO_CHANNELS as u16)
+                                    .and_then(|mut output| {
+                                        output.start()?;
+                                        Ok(output)
+                                    }) {
+                                    Ok(output) => out = Some(output),
+                                    Err(error) => tracing::warn!(
+                                        "broadcast audio output unavailable: {error}"
+                                    ),
                                 }
                             }
-                            Some(samples) => {
-                                was_paused = false;
-                                let v = f32::from_bits(vol_p.load(Ordering::Relaxed)).clamp(0.0, 1.0);
-                                let gain = if muted_p.load(Ordering::Relaxed) { 0.0 } else { v * v };
-                                scaled.clear();
-                                scaled.extend(samples.iter().map(|s| s * gain));
-                                if let Err(e) = output.write(&scaled) {
-                                    tracing::warn!("broadcast audio write failed: {e}");
-                                    out = None;
+                            let Some(output) = &mut out else { continue };
+                            match to_play {
+                                None => {
+                                    if !was_paused {
+                                        let _ = output.reset();
+                                        let _ = output.start();
+                                        was_paused = true;
+                                    }
+                                }
+                                Some(samples) => {
+                                    was_paused = false;
+                                    let v = f32::from_bits(vol_p.load(Ordering::Relaxed))
+                                        .clamp(0.0, 1.0);
+                                    let gain = if muted_p.load(Ordering::Relaxed) {
+                                        0.0
+                                    } else {
+                                        v * v
+                                    };
+                                    scaled.clear();
+                                    scaled.extend(samples.iter().map(|s| s * gain));
+                                    if let Err(e) = output.write(&scaled) {
+                                        tracing::warn!("broadcast audio write failed: {e}");
+                                        out = None;
+                                    }
                                 }
                             }
                         }
-                    }
-                });
+                    });
             } else {
                 *error.lock().unwrap() = Some("Could not open broadcast audio pipe.".into());
             }
@@ -481,7 +506,8 @@ impl LivePlayer {
         #[cfg(windows)]
         {
             let _ = (ctx, validated_url, auth_params);
-            *error.lock().unwrap() = Some("Live broadcast playback is currently supported on Linux (ffmpeg).".into());
+            *error.lock().unwrap() =
+                Some("Live broadcast playback is currently supported on Linux (ffmpeg).".into());
         }
 
         Self {
@@ -589,7 +615,8 @@ impl LivePlayer {
             match &mut self.texture {
                 Some(h) if h.size() == img.size => h.set(img, egui::TextureOptions::LINEAR),
                 _ => {
-                    self.texture = Some(ctx.load_texture("live-broadcast", img, egui::TextureOptions::LINEAR));
+                    self.texture =
+                        Some(ctx.load_texture("live-broadcast", img, egui::TextureOptions::LINEAR));
                 }
             }
         }
@@ -619,12 +646,17 @@ mod tests {
     #[ignore = "requires local ffmpeg HLS fixtures"]
     fn ffmpeg_broadcast_handles_audio_and_silent_feeds() {
         let ctx = egui::Context::default();
-        for (env, expect_audio) in [("AURORA_TEST_HLS_AV", true), ("AURORA_TEST_HLS_SILENT", false)] {
+        for (env, expect_audio) in [
+            ("AURORA_TEST_HLS_AV", true),
+            ("AURORA_TEST_HLS_SILENT", false),
+        ] {
             let player = LivePlayer::start(&ctx, std::env::var(env).expect(env));
             let start = std::time::Instant::now();
             while start.elapsed() < std::time::Duration::from_secs(8) {
                 assert!(player.error().is_none(), "{:?}", player.error());
-                if player.has_frame() && (!expect_audio || !player.dvr.lock().unwrap().audio.is_empty()) {
+                if player.has_frame()
+                    && (!expect_audio || !player.dvr.lock().unwrap().audio.is_empty())
+                {
                     break;
                 }
                 std::thread::sleep(std::time::Duration::from_millis(40));
@@ -642,7 +674,11 @@ mod tests {
         let mut st = DvrState::default();
         let push = |st: &mut DvrState, i| {
             let rgb = vec![i; LIVE_W * LIVE_H * 3];
-            st.push_video(Arc::new(egui::ColorImage::from_rgb([LIVE_W, LIVE_H], &rgb)), &rgb, true);
+            st.push_video(
+                Arc::new(egui::ColorImage::from_rgb([LIVE_W, LIVE_H], &rgb)),
+                &rgb,
+                true,
+            );
         };
         for i in 0..30u8 {
             push(&mut st, i);
@@ -693,13 +729,21 @@ mod tests {
             "https://cdn/segment/audio/1/100/?origin=x\n",
         );
         let rewritten_media = rewrite_hls_playlist(media, auth, base, &mut playlists);
-        assert!(rewritten_media.contains("URI=\"https://cdn/init/audio?origin=x&token=ip=1.2.3.4~hmac=abc\""));
-        assert!(rewritten_media.contains("https://cdn/segment/audio/1/100/?origin=x&token=ip=1.2.3.4~hmac=abc"));
+        assert!(
+            rewritten_media
+                .contains("URI=\"https://cdn/init/audio?origin=x&token=ip=1.2.3.4~hmac=abc\"")
+        );
+        assert!(
+            rewritten_media
+                .contains("https://cdn/segment/audio/1/100/?origin=x&token=ip=1.2.3.4~hmac=abc")
+        );
     }
 
     #[test]
     fn validates_live_hls_urls_against_ssrf_and_flag_injection() {
-        assert!(validate_live_hls_url("https://video.akamai.steamstatic.com/hls/master.m3u8").is_ok());
+        assert!(
+            validate_live_hls_url("https://video.akamai.steamstatic.com/hls/master.m3u8").is_ok()
+        );
         for bad in [
             "",
             "-f",
@@ -713,7 +757,10 @@ mod tests {
             "https://[::1]/master.m3u8",
             "https://example.com/\nfoo",
         ] {
-            assert!(validate_live_hls_url(bad).is_err(), "expected rejection for {bad:?}");
+            assert!(
+                validate_live_hls_url(bad).is_err(),
+                "expected rejection for {bad:?}"
+            );
         }
     }
 }
@@ -743,7 +790,12 @@ fn register_playlist(playlists: &mut Vec<String>, url: &str) -> usize {
 }
 
 #[cfg(not(windows))]
-fn rewrite_hls_playlist(body: &str, auth: &str, base_local: &str, playlists: &mut Vec<String>) -> String {
+fn rewrite_hls_playlist(
+    body: &str,
+    auth: &str,
+    base_local: &str,
+    playlists: &mut Vec<String>,
+) -> String {
     let mut out = String::with_capacity(body.len() + 512);
     for raw in body.lines() {
         let line = raw.trim_end_matches('\r');
@@ -783,7 +835,11 @@ fn rewrite_hls_playlist(body: &str, auth: &str, base_local: &str, playlists: &mu
 }
 
 #[cfg(not(windows))]
-fn start_hls_auth_proxy(master_url: String, auth_params: String, stop: Arc<AtomicBool>) -> std::io::Result<String> {
+fn start_hls_auth_proxy(
+    master_url: String,
+    auth_params: String,
+    stop: Arc<AtomicBool>,
+) -> std::io::Result<String> {
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::time::Duration;

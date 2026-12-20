@@ -104,7 +104,11 @@ fn belongs_to(detail: &PublishedFileDetails, app_id: AppId, query_scoped_to_app:
     if let Some(tagged) = explicit_app_tag(detail) {
         return tagged == app_id;
     }
-    if detail.tags.iter().any(|tag| tag.tag().parse::<u32>().ok() == Some(app_id)) {
+    if detail
+        .tags
+        .iter()
+        .any(|tag| tag.tag().parse::<u32>().ok() == Some(app_id))
+    {
         return true;
     }
     query_scoped_to_app && detail.consumer_appid() == CONTROLLER_CONFIGS_APP
@@ -113,7 +117,8 @@ fn belongs_to(detail: &PublishedFileDetails, app_id: AppId, query_scoped_to_app:
 fn controller_file(detail: &PublishedFileDetails) -> bool {
     let ft = detail.file_type();
     (ft == DETAIL_CONTROLLER_BINDING || ft == 0)
-        && (detail.consumer_appid() == CONTROLLER_CONFIGS_APP || detail.creator_appid() == CONTROLLER_CONFIGS_APP)
+        && (detail.consumer_appid() == CONTROLLER_CONFIGS_APP
+            || detail.creator_appid() == CONTROLLER_CONFIGS_APP)
         && !detail.banned()
         && detail.publishedfileid() != 0
 }
@@ -124,7 +129,12 @@ fn layout_from_detail(d: PublishedFileDetails) -> CommunityLayout {
         .iter()
         .find(|tag| tag.key().eq_ignore_ascii_case("controller_type"))
         .map(|tag| tag.value())
-        .or_else(|| d.tags.iter().map(|tag| tag.tag()).find(|tag| tag.starts_with("controller_")))
+        .or_else(|| {
+            d.tags
+                .iter()
+                .map(|tag| tag.tag())
+                .find(|tag| tag.starts_with("controller_"))
+        })
         .unwrap_or_default()
         .chars()
         .take(120)
@@ -149,7 +159,11 @@ fn layout_from_detail(d: PublishedFileDetails) -> CommunityLayout {
     }
 }
 
-pub(crate) async fn query(conn: &Connection, app_id: AppId, cursor: Option<CommunityCursor>) -> Result<CommunityPage, String> {
+pub(crate) async fn query(
+    conn: &Connection,
+    app_id: AppId,
+    cursor: Option<CommunityCursor>,
+) -> Result<CommunityPage, String> {
     let (single_mode, page) = match cursor {
         Some(c) => (Some(c.mode), c.page.max(1)),
         None => (None, 1),
@@ -181,12 +195,18 @@ pub(crate) async fn query(conn: &Connection, app_id: AppId, cursor: Option<Commu
         let items: Vec<CommunityLayout> = response
             .publishedfiledetails
             .into_iter()
-            .filter(|d| controller_file(d) && !d.file_url().is_empty() && belongs_to(d, app_id, true))
+            .filter(|d| {
+                controller_file(d) && !d.file_url().is_empty() && belongs_to(d, app_id, true)
+            })
             .take(PAGE_SIZE as usize)
             .map(layout_from_detail)
             .collect();
-        let next = (raw_count > 0 && (page as u64) * (PAGE_SIZE as u64) < total as u64)
-            .then_some(CommunityCursor { page: page + 1, mode });
+        let next = (raw_count > 0 && (page as u64) * (PAGE_SIZE as u64) < total as u64).then_some(
+            CommunityCursor {
+                page: page + 1,
+                mode,
+            },
+        );
         tracing::info!(
             app_id,
             ?mode,
@@ -206,58 +226,109 @@ pub(crate) async fn query(conn: &Connection, app_id: AppId, cursor: Option<Commu
 }
 
 fn trusted(url: &reqwest::Url) -> bool {
-    url.scheme() == "https" && url.port_or_known_default() == Some(443) && url.username().is_empty()
-        && url.password().is_none() && url.host_str().is_some_and(|host| {
-            matches!(host, "steamusercontent-a.akamaihd.net" | "steamuserimages-a.akamaihd.net" | "steamcdn-a.akamaihd.net")
-            || host.ends_with(".steamusercontent.com") || host.ends_with(".steamstatic.com")
-            || host.ends_with(".steamcontent.com")
+    url.scheme() == "https"
+        && url.port_or_known_default() == Some(443)
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.host_str().is_some_and(|host| {
+            matches!(
+                host,
+                "steamusercontent-a.akamaihd.net"
+                    | "steamuserimages-a.akamaihd.net"
+                    | "steamcdn-a.akamaihd.net"
+            ) || host.ends_with(".steamusercontent.com")
+                || host.ends_with(".steamstatic.com")
+                || host.ends_with(".steamcontent.com")
         })
 }
 
 fn http() -> Result<&'static reqwest::Client, String> {
     static HTTP: OnceLock<Result<reqwest::Client, reqwest::Error>> = OnceLock::new();
-    HTTP.get_or_init(|| reqwest::Client::builder().https_only(true)
-        .timeout(Duration::from_secs(20)).connect_timeout(Duration::from_secs(5))
-        .redirect(reqwest::redirect::Policy::custom(|attempt| {
-            if attempt.previous().len() > 5 || !trusted(attempt.url()) {
-                attempt.error("untrusted Workshop redirect or redirect limit exceeded")
-            } else {
-                attempt.follow()
-            }
-        })).build()).as_ref().map_err(ToString::to_string)
+    HTTP.get_or_init(|| {
+        reqwest::Client::builder()
+            .https_only(true)
+            .timeout(Duration::from_secs(20))
+            .connect_timeout(Duration::from_secs(5))
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                if attempt.previous().len() > 5 || !trusted(attempt.url()) {
+                    attempt.error("untrusted Workshop redirect or redirect limit exceeded")
+                } else {
+                    attempt.follow()
+                }
+            }))
+            .build()
+    })
+    .as_ref()
+    .map_err(ToString::to_string)
 }
 
-pub(super) async fn download_text(conn: &Connection, id: u64, app_id: Option<AppId>) -> Result<String, String> {
+pub(super) async fn download_text(
+    conn: &Connection,
+    id: u64,
+    app_id: Option<AppId>,
+) -> Result<String, String> {
     let req = CPublishedFileGetDetailsRequest {
         publishedfileids: vec![id],
         includetags: Some(true),
         includekvtags: Some(true),
         ..Default::default()
     };
-    let details = conn.call::<_, CPublishedFileGetDetailsResponse>("PublishedFile.GetDetails#1", &req)
-        .await.map_err(|err| err.to_string())?;
-    let detail = details.publishedfiledetails.iter().find(|d| {
-        d.publishedfileid() == id && d.result() == 1 && !d.banned()
-            && app_id.is_none_or(|app| controller_file(d) && belongs_to(d, app, true))
-    }).ok_or_else(|| {
-        let sample = details.publishedfiledetails.first().map(|d| {
-            (d.publishedfileid(), d.result(), d.file_type(), d.creator_appid(), d.consumer_appid(), d.banned())
-        });
-        tracing::warn!(id, ?app_id, ?sample, "Steam GetDetails did not match expected controller layout");
-        "Steam did not return a matching controller layout".to_string()
-    })?;
+    let details = conn
+        .call::<_, CPublishedFileGetDetailsResponse>("PublishedFile.GetDetails#1", &req)
+        .await
+        .map_err(|err| err.to_string())?;
+    let detail = details
+        .publishedfiledetails
+        .iter()
+        .find(|d| {
+            d.publishedfileid() == id
+                && d.result() == 1
+                && !d.banned()
+                && app_id.is_none_or(|app| controller_file(d) && belongs_to(d, app, true))
+        })
+        .ok_or_else(|| {
+            let sample = details.publishedfiledetails.first().map(|d| {
+                (
+                    d.publishedfileid(),
+                    d.result(),
+                    d.file_type(),
+                    d.creator_appid(),
+                    d.consumer_appid(),
+                    d.banned(),
+                )
+            });
+            tracing::warn!(
+                id,
+                ?app_id,
+                ?sample,
+                "Steam GetDetails did not match expected controller layout"
+            );
+            "Steam did not return a matching controller layout".to_string()
+        })?;
     let raw = detail.file_url();
     let url = reqwest::Url::parse(raw).map_err(|_| "invalid Workshop download URL")?;
     if raw.contains('\\') || raw.chars().any(char::is_control) || !trusted(&url) {
         return Err("untrusted Workshop download URL".into());
     }
-    let mut response = http()?.get(url).send().await.and_then(|r| r.error_for_status())
+    let mut response = http()?
+        .get(url)
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
         .map_err(|err| err.without_url().to_string())?;
-    if !response.status().is_success() || response.content_length().is_some_and(|n| n > MAX_BYTES as u64) {
+    if !response.status().is_success()
+        || response
+            .content_length()
+            .is_some_and(|n| n > MAX_BYTES as u64)
+    {
         return Err("Workshop download failed or exceeds 4 MiB".into());
     }
     let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|err| err.without_url().to_string())? {
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|err| err.without_url().to_string())?
+    {
         if chunk.len() > MAX_BYTES - bytes.len() {
             return Err("Workshop layout exceeds 4 MiB".into());
         }
@@ -268,10 +339,20 @@ pub(super) async fn download_text(conn: &Connection, id: u64, app_id: Option<App
     Ok(text)
 }
 
-pub(crate) async fn download(conn: &Connection, key: LayoutRequest, id: u64) -> Result<BindingChoice, String> {
+pub(crate) async fn download(
+    conn: &Connection,
+    key: LayoutRequest,
+    id: u64,
+) -> Result<BindingChoice, String> {
     let text = download_text(conn, id, Some(key.app_id)).await?;
     let doc = LayoutDocument::parse(&text).map_err(|err| err.to_string())?;
-    store_layout(key.account, key.app_id, "community", &format!("{id}.vdf"), &doc)?;
+    store_layout(
+        key.account,
+        key.app_id,
+        "community",
+        &format!("{id}.vdf"),
+        &doc,
+    )?;
     Ok(BindingChoice::Community(id))
 }
 
@@ -289,7 +370,11 @@ mod tests {
             ("https://user@images.steamusercontent.com/", false),
             ("https://images.steamusercontent.com:444/", false),
         ] {
-            assert_eq!(trusted(&reqwest::Url::parse(url).unwrap()), expected, "{url}");
+            assert_eq!(
+                trusted(&reqwest::Url::parse(url).unwrap()),
+                expected,
+                "{url}"
+            );
         }
     }
 

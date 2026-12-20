@@ -6,12 +6,12 @@
 
 pub mod browse;
 pub mod disk;
-pub mod gift;
 pub mod events;
+pub mod gift;
+pub mod html;
 pub mod itad;
 pub mod points;
 pub mod query;
-pub mod html;
 
 use model::AppId;
 use serde::Deserialize;
@@ -59,7 +59,9 @@ impl Price {
         }
     }
     pub fn original_label(&self) -> Option<String> {
-        (self.discount > 0).then(|| self.initial.map(|c| Self::format(c, &self.currency))).flatten()
+        (self.discount > 0)
+            .then(|| self.initial.map(|c| Self::format(c, &self.currency)))
+            .flatten()
     }
 }
 
@@ -147,7 +149,11 @@ impl StoreClient {
                 .build()
                 .expect("http client")
         });
-        Self { http: HTTP.clone(), country: country.into(), language: language.into() }
+        Self {
+            http: HTTP.clone(),
+            country: country.into(),
+            language: language.into(),
+        }
     }
 
     /// Price history from IsThereAnyDeal (needs the user's API key).
@@ -157,33 +163,56 @@ impl StoreClient {
 
     /// Same client with a different region/language (prices and text follow them).
     pub fn with_locale(&self, country: &str, language: &str) -> Self {
-        Self { http: self.http.clone(), country: country.to_lowercase(), language: language.into() }
+        Self {
+            http: self.http.clone(),
+            country: country.to_lowercase(),
+            language: language.into(),
+        }
     }
 
     /// JSON through the disk cache ([`disk`]): an answer saved less than
     /// `max_age` ago is used without asking Steam, and when Steam can't be
     /// reached an older one is used.
-    pub(crate) async fn cached_json<T: for<'de> Deserialize<'de>>(&self, req: reqwest::RequestBuilder, max_age: std::time::Duration) -> Result<T> {
+    pub(crate) async fn cached_json<T: for<'de> Deserialize<'de>>(
+        &self,
+        req: reqwest::RequestBuilder,
+        max_age: std::time::Duration,
+    ) -> Result<T> {
         let req = req.build()?;
         let key = req.url().to_string();
         if let Some(v) = disk::read(&key, max_age).and_then(|b| serde_json::from_slice(&b).ok()) {
             return Ok(v);
         }
-        let fetched: Result<Vec<u8>> = async { Ok(self.http.execute(req).await?.error_for_status()?.bytes().await?.to_vec()) }.await;
+        let fetched: Result<Vec<u8>> = async {
+            Ok(self
+                .http
+                .execute(req)
+                .await?
+                .error_for_status()?
+                .bytes()
+                .await?
+                .to_vec())
+        }
+        .await;
         match fetched {
             Ok(bytes) => {
                 let v = serde_json::from_slice(&bytes)?;
                 disk::write(&key, &bytes);
                 Ok(v)
             }
-            Err(e) => disk::read_any(&key).and_then(|b| serde_json::from_slice(&b).ok()).ok_or(e),
+            Err(e) => disk::read_any(&key)
+                .and_then(|b| serde_json::from_slice(&b).ok())
+                .ok_or(e),
         }
     }
 
     /// Store front page: spotlight items plus the standard rows.
     pub async fn front(&self) -> Result<(Vec<Item>, Vec<Section>)> {
         let q = format!("cc={}&l={}", self.country, self.language);
-        let (u1, u2) = (format!("{BASE}/featured?{q}"), format!("{BASE}/featuredcategories?{q}"));
+        let (u1, u2) = (
+            format!("{BASE}/featured?{q}"),
+            format!("{BASE}/featuredcategories?{q}"),
+        );
         let (featured, cats): (RawFeatured, HashMap<String, serde_json::Value>) = tokio::try_join!(
             self.cached_json(self.http.get(&u1), FRONT_FOR),
             self.cached_json(self.http.get(&u2), FRONT_FOR),
@@ -200,11 +229,22 @@ impl StoreClient {
         let mut sections = Vec::new();
         for key in ["specials", "top_sellers", "new_releases", "coming_soon"] {
             let Some(v) = cats.get(key) else { continue };
-            let Ok(cat) = serde_json::from_value::<RawCategory>(v.clone()) else { continue };
-            let mut items: Vec<Item> = cat.items.into_iter().filter(|i| i.kind == 0).map(Item::from).collect();
+            let Ok(cat) = serde_json::from_value::<RawCategory>(v.clone()) else {
+                continue;
+            };
+            let mut items: Vec<Item> = cat
+                .items
+                .into_iter()
+                .filter(|i| i.kind == 0)
+                .map(Item::from)
+                .collect();
             dedup(&mut items);
             if !items.is_empty() {
-                sections.push(Section { id: key.into(), title: cat.name, items });
+                sections.push(Section {
+                    id: key.into(),
+                    title: cat.name,
+                    items,
+                });
             }
         }
         Ok((spotlight, sections))
@@ -233,7 +273,10 @@ impl StoreClient {
                 .error_for_status()?
                 .json()
                 .await?;
-            let html = resp.get("results_html").and_then(|h| h.as_str()).unwrap_or_default();
+            let html = resp
+                .get("results_html")
+                .and_then(|h| h.as_str())
+                .unwrap_or_default();
             let before = ids.len();
             for part in html.split("data-ds-appid=\"").skip(1) {
                 // Bundles list several ids ("10,20"); the first is the main app.
@@ -244,7 +287,10 @@ impl StoreClient {
                     }
                 }
             }
-            let total = resp.get("total_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            let total = resp
+                .get("total_count")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as usize;
             if ids.len() == before || ids.len() >= total {
                 break;
             }
@@ -254,7 +300,14 @@ impl StoreClient {
         Ok(ids
             .iter()
             .filter_map(|id| cards.iter().find(|c| c.app_id == *id))
-            .map(|c| Item { app_id: c.app_id, name: c.name.clone(), header: c.header.clone(), large: None, price: c.price.clone(), windows: c.platforms.0 })
+            .map(|c| Item {
+                app_id: c.app_id,
+                name: c.name.clone(),
+                header: c.header.clone(),
+                large: None,
+                price: c.price.clone(),
+                windows: c.platforms.0,
+            })
             .collect())
     }
 
@@ -301,13 +354,27 @@ impl StoreClient {
     }
 
     async fn details_with_cache(&self, id: AppId, max_age: std::time::Duration) -> Result<Details> {
-        let url = format!("{BASE}/appdetails?appids={id}&cc={}&l={}", self.country, self.language);
-        let mut raw: HashMap<String, RawEnvelope> = self.cached_json(self.http.get(&url), max_age).await?;
-        let d = raw.remove(&id.to_string()).filter(|e| e.success).and_then(|e| e.data).ok_or(Error::NotFound(id))?;
+        let url = format!(
+            "{BASE}/appdetails?appids={id}&cc={}&l={}",
+            self.country, self.language
+        );
+        let mut raw: HashMap<String, RawEnvelope> =
+            self.cached_json(self.http.get(&url), max_age).await?;
+        let d = raw
+            .remove(&id.to_string())
+            .filter(|e| e.success)
+            .and_then(|e| e.data)
+            .ok_or(Error::NotFound(id))?;
         let (min, rec) = match d.pc_requirements {
             serde_json::Value::Object(m) => (
-                m.get("minimum").and_then(|v| v.as_str()).map(requirements).unwrap_or_default(),
-                m.get("recommended").and_then(|v| v.as_str()).map(requirements).unwrap_or_default(),
+                m.get("minimum")
+                    .and_then(|v| v.as_str())
+                    .map(requirements)
+                    .unwrap_or_default(),
+                m.get("recommended")
+                    .and_then(|v| v.as_str())
+                    .map(requirements)
+                    .unwrap_or_default(),
             ),
             _ => Default::default(),
         };
@@ -318,12 +385,20 @@ impl StoreClient {
             short_description: html::text(&d.short_description),
             about: html::parse(&d.about_the_game),
             header: html::valid_http_url(&d.header_image).unwrap_or_else(|| model::art::header(id)),
-            background: d.background_raw.or(d.background).and_then(|s| html::valid_http_url(&s)).unwrap_or_default(),
+            background: d
+                .background_raw
+                .or(d.background)
+                .and_then(|s| html::valid_http_url(&s))
+                .unwrap_or_default(),
             developers: d.developers,
             publishers: d.publishers,
             genres: d.genres.into_iter().map(|g| g.description).collect(),
             categories: d.categories.into_iter().map(|g| g.description).collect(),
-            release_date: d.release_date.as_ref().map(|r| r.date.clone()).unwrap_or_default(),
+            release_date: d
+                .release_date
+                .as_ref()
+                .map(|r| r.date.clone())
+                .unwrap_or_default(),
             coming_soon: d.release_date.map(|r| r.coming_soon).unwrap_or(false),
             is_free: d.is_free,
             price_text: d.price_overview.as_ref().map(|p| p.final_formatted.clone()),
@@ -336,17 +411,32 @@ impl StoreClient {
             screenshots: d
                 .screenshots
                 .into_iter()
-                .filter_map(|s| Some(Screenshot { thumb: html::valid_http_url(&s.path_thumbnail)?, full: html::valid_http_url(&s.path_full)? }))
+                .filter_map(|s| {
+                    Some(Screenshot {
+                        thumb: html::valid_http_url(&s.path_thumbnail)?,
+                        full: html::valid_http_url(&s.path_full)?,
+                    })
+                })
                 .collect(),
             requirements_min: min,
             requirements_rec: rec,
             metacritic: d.metacritic.map(|m| m.score),
             recommendations: d.recommendations.map(|r| r.total),
-            platforms: d.platforms.map(|p| (p.windows, p.mac, p.linux)).unwrap_or((true, false, false)),
+            platforms: d
+                .platforms
+                .map(|p| (p.windows, p.mac, p.linux))
+                .unwrap_or((true, false, false)),
             languages: html::text(&d.supported_languages),
             website: d.website.and_then(|w| html::valid_http_url(&w)),
-            content_descriptors: d.content_descriptors.as_ref().map(|c| c.ids.clone()).unwrap_or_default(),
-            content_notes: d.content_descriptors.and_then(|c| c.notes).filter(|n| !n.is_empty()),
+            content_descriptors: d
+                .content_descriptors
+                .as_ref()
+                .map(|c| c.ids.clone())
+                .unwrap_or_default(),
+            content_notes: d
+                .content_descriptors
+                .and_then(|c| c.notes)
+                .filter(|n| !n.is_empty()),
             package_id: d
                 .package_groups
                 .iter()
@@ -378,7 +468,11 @@ fn dedup(items: &mut Vec<Item>) {
 }
 
 fn discount(initial: u64, final_: u64) -> u8 {
-    if initial == 0 || final_ >= initial { 0 } else { (100 - final_ * 100 / initial) as u8 }
+    if initial == 0 || final_ >= initial {
+        0
+    } else {
+        (100 - final_ * 100 / initial) as u8
+    }
 }
 
 /// Store page URL, used for checkout in the browser.
@@ -427,7 +521,8 @@ impl From<RawItem> for Item {
     fn from(i: RawItem) -> Self {
         Item {
             app_id: i.id,
-            header: html::valid_http_url(&i.header_image).unwrap_or_else(|| model::art::header(i.id)),
+            header: html::valid_http_url(&i.header_image)
+                .unwrap_or_else(|| model::art::header(i.id)),
             large: i.large_capsule_image.and_then(|s| html::valid_http_url(&s)),
             name: i.name,
             windows: i.windows_available,

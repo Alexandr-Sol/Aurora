@@ -102,8 +102,18 @@ pub fn parse_master(text: &str, base: &str) -> Vec<Variant> {
                     .and_then(|r| r.split_once('x'))
                     .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
                     .unwrap_or((0, 0));
-                let audio = get(&a, "AUDIO").and_then(|g| audio_groups.iter().find(|(gg, _)| gg == g)).map(|(_, u)| u.clone());
-                out.push(Variant { url: resolve(base, line), width, height, bandwidth: get(&a, "BANDWIDTH").and_then(|b| b.parse().ok()).unwrap_or(0), audio });
+                let audio = get(&a, "AUDIO")
+                    .and_then(|g| audio_groups.iter().find(|(gg, _)| gg == g))
+                    .map(|(_, u)| u.clone());
+                out.push(Variant {
+                    url: resolve(base, line),
+                    width,
+                    height,
+                    bandwidth: get(&a, "BANDWIDTH")
+                        .and_then(|b| b.parse().ok())
+                        .unwrap_or(0),
+                    audio,
+                });
             }
         }
     }
@@ -118,12 +128,18 @@ pub fn parse_media(text: &str, base: &str) -> Media {
         if let Some(a) = line.strip_prefix("#EXT-X-MAP:") {
             m.init = get(&attrs(a), "URI").map(|u| resolve(base, u));
         } else if let Some(d) = line.strip_prefix("#EXTINF:") {
-            dur = d.split(',').next().and_then(|d| d.trim().parse::<f64>().ok());
+            dur = d
+                .split(',')
+                .next()
+                .and_then(|d| d.trim().parse::<f64>().ok());
         } else if !line.is_empty() && !line.starts_with('#') {
             if m.segments.len() >= MAX_SEGMENTS {
                 break;
             }
-            let d = dur.take().filter(|v| v.is_finite()).map_or(MIN_EXTINF, |v| v.max(MIN_EXTINF));
+            let d = dur
+                .take()
+                .filter(|v| v.is_finite())
+                .map_or(MIN_EXTINF, |v| v.max(MIN_EXTINF));
             m.segments.push((resolve(base, line), d));
         }
     }
@@ -147,21 +163,41 @@ hls_264_3_video.m3u8
     fn master() {
         let v = parse_master(MASTER, "https://cdn/x/1/hls_264_master.m3u8");
         assert_eq!(v.len(), 2);
-        assert_eq!((v[0].width, v[0].height, v[0].bandwidth), (640, 360, 1_000_000));
+        assert_eq!(
+            (v[0].width, v[0].height, v[0].bandwidth),
+            (640, 360, 1_000_000)
+        );
         assert_eq!(v[0].url, "https://cdn/x/1/hls_264_3_video.m3u8");
-        assert_eq!(v[1].audio.as_deref(), Some("https://cdn/x/1/hls_264_4_audio.m3u8"));
+        assert_eq!(
+            v[1].audio.as_deref(),
+            Some("https://cdn/x/1/hls_264_4_audio.m3u8")
+        );
     }
 
     #[test]
     fn media() {
-        let m = parse_media("#EXTM3U\n#EXT-X-MAP:URI=\"dash_h264/init-stream1.m4s\"\n#EXTINF:3,\ndash_h264/a.m4s\n#EXTINF:1.5\ndash_h264/b.m4s\n#EXT-X-ENDLIST\n", "https://cdn/x/v.m3u8");
-        assert_eq!(m.init.as_deref(), Some("https://cdn/x/dash_h264/init-stream1.m4s"));
-        assert_eq!(m.segments, vec![("https://cdn/x/dash_h264/a.m4s".to_string(), 3.0), ("https://cdn/x/dash_h264/b.m4s".to_string(), 1.5)]);
+        let m = parse_media(
+            "#EXTM3U\n#EXT-X-MAP:URI=\"dash_h264/init-stream1.m4s\"\n#EXTINF:3,\ndash_h264/a.m4s\n#EXTINF:1.5\ndash_h264/b.m4s\n#EXT-X-ENDLIST\n",
+            "https://cdn/x/v.m3u8",
+        );
+        assert_eq!(
+            m.init.as_deref(),
+            Some("https://cdn/x/dash_h264/init-stream1.m4s")
+        );
+        assert_eq!(
+            m.segments,
+            vec![
+                ("https://cdn/x/dash_h264/a.m4s".to_string(), 3.0),
+                ("https://cdn/x/dash_h264/b.m4s".to_string(), 1.5)
+            ]
+        );
     }
 
     #[test]
     fn clamps_extinf_and_caps_segments() {
-        let mut playlist = String::from("#EXTM3U\n#EXTINF:-5,\nseg0.m4s\n#EXTINF:0,\nseg1.m4s\n#EXTINF:NaN,\nseg2.m4s\n#EXTINF:inf,\nseg3.m4s\nseg4.m4s\n");
+        let mut playlist = String::from(
+            "#EXTM3U\n#EXTINF:-5,\nseg0.m4s\n#EXTINF:0,\nseg1.m4s\n#EXTINF:NaN,\nseg2.m4s\n#EXTINF:inf,\nseg3.m4s\nseg4.m4s\n",
+        );
         for i in 5..5_100 {
             playlist.push_str(&format!("#EXTINF:1.0,\nseg{i}.m4s\n"));
         }

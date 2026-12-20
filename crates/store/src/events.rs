@@ -25,7 +25,9 @@ impl EventKind {
             13 => Self::Update,
             14 => Self::MajorUpdate,
             28 => Self::News,
-            9 | 10 | 11 | 15 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 30 | 31 | 32 | 33 | 35 => Self::InGameEvent,
+            9 | 10 | 11 | 15 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 30 | 31 | 32 | 33 | 35 => {
+                Self::InGameEvent
+            }
             _ => Self::Other,
         }
     }
@@ -87,10 +89,21 @@ impl StoreClient {
         let req = self
             .http
             .get("https://store.steampowered.com/events/ajaxgetadjacentpartnerevents/")
-            .query(&[("appid", app.to_string()), ("count_before", "0".into()), ("count_after", count.to_string()), ("lang_list", lang.into())]);
-        let resp: serde_json::Value = self.cached_json(req, std::time::Duration::from_secs(60 * 60)).await?;
+            .query(&[
+                ("appid", app.to_string()),
+                ("count_before", "0".into()),
+                ("count_after", count.to_string()),
+                ("lang_list", lang.into()),
+            ]);
+        let resp: serde_json::Value = self
+            .cached_json(req, std::time::Duration::from_secs(60 * 60))
+            .await?;
         // One post at a time, so a single odd one can't empty the feed.
-        let events = resp.get("events").and_then(|e| e.as_array()).cloned().unwrap_or_default();
+        let events = resp
+            .get("events")
+            .and_then(|e| e.as_array())
+            .cloned()
+            .unwrap_or_default();
         Ok(events
             .into_iter()
             .filter_map(|e| serde_json::from_value::<RawEvent>(e).ok())
@@ -136,7 +149,10 @@ impl From<RawEvent> for GameEvent {
         let clan = e.announcement_body.clanid;
         let json: RawEventJson = serde_json::from_str(&e.jsondata).unwrap_or_default();
         let image = |list: &[Option<String>]| {
-            list.iter().flatten().find(|s| !s.is_empty()).map(|s| format!("{CLAN_IMAGES}/{clan}/{s}"))
+            list.iter()
+                .flatten()
+                .find(|s| !s.is_empty())
+                .map(|s| format!("{CLAN_IMAGES}/{clan}/{s}"))
         };
         let raw_body = e
             .announcement_body
@@ -147,11 +163,20 @@ impl From<RawEvent> for GameEvent {
         let summary = body
             .iter()
             .find_map(|b| match b {
-                Block::Paragraph(runs) => Some(runs.iter().map(|r| r.0.as_str()).collect::<Vec<_>>().join(" ")),
+                Block::Paragraph(runs) => Some(
+                    runs.iter()
+                        .map(|r| r.0.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                ),
                 _ => None,
             })
             .unwrap_or_default();
-        let title = if e.announcement_body.headline.is_empty() { e.event_name } else { e.announcement_body.headline };
+        let title = if e.announcement_body.headline.is_empty() {
+            e.event_name
+        } else {
+            e.announcement_body.headline
+        };
         let subtitle = json
             .localized_subtitle
             .iter()
@@ -206,7 +231,11 @@ pub fn parse_bbcode(src: &str) -> Vec<Block> {
     fn flush(blocks: &mut Vec<Block>, runs: &mut Vec<(String, bool)>, item: bool) {
         if !runs.is_empty() {
             let r = std::mem::take(runs);
-            blocks.push(if item { Block::Bullet(r) } else { Block::Paragraph(r) });
+            blocks.push(if item {
+                Block::Bullet(r)
+            } else {
+                Block::Paragraph(r)
+            });
         }
     }
 
@@ -222,7 +251,11 @@ pub fn parse_bbcode(src: &str) -> Vec<Block> {
         let after = &rest[start + end + 1..];
         let lower = tag.to_ascii_lowercase();
         let closing = lower.starts_with('/');
-        let name: String = lower.trim_start_matches('/').chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '*').collect();
+        let name: String = lower
+            .trim_start_matches('/')
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '*')
+            .collect();
         rest = after;
         match name.as_str() {
             "b" | "u" => {
@@ -299,7 +332,9 @@ fn attr(tag: &str, name: &str) -> Option<String> {
 
 fn int_or_str<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<u64, D::Error> {
     let v = serde_json::Value::deserialize(d)?;
-    Ok(v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok())).unwrap_or(0))
+    Ok(v.as_u64()
+        .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+        .unwrap_or(0))
 }
 
 #[derive(Deserialize)]
@@ -387,18 +422,32 @@ mod tests {
 
     #[test]
     fn parses_steam_bbcode() {
-        let b = parse_bbcode(r#"[h2]BLUEPRINTS[/h2][p]Workbenches are [b]free[/b] now.[/p][list][*]One[*]Two[/list][img src="{STEAM_CLAN_IMAGE}/1/a.png"][/img][previewyoutube="ZF09w_v7Shw;full"][/previewyoutube]"#);
+        let b = parse_bbcode(
+            r#"[h2]BLUEPRINTS[/h2][p]Workbenches are [b]free[/b] now.[/p][list][*]One[*]Two[/list][img src="{STEAM_CLAN_IMAGE}/1/a.png"][/img][previewyoutube="ZF09w_v7Shw;full"][/previewyoutube]"#,
+        );
         assert_eq!(b[0], Block::Heading("BLUEPRINTS".into()));
-        assert_eq!(b[1], Block::Paragraph(vec![("Workbenches are".into(), false), ("free".into(), true), ("now.".into(), false)]));
+        assert_eq!(
+            b[1],
+            Block::Paragraph(vec![
+                ("Workbenches are".into(), false),
+                ("free".into(), true),
+                ("now.".into(), false)
+            ])
+        );
         assert_eq!(b[2], Block::Bullet(vec![("One".into(), false)]));
         assert_eq!(b[3], Block::Bullet(vec![("Two".into(), false)]));
-        assert_eq!(b[4], Block::Image("https://clan.akamai.steamstatic.com/images/1/a.png".into()));
+        assert_eq!(
+            b[4],
+            Block::Image("https://clan.akamai.steamstatic.com/images/1/a.png".into())
+        );
         assert_eq!(b[5], Block::Video("ZF09w_v7Shw".into()));
     }
 
     #[test]
     fn rejects_non_http_bbcode_images_and_bad_youtube_ids() {
-        let b = parse_bbcode(r#"[img]file://attacker/share/pwn.png[/img][img src="file:///etc/passwd"][/img][img]https://ok.example/a.png[/img][previewyoutube="bad&list=evil"][/previewyoutube]"#);
+        let b = parse_bbcode(
+            r#"[img]file://attacker/share/pwn.png[/img][img src="file:///etc/passwd"][/img][img]https://ok.example/a.png[/img][previewyoutube="bad&list=evil"][/previewyoutube]"#,
+        );
         assert_eq!(b, vec![Block::Image("https://ok.example/a.png".into())]);
     }
 

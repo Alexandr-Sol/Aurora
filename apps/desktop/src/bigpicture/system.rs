@@ -23,7 +23,12 @@ fn host_hardware_info() -> &'static HostHardwareInfo {
         let has_touchscreen = detect_touchscreen(is_steam_deck);
         let display_ppi = detect_display_ppi(is_steam_deck);
         let session_label = detect_session_label();
-        HostHardwareInfo { session_label, is_steam_deck, has_touchscreen, display_ppi }
+        HostHardwareInfo {
+            session_label,
+            is_steam_deck,
+            has_touchscreen,
+            display_ppi,
+        }
     })
 }
 
@@ -89,63 +94,63 @@ impl ControlWorker {
         let worker_q = Arc::clone(&queue);
         let _ = std::thread::Builder::new()
             .name("bp-sys-ctrl".into())
-            .spawn(move || loop {
-                let (refresh, vol, mute, bright, ctx) = {
-                    let (lock, cv) = &*worker_q;
-                    let mut st = lock.lock().unwrap();
-                    while !st.shutdown
-                        && !st.refresh_audio
-                        && st.set_volume.is_none()
-                        && st.set_mute.is_none()
-                        && st.set_brightness.is_none()
-                    {
-                        st = cv.wait(st).unwrap();
-                    }
-                    if st.shutdown {
-                        return;
-                    }
-                    let refresh = std::mem::take(&mut st.refresh_audio);
-                    let vol = st.set_volume.take();
-                    let mute = st.set_mute.take();
-                    let bright = st.set_brightness.take();
-                    let ctx = st.ctx.take();
-                    (refresh, vol, mute, bright, ctx)
-                };
-
-                if let Some((dir, pct)) = bright {
-                    linux_set_brightness(dir.as_deref(), pct);
-                }
-                if let Some(pct) = vol {
-                    linux_set_volume(pct);
-                }
-                if let Some(muted) = mute {
-                    linux_set_mute(muted);
-                }
-                if refresh || vol.is_some() || mute.is_some() {
-                    let result = linux_read_volume();
-                    // Only overwrite displayed audio state if no newer write was queued while we ran.
-                    let newer_pending = {
-                        let st = worker_q.0.lock().unwrap();
-                        st.set_volume.is_some() || st.set_mute.is_some()
-                    };
-                    if !newer_pending
-                        && let Ok(mut shared) = audio.lock()
-                    {
-                        match result {
-                            Some((v, m)) => {
-                                shared.volume_percent = Some(v);
-                                shared.volume_muted = m;
-                                shared.can_control = true;
-                            }
-                            None => {
-                                shared.can_control = false;
-                            }
+            .spawn(move || {
+                loop {
+                    let (refresh, vol, mute, bright, ctx) = {
+                        let (lock, cv) = &*worker_q;
+                        let mut st = lock.lock().unwrap();
+                        while !st.shutdown
+                            && !st.refresh_audio
+                            && st.set_volume.is_none()
+                            && st.set_mute.is_none()
+                            && st.set_brightness.is_none()
+                        {
+                            st = cv.wait(st).unwrap();
                         }
-                        shared.last_refresh = Some(Instant::now());
+                        if st.shutdown {
+                            return;
+                        }
+                        let refresh = std::mem::take(&mut st.refresh_audio);
+                        let vol = st.set_volume.take();
+                        let mute = st.set_mute.take();
+                        let bright = st.set_brightness.take();
+                        let ctx = st.ctx.take();
+                        (refresh, vol, mute, bright, ctx)
+                    };
+
+                    if let Some((dir, pct)) = bright {
+                        linux_set_brightness(dir.as_deref(), pct);
                     }
-                }
-                if let Some(c) = ctx {
-                    c.request_repaint_of(egui::ViewportId::ROOT);
+                    if let Some(pct) = vol {
+                        linux_set_volume(pct);
+                    }
+                    if let Some(muted) = mute {
+                        linux_set_mute(muted);
+                    }
+                    if refresh || vol.is_some() || mute.is_some() {
+                        let result = linux_read_volume();
+                        // Only overwrite displayed audio state if no newer write was queued while we ran.
+                        let newer_pending = {
+                            let st = worker_q.0.lock().unwrap();
+                            st.set_volume.is_some() || st.set_mute.is_some()
+                        };
+                        if !newer_pending && let Ok(mut shared) = audio.lock() {
+                            match result {
+                                Some((v, m)) => {
+                                    shared.volume_percent = Some(v);
+                                    shared.volume_muted = m;
+                                    shared.can_control = true;
+                                }
+                                None => {
+                                    shared.can_control = false;
+                                }
+                            }
+                            shared.last_refresh = Some(Instant::now());
+                        }
+                    }
+                    if let Some(c) = ctx {
+                        c.request_repaint_of(egui::ViewportId::ROOT);
+                    }
                 }
             });
         Self { queue }
@@ -229,14 +234,18 @@ impl SystemMonitor {
     #[cfg(target_os = "linux")]
     fn worker(&mut self) -> &ControlWorker {
         let audio = Arc::clone(&self.audio);
-        self.worker.get_or_insert_with(|| ControlWorker::spawn(audio))
+        self.worker
+            .get_or_insert_with(|| ControlWorker::spawn(audio))
     }
 
     /// Return the current cached status, refreshing lightweight sysfs files at most every 15s
     /// and kicking a coalesced async audio probe when `want_audio` is true and stale (>4s).
     pub fn snapshot(&mut self, want_audio: bool, ctx: Option<&egui::Context>) -> SystemStatus {
         let now = Instant::now();
-        if self.last_sysfs_poll.is_none_or(|t| now.duration_since(t) >= Duration::from_secs(15)) {
+        if self
+            .last_sysfs_poll
+            .is_none_or(|t| now.duration_since(t) >= Duration::from_secs(15))
+        {
             self.last_sysfs_poll = Some(now);
             self.refresh_sysfs();
         }
@@ -363,11 +372,10 @@ impl SystemMonitor {
     fn maybe_refresh_audio(&mut self, ctx: Option<&egui::Context>) {
         #[cfg(target_os = "linux")]
         {
-            let stale = self
-                .audio
-                .lock()
-                .ok()
-                .is_none_or(|a| a.last_refresh.is_none_or(|t| t.elapsed() >= Duration::from_secs(4)));
+            let stale = self.audio.lock().ok().is_none_or(|a| {
+                a.last_refresh
+                    .is_none_or(|t| t.elapsed() >= Duration::from_secs(4))
+            });
             if stale {
                 let ctx = ctx.cloned();
                 self.worker().update(|st| {
@@ -456,12 +464,15 @@ pub(crate) fn detect_steam_deck_from(
     if let Some(forced) = env_override {
         return forced;
     }
-    let vendor_is_valve = dmi_vendor.is_some_and(|v| v.trim().to_ascii_lowercase().contains("valve"));
+    let vendor_is_valve =
+        dmi_vendor.is_some_and(|v| v.trim().to_ascii_lowercase().contains("valve"));
     if vendor_is_valve {
-        let is_deck_model = [dmi_product, dmi_board]
-            .into_iter()
-            .flatten()
-            .any(|s| matches!(s.trim().to_ascii_lowercase().as_str(), "jupiter" | "galileo"));
+        let is_deck_model = [dmi_product, dmi_board].into_iter().flatten().any(|s| {
+            matches!(
+                s.trim().to_ascii_lowercase().as_str(),
+                "jupiter" | "galileo"
+            )
+        });
         let is_deck_family = dmi_family.is_some_and(|f| {
             let low = f.trim().to_ascii_lowercase();
             low.contains("steam deck") || low.contains("aerith") || low.contains("sephiroth")
@@ -778,13 +789,24 @@ fn linux_read_backlight() -> Option<(std::path::PathBuf, u8, bool)> {
     let entries = std::fs::read_dir("/sys/class/backlight").ok()?;
     for entry in entries.flatten() {
         let path = entry.path();
-        let cur: u64 = std::fs::read_to_string(path.join("brightness")).ok()?.trim().parse().ok()?;
-        let max: u64 = std::fs::read_to_string(path.join("max_brightness")).ok()?.trim().parse().ok()?;
+        let cur: u64 = std::fs::read_to_string(path.join("brightness"))
+            .ok()?
+            .trim()
+            .parse()
+            .ok()?;
+        let max: u64 = std::fs::read_to_string(path.join("max_brightness"))
+            .ok()?
+            .trim()
+            .parse()
+            .ok()?;
         if max == 0 {
             continue;
         }
         let pct = scale_brightness_percent(cur, max);
-        let direct_writable = std::fs::OpenOptions::new().write(true).open(path.join("brightness")).is_ok();
+        let direct_writable = std::fs::OpenOptions::new()
+            .write(true)
+            .open(path.join("brightness"))
+            .is_ok();
         let can_set = direct_writable || command_exists("brightnessctl");
         return Some((path, pct, can_set));
     }
@@ -819,9 +841,8 @@ pub(crate) fn scale_brightness_percent(current: u64, max: u64) -> u8 {
 
 #[cfg(target_os = "linux")]
 fn command_exists(bin: &str) -> bool {
-    std::env::var_os("PATH").is_some_and(|paths| {
-        std::env::split_paths(&paths).any(|dir| dir.join(bin).is_file())
-    })
+    std::env::var_os("PATH")
+        .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(bin).is_file()))
 }
 
 #[cfg(target_os = "linux")]
@@ -845,7 +866,11 @@ fn linux_read_volume() -> Option<(u8, bool)> {
             .output()
             .ok()
             .filter(|o| o.status.success())
-            .is_some_and(|o| String::from_utf8_lossy(&o.stdout).to_ascii_lowercase().contains("yes"));
+            .is_some_and(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .to_ascii_lowercase()
+                    .contains("yes")
+            });
         return Some((vol, muted));
     }
     None
@@ -922,18 +947,25 @@ mod tests {
     #[test]
     fn parses_wpctl_and_pactl_volumes() {
         assert_eq!(parse_wpctl_volume("Volume: 0.65\n"), Some((65, false)));
-        assert_eq!(parse_wpctl_volume("Volume: 0.00 [MUTED]\n"), Some((0, true)));
+        assert_eq!(
+            parse_wpctl_volume("Volume: 0.00 [MUTED]\n"),
+            Some((0, true))
+        );
         assert_eq!(parse_wpctl_volume("Volume: 1.25\n"), Some((100, false)));
         assert_eq!(parse_wpctl_volume("bad"), None);
 
-        let pactl = "Volume: front-left: 45875 /  70% / -9.30 dB,   front-right: 45875 /  70% / -9.30 dB";
+        let pactl =
+            "Volume: front-left: 45875 /  70% / -9.30 dB,   front-right: 45875 /  70% / -9.30 dB";
         assert_eq!(parse_pactl_volume(pactl), Some(70));
         assert_eq!(parse_pactl_volume("Volume: 150%"), Some(100));
     }
 
     #[test]
     fn parses_battery_and_scales_brightness() {
-        assert_eq!(parse_battery_reading("84\n", "Discharging\n"), Some((84, false)));
+        assert_eq!(
+            parse_battery_reading("84\n", "Discharging\n"),
+            Some((84, false))
+        );
         assert_eq!(parse_battery_reading("100", "Full"), Some((100, true)));
         assert_eq!(parse_battery_reading("42", "Charging"), Some((42, true)));
         assert_eq!(parse_battery_reading("nope", "Charging"), None);
@@ -955,31 +987,129 @@ mod tests {
     #[test]
     fn detects_steam_deck_dmi_os_release_and_overrides() {
         // LCD (Jupiter) and OLED (Galileo) via DMI even in KDE Desktop Mode
-        assert!(detect_steam_deck_from(None, Some("Valve\n"), Some("Jupiter\n"), None, None, false, None));
-        assert!(detect_steam_deck_from(None, Some("Valve"), None, Some("Galileo"), None, false, None));
-        assert!(detect_steam_deck_from(None, Some("Valve"), None, None, Some("Steam Deck"), false, None));
+        assert!(detect_steam_deck_from(
+            None,
+            Some("Valve\n"),
+            Some("Jupiter\n"),
+            None,
+            None,
+            false,
+            None
+        ));
+        assert!(detect_steam_deck_from(
+            None,
+            Some("Valve"),
+            None,
+            Some("Galileo"),
+            None,
+            false,
+            None
+        ));
+        assert!(detect_steam_deck_from(
+            None,
+            Some("Valve"),
+            None,
+            None,
+            Some("Steam Deck"),
+            false,
+            None
+        ));
         // Non-Valve vendor does not match Jupiter
-        assert!(!detect_steam_deck_from(None, Some("ASUS"), Some("Jupiter"), None, None, false, None));
+        assert!(!detect_steam_deck_from(
+            None,
+            Some("ASUS"),
+            Some("Jupiter"),
+            None,
+            None,
+            false,
+            None
+        ));
         // Gamescope session & SteamOS os-release
-        assert!(detect_steam_deck_from(None, None, None, None, None, true, None));
-        assert!(detect_steam_deck_from(None, None, None, None, None, false, Some("NAME=\"SteamOS\"\nID=steamos\n")));
-        assert!(detect_steam_deck_from(None, None, None, None, None, false, Some("ID=bazzite\nVARIANT_ID=\"steamdeck\"\n")));
-        assert!(!detect_steam_deck_from(None, Some("LENOVO"), Some("ThinkPad"), None, None, false, Some("ID=arch\n")));
+        assert!(detect_steam_deck_from(
+            None, None, None, None, None, true, None
+        ));
+        assert!(detect_steam_deck_from(
+            None,
+            None,
+            None,
+            None,
+            None,
+            false,
+            Some("NAME=\"SteamOS\"\nID=steamos\n")
+        ));
+        assert!(detect_steam_deck_from(
+            None,
+            None,
+            None,
+            None,
+            None,
+            false,
+            Some("ID=bazzite\nVARIANT_ID=\"steamdeck\"\n")
+        ));
+        assert!(!detect_steam_deck_from(
+            None,
+            Some("LENOVO"),
+            Some("ThinkPad"),
+            None,
+            None,
+            false,
+            Some("ID=arch\n")
+        ));
         // Explicit env overrides win over hardware/session
-        assert!(!detect_steam_deck_from(Some(false), Some("Valve"), Some("Jupiter"), None, None, true, Some("ID=steamos")));
-        assert!(detect_steam_deck_from(Some(true), Some("LENOVO"), Some("ThinkPad"), None, None, false, None));
+        assert!(!detect_steam_deck_from(
+            Some(false),
+            Some("Valve"),
+            Some("Jupiter"),
+            None,
+            None,
+            true,
+            Some("ID=steamos")
+        ));
+        assert!(detect_steam_deck_from(
+            Some(true),
+            Some("LENOVO"),
+            Some("ThinkPad"),
+            None,
+            None,
+            false,
+            None
+        ));
     }
 
     #[test]
     fn parses_linux_touchscreen_bitmasks() {
         // Direct multi-touch touchscreen: INPUT_PROP_DIRECT (bit 1 = 0x2), EV_ABS (bit 3 = 0x8), ABS_MT_POSITION_X (bit 53 = 0x20000000000000)
-        assert!(parse_input_has_touchscreen("2", "b", "20000000000000", "0", 64));
+        assert!(parse_input_has_touchscreen(
+            "2",
+            "b",
+            "20000000000000",
+            "0",
+            64
+        ));
         // Indirect touchpad (no INPUT_PROP_DIRECT)
-        assert!(!parse_input_has_touchscreen("1", "b", "20000000000000", "0", 64));
+        assert!(!parse_input_has_touchscreen(
+            "1",
+            "b",
+            "20000000000000",
+            "0",
+            64
+        ));
         // Pen-only graphics tablet without MT (BTN_TOUCH = 330, BTN_TOOL_PEN = 320 -> word 5 = 0x401)
-        assert!(!parse_input_has_touchscreen("2", "b", "3", "401 0 0 0 0 0", 64));
+        assert!(!parse_input_has_touchscreen(
+            "2",
+            "b",
+            "3",
+            "401 0 0 0 0 0",
+            64
+        ));
         // Single-touch direct screen without pen (BTN_TOUCH = 330 -> word 5 = 0x400)
-        assert!(parse_input_has_touchscreen("2", "b", "3", "400 0 0 0 0 0", 64));
+        assert!(parse_input_has_touchscreen(
+            "2",
+            "b",
+            "3",
+            "400 0 0 0 0 0",
+            64
+        ));
     }
 
     #[test]

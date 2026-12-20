@@ -11,7 +11,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
 use windows::core::{PCSTR, PCWSTR, s};
 
-const DLLS: [&str; 6] = ["xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll", "xinput1_2.dll", "xinput1_1.dll", "xinputuap.dll"];
+const DLLS: [&str; 6] = [
+    "xinput1_4.dll",
+    "xinput1_3.dll",
+    "xinput9_1_0.dll",
+    "xinput1_2.dll",
+    "xinput1_1.dll",
+    "xinputuap.dll",
+];
 const ERROR_SUCCESS: u32 = 0;
 const ERROR_EMPTY: u32 = 4306;
 const GUIDE: u16 = 0x0400;
@@ -95,19 +102,45 @@ pub fn hook_loaded() {
             continue;
         }
         let name = wide(dll);
-        let Ok(module) = (unsafe { GetModuleHandleW(PCWSTR(name.as_ptr())) }) else { continue };
+        let Ok(module) = (unsafe { GetModuleHandleW(PCWSTR(name.as_ptr())) }) else {
+            continue;
+        };
         done[i] = true;
         let (d_state, d_state_ex, d_keystroke) = detours()[i];
-        let hook = |proc: Option<unsafe extern "system" fn() -> isize>, detour: usize, slot: &AtomicUsize, what: &str| {
+        let hook = |proc: Option<unsafe extern "system" fn() -> isize>,
+                    detour: usize,
+                    slot: &AtomicUsize,
+                    what: &str| {
             let Some(p) = proc else { return };
-            if !unsafe { super::hook::install(p as *const c_void, detour, |t| slot.store(t, Ordering::Release)) } {
-                crate::log!("overlay: can't hook {dll} {what}; controllers may still reach the game");
+            if !unsafe {
+                super::hook::install(p as *const c_void, detour, |t| {
+                    slot.store(t, Ordering::Release)
+                })
+            } {
+                crate::log!(
+                    "overlay: can't hook {dll} {what}; controllers may still reach the game"
+                );
             }
         };
         unsafe {
-            hook(GetProcAddress(module, s!("XInputGetState")), d_state, &STATE[i], "XInputGetState");
-            hook(GetProcAddress(module, PCSTR(100 as *const u8)), d_state_ex, &STATE_EX[i], "XInputGetStateEx");
-            hook(GetProcAddress(module, s!("XInputGetKeystroke")), d_keystroke, &KEYSTROKE[i], "XInputGetKeystroke");
+            hook(
+                GetProcAddress(module, s!("XInputGetState")),
+                d_state,
+                &STATE[i],
+                "XInputGetState",
+            );
+            hook(
+                GetProcAddress(module, PCSTR(100 as *const u8)),
+                d_state_ex,
+                &STATE_EX[i],
+                "XInputGetStateEx",
+            );
+            hook(
+                GetProcAddress(module, s!("XInputGetKeystroke")),
+                d_keystroke,
+                &KEYSTROKE[i],
+                "XInputGetKeystroke",
+            );
         }
         crate::log!("overlay: controller input from {dll} pauses while the overlay is open");
     }
@@ -123,7 +156,12 @@ pub struct Guide {
 
 impl Guide {
     pub fn new() -> Self {
-        Self { read: None, last: [0; 4], connected: [true; 4], next_scan: std::time::Instant::now() }
+        Self {
+            read: None,
+            last: [0; 4],
+            connected: [true; 4],
+            next_scan: std::time::Instant::now(),
+        }
     }
 
     fn reader(&mut self) -> Option<StateFn> {
@@ -142,7 +180,15 @@ impl Guide {
                     if let Some(p) = unsafe { GetProcAddress(m, PCSTR(100 as *const u8)) } {
                         hook_loaded();
                         let t = STATE_EX[0].load(Ordering::Acquire);
-                        self.read = Some(if t != 0 { unsafe { std::mem::transmute::<usize, StateFn>(t) } } else { unsafe { std::mem::transmute::<unsafe extern "system" fn() -> isize, StateFn>(p) } });
+                        self.read = Some(if t != 0 {
+                            unsafe { std::mem::transmute::<usize, StateFn>(t) }
+                        } else {
+                            unsafe {
+                                std::mem::transmute::<unsafe extern "system" fn() -> isize, StateFn>(
+                                    p,
+                                )
+                            }
+                        });
                     }
                 }
             }
@@ -166,7 +212,11 @@ impl Guide {
             let mut state = [0u8; 16];
             let ok = unsafe { read(pad, state.as_mut_ptr()) } == ERROR_SUCCESS;
             self.connected[pad as usize] = ok;
-            let buttons = if ok { u16::from_le_bytes([state[4], state[5]]) } else { 0 };
+            let buttons = if ok {
+                u16::from_le_bytes([state[4], state[5]])
+            } else {
+                0
+            };
             let pressed = buttons & !self.last[pad as usize];
             self.last[pad as usize] = buttons;
             if pressed & GUIDE != 0 {

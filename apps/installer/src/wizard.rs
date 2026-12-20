@@ -2,7 +2,10 @@
 //! what Steam's SteamSetup.exe is), plus the dark "Updating…" window.
 
 use crate::{Mode, work};
-use egui::{Align2, Color32, CornerRadius, FontFamily, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, ViewportCommand, pos2, vec2};
+use egui::{
+    Align2, Color32, CornerRadius, FontFamily, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Ui,
+    ViewportCommand, pos2, vec2,
+};
 use i18n::t;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -57,13 +60,26 @@ pub struct Wizard {
 pub fn fonts(ctx: &egui::Context) {
     use std::sync::Arc;
     let mut fonts = egui::FontDefinitions::default();
-    let dir = std::env::var_os("WINDIR").map(|w| PathBuf::from(w).join("Fonts")).unwrap_or_default();
-    let (reg, bold) = (std::fs::read(dir.join("segoeui.ttf")), std::fs::read(dir.join("segoeuib.ttf")));
+    let dir = std::env::var_os("WINDIR")
+        .map(|w| PathBuf::from(w).join("Fonts"))
+        .unwrap_or_default();
+    let (reg, bold) = (
+        std::fs::read(dir.join("segoeui.ttf")),
+        std::fs::read(dir.join("segoeuib.ttf")),
+    );
     match (reg, bold) {
         (Ok(r), Ok(b)) => {
-            fonts.font_data.insert("segoe".into(), Arc::new(egui::FontData::from_owned(r)));
-            fonts.font_data.insert("segoe-bold".into(), Arc::new(egui::FontData::from_owned(b)));
-            let fallback = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
+            fonts
+                .font_data
+                .insert("segoe".into(), Arc::new(egui::FontData::from_owned(r)));
+            fonts
+                .font_data
+                .insert("segoe-bold".into(), Arc::new(egui::FontData::from_owned(b)));
+            let fallback = fonts
+                .families
+                .get(&FontFamily::Proportional)
+                .cloned()
+                .unwrap_or_default();
             let mut prop = vec!["segoe".to_string()];
             prop.extend(fallback.iter().cloned());
             let mut bold = vec!["segoe-bold".to_string()];
@@ -90,11 +106,29 @@ fn bold(size: f32) -> FontId {
 fn ask(title: &str, text: &str, yes_no: bool) -> bool {
     #[cfg(windows)]
     {
-        use windows_sys::Win32::UI::WindowsAndMessaging::{IDYES, MB_ICONERROR, MB_ICONQUESTION, MB_OK, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO, MessageBoxW};
-        let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            IDYES, MB_ICONERROR, MB_ICONQUESTION, MB_OK, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO,
+            MessageBoxW,
+        };
+        let wide = |s: &str| {
+            s.encode_utf16()
+                .chain(std::iter::once(0))
+                .collect::<Vec<u16>>()
+        };
         let (t, m) = (wide(title), wide(text));
-        let flags = if yes_no { MB_YESNO | MB_ICONQUESTION } else { MB_OK | MB_ICONERROR };
-        let r = unsafe { MessageBoxW(std::ptr::null_mut(), m.as_ptr(), t.as_ptr(), flags | MB_TOPMOST | MB_SETFOREGROUND) };
+        let flags = if yes_no {
+            MB_YESNO | MB_ICONQUESTION
+        } else {
+            MB_OK | MB_ICONERROR
+        };
+        let r = unsafe {
+            MessageBoxW(
+                std::ptr::null_mut(),
+                m.as_ptr(),
+                t.as_ptr(),
+                flags | MB_TOPMOST | MB_SETFOREGROUND,
+            )
+        };
         r == IDYES
     }
     #[cfg(not(windows))]
@@ -116,7 +150,11 @@ impl Wizard {
     pub fn new(mode: Mode, dir: PathBuf, progress: work::Shared) -> Self {
         Self {
             mode,
-            page: if mode == Mode::Uninstall { Page::Confirm } else { Page::Welcome },
+            page: if mode == Mode::Uninstall {
+                Page::Confirm
+            } else {
+                Page::Welcome
+            },
             dir: dir.display().to_string(),
             desktop: true,
             run_after: true,
@@ -137,7 +175,11 @@ impl Wizard {
 
     pub fn start(&mut self, ctx: &egui::Context) {
         if self.mode != Mode::Uninstall && !work::has_payload() {
-            ask(&t!("Aurora Setup"), &t!("This setup was built without the app inside (developer build)."), false);
+            ask(
+                &t!("Aurora Setup"),
+                &t!("This setup was built without the app inside (developer build)."),
+                false,
+            );
             ctx.send_viewport_cmd(ViewportCommand::Close);
             return;
         }
@@ -148,14 +190,28 @@ impl Wizard {
         if self.mode == Mode::Install {
             work::save_language(self.lang.code());
         }
-        let (p, ctx, mode, remove_data) = (self.progress.clone(), ctx.clone(), self.mode, self.remove_data);
+        let (p, ctx, mode, remove_data) = (
+            self.progress.clone(),
+            ctx.clone(),
+            self.mode,
+            self.remove_data,
+        );
         let dir = PathBuf::from(self.dir.trim());
-        let opts = work::Options { dir: dir.clone(), desktop: self.desktop, start_menu: true, update: mode == Mode::Update };
+        let opts = work::Options {
+            dir: dir.clone(),
+            desktop: self.desktop,
+            start_menu: true,
+            update: mode == Mode::Update,
+        };
         std::thread::spawn(move || {
             let ticker = {
                 let (ctx, p) = (ctx.clone(), p.clone());
                 std::thread::spawn(move || {
-                    while !p.lock().map(|g| g.done || g.error.is_some()).unwrap_or(true) {
+                    while !p
+                        .lock()
+                        .map(|g| g.done || g.error.is_some())
+                        .unwrap_or(true)
+                    {
                         ctx.request_repaint();
                         std::thread::sleep(Duration::from_millis(40));
                     }
@@ -177,8 +233,16 @@ impl Wizard {
     }
 
     fn cancel(&self, ctx: &egui::Context) {
-        let title = if self.mode == Mode::Uninstall { t!("Aurora Uninstall") } else { t!("Aurora Setup") };
-        let q = if self.mode == Mode::Uninstall { t!("Are you sure you want to quit Aurora Uninstall?") } else { t!("Are you sure you want to quit Aurora Setup?") };
+        let title = if self.mode == Mode::Uninstall {
+            t!("Aurora Uninstall")
+        } else {
+            t!("Aurora Setup")
+        };
+        let q = if self.mode == Mode::Uninstall {
+            t!("Are you sure you want to quit Aurora Uninstall?")
+        } else {
+            t!("Are you sure you want to quit Aurora Setup?")
+        };
         if ask(&title, &q, true) {
             ctx.send_viewport_cmd(ViewportCommand::Close);
         }
@@ -214,12 +278,28 @@ impl eframe::App for Wizard {
             let g = self.progress.lock().unwrap().clone();
             if let Some(e) = g.error {
                 // Also kept in %TEMP%, for bug reports.
-                let _ = std::fs::write(std::env::temp_dir().join("Aurora-Setup.log"), format!("{e}
+                let _ = std::fs::write(
+                    std::env::temp_dir().join("Aurora-Setup.log"),
+                    format!(
+                        "{e}
 
-{}", g.log.join("
-")));
-                let title = if self.mode == Mode::Uninstall { t!("Aurora Uninstall") } else { t!("Aurora Setup") };
-                if ask(&title, &format!("{e}\n\n{}", t!("Click Yes to try again, or No to quit.")), true) {
+{}",
+                        g.log.join(
+                            "
+"
+                        )
+                    ),
+                );
+                let title = if self.mode == Mode::Uninstall {
+                    t!("Aurora Uninstall")
+                } else {
+                    t!("Aurora Setup")
+                };
+                if ask(
+                    &title,
+                    &format!("{e}\n\n{}", t!("Click Yes to try again, or No to quit.")),
+                    true,
+                ) {
                     self.start(&ctx);
                 } else {
                     ctx.send_viewport_cmd(ViewportCommand::Close);
@@ -229,7 +309,11 @@ impl eframe::App for Wizard {
         let o = ui.max_rect().min;
         let at = |x: f32, y: f32| o + vec2(x, y);
         let p = ui.painter().clone();
-        p.rect_filled(Rect::from_min_size(o, vec2(W, H)), CornerRadius::ZERO, DIALOG);
+        p.rect_filled(
+            Rect::from_min_size(o, vec2(W, H)),
+            CornerRadius::ZERO,
+            DIALOG,
+        );
 
         match self.page {
             Page::Welcome | Page::Finish => self.side_page(ui, o),
@@ -314,8 +398,20 @@ impl Wizard {
         mesh.add_triangle(0, 2, 3);
         p.add(mesh);
         logo(&p, pos2(banner.center().x, banner.top() + 120.0), 30.0);
-        p.text(pos2(banner.center().x, banner.top() + 175.0), Align2::CENTER_CENTER, "Aurora", bold(15.0), WHITE);
-        p.text(pos2(banner.center().x, banner.top() + 195.0), Align2::CENTER_CENTER, t!("Native Steam client"), font(11.0), Color32::from_rgb(0x8F, 0x98, 0xA0));
+        p.text(
+            pos2(banner.center().x, banner.top() + 175.0),
+            Align2::CENTER_CENTER,
+            "Aurora",
+            bold(15.0),
+            WHITE,
+        );
+        p.text(
+            pos2(banner.center().x, banner.top() + 195.0),
+            Align2::CENTER_CENTER,
+            t!("Native Steam client"),
+            font(11.0),
+            Color32::from_rgb(0x8F, 0x98, 0xA0),
+        );
         let area = Rect::from_min_max(pos2(banner.right(), o.y), pos2(o.x + W, o.y + BAR_TOP));
         p.rect_filled(area, CornerRadius::ZERO, WHITE);
         let x = area.left() + 16.0;
@@ -342,7 +438,12 @@ impl Wizard {
         let bh = bg.size().y;
         p.galley(pos2(x, by), bg, TEXT);
         if self.page == Page::Finish && !uninstall {
-            checkbox(ui, pos2(x, by + bh + 18.0), &t!("Run {app}", app = self.product()), &mut self.run_after);
+            checkbox(
+                ui,
+                pos2(x, by + bh + 18.0),
+                &t!("Run {app}", app = self.product()),
+                &mut self.run_after,
+            );
         }
     }
 
@@ -356,21 +457,65 @@ impl Wizard {
         logo(&p, pos2(o.x + W - 34.0, o.y + HEADER_H / 2.0), 17.0);
         let uninstall = self.mode == Mode::Uninstall;
         let (title, sub) = match self.page {
-            Page::Language => (t!("Language").to_string(), t!("Choose the language of {app}.", app = self.product())),
-            Page::Location => (t!("Choose Install Location").to_string(), t!("Choose the folder in which to install {app}.", app = self.product())),
-            Page::Confirm => (t!("Uninstall {app}", app = self.product()), t!("Remove {app} from your computer.", app = self.product())),
-            _ if uninstall => (t!("Uninstalling").to_string(), t!("Please wait while {app} is being uninstalled.", app = self.product())),
-            _ => (t!("Installing").to_string(), t!("Please wait while {app} is being installed.", app = self.product())),
+            Page::Language => (
+                t!("Language").to_string(),
+                t!("Choose the language of {app}.", app = self.product()),
+            ),
+            Page::Location => (
+                t!("Choose Install Location").to_string(),
+                t!(
+                    "Choose the folder in which to install {app}.",
+                    app = self.product()
+                ),
+            ),
+            Page::Confirm => (
+                t!("Uninstall {app}", app = self.product()),
+                t!("Remove {app} from your computer.", app = self.product()),
+            ),
+            _ if uninstall => (
+                t!("Uninstalling").to_string(),
+                t!(
+                    "Please wait while {app} is being uninstalled.",
+                    app = self.product()
+                ),
+            ),
+            _ => (
+                t!("Installing").to_string(),
+                t!(
+                    "Please wait while {app} is being installed.",
+                    app = self.product()
+                ),
+            ),
         };
-        p.text(pos2(o.x + 16.0, o.y + 12.0), Align2::LEFT_TOP, title, bold(12.5), TEXT);
-        p.text(pos2(o.x + 26.0, o.y + 31.0), Align2::LEFT_TOP, sub, font(12.0), TEXT);
+        p.text(
+            pos2(o.x + 16.0, o.y + 12.0),
+            Align2::LEFT_TOP,
+            title,
+            bold(12.5),
+            TEXT,
+        );
+        p.text(
+            pos2(o.x + 26.0, o.y + 31.0),
+            Align2::LEFT_TOP,
+            sub,
+            font(12.0),
+            TEXT,
+        );
 
         let x = o.x + 24.0;
         let width = W - 48.0;
         let top = o.y + HEADER_H + 14.0;
         match self.page {
             Page::Language => {
-                let g = p.layout(t!("Please select the language for {app} and this setup.", app = self.product()), font(12.5), TEXT, width);
+                let g = p.layout(
+                    t!(
+                        "Please select the language for {app} and this setup.",
+                        app = self.product()
+                    ),
+                    font(12.5),
+                    TEXT,
+                    width,
+                );
                 let h = g.size().y;
                 p.galley(pos2(x, top), g, TEXT);
                 let combo = Rect::from_min_size(pos2(x, top + h + 16.0), vec2(220.0, 24.0));
@@ -402,16 +547,37 @@ impl Wizard {
                 p.galley(pos2(x, top), g, TEXT);
                 let group = Rect::from_min_size(pos2(x, top + h + 18.0), vec2(width, 58.0));
                 groupbox(&p, group, &t!("Destination Folder"));
-                let field = Rect::from_min_size(group.min + vec2(14.0, 22.0), vec2(width - 28.0 - 90.0, 23.0));
-                ui.put(field, egui::TextEdit::singleline(&mut self.dir).font(font(12.5)).margin(vec2(4.0, 3.0)));
-                let browse = Rect::from_min_size(pos2(field.right() + 10.0, field.top()), vec2(80.0, 23.0));
+                let field = Rect::from_min_size(
+                    group.min + vec2(14.0, 22.0),
+                    vec2(width - 28.0 - 90.0, 23.0),
+                );
+                ui.put(
+                    field,
+                    egui::TextEdit::singleline(&mut self.dir)
+                        .font(font(12.5))
+                        .margin(vec2(4.0, 3.0)),
+                );
+                let browse =
+                    Rect::from_min_size(pos2(field.right() + 10.0, field.top()), vec2(80.0, 23.0));
                 if button(ui, browse, &t!("Browse..."), true, false) {
-                    if let Some(d) = rfd::FileDialog::new().set_directory(self.dir.trim()).pick_folder() {
-                        let d = if d.ends_with("Aurora") { d } else { d.join("Aurora") };
+                    if let Some(d) = rfd::FileDialog::new()
+                        .set_directory(self.dir.trim())
+                        .pick_folder()
+                    {
+                        let d = if d.ends_with("Aurora") {
+                            d
+                        } else {
+                            d.join("Aurora")
+                        };
                         self.dir = d.display().to_string();
                     }
                 }
-                checkbox(ui, pos2(x, group.bottom() + 14.0), &t!("Create a desktop shortcut"), &mut self.desktop);
+                checkbox(
+                    ui,
+                    pos2(x, group.bottom() + 14.0),
+                    &t!("Create a desktop shortcut"),
+                    &mut self.desktop,
+                );
                 // Space required / available, refreshed when the drive changes.
                 let drive: String = self.dir.chars().take(2).collect();
                 if self.free.as_ref().is_none_or(|(d, _)| *d != drive) {
@@ -420,42 +586,104 @@ impl Wizard {
                 }
                 let free = self.free.as_ref().map(|f| f.1).unwrap_or(0);
                 let y = o.y + BAR_TOP - 44.0;
-                p.text(pos2(x, y), Align2::LEFT_TOP, t!("Space required: {size}", size = mb(self.need)), font(12.5), TEXT);
-                p.text(pos2(x, y + 18.0), Align2::LEFT_TOP, t!("Space available: {size}", size = gb(free)), font(12.5), TEXT);
+                p.text(
+                    pos2(x, y),
+                    Align2::LEFT_TOP,
+                    t!("Space required: {size}", size = mb(self.need)),
+                    font(12.5),
+                    TEXT,
+                );
+                p.text(
+                    pos2(x, y + 18.0),
+                    Align2::LEFT_TOP,
+                    t!("Space available: {size}", size = gb(free)),
+                    font(12.5),
+                    TEXT,
+                );
             }
             Page::Confirm => {
                 let g = p.layout(t!("{app} will be uninstalled from the following folder. Click Uninstall to start the uninstallation.", app = self.product()), font(12.5), TEXT, width);
                 let h = g.size().y;
                 p.galley(pos2(x, top), g, TEXT);
                 let y = top + h + 18.0;
-                p.text(pos2(x, y + 4.0), Align2::LEFT_TOP, t!("Uninstalling from:"), font(12.5), TEXT);
+                p.text(
+                    pos2(x, y + 4.0),
+                    Align2::LEFT_TOP,
+                    t!("Uninstalling from:"),
+                    font(12.5),
+                    TEXT,
+                );
                 let field = Rect::from_min_size(pos2(x + 110.0, y), vec2(width - 110.0, 23.0));
                 p.rect_filled(field, CornerRadius::ZERO, DIALOG);
-                p.rect_stroke(field, CornerRadius::ZERO, Stroke::new(1.0, BTN_BORDER), StrokeKind::Inside);
-                p.text(field.left_center() + vec2(5.0, 0.0), Align2::LEFT_CENTER, &self.dir, font(12.5), TEXT);
-                checkbox(ui, pos2(x, y + 42.0), &t!("Also delete my settings, saved sign-ins and caches"), &mut self.remove_data);
+                p.rect_stroke(
+                    field,
+                    CornerRadius::ZERO,
+                    Stroke::new(1.0, BTN_BORDER),
+                    StrokeKind::Inside,
+                );
+                p.text(
+                    field.left_center() + vec2(5.0, 0.0),
+                    Align2::LEFT_CENTER,
+                    &self.dir,
+                    font(12.5),
+                    TEXT,
+                );
+                checkbox(
+                    ui,
+                    pos2(x, y + 42.0),
+                    &t!("Also delete my settings, saved sign-ins and caches"),
+                    &mut self.remove_data,
+                );
             }
             Page::Working => {
                 let g = self.progress.lock().unwrap().clone();
                 p.text(pos2(x, top), Align2::LEFT_TOP, &g.file, font(12.5), TEXT);
                 let bar = Rect::from_min_size(pos2(x, top + 22.0), vec2(width, 18.0));
                 p.rect_filled(bar, CornerRadius::ZERO, Color32::from_rgb(0xE6, 0xE6, 0xE6));
-                p.rect_stroke(bar, CornerRadius::ZERO, Stroke::new(1.0, Color32::from_rgb(0xBC, 0xBC, 0xBC)), StrokeKind::Inside);
-                let fill = Rect::from_min_size(bar.min + vec2(1.0, 1.0), vec2((bar.width() - 2.0) * g.fraction.clamp(0.0, 1.0), bar.height() - 2.0));
+                p.rect_stroke(
+                    bar,
+                    CornerRadius::ZERO,
+                    Stroke::new(1.0, Color32::from_rgb(0xBC, 0xBC, 0xBC)),
+                    StrokeKind::Inside,
+                );
+                let fill = Rect::from_min_size(
+                    bar.min + vec2(1.0, 1.0),
+                    vec2(
+                        (bar.width() - 2.0) * g.fraction.clamp(0.0, 1.0),
+                        bar.height() - 2.0,
+                    ),
+                );
                 p.rect_filled(fill, CornerRadius::ZERO, PROGRESS);
                 let list_top = bar.bottom() + 14.0;
                 if self.details {
-                    let list = Rect::from_min_max(pos2(x, list_top), pos2(x + width, o.y + BAR_TOP - 12.0));
+                    let list = Rect::from_min_max(
+                        pos2(x, list_top),
+                        pos2(x + width, o.y + BAR_TOP - 12.0),
+                    );
                     p.rect_filled(list, CornerRadius::ZERO, WHITE);
-                    p.rect_stroke(list, CornerRadius::ZERO, Stroke::new(1.0, Color32::from_rgb(0x82, 0x87, 0x90)), StrokeKind::Inside);
+                    p.rect_stroke(
+                        list,
+                        CornerRadius::ZERO,
+                        Stroke::new(1.0, Color32::from_rgb(0x82, 0x87, 0x90)),
+                        StrokeKind::Inside,
+                    );
                     let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(list.shrink(3.0)));
-                    egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink([false, false]).show(&mut inner, |ui| {
-                        ui.spacing_mut().item_spacing.y = 1.0;
-                        for line in &g.log {
-                            ui.label(egui::RichText::new(line).font(font(12.0)).color(TEXT));
-                        }
-                    });
-                } else if button(ui, Rect::from_min_size(pos2(x, list_top), vec2(90.0, 23.0)), &t!("Show details"), true, false) {
+                    egui::ScrollArea::vertical()
+                        .stick_to_bottom(true)
+                        .auto_shrink([false, false])
+                        .show(&mut inner, |ui| {
+                            ui.spacing_mut().item_spacing.y = 1.0;
+                            for line in &g.log {
+                                ui.label(egui::RichText::new(line).font(font(12.0)).color(TEXT));
+                            }
+                        });
+                } else if button(
+                    ui,
+                    Rect::from_min_size(pos2(x, list_top), vec2(90.0, 23.0)),
+                    &t!("Show details"),
+                    true,
+                    false,
+                ) {
                     self.details = true;
                 }
             }
@@ -470,19 +698,44 @@ impl Wizard {
         let p = ui.painter().clone();
         let full = Rect::from_min_size(o, vec2(420.0, 150.0));
         p.rect_filled(full, CornerRadius::ZERO, NAVY_TOP);
-        p.rect_stroke(full, CornerRadius::ZERO, Stroke::new(1.0, Color32::from_rgb(0x3D, 0x44, 0x50)), StrokeKind::Inside);
+        p.rect_stroke(
+            full,
+            CornerRadius::ZERO,
+            Stroke::new(1.0, Color32::from_rgb(0x3D, 0x44, 0x50)),
+            StrokeKind::Inside,
+        );
         let drag = ui.interact(full, egui::Id::unique("drag"), Sense::click_and_drag());
         if drag.drag_started() {
             ctx.send_viewport_cmd(ViewportCommand::StartDrag);
         }
         logo(&p, pos2(o.x + 34.0, o.y + 34.0), 14.0);
-        p.text(pos2(o.x + 56.0, o.y + 34.0), Align2::LEFT_CENTER, "Aurora", bold(18.0), WHITE);
+        p.text(
+            pos2(o.x + 56.0, o.y + 34.0),
+            Align2::LEFT_CENTER,
+            "Aurora",
+            bold(18.0),
+            WHITE,
+        );
         let g = self.progress.lock().unwrap().clone();
         if let Some(e) = &g.error {
-            p.text(pos2(o.x + 22.0, o.y + 72.0), Align2::LEFT_TOP, t!("Update failed"), bold(13.0), Color32::from_rgb(0xE0, 0x5A, 0x4F));
-            let eg = p.layout(e.clone(), font(11.5), Color32::from_rgb(0xB8, 0xBC, 0xBF), 376.0);
+            p.text(
+                pos2(o.x + 22.0, o.y + 72.0),
+                Align2::LEFT_TOP,
+                t!("Update failed"),
+                bold(13.0),
+                Color32::from_rgb(0xE0, 0x5A, 0x4F),
+            );
+            let eg = p.layout(
+                e.clone(),
+                font(11.5),
+                Color32::from_rgb(0xB8, 0xBC, 0xBF),
+                376.0,
+            );
             p.galley(pos2(o.x + 22.0, o.y + 92.0), eg, WHITE);
-            let retry = Rect::from_min_size(pos2(o.x + 420.0 - 22.0 - 150.0, o.y + 118.0), vec2(70.0, 22.0));
+            let retry = Rect::from_min_size(
+                pos2(o.x + 420.0 - 22.0 - 150.0, o.y + 118.0),
+                vec2(70.0, 22.0),
+            );
             let close = retry.translate(vec2(80.0, 0.0));
             if dark_button(ui, retry, &t!("Retry")) {
                 self.start(ctx);
@@ -499,14 +752,46 @@ impl Wizard {
         } else {
             t!("Installing update...")
         };
-        p.text(pos2(o.x + 22.0, o.y + 72.0), Align2::LEFT_TOP, t!("Updating Aurora..."), font(13.5), WHITE);
+        p.text(
+            pos2(o.x + 22.0, o.y + 72.0),
+            Align2::LEFT_TOP,
+            t!("Updating Aurora..."),
+            font(13.5),
+            WHITE,
+        );
         let bar = Rect::from_min_size(pos2(o.x + 22.0, o.y + 98.0), vec2(376.0, 6.0));
-        p.rect_filled(bar, CornerRadius::same(3), Color32::from_rgb(0x3D, 0x44, 0x50));
-        let fill = Rect::from_min_size(bar.min, vec2(bar.width() * g.fraction.clamp(0.0, 1.0), bar.height()));
-        p.rect_filled(fill, CornerRadius::same(3), Color32::from_rgb(0x1A, 0x9F, 0xFF));
+        p.rect_filled(
+            bar,
+            CornerRadius::same(3),
+            Color32::from_rgb(0x3D, 0x44, 0x50),
+        );
+        let fill = Rect::from_min_size(
+            bar.min,
+            vec2(bar.width() * g.fraction.clamp(0.0, 1.0), bar.height()),
+        );
+        p.rect_filled(
+            fill,
+            CornerRadius::same(3),
+            Color32::from_rgb(0x1A, 0x9F, 0xFF),
+        );
         let (done, total) = g.bytes;
-        let detail = if total > 0 && !g.done { format!("{status} ({} {} {} KB)", done / 1024, t!("of"), total / 1024) } else { status.to_string() };
-        p.text(pos2(o.x + 22.0, o.y + 114.0), Align2::LEFT_TOP, detail, font(11.5), Color32::from_rgb(0x8F, 0x98, 0xA0));
+        let detail = if total > 0 && !g.done {
+            format!(
+                "{status} ({} {} {} KB)",
+                done / 1024,
+                t!("of"),
+                total / 1024
+            )
+        } else {
+            status.to_string()
+        };
+        p.text(
+            pos2(o.x + 22.0, o.y + 114.0),
+            Align2::LEFT_TOP,
+            detail,
+            font(11.5),
+            Color32::from_rgb(0x8F, 0x98, 0xA0),
+        );
         if g.done && !self.launched {
             // Straight back into the app, like Steam after its update.
             // Guard with `launched`: `ViewportCommand::Close` is async and
@@ -522,18 +807,49 @@ impl Wizard {
 
 /// The app mark (a diamond), drawn without the app's theme.
 fn logo(p: &egui::Painter, c: Pos2, r: f32) {
-    let pts = |s: f32| vec![c - vec2(0.0, s), c + vec2(s, 0.0), c + vec2(0.0, s), c - vec2(s, 0.0)];
-    p.add(egui::Shape::convex_polygon(pts(r), Color32::from_rgb(0x4F, 0x8C, 0xFF), Stroke::NONE));
-    p.add(egui::Shape::convex_polygon(pts(r * 0.62), Color32::from_rgb(0x8B, 0x5C, 0xF6), Stroke::NONE));
-    p.add(egui::Shape::convex_polygon(pts(r * 0.28), Color32::from_rgb(0x0A, 0x0D, 0x12), Stroke::NONE));
+    let pts = |s: f32| {
+        vec![
+            c - vec2(0.0, s),
+            c + vec2(s, 0.0),
+            c + vec2(0.0, s),
+            c - vec2(s, 0.0),
+        ]
+    };
+    p.add(egui::Shape::convex_polygon(
+        pts(r),
+        Color32::from_rgb(0x4F, 0x8C, 0xFF),
+        Stroke::NONE,
+    ));
+    p.add(egui::Shape::convex_polygon(
+        pts(r * 0.62),
+        Color32::from_rgb(0x8B, 0x5C, 0xF6),
+        Stroke::NONE,
+    ));
+    p.add(egui::Shape::convex_polygon(
+        pts(r * 0.28),
+        Color32::from_rgb(0x0A, 0x0D, 0x12),
+        Stroke::NONE,
+    ));
 }
 
 /// A Windows push button; `default` gets the blue focus border.
 fn button(ui: &mut Ui, r: Rect, label: &str, enabled: bool, default: bool) -> bool {
-    let resp = ui.interact(r, egui::Id::unique(("btn", label, r.min.x as i32, r.min.y as i32)), if enabled { Sense::click() } else { Sense::hover() });
+    let resp = ui.interact(
+        r,
+        egui::Id::unique(("btn", label, r.min.x as i32, r.min.y as i32)),
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
     let p = ui.painter();
     let (fill, border, text) = if !enabled {
-        (Color32::from_rgb(0xCC, 0xCC, 0xCC), Color32::from_rgb(0xBF, 0xBF, 0xBF), DISABLED)
+        (
+            Color32::from_rgb(0xCC, 0xCC, 0xCC),
+            Color32::from_rgb(0xBF, 0xBF, 0xBF),
+            DISABLED,
+        )
     } else if resp.is_pointer_button_down_on() {
         (BTN_DOWN, Color32::from_rgb(0x00, 0x54, 0x99), TEXT)
     } else if resp.hovered() {
@@ -542,7 +858,12 @@ fn button(ui: &mut Ui, r: Rect, label: &str, enabled: bool, default: bool) -> bo
         (BTN, if default { FOCUS } else { BTN_BORDER }, TEXT)
     };
     p.rect_filled(r, CornerRadius::ZERO, fill);
-    p.rect_stroke(r, CornerRadius::ZERO, Stroke::new(if default && enabled { 2.0 } else { 1.0 }, border), StrokeKind::Inside);
+    p.rect_stroke(
+        r,
+        CornerRadius::ZERO,
+        Stroke::new(if default && enabled { 2.0 } else { 1.0 }, border),
+        StrokeKind::Inside,
+    );
     p.text(r.center(), Align2::CENTER_CENTER, label, font(12.5), text);
     let enter = default && enabled && ui.input(|i| i.key_pressed(egui::Key::Enter));
     enabled && (resp.clicked() || enter)
@@ -550,15 +871,22 @@ fn button(ui: &mut Ui, r: Rect, label: &str, enabled: bool, default: bool) -> bo
 
 fn dark_button(ui: &mut Ui, r: Rect, label: &str) -> bool {
     let resp = ui.interact(r, egui::Id::unique(("dbtn", label)), Sense::click());
-    let fill = if resp.hovered() { Color32::from_rgb(0x47, 0x4F, 0x5C) } else { Color32::from_rgb(0x3D, 0x44, 0x50) };
+    let fill = if resp.hovered() {
+        Color32::from_rgb(0x47, 0x4F, 0x5C)
+    } else {
+        Color32::from_rgb(0x3D, 0x44, 0x50)
+    };
     ui.painter().rect_filled(r, CornerRadius::same(2), fill);
-    ui.painter().text(r.center(), Align2::CENTER_CENTER, label, font(12.0), WHITE);
+    ui.painter()
+        .text(r.center(), Align2::CENTER_CENTER, label, font(12.0), WHITE);
     resp.clicked()
 }
 
 /// A Windows check box with its label (clicking either toggles it).
 fn checkbox(ui: &mut Ui, at: Pos2, label: &str, on: &mut bool) {
-    let g = ui.painter().layout_no_wrap(label.to_string(), font(12.5), TEXT);
+    let g = ui
+        .painter()
+        .layout_no_wrap(label.to_string(), font(12.5), TEXT);
     let r = Rect::from_min_size(at, vec2(13.0 + 6.0 + g.size().x, 16.0f32.max(g.size().y)));
     let resp = ui.interact(r, egui::Id::unique(("check", label)), Sense::click());
     if resp.clicked() {
@@ -567,13 +895,29 @@ fn checkbox(ui: &mut Ui, at: Pos2, label: &str, on: &mut bool) {
     let p = ui.painter();
     let bx = Rect::from_min_size(pos2(at.x, r.center().y - 6.5), vec2(13.0, 13.0));
     p.rect_filled(bx, CornerRadius::ZERO, WHITE);
-    p.rect_stroke(bx, CornerRadius::ZERO, Stroke::new(1.0, if resp.hovered() { FOCUS } else { Color32::from_rgb(0x33, 0x33, 0x33) }), StrokeKind::Inside);
+    p.rect_stroke(
+        bx,
+        CornerRadius::ZERO,
+        Stroke::new(
+            1.0,
+            if resp.hovered() {
+                FOCUS
+            } else {
+                Color32::from_rgb(0x33, 0x33, 0x33)
+            },
+        ),
+        StrokeKind::Inside,
+    );
     if *on {
         let s = Stroke::new(1.6, TEXT);
         p.line_segment([bx.min + vec2(3.0, 6.5), bx.min + vec2(5.5, 9.0)], s);
         p.line_segment([bx.min + vec2(5.5, 9.0), bx.min + vec2(10.0, 3.5)], s);
     }
-    p.galley(pos2(bx.right() + 6.0, r.center().y - g.size().y / 2.0), g, TEXT);
+    p.galley(
+        pos2(bx.right() + 6.0, r.center().y - g.size().y / 2.0),
+        g,
+        TEXT,
+    );
 }
 
 /// An etched frame with a caption, like "Destination Folder".
@@ -581,7 +925,12 @@ fn groupbox(p: &egui::Painter, r: Rect, caption: &str) {
     let g = p.layout_no_wrap(caption.to_string(), font(12.5), TEXT);
     let top = r.top() + g.size().y / 2.0;
     let frame = Rect::from_min_max(pos2(r.left(), top), r.max);
-    p.rect_stroke(frame, CornerRadius::ZERO, Stroke::new(1.0, Color32::from_rgb(0xDC, 0xDC, 0xDC)), StrokeKind::Inside);
+    p.rect_stroke(
+        frame,
+        CornerRadius::ZERO,
+        Stroke::new(1.0, Color32::from_rgb(0xDC, 0xDC, 0xDC)),
+        StrokeKind::Inside,
+    );
     let label = Rect::from_min_size(pos2(r.left() + 7.0, r.top()), g.size() + vec2(6.0, 0.0));
     p.rect_filled(label, CornerRadius::ZERO, DIALOG);
     p.galley(label.min + vec2(3.0, 0.0), g, TEXT);

@@ -16,13 +16,13 @@ use crate::ifaces::{This, text};
 use crate::pads::{Pad, SteamInputPad};
 use crate::pads_shm::{self, PadCalibration};
 use crate::protocol::{Reply, Request};
-use vdf::controller::{Control, LayoutDocument, Output};
 use crate::state::{Bytes, lock};
 use crate::vt::Fp;
 use std::collections::HashMap;
 use std::ffi::c_char;
 use std::sync::{Condvar, LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
+use vdf::controller::{Control, LayoutDocument, Output};
 
 pub fn imp(name: &str) -> Option<Fp> {
     macro_rules! f {
@@ -108,10 +108,12 @@ pub struct Bindings {
 }
 
 fn game_actions(input: &vdf::Obj) -> Vec<String> {
-    vdf::controller::commands(input).filter_map(|command| match Output::parse(command) {
-        Some(Output::Native(_, action)) => Some(action),
-        _ => None,
-    }).collect()
+    vdf::controller::commands(input)
+        .filter_map(|command| match Output::parse(command) {
+            Some(Output::Native(_, action)) => Some(action),
+            _ => None,
+        })
+        .collect()
 }
 
 impl Bindings {
@@ -127,7 +129,10 @@ impl Bindings {
             match k.to_ascii_lowercase().as_str() {
                 "group" => {
                     let id = o.str("id").unwrap_or_default().to_string();
-                    let mut g = Group { mode: o.str("mode").unwrap_or_default().to_string(), ..Default::default() };
+                    let mut g = Group {
+                        mode: o.str("mode").unwrap_or_default().to_string(),
+                        ..Default::default()
+                    };
                     if let Some(inputs) = o.obj("inputs") {
                         for (name, input) in inputs.iter() {
                             if let Some(input) = input.as_obj() {
@@ -139,7 +144,11 @@ impl Bindings {
                         }
                     }
                     if let Some(ga) = o.obj("gameactions") {
-                        g.analog.extend(ga.iter().filter_map(|(_, a)| a.as_str()).map(str::to_string));
+                        g.analog.extend(
+                            ga.iter()
+                                .filter_map(|(_, a)| a.as_str())
+                                .map(str::to_string),
+                        );
                     }
                     b.groups.insert(id, g);
                 }
@@ -171,8 +180,14 @@ impl Bindings {
     /// Active (source, group) for a set plus layers (a layer's sources win).
     fn active(&self, set: &str, layers: &[String]) -> Vec<(&str, &Group)> {
         let mut by_source: HashMap<&str, &Group> = HashMap::new();
-        let first = self.presets.get(set).or_else(|| self.first.as_ref().and_then(|name| self.presets.get(name)));
-        for preset in first.into_iter().chain(layers.iter().filter_map(|l| self.presets.get(l))) {
+        let first = self
+            .presets
+            .get(set)
+            .or_else(|| self.first.as_ref().and_then(|name| self.presets.get(name)));
+        for preset in first
+            .into_iter()
+            .chain(layers.iter().filter_map(|l| self.presets.get(l)))
+        {
             for (source, gid) in preset {
                 if let Some(g) = self.groups.get(gid) {
                     by_source.insert(source.as_str(), g);
@@ -221,19 +236,40 @@ fn pressed(p: &Pad, source: &str, mode: &str, input: &str, trigger_edge: u8) -> 
 }
 
 /// (EInputSourceMode, x, y) of a source driving an analog action.
-fn analog_value(p: &Pad, source: &str, mode: &str, cal: &PadCalibration, already_calibrated: bool) -> (i32, f32, f32) {
+fn analog_value(
+    p: &Pad,
+    source: &str,
+    mode: &str,
+    cal: &PadCalibration,
+    already_calibrated: bool,
+) -> (i32, f32, f32) {
     let (l_dz, r_dz, trig_th) = if already_calibrated {
         (0.0, 0.0, 0.0)
     } else {
         (cal.left_deadzone, cal.right_deadzone, cal.trigger_threshold)
     };
-    let v = |x: i16, y: i16, dz: f32| pads_shm::apply_stick_f32((x as f32 / 32767.0).clamp(-1.0, 1.0), (y as f32 / 32767.0).clamp(-1.0, 1.0), dz);
+    let v = |x: i16, y: i16, dz: f32| {
+        pads_shm::apply_stick_f32(
+            (x as f32 / 32767.0).clamp(-1.0, 1.0),
+            (y as f32 / 32767.0).clamp(-1.0, 1.0),
+            dz,
+        )
+    };
     let (x, y) = match source {
         "left_joystick" => v(p.lx, p.ly, l_dz),
         "right_joystick" => v(p.rx, p.ry, r_dz),
-        "left_trigger" => (pads_shm::apply_trigger_f32(p.lt as f32 / 255.0, trig_th), 0.0),
-        "right_trigger" => (pads_shm::apply_trigger_f32(p.rt as f32 / 255.0, trig_th), 0.0),
-        "dpad" => (((p.buttons & RIGHT != 0) as i32 - (p.buttons & LEFT != 0) as i32) as f32, ((p.buttons & UP != 0) as i32 - (p.buttons & DOWN != 0) as i32) as f32),
+        "left_trigger" => (
+            pads_shm::apply_trigger_f32(p.lt as f32 / 255.0, trig_th),
+            0.0,
+        ),
+        "right_trigger" => (
+            pads_shm::apply_trigger_f32(p.rt as f32 / 255.0, trig_th),
+            0.0,
+        ),
+        "dpad" => (
+            ((p.buttons & RIGHT != 0) as i32 - (p.buttons & LEFT != 0) as i32) as f32,
+            ((p.buttons & UP != 0) as i32 - (p.buttons & DOWN != 0) as i32) as f32,
+        ),
         _ => (0.0, 0.0),
     };
     match mode {
@@ -371,7 +407,9 @@ fn safe_manifest_child(dir: &std::path::Path, rel: &str) -> Option<std::path::Pa
     }
     let rel_path = std::path::Path::new(rel);
     if rel_path.is_absolute()
-        || !rel_path.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+        || !rel_path
+            .components()
+            .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
     {
         return None;
     }
@@ -393,12 +431,17 @@ fn load_bindings_from_manifest(manifest_path: &str) -> Option<Bindings> {
     let doc = vdf::parse(&text).ok()?;
     let root = doc.obj("In Game Actions").or_else(|| doc.obj("actions"))?;
     let mut candidates: Vec<(usize, std::path::PathBuf)> = Vec::new();
-    if let Some(cfg) = root.obj("configuration").or_else(|| root.obj("default_bindings")) {
+    if let Some(cfg) = root
+        .obj("configuration")
+        .or_else(|| root.obj("default_bindings"))
+    {
         for (_, v) in cfg.iter() {
             if let Some(o) = v.as_obj() {
                 let ctype = o.str("controller_type").unwrap_or_default();
                 let rel = o.str("path").unwrap_or_default();
-                let Some(child) = safe_manifest_child(dir, rel) else { continue };
+                let Some(child) = safe_manifest_child(dir, rel) else {
+                    continue;
+                };
                 let rank = match ctype {
                     "controller_xboxone" => 0,
                     "controller_xbox360" => 1,
@@ -446,73 +489,90 @@ pub(crate) fn load() {
             let mut s = st();
             s.load_state = LoadState::Loading(Instant::now());
         }
-        let spawned = std::thread::Builder::new().name("controller-layout".into()).spawn(|| {
-            struct AbortGuard(bool);
-            impl Drop for AbortGuard {
-                fn drop(&mut self) {
-                    if !self.0 {
-                        let mut s = st();
-                        if matches!(s.load_state, LoadState::Loading(_)) {
-                            s.load_state = LoadState::TransientError(Instant::now());
+        let spawned = std::thread::Builder::new()
+            .name("controller-layout".into())
+            .spawn(|| {
+                struct AbortGuard(bool);
+                impl Drop for AbortGuard {
+                    fn drop(&mut self) {
+                        if !self.0 {
+                            let mut s = st();
+                            if matches!(s.load_state, LoadState::Loading(_)) {
+                                s.load_state = LoadState::TransientError(Instant::now());
+                            }
+                            LOAD_CV.notify_all();
                         }
-                        LOAD_CV.notify_all();
                     }
                 }
-            }
-            let mut guard = AbortGuard(false);
-            let mut known_revision = None;
-            let mut ack = None;
-            loop {
-                match crate::ipc::request(Request::InputLayout { known_revision }) {
-                    Some(Reply::InputLayout { revision, bindings, source }) => {
-                        let has = replace(&bindings, &source);
-                        let mut s = st();
-                        s.load_state = if has { LoadState::Loaded } else { LoadState::Absent };
-                        drop(s);
-                        LOAD_CV.notify_all();
-                        known_revision = Some(revision);
-                        ack = Some(revision);
-                    }
-                    Some(Reply::Ok) => {}
-                    _ if known_revision.is_none() => {
-                        // Older Aurora builds only answer the legacy request.
-                        match crate::ipc::request(Request::InputConfig) {
-                            Some(Reply::InputConfig { bindings, source }) => {
-                                let has = replace(&bindings, &source);
-                                let mut s = st();
-                                s.load_state = if has { LoadState::Loaded } else { LoadState::Absent };
-                                drop(s);
-                                LOAD_CV.notify_all();
-                                guard.0 = true;
-                                break;
-                            }
-                            _ => {
-                                let mut s = st();
-                                s.load_state = LoadState::TransientError(Instant::now());
-                                drop(s);
-                                LOAD_CV.notify_all();
+                let mut guard = AbortGuard(false);
+                let mut known_revision = None;
+                let mut ack = None;
+                loop {
+                    match crate::ipc::request(Request::InputLayout { known_revision }) {
+                        Some(Reply::InputLayout {
+                            revision,
+                            bindings,
+                            source,
+                        }) => {
+                            let has = replace(&bindings, &source);
+                            let mut s = st();
+                            s.load_state = if has {
+                                LoadState::Loaded
+                            } else {
+                                LoadState::Absent
+                            };
+                            drop(s);
+                            LOAD_CV.notify_all();
+                            known_revision = Some(revision);
+                            ack = Some(revision);
+                        }
+                        Some(Reply::Ok) => {}
+                        _ if known_revision.is_none() => {
+                            // Older Aurora builds only answer the legacy request.
+                            match crate::ipc::request(Request::InputConfig) {
+                                Some(Reply::InputConfig { bindings, source }) => {
+                                    let has = replace(&bindings, &source);
+                                    let mut s = st();
+                                    s.load_state = if has {
+                                        LoadState::Loaded
+                                    } else {
+                                        LoadState::Absent
+                                    };
+                                    drop(s);
+                                    LOAD_CV.notify_all();
+                                    guard.0 = true;
+                                    break;
+                                }
+                                _ => {
+                                    let mut s = st();
+                                    s.load_state = LoadState::TransientError(Instant::now());
+                                    drop(s);
+                                    LOAD_CV.notify_all();
+                                }
                             }
                         }
+                        _ => {
+                            // Stop keyboard/mouse output if the session disappeared.
+                            replace("", "");
+                            let mut s = st();
+                            s.load_state = LoadState::TransientError(Instant::now());
+                            drop(s);
+                            LOAD_CV.notify_all();
+                            known_revision = None;
+                            ack = None;
+                        }
                     }
-                    _ => {
-                        // Stop keyboard/mouse output if the session disappeared.
-                        replace("", "");
-                        let mut s = st();
-                        s.load_state = LoadState::TransientError(Instant::now());
-                        drop(s);
-                        LOAD_CV.notify_all();
-                        known_revision = None;
+                    if let Some(revision) = ack
+                        && matches!(
+                            crate::ipc::request(Request::InputLayoutApplied { revision }),
+                            Some(Reply::Ok)
+                        )
+                    {
                         ack = None;
                     }
+                    std::thread::sleep(Duration::from_millis(500));
                 }
-                if let Some(revision) = ack
-                    && matches!(crate::ipc::request(Request::InputLayoutApplied { revision }), Some(Reply::Ok))
-                {
-                    ack = None;
-                }
-                std::thread::sleep(Duration::from_millis(500));
-            }
-        });
+            });
         if spawned.is_err() {
             let mut s = st();
             s.load_state = LoadState::TransientError(Instant::now());
@@ -525,14 +585,21 @@ fn active_bindings(s: &Input) -> Option<&Bindings> {
     s.bindings
         .as_ref()
         .filter(|b| !b.presets.is_empty())
-        .or_else(|| s.manifest_bindings.as_ref().filter(|b| !b.presets.is_empty()))
+        .or_else(|| {
+            s.manifest_bindings
+                .as_ref()
+                .filter(|b| !b.presets.is_empty())
+        })
 }
 
 fn replace(text: &str, source: &str) -> bool {
     let doc = LayoutDocument::parse(text).ok();
     let bindings = doc.as_ref().and_then(Bindings::compile);
     let has = bindings.as_ref().is_some_and(|b| !b.presets.is_empty());
-    let legacy = doc.as_ref().map(LayoutDocument::legacy_map).unwrap_or_default();
+    let legacy = doc
+        .as_ref()
+        .map(LayoutDocument::legacy_map)
+        .unwrap_or_default();
     crate::pads::set_legacy_map(legacy);
     let mut state = st();
     state.polled = None;
@@ -554,7 +621,9 @@ fn poll(s: &mut Input) {
         s.pads = [None; 4];
         return;
     }
-    if s.polled.is_some_and(|t| t.elapsed() < Duration::from_millis(2)) {
+    if s.polled
+        .is_some_and(|t| t.elapsed() < Duration::from_millis(2))
+    {
         return;
     }
     s.polled = Some(Instant::now());
@@ -572,11 +641,17 @@ fn intern(list: &mut Vec<String>, name: &str) -> u64 {
 }
 
 fn pad_handle(index: usize, pad: SteamInputPad) -> u64 {
-    if pad.device_id == 0 { index as u64 + 1 } else { (1u64 << 32) | u64::from(pad.device_id) }
+    if pad.device_id == 0 {
+        index as u64 + 1
+    } else {
+        (1u64 << 32) | u64::from(pad.device_id)
+    }
 }
 
 fn slot_for(pads: &[Option<SteamInputPad>; 4], handle: u64) -> Option<usize> {
-    pads.iter().enumerate().find_map(|(i, p)| p.filter(|p| pad_handle(i, *p) == handle).map(|_| i))
+    pads.iter()
+        .enumerate()
+        .find_map(|(i, p)| p.filter(|p| pad_handle(i, *p) == handle).map(|_| i))
 }
 
 fn current_slot(handle: u64) -> Option<usize> {
@@ -595,9 +670,25 @@ fn context(s: &mut Input, handle: u64) -> Option<(Pad, bool, PadCalibration, Str
     if !entry.calibrated && c.nintendo_layout {
         entry.pad.buttons = pads_shm::swap_nintendo_buttons(entry.pad.buttons);
     }
-    let (set, layers) = s.active.get(&handle).or_else(|| s.active.get(&ALL)).cloned().unwrap_or((1, Vec::new()));
-    let name = |h: u64| s.sets.get(h.saturating_sub(1) as usize).cloned().unwrap_or_default();
-    Some((entry.pad, entry.calibrated, c, name(set), layers.into_iter().map(name).collect()))
+    let (set, layers) = s
+        .active
+        .get(&handle)
+        .or_else(|| s.active.get(&ALL))
+        .cloned()
+        .unwrap_or((1, Vec::new()));
+    let name = |h: u64| {
+        s.sets
+            .get(h.saturating_sub(1) as usize)
+            .cloned()
+            .unwrap_or_default()
+    };
+    Some((
+        entry.pad,
+        entry.calibrated,
+        c,
+        name(set),
+        layers.into_iter().map(name).collect(),
+    ))
 }
 
 // ----------------------------------------------------------------- exports
@@ -619,7 +710,11 @@ extern "C" fn set_manifest_path(_t: This, path: *const c_char) -> bool {
     let parsed = load_bindings_from_manifest(&p);
     let mut s = st();
     if let Some(b) = parsed {
-        crate::log!("input: loaded fallback bindings from manifest {p}: {} group(s), {} set(s)/layer(s)", b.groups.len(), b.presets.len());
+        crate::log!(
+            "input: loaded fallback bindings from manifest {p}: {} group(s), {} set(s)/layer(s)",
+            b.groups.len(),
+            b.presets.len()
+        );
         s.manifest_path = Some(p);
         s.manifest_bindings = Some(b);
         s.polled = None;
@@ -644,8 +739,12 @@ extern "C" fn connected(_t: This, out: *mut u64) -> i32 {
         s.waited_once = true;
         let deadline = Instant::now() + Duration::from_millis(400);
         while !has_bindings(&s) && matches!(s.load_state, LoadState::Loading(_)) {
-            let Some(rem) = deadline.checked_duration_since(Instant::now()) else { break };
-            let (guard, timeout) = LOAD_CV.wait_timeout(s, rem).unwrap_or_else(|e| e.into_inner());
+            let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
+                break;
+            };
+            let (guard, timeout) = LOAD_CV
+                .wait_timeout(s, rem)
+                .unwrap_or_else(|e| e.into_inner());
             s = guard;
             if timeout.timed_out() {
                 break;
@@ -710,7 +809,11 @@ extern "C" fn deactivate_layers(_t: This, handle: u64) {
 
 extern "C" fn active_layers(_t: This, handle: u64, out: *mut u64) -> i32 {
     let s = st();
-    let layers = s.active.get(&handle).map(|a| a.1.clone()).unwrap_or_default();
+    let layers = s
+        .active
+        .get(&handle)
+        .map(|a| a.1.clone())
+        .unwrap_or_default();
     for (i, l) in layers.iter().enumerate() {
         if !out.is_null() {
             unsafe { out.add(i).write_unaligned(*l) };
@@ -732,10 +835,18 @@ extern "C" fn analog_handle(_t: This, name: *const c_char) -> u64 {
 /// InputDigitalActionData_t: bState, bActive.
 extern "C" fn digital_data(_t: This, ret: *mut u8, handle: u64, action: u64) -> *mut u8 {
     let mut s = st();
-    let name = s.actions.get(action.saturating_sub(1) as usize).cloned().unwrap_or_default();
+    let name = s
+        .actions
+        .get(action.saturating_sub(1) as usize)
+        .cloned()
+        .unwrap_or_default();
     let (mut state, mut active) = (false, false);
     if let Some((pad, calibrated, cal, set, layers)) = context(&mut s, handle) {
-        let edge = if calibrated { 0 } else { (cal.trigger_threshold * 255.0).round().max(1.0) as u8 };
+        let edge = if calibrated {
+            0
+        } else {
+            (cal.trigger_threshold * 255.0).round().max(1.0) as u8
+        };
         if let Some(b) = active_bindings(&s) {
             for (source, g) in b.active(&set, &layers) {
                 for (input, acts) in &g.inputs {
@@ -756,7 +867,11 @@ extern "C" fn digital_data(_t: This, ret: *mut u8, handle: u64, action: u64) -> 
 /// InputAnalogActionData_t: eMode, x, y, bActive.
 extern "C" fn analog_data(_t: This, ret: *mut u8, handle: u64, action: u64) -> *mut u8 {
     let mut s = st();
-    let name = s.actions.get(action.saturating_sub(1) as usize).cloned().unwrap_or_default();
+    let name = s
+        .actions
+        .get(action.saturating_sub(1) as usize)
+        .cloned()
+        .unwrap_or_default();
     let mut b = Bytes::new(16);
     if let Some((pad, calibrated, cal, set, layers)) = context(&mut s, handle) {
         if let Some(bind) = active_bindings(&s) {
@@ -768,7 +883,10 @@ extern "C" fn analog_data(_t: This, ret: *mut u8, handle: u64, action: u64) -> *
                 .map(|(src, g)| analog_value(&pad, src, &g.mode, &cal, calibrated))
                 .max_by(|a, b| (a.1.abs() + a.2.abs()).total_cmp(&(b.1.abs() + b.2.abs())));
             if let Some((mode, x, y)) = best {
-                b.i32(0, mode).u32(4, x.to_bits()).u32(8, y.to_bits()).u8(12, 1);
+                b.i32(0, mode)
+                    .u32(4, x.to_bits())
+                    .u32(8, y.to_bits())
+                    .u8(12, 1);
             }
         }
     }
@@ -781,14 +899,25 @@ extern "C" fn analog_data(_t: This, ret: *mut u8, handle: u64, action: u64) -> *
 /// Origins bound to an action in a set (at most 8, like k_unMaxOrigins).
 fn origins(set: u64, action: u64, analog: bool, out: *mut i32) -> i32 {
     let s = st();
-    let (Some(b), Some(set), Some(name)) = (active_bindings(&s), s.sets.get(set.saturating_sub(1) as usize), s.actions.get(action.saturating_sub(1) as usize)) else { return 0 };
+    let (Some(b), Some(set), Some(name)) = (
+        active_bindings(&s),
+        s.sets.get(set.saturating_sub(1) as usize),
+        s.actions.get(action.saturating_sub(1) as usize),
+    ) else {
+        return 0;
+    };
     let mut list = Vec::new();
     for (source, g) in b.active(set, &[]) {
         if analog && g.analog.contains(name) {
             list.push(origin(source, ""));
         }
         if !analog {
-            list.extend(g.inputs.iter().filter(|(_, a)| a.contains(name)).map(|(i, _)| origin(source, i)));
+            list.extend(
+                g.inputs
+                    .iter()
+                    .filter(|(_, a)| a.contains(name))
+                    .map(|(i, _)| origin(source, i)),
+            );
         }
     }
     list.retain(|o| *o != 0);
@@ -811,7 +940,11 @@ extern "C" fn analog_origins(_t: This, _handle: u64, set: u64, action: u64, out:
 }
 
 extern "C" fn action_name(_t: This, action: u64) -> *const c_char {
-    let n = st().actions.get(action.saturating_sub(1) as usize).cloned().unwrap_or_default();
+    let n = st()
+        .actions
+        .get(action.saturating_sub(1) as usize)
+        .cloned()
+        .unwrap_or_default();
     lock().intern(&n)
 }
 
@@ -820,7 +953,11 @@ extern "C" fn origin_name(_t: This, o: i32) -> *const c_char {
 }
 
 extern "C" fn vibrate(_t: This, handle: u64, left: u16, right: u16) {
-    let slots: Vec<usize> = if handle == ALL { (0..4).collect() } else { current_slot(handle).into_iter().collect() };
+    let slots: Vec<usize> = if handle == ALL {
+        (0..4).collect()
+    } else {
+        current_slot(handle).into_iter().collect()
+    };
     for i in slots {
         crate::pads::rumble(i, left, right);
     }
@@ -864,13 +1001,19 @@ extern "C" fn input_type(_t: This, handle: u64) -> i32 {
     }
     let mut s = st();
     poll(&mut s);
-    slot_for(&s.pads, handle).and_then(|i| s.pads[i]).map_or(0, |p| family_input_type(p.family))
+    slot_for(&s.pads, handle)
+        .and_then(|i| s.pads[i])
+        .map_or(0, |p| family_input_type(p.family))
 }
 
 extern "C" fn for_index(_t: This, i: i32) -> u64 {
     let mut s = st();
     poll(&mut s);
-    s.pads.get(i as usize).copied().flatten().map_or(0, |p| pad_handle(i as usize, p))
+    s.pads
+        .get(i as usize)
+        .copied()
+        .flatten()
+        .map_or(0, |p| pad_handle(i as usize, p))
 }
 
 extern "C" fn index_of(_t: This, handle: u64) -> i32 {
@@ -883,11 +1026,17 @@ mod identity_tests {
 
     #[test]
     fn handle_follows_device_when_seats_move() {
-        let p = SteamInputPad { device_id: 1, ..Default::default() };
+        let p = SteamInputPad {
+            device_id: 1,
+            ..Default::default()
+        };
         let fallback = SteamInputPad::default();
         let handle = pad_handle(2, p);
         assert_eq!(pad_handle(0, fallback), 1);
-        assert_eq!(slot_for(&[Some(fallback), None, Some(p), None], handle), Some(2));
+        assert_eq!(
+            slot_for(&[Some(fallback), None, Some(p), None], handle),
+            Some(2)
+        );
         assert_eq!(slot_for(&[Some(p), None, None, None], handle), Some(0));
         assert_eq!(slot_for(&[Some(fallback), None, None, None], handle), None);
     }
@@ -895,13 +1044,26 @@ mod identity_tests {
     #[test]
     fn steamworks_family_values() {
         use pads_shm::*;
-        assert_eq!([SLOT_FAMILY_UNKNOWN, SLOT_FAMILY_XBOX, SLOT_FAMILY_PLAYSTATION, SLOT_FAMILY_SWITCH_PRO, SLOT_FAMILY_GENERIC].map(family_input_type), [0, 3, 5, 10, 4]);
+        assert_eq!(
+            [
+                SLOT_FAMILY_UNKNOWN,
+                SLOT_FAMILY_XBOX,
+                SLOT_FAMILY_PLAYSTATION,
+                SLOT_FAMILY_SWITCH_PRO,
+                SLOT_FAMILY_GENERIC
+            ]
+            .map(family_input_type),
+            [0, 3, 5, 10, 4]
+        );
     }
 }
 
 /// EXboxOrigin → EInputActionOrigin (A, B, X, Y, LB, RB, Menu, View, LT pull/click, RT…).
 extern "C" fn from_xbox_origin(_t: This, _handle: u64, x: i32) -> i32 {
-    const MAP: [i32; 33] = [114, 115, 116, 117, 118, 119, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 0, 0, 0, 0, 0];
+    const MAP: [i32; 33] = [
+        114, 115, 116, 117, 118, 119, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135,
+        136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 0, 0, 0, 0, 0,
+    ];
     MAP.get(x.max(0) as usize).copied().unwrap_or(0)
 }
 
@@ -932,28 +1094,57 @@ mod tests {
     fn maps_pad_to_actions() {
         let b = Bindings::parse(CONFIG).unwrap();
         assert_eq!(b.layers, vec!["Aim"]);
-        let pad = Pad { buttons: A, rt: 255, lx: 32767, ..Default::default() };
+        let pad = Pad {
+            buttons: A,
+            rt: 255,
+            lx: 32767,
+            ..Default::default()
+        };
         let cal = PadCalibration::default();
         let act = b.active("InGame", &[]);
-        let jump = act.iter().any(|(s, g)| g.inputs.iter().any(|(i, a)| a.contains(&"jump".to_string()) && pressed(&pad, s, &g.mode, i, 30)));
-        let fire = act.iter().any(|(s, g)| g.inputs.iter().any(|(i, a)| a.contains(&"fire".to_string()) && pressed(&pad, s, &g.mode, i, 30)));
+        let jump = act.iter().any(|(s, g)| {
+            g.inputs
+                .iter()
+                .any(|(i, a)| a.contains(&"jump".to_string()) && pressed(&pad, s, &g.mode, i, 30))
+        });
+        let fire = act.iter().any(|(s, g)| {
+            g.inputs
+                .iter()
+                .any(|(i, a)| a.contains(&"fire".to_string()) && pressed(&pad, s, &g.mode, i, 30))
+        });
         assert!(jump && fire);
-        let (mode, x, _) = act.iter().find(|(_, g)| g.analog.contains(&"Move".to_string())).map(|(s, g)| analog_value(&pad, s, &g.mode, &cal, false)).unwrap();
+        let (mode, x, _) = act
+            .iter()
+            .find(|(_, g)| g.analog.contains(&"Move".to_string()))
+            .map(|(s, g)| analog_value(&pad, s, &g.mode, &cal, false))
+            .unwrap();
         assert_eq!(mode, 6);
         assert!(x > 0.99);
         // Deadzone filters small stick movement on uncalibrated pads, skips double-deadzone on calibrated pads.
-        let small = Pad { lx: 4000, ..Default::default() };
-        assert_eq!(analog_value(&small, "left_joystick", "joystick_move", &cal, false).1, 0.0);
+        let small = Pad {
+            lx: 4000,
+            ..Default::default()
+        };
+        assert_eq!(
+            analog_value(&small, "left_joystick", "joystick_move", &cal, false).1,
+            0.0
+        );
         assert!(analog_value(&small, "left_joystick", "joystick_move", &cal, true).1 > 0.1);
         // The layer replaces button_diamond: A now selects.
         let layered = b.active("InGame", &["Aim".to_string()]);
-        assert!(layered.iter().any(|(s, g)| *s == "button_diamond" && g.inputs.iter().any(|(_, a)| a.contains(&"select".to_string()))));
+        assert!(layered.iter().any(|(s, g)| {
+            *s == "button_diamond"
+                && g.inputs
+                    .iter()
+                    .any(|(_, a)| a.contains(&"select".to_string()))
+        }));
         assert_eq!(origin("right_trigger", "click"), 129);
     }
 
     #[test]
     fn manifest_path_loads_adjacent_xbox_bindings() {
-        let dir = std::env::temp_dir().join(format!("aurora-input-manifest-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("aurora-input-manifest-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let xbox_vdf = dir.join("xbox.vdf");
@@ -970,7 +1161,8 @@ mod tests {
 }"#,
         )
         .unwrap();
-        let loaded = load_bindings_from_manifest(manifest.to_str().unwrap()).expect("should load xbox.vdf from manifest");
+        let loaded = load_bindings_from_manifest(manifest.to_str().unwrap())
+            .expect("should load xbox.vdf from manifest");
         assert!(!loaded.presets.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }

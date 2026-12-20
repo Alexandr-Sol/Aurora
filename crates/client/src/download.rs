@@ -31,17 +31,34 @@ pub struct InstallRequest {
 
 /// The build an install or update downloads: the one asked for, else the
 /// one on disk (a Linux install stays Linux), else Windows.
-pub fn platform_for<'a>(app: &OwnedApp, req: &'a InstallRequest, installed: &HashSet<u32>) -> &'a str {
+pub fn platform_for<'a>(
+    app: &OwnedApp,
+    req: &'a InstallRequest,
+    installed: &HashSet<u32>,
+) -> &'a str {
     if !req.platform.is_empty() {
         return &req.platform;
     }
-    let on = |os: &str| app.depots.iter().any(|d| installed.contains(&d.id) && d.os.split(',').any(|o| o.trim() == os));
-    if on("linux") && !on("windows") { "linux" } else { "windows" }
+    let on = |os: &str| {
+        app.depots
+            .iter()
+            .any(|d| installed.contains(&d.id) && d.os.split(',').any(|o| o.trim() == os))
+    };
+    if on("linux") && !on("windows") {
+        "linux"
+    } else {
+        "windows"
+    }
 }
 
 /// Does the game have its own depots for `os` (a build for that system)?
 pub fn has_build(app: &OwnedApp, os: &str) -> bool {
-    app.depots.iter().any(|d| d.dlc_app.is_none() && d.is_global_realm() && !d.manifests.is_empty() && d.os.split(',').any(|o| o.trim() == os))
+    app.depots.iter().any(|d| {
+        d.dlc_app.is_none()
+            && d.is_global_realm()
+            && !d.manifests.is_empty()
+            && d.os.split(',').any(|o| o.trim() == os)
+    })
 }
 
 /// Choose the depots a 64-bit install of the chosen build needs (see `platform_for`). `installed` = the
@@ -49,16 +66,28 @@ pub fn has_build(app: &OwnedApp, os: &str) -> bool {
 /// gets the owned DLC, and an update only keeps the DLC already installed
 /// (plus any the user turned on), so owned-but-uninstalled DLC never turns
 /// an update into a multi-gigabyte download.
-pub fn pick_depots<'a>(app: &'a OwnedApp, owned: &HashSet<AppId>, req: &InstallRequest, installed: &HashSet<u32>) -> Vec<&'a model::DepotInfo> {
+pub fn pick_depots<'a>(
+    app: &'a OwnedApp,
+    owned: &HashSet<AppId>,
+    req: &InstallRequest,
+    installed: &HashSet<u32>,
+) -> Vec<&'a model::DepotInfo> {
     let platform = platform_for(app, req, installed);
-    let os_ok = |d: &&model::DepotInfo| d.os.is_empty() || d.os.split(',').any(|o| o.trim() == platform);
+    let os_ok =
+        |d: &&model::DepotInfo| d.os.is_empty() || d.os.split(',').any(|o| o.trim() == platform);
     let lang_ok = |d: &&model::DepotInfo| d.language.is_empty() || d.language == req.language;
     // An update keeps every depot already installed (its language, 32 or
     // 64-bit), like Steam; the OS/language/arch choice is for new content.
     let was = |d: &&model::DepotInfo| installed.contains(&d.id);
-    let base_ok = |d: &&model::DepotInfo| !d.low_violence && !d.shared_install && d.is_global_realm() && !d.manifests.is_empty();
+    let base_ok = |d: &&model::DepotInfo| {
+        !d.low_violence && !d.shared_install && d.is_global_realm() && !d.manifests.is_empty()
+    };
     let dlc_ok = |d: &&model::DepotInfo| match d.dlc_app {
-        Some(dlc) => owned.contains(&dlc) && !req.skip_dlc.contains(&dlc) && (installed.is_empty() || was(d) || req.add_dlc.contains(&dlc)),
+        Some(dlc) => {
+            owned.contains(&dlc)
+                && !req.skip_dlc.contains(&dlc)
+                && (installed.is_empty() || was(d) || req.add_dlc.contains(&dlc))
+        }
         None => true,
     };
     let mut out: Vec<&model::DepotInfo> = app
@@ -92,23 +121,38 @@ pub fn pick_depots<'a>(app: &'a OwnedApp, owned: &HashSet<AppId>, req: &InstallR
 /// turned off / no longer owns, or depots restricted to another Steam realm
 /// (such as Steam China depots installed by an older version). Anything else
 /// not picked (e.g. unknown to Steam's current app info) is left alone.
-fn dropped_depots(app: &OwnedApp, owned: &HashSet<AppId>, req: &InstallRequest, old: &[(u32, u64)], picked: &HashSet<u32>) -> Vec<(u32, u64)> {
+fn dropped_depots(
+    app: &OwnedApp,
+    owned: &HashSet<AppId>,
+    req: &InstallRequest,
+    old: &[(u32, u64)],
+    picked: &HashSet<u32>,
+) -> Vec<(u32, u64)> {
     old.iter()
         .filter(|(d, _)| !picked.contains(d))
         .filter(|(d, _)| {
             app.depots.iter().find(|x| x.id == *d).is_some_and(|x| {
-                !x.is_global_realm() || x.dlc_app.is_some_and(|dlc| req.skip_dlc.contains(&dlc) || !owned.contains(&dlc))
+                !x.is_global_realm()
+                    || x.dlc_app
+                        .is_some_and(|dlc| req.skip_dlc.contains(&dlc) || !owned.contains(&dlc))
             })
         })
         .copied()
         .collect()
 }
 
-pub async fn content_servers(conn: &Connection, cell_id: u32) -> Result<Vec<depot::Server>, String> {
+pub async fn content_servers(
+    conn: &Connection,
+    cell_id: u32,
+) -> Result<Vec<depot::Server>, String> {
     let r: CContentServerDirectoryGetServersForSteamPipeResponse = conn
         .call(
             "ContentServerDirectory.GetServersForSteamPipe#1",
-            &CContentServerDirectoryGetServersForSteamPipeRequest { cell_id: Some(cell_id), max_servers: Some(20), ..Default::default() },
+            &CContentServerDirectoryGetServersForSteamPipeRequest {
+                cell_id: Some(cell_id),
+                max_servers: Some(20),
+                ..Default::default()
+            },
         )
         .await
         .map_err(|e| e.to_string())?;
@@ -116,7 +160,11 @@ pub async fn content_servers(conn: &Connection, cell_id: u32) -> Result<Vec<depo
         .into_iter()
         .filter(|s| matches!(s.r#type(), "SteamCache" | "CDN"))
         .map(|s| depot::Server {
-            host: if s.vhost().is_empty() { s.host().to_string() } else { s.vhost().to_string() },
+            host: if s.vhost().is_empty() {
+                s.host().to_string()
+            } else {
+                s.vhost().to_string()
+            },
             https: !s.https_support().is_empty() && !s.https_support().eq_ignore_ascii_case("none"),
             load: s.weighted_load(),
         })
@@ -132,18 +180,35 @@ pub(crate) enum DepotKeyError {
     Failed(String),
 }
 
-pub(crate) async fn depot_key(conn: &Connection, app: AppId, depot: u32) -> Result<Vec<u8>, DepotKeyError> {
+pub(crate) async fn depot_key(
+    conn: &Connection,
+    app: AppId,
+    depot: u32,
+) -> Result<Vec<u8>, DepotKeyError> {
     let reply = conn
-        .request(emsg::CLIENT_GET_DEPOT_DECRYPTION_KEY, &CMsgClientGetDepotDecryptionKey { depot_id: Some(depot), app_id: Some(app) })
+        .request(
+            emsg::CLIENT_GET_DEPOT_DECRYPTION_KEY,
+            &CMsgClientGetDepotDecryptionKey {
+                depot_id: Some(depot),
+                app_id: Some(app),
+            },
+        )
         .await
         .map_err(|e| DepotKeyError::Failed(e.to_string()))?;
-    let r: CMsgClientGetDepotDecryptionKeyResponse = reply.body().map_err(|e| DepotKeyError::Failed(e.to_string()))?;
+    let r: CMsgClientGetDepotDecryptionKeyResponse = reply
+        .body()
+        .map_err(|e| DepotKeyError::Failed(e.to_string()))?;
     classify_depot_key(r, depot)
 }
 
-fn classify_depot_key(r: CMsgClientGetDepotDecryptionKeyResponse, depot: u32) -> Result<Vec<u8>, DepotKeyError> {
+fn classify_depot_key(
+    r: CMsgClientGetDepotDecryptionKeyResponse,
+    depot: u32,
+) -> Result<Vec<u8>, DepotKeyError> {
     if r.depot_id.is_some_and(|id| id != depot) {
-        return Err(DepotKeyError::Failed(format!("depot {depot}: mismatched response")));
+        return Err(DepotKeyError::Failed(format!(
+            "depot {depot}: mismatched response"
+        )));
     }
     if r.eresult() == eresult::ACCESS_DENIED {
         // For content this means the license doesn't include this depot
@@ -151,15 +216,26 @@ fn classify_depot_key(r: CMsgClientGetDepotDecryptionKeyResponse, depot: u32) ->
         return Err(DepotKeyError::Excluded(depot));
     }
     if r.eresult() != eresult::OK {
-        return Err(DepotKeyError::Failed(eresult::describe(r.eresult(), &format!("depot {depot}"))));
+        return Err(DepotKeyError::Failed(eresult::describe(
+            r.eresult(),
+            &format!("depot {depot}"),
+        )));
     }
     if r.depot_encryption_key().len() != 32 {
-        return Err(DepotKeyError::Failed(format!("depot {depot}: invalid key length")));
+        return Err(DepotKeyError::Failed(format!(
+            "depot {depot}: invalid key length"
+        )));
     }
     Ok(r.depot_encryption_key().to_vec())
 }
 
-pub(crate) async fn request_code(conn: &Connection, app: AppId, depot: u32, gid: u64, branch: &str) -> u64 {
+pub(crate) async fn request_code(
+    conn: &Connection,
+    app: AppId,
+    depot: u32,
+    gid: u64,
+    branch: &str,
+) -> u64 {
     conn.call::<_, CContentServerDirectoryGetManifestRequestCodeResponse>(
         "ContentServerDirectory.GetManifestRequestCode#1",
         &CContentServerDirectoryGetManifestRequestCodeRequest {
@@ -177,11 +253,22 @@ pub(crate) async fn request_code(conn: &Connection, app: AppId, depot: u32, gid:
 
 /// Read what's installed now: depot -> manifest id (from the app manifest).
 fn installed_manifests(req: &InstallRequest) -> Vec<(u32, u64)> {
-    let path = req.library.join("steamapps").join(format!("appmanifest_{}.acf", req.app_id));
-    let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
-    let Ok(doc) = vdf::parse(&text) else { return Vec::new() };
+    let path = req
+        .library
+        .join("steamapps")
+        .join(format!("appmanifest_{}.acf", req.app_id));
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let Ok(doc) = vdf::parse(&text) else {
+        return Vec::new();
+    };
     doc.path(&["AppState", "InstalledDepots"])
-        .map(|d| d.iter().filter_map(|(k, v)| Some((k.parse().ok()?, v.as_obj()?.u64("manifest")?))).collect())
+        .map(|d| {
+            d.iter()
+                .filter_map(|(k, v)| Some((k.parse().ok()?, v.as_obj()?.u64("manifest")?)))
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -213,13 +300,23 @@ pub(crate) fn install_folder_name(app: &OwnedApp) -> Result<String, String> {
     if !app.install_dir.is_empty() {
         return depot::install::validate_folder_name(&app.install_dir).map_err(|e| e.to_string());
     }
-    if app.name.is_empty() || app.name == "." || app.name == ".." || app.name.contains(['/', '\\', '\0']) {
+    if app.name.is_empty()
+        || app.name == "."
+        || app.name == ".."
+        || app.name.contains(['/', '\\', '\0'])
+    {
         return Err(format!("unsafe app folder name: {:?}", app.name));
     }
     let sanitized: String = app
         .name
         .chars()
-        .map(|c| if matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|') || (c as u32) < 0x20 { '_' } else { c })
+        .map(|c| {
+            if matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|') || (c as u32) < 0x20 {
+                '_'
+            } else {
+                c
+            }
+        })
         .collect();
     let trimmed = sanitized.trim_end_matches([' ', '.']);
     depot::install::validate_folder_name(trimmed).map_err(|e| e.to_string())
@@ -244,14 +341,28 @@ pub async fn run(
     let on_disk: HashSet<u32> = old.iter().map(|(d, _)| *d).collect();
     let depots = pick_depots(&app, &owned, &req, &on_disk);
     if depots.is_empty() {
-        let system = if platform_for(&app, &req, &on_disk) == "linux" { "Linux" } else { "Windows" };
-        return Err(format!("{} has no downloadable content for {system}", app.name));
+        let system = if platform_for(&app, &req, &on_disk) == "linux" {
+            "Linux"
+        } else {
+            "Windows"
+        };
+        return Err(format!(
+            "{} has no downloadable content for {system}",
+            app.name
+        ));
     }
     let mut servers = content_servers(&conn, cell_id).await?;
     // A host the player picked goes first (the others stay as fallbacks).
     if let Some(host) = preferred_host.filter(|h| depot::cdn::valid_host(h)) {
         servers.retain(|s| s.host != host);
-        servers.insert(0, depot::Server { host, https: true, load: 0.0 });
+        servers.insert(
+            0,
+            depot::Server {
+                host,
+                https: true,
+                load: 0.0,
+            },
+        );
     }
     let cdn = Arc::new(depot::Cdn::new(servers));
     if cdn.server_count() == 0 {
@@ -265,7 +376,9 @@ pub async fn run(
     let mut kept: Vec<(u32, u64, u64, Option<AppId>)> = Vec::new();
     let picked: HashSet<u32> = depots.iter().map(|d| d.id).collect();
     for d in depots {
-        let Some((gid, size)) = d.manifest(&req.branch) else { continue };
+        let Some((gid, size)) = d.manifest(&req.branch) else {
+            continue;
+        };
         let key = match depot_key(&conn, app.app_id, d.id).await {
             Ok(k) => k,
             Err(DepotKeyError::Failed(e)) => return Err(e),
@@ -284,16 +397,31 @@ pub async fn run(
             }
         };
         let code = request_code(&conn, app.app_id, d.id, gid, &req.branch).await;
-        let raw = cdn.manifest(d.id, gid, code).await.map_err(|e| e.to_string())?;
+        let raw = cdn
+            .manifest(d.id, gid, code)
+            .await
+            .map_err(|e| e.to_string())?;
         let mut manifest = depot::Manifest::from_cdn(&raw).map_err(|e| e.to_string())?;
         manifest.decrypt_names(&key).map_err(|e| e.to_string())?;
         let old_manifest = old
             .iter()
             .find(|(dep, _)| *dep == d.id)
-            .and_then(|(dep, m)| std::fs::read(req.steam_root.join("depotcache").join(format!("{dep}_{m}.manifest"))).ok())
+            .and_then(|(dep, m)| {
+                std::fs::read(
+                    req.steam_root
+                        .join("depotcache")
+                        .join(format!("{dep}_{m}.manifest")),
+                )
+                .ok()
+            })
             .and_then(|b| depot::Manifest::parse(&b).ok());
         installed.push((d.id, gid, size.max(manifest.original_size), d.dlc_app));
-        jobs.push(depot::DepotJob { depot: d.id, manifest, key, old: old_manifest });
+        jobs.push(depot::DepotJob {
+            depot: d.id,
+            manifest,
+            key,
+            old: old_manifest,
+        });
     }
     if jobs.is_empty() {
         return Err("This account can't download any of this game's content".into());
@@ -304,7 +432,10 @@ pub async fn run(
     if let Ok(free) = fs4::available_space(&req.library) {
         let have: u64 = dir_size(&dir);
         if need > free + have {
-            return Err(format!("Not enough disk space: needs {} MB more", (need - free - have) / 1_048_576));
+            return Err(format!(
+                "Not enough disk space: needs {} MB more",
+                (need - free - have) / 1_048_576
+            ));
         }
     }
 
@@ -313,7 +444,15 @@ pub async fn run(
     // Installed depots neither updated nor removed keep their record.
     for (d, m) in &old {
         if !picked.contains(d) && !dropped.iter().any(|(x, _)| x == d) {
-            kept.push((*d, *m, 0, app.depots.iter().find(|x| x.id == *d).and_then(|x| x.dlc_app)));
+            kept.push((
+                *d,
+                *m,
+                0,
+                app.depots
+                    .iter()
+                    .find(|x| x.id == *d)
+                    .and_then(|x| x.dlc_app),
+            ));
         }
     }
     installed.extend(kept.iter().copied());
@@ -326,7 +465,10 @@ pub async fn run(
             remove_unfinished(&req, &dir, fresh);
             // An update that was adding depots (e.g. DLC): undo those too,
             // finished files included, so the game is as it was.
-            let added: Vec<&depot::Manifest> = manifests.iter().filter(|m| !on_disk.contains(&m.depot)).collect();
+            let added: Vec<&depot::Manifest> = manifests
+                .iter()
+                .filter(|m| !on_disk.contains(&m.depot))
+                .collect();
             if !fresh && !added.is_empty() {
                 remove_added(&req, &dir, &added, &old);
             }
@@ -344,7 +486,10 @@ pub async fn run(
     let cache = req.steam_root.join("depotcache");
     let _ = std::fs::create_dir_all(&cache);
     for m in &manifests {
-        let _ = std::fs::write(cache.join(format!("{}_{}.manifest", m.depot, m.gid)), m.to_bytes());
+        let _ = std::fs::write(
+            cache.join(format!("{}_{}.manifest", m.depot, m.gid)),
+            m.to_bytes(),
+        );
     }
     write_app_manifest(&req, &app, &folder, &installed, need, owner).map_err(|e| e.to_string())?;
     Ok(report)
@@ -352,12 +497,23 @@ pub async fn run(
 
 /// Delete the files of depots that are no longer installed (a DLC turned
 /// off), except files another installed depot still has.
-fn remove_dropped(req: &InstallRequest, dir: &Path, dropped: &[(u32, u64)], kept: &[depot::Manifest]) {
+fn remove_dropped(
+    req: &InstallRequest,
+    dir: &Path,
+    dropped: &[(u32, u64)],
+    kept: &[depot::Manifest],
+) {
     let norm = |s: &str| s.replace('\\', "/").to_lowercase();
-    let keep: HashSet<String> = kept.iter().flat_map(|m| m.files.iter().map(|f| norm(&f.name))).collect();
+    let keep: HashSet<String> = kept
+        .iter()
+        .flat_map(|m| m.files.iter().map(|f| norm(&f.name)))
+        .collect();
     let cache = req.steam_root.join("depotcache");
     for (depot, gid) in dropped {
-        let Some(m) = std::fs::read(cache.join(format!("{depot}_{gid}.manifest"))).ok().and_then(|b| depot::Manifest::parse(&b).ok()) else {
+        let Some(m) = std::fs::read(cache.join(format!("{depot}_{gid}.manifest")))
+            .ok()
+            .and_then(|b| depot::Manifest::parse(&b).ok())
+        else {
             tracing::warn!("depot {depot} dropped but its manifest isn't cached; its files stay");
             continue;
         };
@@ -378,17 +534,30 @@ fn remove_dropped(req: &InstallRequest, dir: &Path, dropped: &[(u32, u64)], kept
 
 /// After a cancelled update: delete the files of depots it was adding,
 /// except files the depots installed before also have.
-fn remove_added(req: &InstallRequest, dir: &Path, added: &[&depot::Manifest], before: &[(u32, u64)]) {
+fn remove_added(
+    req: &InstallRequest,
+    dir: &Path,
+    added: &[&depot::Manifest],
+    before: &[(u32, u64)],
+) {
     let norm = |s: &str| s.replace('\\', "/").to_lowercase();
     let cache = req.steam_root.join("depotcache");
     let keep: HashSet<String> = before
         .iter()
-        .filter_map(|(d, g)| std::fs::read(cache.join(format!("{d}_{g}.manifest"))).ok().and_then(|b| depot::Manifest::parse(&b).ok()))
+        .filter_map(|(d, g)| {
+            std::fs::read(cache.join(format!("{d}_{g}.manifest")))
+                .ok()
+                .and_then(|b| depot::Manifest::parse(&b).ok())
+        })
         .flat_map(|m| m.files.into_iter().map(|f| norm(&f.name)))
         .collect();
     let mut removed = 0;
     for m in added {
-        for f in m.files.iter().filter(|f| !f.directory && !keep.contains(&norm(&f.name))) {
+        for f in m
+            .files
+            .iter()
+            .filter(|f| !f.directory && !keep.contains(&norm(&f.name)))
+        {
             if let Ok(path) = depot::install::resolve_inside(dir, &f.name)
                 && std::fs::remove_file(path).is_ok()
             {
@@ -412,7 +581,10 @@ fn remove_unfinished(req: &InstallRequest, dir: &Path, fresh: bool) {
         return;
     };
     if local::is_symlink_or_reparse(&common_meta) || !common_meta.is_dir() {
-        tracing::warn!("cancelled: refusing symlink or non-directory {}", common.display());
+        tracing::warn!(
+            "cancelled: refusing symlink or non-directory {}",
+            common.display()
+        );
         return;
     }
     let dir_meta = match std::fs::symlink_metadata(dir) {
@@ -442,7 +614,11 @@ fn remove_unfinished(req: &InstallRequest, dir: &Path, fresh: bool) {
         return;
     };
     if canon_dir == canon_common || canon_dir.parent() != Some(canon_common.as_path()) {
-        tracing::warn!("cancelled: refusing {} outside {}", dir.display(), common.display());
+        tracing::warn!(
+            "cancelled: refusing {} outside {}",
+            dir.display(),
+            common.display()
+        );
         return;
     }
     if fresh {
@@ -455,14 +631,20 @@ fn remove_unfinished(req: &InstallRequest, dir: &Path, fresh: bool) {
     let mut stack = vec![dir.to_path_buf()];
     let mut freed = 0u64;
     while let Some(d) = stack.pop() {
-        let Ok(dm) = std::fs::symlink_metadata(&d) else { continue };
+        let Ok(dm) = std::fs::symlink_metadata(&d) else {
+            continue;
+        };
         if local::is_symlink_or_reparse(&dm) || !dm.is_dir() {
             continue;
         }
-        let Ok(entries) = std::fs::read_dir(&d) else { continue };
+        let Ok(entries) = std::fs::read_dir(&d) else {
+            continue;
+        };
         for e in entries.flatten() {
             let path = e.path();
-            let Ok(em) = std::fs::symlink_metadata(&path) else { continue };
+            let Ok(em) = std::fs::symlink_metadata(&path) else {
+                continue;
+            };
             if local::is_symlink_or_reparse(&em) {
                 continue;
             }
@@ -474,14 +656,20 @@ fn remove_unfinished(req: &InstallRequest, dir: &Path, fresh: bool) {
             }
         }
     }
-    tracing::info!("cancelled: removed {} MB of unfinished files in {}", freed / 1_048_576, dir.display());
+    tracing::info!(
+        "cancelled: removed {} MB of unfinished files in {}",
+        freed / 1_048_576,
+        dir.display()
+    );
 }
 
 fn dir_size(dir: &Path) -> u64 {
     let mut total = 0;
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&d) else { continue };
+        let Ok(entries) = std::fs::read_dir(&d) else {
+            continue;
+        };
         for e in entries.flatten() {
             match e.metadata() {
                 Ok(m) if m.is_dir() => stack.push(e.path()),
@@ -493,12 +681,29 @@ fn dir_size(dir: &Path) -> u64 {
     total
 }
 
-fn write_app_manifest(req: &InstallRequest, app: &OwnedApp, install_dir: &str, depots: &[(u32, u64, u64, Option<AppId>)], size: u64, owner: u64) -> std::io::Result<()> {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let build = app.branches.iter().find(|b| b.name == req.branch).map(|b| b.build_id).unwrap_or(0);
+fn write_app_manifest(
+    req: &InstallRequest,
+    app: &OwnedApp,
+    install_dir: &str,
+    depots: &[(u32, u64, u64, Option<AppId>)],
+    size: u64,
+    owner: u64,
+) -> std::io::Result<()> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let build = app
+        .branches
+        .iter()
+        .find(|b| b.name == req.branch)
+        .map(|b| b.build_id)
+        .unwrap_or(0);
     let mut installed = vdf::Obj::default();
     for (depot, gid, size, dlc) in depots {
-        let mut d = vdf::Obj::default().with("manifest", gid.to_string()).with("size", size.to_string());
+        let mut d = vdf::Obj::default()
+            .with("manifest", gid.to_string())
+            .with("size", size.to_string());
         if let Some(dlc) = dlc {
             d = d.with("dlcappid", dlc.to_string());
         }
@@ -523,7 +728,12 @@ fn write_app_manifest(req: &InstallRequest, app: &OwnedApp, install_dir: &str, d
         .with_obj("UserConfig", user.clone())
         .with_obj("MountedConfig", user);
     let doc = vdf::Obj::default().with_obj("AppState", state);
-    std::fs::write(req.library.join("steamapps").join(format!("appmanifest_{}.acf", app.app_id)), vdf::write(&doc))
+    std::fs::write(
+        req.library
+            .join("steamapps")
+            .join(format!("appmanifest_{}.acf", app.app_id)),
+        vdf::write(&doc),
+    )
 }
 
 #[cfg(test)]
@@ -533,13 +743,28 @@ mod tests {
     #[test]
     fn only_confirmed_key_denials_exclude_depots() {
         let reply = |result, len| CMsgClientGetDepotDecryptionKeyResponse {
-            eresult: result, depot_id: Some(42), depot_encryption_key: Some(vec![0; len]),
+            eresult: result,
+            depot_id: Some(42),
+            depot_encryption_key: Some(vec![0; len]),
         };
-        assert!(matches!(classify_depot_key(reply(Some(eresult::ACCESS_DENIED), 0), 42), Err(DepotKeyError::Excluded(42))));
-        for response in [reply(None, 0), reply(Some(2), 0), reply(Some(eresult::OK), 12)] {
-            assert!(matches!(classify_depot_key(response, 42), Err(DepotKeyError::Failed(_))));
+        assert!(matches!(
+            classify_depot_key(reply(Some(eresult::ACCESS_DENIED), 0), 42),
+            Err(DepotKeyError::Excluded(42))
+        ));
+        for response in [
+            reply(None, 0),
+            reply(Some(2), 0),
+            reply(Some(eresult::OK), 12),
+        ] {
+            assert!(matches!(
+                classify_depot_key(response, 42),
+                Err(DepotKeyError::Failed(_))
+            ));
         }
-        assert!(matches!(classify_depot_key(reply(Some(eresult::ACCESS_DENIED), 0), 1), Err(DepotKeyError::Failed(_))));
+        assert!(matches!(
+            classify_depot_key(reply(Some(eresult::ACCESS_DENIED), 0), 1),
+            Err(DepotKeyError::Failed(_))
+        ));
         assert!(classify_depot_key(reply(Some(eresult::OK), 32), 42).is_ok());
     }
 
@@ -556,48 +781,113 @@ mod tests {
         };
         let app = OwnedApp {
             app_id: 10,
-            depots: vec![d(11, "windows", "64", "", None), d(12, "windows", "32", "", None), d(13, "linux", "", "", None), d(14, "", "", "german", None), d(15, "windows", "", "", Some(99))],
+            depots: vec![
+                d(11, "windows", "64", "", None),
+                d(12, "windows", "32", "", None),
+                d(13, "linux", "", "", None),
+                d(14, "", "", "german", None),
+                d(15, "windows", "", "", Some(99)),
+            ],
             ..Default::default()
         };
-        let req = InstallRequest { app_id: 10, library: ".".into(), steam_root: ".".into(), branch: "public".into(), language: "english".into(), skip_dlc: vec![], add_dlc: vec![], platform: String::new() };
+        let req = InstallRequest {
+            app_id: 10,
+            library: ".".into(),
+            steam_root: ".".into(),
+            branch: "public".into(),
+            language: "english".into(),
+            skip_dlc: vec![],
+            add_dlc: vec![],
+            platform: String::new(),
+        };
         let fresh = HashSet::new();
-        let ids: Vec<u32> = pick_depots(&app, &HashSet::new(), &req, &fresh).iter().map(|d| d.id).collect();
+        let ids: Vec<u32> = pick_depots(&app, &HashSet::new(), &req, &fresh)
+            .iter()
+            .map(|d| d.id)
+            .collect();
         assert_eq!(ids, vec![11]);
         let owned: HashSet<u32> = [99].into_iter().collect();
         // A new install gets the owned DLC.
-        let ids: Vec<u32> = pick_depots(&app, &owned, &req, &fresh).iter().map(|d| d.id).collect();
+        let ids: Vec<u32> = pick_depots(&app, &owned, &req, &fresh)
+            .iter()
+            .map(|d| d.id)
+            .collect();
         assert_eq!(ids, vec![11, 15]);
         // An update of an install without it doesn't add it...
         let installed: HashSet<u32> = [11].into_iter().collect();
-        let ids: Vec<u32> = pick_depots(&app, &owned, &req, &installed).iter().map(|d| d.id).collect();
+        let ids: Vec<u32> = pick_depots(&app, &owned, &req, &installed)
+            .iter()
+            .map(|d| d.id)
+            .collect();
         assert_eq!(ids, vec![11]);
         // ...unless the user turned it on.
-        let on = InstallRequest { add_dlc: vec![99], ..req.clone() };
-        let ids: Vec<u32> = pick_depots(&app, &owned, &on, &installed).iter().map(|d| d.id).collect();
+        let on = InstallRequest {
+            add_dlc: vec![99],
+            ..req.clone()
+        };
+        let ids: Vec<u32> = pick_depots(&app, &owned, &on, &installed)
+            .iter()
+            .map(|d| d.id)
+            .collect();
         assert_eq!(ids, vec![11, 15]);
         // Installed DLC stays, and goes when turned off.
         let both: HashSet<u32> = [11, 15].into_iter().collect();
         assert_eq!(pick_depots(&app, &owned, &req, &both).len(), 2);
-        let off = InstallRequest { skip_dlc: vec![99], ..req.clone() };
-        assert_eq!(pick_depots(&app, &owned, &off, &both).iter().map(|d| d.id).collect::<Vec<_>>(), vec![11]);
+        let off = InstallRequest {
+            skip_dlc: vec![99],
+            ..req.clone()
+        };
+        assert_eq!(
+            pick_depots(&app, &owned, &off, &both)
+                .iter()
+                .map(|d| d.id)
+                .collect::<Vec<_>>(),
+            vec![11]
+        );
         // An update keeps an installed depot in another language, or 32-bit.
-        let ru = InstallRequest { language: "russian".into(), ..req.clone() };
+        let ru = InstallRequest {
+            language: "russian".into(),
+            ..req.clone()
+        };
         let with_lang: HashSet<u32> = [11, 14].into_iter().collect();
-        let ids: Vec<u32> = pick_depots(&app, &HashSet::new(), &ru, &with_lang).iter().map(|d| d.id).collect();
-        assert!(ids.contains(&14), "kept the installed german depot: {ids:?}");
+        let ids: Vec<u32> = pick_depots(&app, &HashSet::new(), &ru, &with_lang)
+            .iter()
+            .map(|d| d.id)
+            .collect();
+        assert!(
+            ids.contains(&14),
+            "kept the installed german depot: {ids:?}"
+        );
         let with32: HashSet<u32> = [11, 12].into_iter().collect();
-        let ids: Vec<u32> = pick_depots(&app, &HashSet::new(), &req, &with32).iter().map(|d| d.id).collect();
-        assert!(ids.contains(&12), "kept the installed 32-bit depot: {ids:?}");
+        let ids: Vec<u32> = pick_depots(&app, &HashSet::new(), &req, &with32)
+            .iter()
+            .map(|d| d.id)
+            .collect();
+        assert!(
+            ids.contains(&12),
+            "kept the installed 32-bit depot: {ids:?}"
+        );
         // The Linux build when asked for, and its updates stay Linux.
-        let linux = InstallRequest { platform: "linux".into(), ..req.clone() };
-        let ids: Vec<u32> = pick_depots(&app, &HashSet::new(), &linux, &fresh).iter().map(|d| d.id).collect();
+        let linux = InstallRequest {
+            platform: "linux".into(),
+            ..req.clone()
+        };
+        let ids: Vec<u32> = pick_depots(&app, &HashSet::new(), &linux, &fresh)
+            .iter()
+            .map(|d| d.id)
+            .collect();
         assert_eq!(ids, vec![13]);
         let on_disk: HashSet<u32> = [13].into_iter().collect();
         assert_eq!(platform_for(&app, &req, &on_disk), "linux");
-        let ids: Vec<u32> = pick_depots(&app, &HashSet::new(), &req, &on_disk).iter().map(|d| d.id).collect();
+        let ids: Vec<u32> = pick_depots(&app, &HashSet::new(), &req, &on_disk)
+            .iter()
+            .map(|d| d.id)
+            .collect();
         assert_eq!(ids, vec![13]);
         assert_eq!(platform_for(&app, &req, &installed), "windows");
-        assert!(has_build(&app, "linux") && has_build(&app, "windows") && !has_build(&app, "macos"));
+        assert!(
+            has_build(&app, "linux") && has_build(&app, "windows") && !has_build(&app, "macos")
+        );
     }
 
     #[test]
@@ -634,7 +924,10 @@ mod tests {
         // Fresh install picks only global/unrestricted depots, never Steam China
         // (even through the English language fallback).
         let fresh = HashSet::new();
-        let ids: Vec<u32> = pick_depots(&app, &HashSet::new(), &req, &fresh).iter().map(|d| d.id).collect();
+        let ids: Vec<u32> = pick_depots(&app, &HashSet::new(), &req, &fresh)
+            .iter()
+            .map(|d| d.id)
+            .collect();
         assert_eq!(ids, vec![431961, 431968]);
         assert!(!has_build(&app, "linux"));
         assert!(has_build(&app, "windows"));
@@ -642,9 +935,15 @@ mod tests {
         // Updating an install that previously downloaded 431966 drops it so its files (e.g. sc.flag) are cleaned up.
         let old = vec![(431961, 100), (431966, 200)];
         let on_disk: HashSet<u32> = old.iter().map(|(id, _)| *id).collect();
-        let picked: HashSet<u32> = pick_depots(&app, &HashSet::new(), &req, &on_disk).iter().map(|d| d.id).collect();
+        let picked: HashSet<u32> = pick_depots(&app, &HashSet::new(), &req, &on_disk)
+            .iter()
+            .map(|d| d.id)
+            .collect();
         assert!(!picked.contains(&431966));
-        assert_eq!(dropped_depots(&app, &HashSet::new(), &req, &old, &picked), vec![(431966, 200)]);
+        assert_eq!(
+            dropped_depots(&app, &HashSet::new(), &req, &old, &picked),
+            vec![(431966, 200)]
+        );
     }
 }
 
@@ -675,16 +974,27 @@ mod uninstall_tests {
             platform: String::new(),
         };
 
-        for bad_dir in [common.join(".."), common.join("."), common.join("sub").join("..")] {
+        for bad_dir in [
+            common.join(".."),
+            common.join("."),
+            common.join("sub").join(".."),
+        ] {
             remove_unfinished(&req, &bad_dir, true);
             remove_unfinished(&req, &bad_dir, false);
-            assert!(keep.exists(), "remove_unfinished deleted outside common via {bad_dir:?}!");
-            assert!(common.exists(), "remove_unfinished deleted common via {bad_dir:?}!");
+            assert!(
+                keep.exists(),
+                "remove_unfinished deleted outside common via {bad_dir:?}!"
+            );
+            assert!(
+                common.exists(),
+                "remove_unfinished deleted common via {bad_dir:?}!"
+            );
         }
 
         #[cfg(unix)]
         {
-            let outside = std::env::temp_dir().join(format!("sir-cancel-ext-{}", std::process::id()));
+            let outside =
+                std::env::temp_dir().join(format!("sir-cancel-ext-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&outside);
             std::fs::create_dir_all(&outside).unwrap();
             let ext_part = outside.join("ext.sirpart");
@@ -695,13 +1005,25 @@ mod uninstall_tests {
             std::os::unix::fs::symlink(&outside, &sym).unwrap();
 
             remove_unfinished(&req, &sym, false);
-            assert!(ext_part.exists(), "remove_unfinished(fresh=false) walked into symlink!");
+            assert!(
+                ext_part.exists(),
+                "remove_unfinished(fresh=false) walked into symlink!"
+            );
             assert!(ext_file.exists());
 
             remove_unfinished(&req, &sym, true);
-            assert!(ext_part.exists(), "remove_unfinished(fresh=true) recursed into symlink target!");
-            assert!(ext_file.exists(), "remove_unfinished(fresh=true) deleted symlink target!");
-            assert!(std::fs::symlink_metadata(&sym).is_err(), "symlink itself was not unlinked!");
+            assert!(
+                ext_part.exists(),
+                "remove_unfinished(fresh=true) recursed into symlink target!"
+            );
+            assert!(
+                ext_file.exists(),
+                "remove_unfinished(fresh=true) deleted symlink target!"
+            );
+            assert!(
+                std::fs::symlink_metadata(&sym).is_err(),
+                "symlink itself was not unlinked!"
+            );
             let _ = std::fs::remove_dir_all(&outside);
         }
 
@@ -720,7 +1042,16 @@ mod cancel_tests {
         std::fs::create_dir_all(game.join("data")).unwrap();
         std::fs::write(game.join("game.exe"), b"done").unwrap();
         std::fs::write(game.join("data").join("big.pak.sirpart"), b"half").unwrap();
-        let req = InstallRequest { app_id: 1, library: lib.clone(), steam_root: lib.clone(), branch: "public".into(), language: "english".into(), skip_dlc: vec![], add_dlc: vec![], platform: String::new() };
+        let req = InstallRequest {
+            app_id: 1,
+            library: lib.clone(),
+            steam_root: lib.clone(),
+            branch: "public".into(),
+            language: "english".into(),
+            skip_dlc: vec![],
+            add_dlc: vec![],
+            platform: String::new(),
+        };
         // An update: the finished file stays, the unfinished one goes.
         remove_unfinished(&req, &game, false);
         assert!(game.join("game.exe").exists());
@@ -785,7 +1116,10 @@ mod cancel_tests {
             platform: String::new(),
         };
         remove_dropped(&req, &game, &[(77, 1)], &[]);
-        assert!(victim.exists(), "remove_dropped deleted outside install dir!");
+        assert!(
+            victim.exists(),
+            "remove_dropped deleted outside install dir!"
+        );
         assert!(!game.join("dlc.pak").exists());
 
         std::fs::write(game.join("dlc.pak"), b"dlc").unwrap();
@@ -803,13 +1137,32 @@ mod cancel_tests {
             name: name.into(),
             ..Default::default()
         };
-        for bad in ["..", ".", "../outside", "a/b", r"a\b", "/etc", r"C:\Windows", "CON", "game.sirpart"] {
-            assert!(install_folder_name(&mk(bad, "Good")).is_err(), "accepted {bad:?}");
+        for bad in [
+            "..",
+            ".",
+            "../outside",
+            "a/b",
+            r"a\b",
+            "/etc",
+            r"C:\Windows",
+            "CON",
+            "game.sirpart",
+        ] {
+            assert!(
+                install_folder_name(&mk(bad, "Good")).is_err(),
+                "accepted {bad:?}"
+            );
         }
         assert!(install_folder_name(&mk("", "..")).is_err());
         assert!(install_folder_name(&mk("", "../outside")).is_err());
         assert!(install_folder_name(&mk("", "NUL")).is_err());
-        assert_eq!(install_folder_name(&mk("Half-Life 2", "HL2")).unwrap(), "Half-Life 2");
-        assert_eq!(install_folder_name(&mk("", "Half-Life: Source")).unwrap(), "Half-Life_ Source");
+        assert_eq!(
+            install_folder_name(&mk("Half-Life 2", "HL2")).unwrap(),
+            "Half-Life 2"
+        );
+        assert_eq!(
+            install_folder_name(&mk("", "Half-Life: Source")).unwrap(),
+            "Half-Life_ Source"
+        );
     }
 }

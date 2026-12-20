@@ -144,11 +144,32 @@ enum Row {
 }
 
 fn toggle(key: impl Into<String>, label: &str, note: &str, on: bool, a: Act) -> Row {
-    Row::Toggle { key: key.into(), label: label.into(), note: note.into(), on, enabled: true, act: a }
+    Row::Toggle {
+        key: key.into(),
+        label: label.into(),
+        note: note.into(),
+        on,
+        enabled: true,
+        act: a,
+    }
 }
 
-fn toggle_enabled(key: impl Into<String>, label: &str, note: &str, on: bool, enabled: bool, a: Act) -> Row {
-    Row::Toggle { key: key.into(), label: label.into(), note: note.into(), on, enabled, act: a }
+fn toggle_enabled(
+    key: impl Into<String>,
+    label: &str,
+    note: &str,
+    on: bool,
+    enabled: bool,
+    a: Act,
+) -> Row {
+    Row::Toggle {
+        key: key.into(),
+        label: label.into(),
+        note: note.into(),
+        on,
+        enabled,
+        act: a,
+    }
 }
 
 fn choice(
@@ -160,7 +181,15 @@ fn choice(
     at_end: bool,
     step: StepAct,
 ) -> Row {
-    Row::Choice { key: key.into(), label: label.into(), note: note.into(), value, at_start, at_end, step }
+    Row::Choice {
+        key: key.into(),
+        label: label.into(),
+        note: note.into(),
+        value,
+        at_start,
+        at_end,
+        step,
+    }
 }
 
 /// Step through a list by `delta`: `-1` clamps at 0, `+1` wraps on A (or steps forward).
@@ -212,7 +241,12 @@ fn controller_change(change: impl FnOnce(&mut client::ControllerSettings) + 'sta
     })
 }
 
-fn controller_toggle(key: &str, label: &str, value: bool, field: fn(&mut client::ControllerSettings) -> &mut bool) -> Row {
+fn controller_toggle(
+    key: &str,
+    label: &str,
+    value: bool,
+    field: fn(&mut client::ControllerSettings) -> &mut bool,
+) -> Row {
     toggle(
         key,
         label,
@@ -225,7 +259,12 @@ fn controller_toggle(key: &str, label: &str, value: bool, field: fn(&mut client:
     )
 }
 
-fn deadzone(key: &str, label: &str, value: f32, field: fn(&mut client::PadCalibration) -> &mut f32) -> Row {
+fn deadzone(
+    key: &str,
+    label: &str,
+    value: f32,
+    field: fn(&mut client::PadCalibration) -> &mut f32,
+) -> Row {
     let cur = (value * 20.0).round().clamp(0.0, 10.0) as usize;
     choice(
         key,
@@ -245,7 +284,10 @@ fn deadzone(key: &str, label: &str, value: f32, field: fn(&mut client::PadCalibr
     )
 }
 
-fn with_downloads<R>(f: &mut Frame, g: impl FnOnce(&mut Downloads, &mut extensions::Ctx) -> R) -> Option<R> {
+fn with_downloads<R>(
+    f: &mut Frame,
+    g: impl FnOnce(&mut Downloads, &mut extensions::Ctx) -> R,
+) -> Option<R> {
     let app = &mut *f.app;
     let env = extensions::Env {
         state: &app.state,
@@ -316,7 +358,10 @@ fn library_name(v: u8) -> &'static str {
     }
 }
 
-fn start_storage_probe(f: &Frame, ctx: egui::Context) -> std::sync::mpsc::Receiver<(Vec<StorageEntry>, u64)> {
+fn start_storage_probe(
+    f: &Frame,
+    ctx: egui::Context,
+) -> std::sync::mpsc::Receiver<(Vec<StorageEntry>, u64)> {
     let libraries = f.app.local.libraries.clone();
     let game_stats: Vec<(PathBuf, u64)> = f
         .app
@@ -356,20 +401,29 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
     let flags = *f.app.shared_flags().lock().unwrap();
     match bp.settings.section {
         DOWNLOADS => {
-            let (s, regions) = with_downloads(f, |d, cx| (d.tv_settings(), d.tv_regions(cx))).unwrap_or_default();
+            let (s, regions) =
+                with_downloads(f, |d, cx| (d.tv_settings(), d.tv_regions(cx))).unwrap_or_default();
             let region = if s.region == "auto" {
                 t!("Automatic (recommended)").to_string()
             } else {
-                regions.iter().find(|(id, _)| *id == s.region).map(|(_, n)| n.clone()).unwrap_or_else(|| s.region.clone())
+                regions
+                    .iter()
+                    .find(|(id, _)| *id == s.region)
+                    .map(|(_, n)| n.clone())
+                    .unwrap_or_else(|| s.region.clone())
             };
-            let ids: Vec<String> = std::iter::once("auto".to_string()).chain(regions.into_iter().map(|(id, _)| id)).collect();
+            let ids: Vec<String> = std::iter::once("auto".to_string())
+                .chain(regions.into_iter().map(|(id, _)| id))
+                .collect();
             let at = ids.iter().position(|i| *i == s.region).unwrap_or(0);
             let ids_for_step = ids.clone();
             let mut out = vec![
                 toggle(
                     "dl-auto-updates",
                     t!("Automatic updates"),
-                    t!("Keep installed games up to date. Turn off to update only when you choose (or when you launch a game)."),
+                    t!(
+                        "Keep installed games up to date. Turn off to update only when you choose (or when you launch a game)."
+                    ),
                     flags.auto_updates,
                     flag(|x| &mut x.auto_updates),
                 ),
@@ -383,7 +437,9 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                 toggle(
                     "dl-steam-gameplay",
                     t!("Allow downloads during gameplay"),
-                    t!("Let Steam update other games and download shaders while you play. Off uses less memory."),
+                    t!(
+                        "Let Steam update other games and download shaders while you play. Off uses less memory."
+                    ),
                     client::gameplay_downloads(),
                     act(|_, _, _| {
                         client::set_gameplay_downloads(!client::gameplay_downloads());
@@ -407,10 +463,19 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                         });
                     }),
                 ),
-                toggle("dl-limit-bw", t!("Limit bandwidth"), "", s.limit_bandwidth, dl(|d| d.limit_bandwidth = !d.limit_bandwidth)),
+                toggle(
+                    "dl-limit-bw",
+                    t!("Limit bandwidth"),
+                    "",
+                    s.limit_bandwidth,
+                    dl(|d| d.limit_bandwidth = !d.limit_bandwidth),
+                ),
             ];
             if s.limit_bandwidth {
-                let speed_idx = SPEEDS_KBPS.iter().position(|x| *x == s.limit_kbps).unwrap_or(0);
+                let speed_idx = SPEEDS_KBPS
+                    .iter()
+                    .position(|x| *x == s.limit_kbps)
+                    .unwrap_or(0);
                 let shown = format!("{:.1} MB/s", s.limit_kbps as f32 / 1000.0);
                 out.push(choice(
                     "dl-speed",
@@ -428,7 +493,13 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                     }),
                 ));
             }
-            out.push(toggle("dl-schedule", t!("Only auto-update games between"), "", s.schedule, dl(|d| d.schedule = !d.schedule)));
+            out.push(toggle(
+                "dl-schedule",
+                t!("Only auto-update games between"),
+                "",
+                s.schedule,
+                dl(|d| d.schedule = !d.schedule),
+            ));
             if s.schedule {
                 out.push(choice(
                     "dl-from",
@@ -440,7 +511,8 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                     step_act(|_, f, _, delta| {
                         with_downloads(f, |d, cx| {
                             let mut st = d.tv_settings();
-                            st.schedule_from = step_index(24, st.schedule_from as usize, delta, delta > 1) as u8;
+                            st.schedule_from =
+                                step_index(24, st.schedule_from as usize, delta, delta > 1) as u8;
                             d.tv_apply(cx, st);
                         });
                     }),
@@ -455,13 +527,17 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                     step_act(|_, f, _, delta| {
                         with_downloads(f, |d, cx| {
                             let mut st = d.tv_settings();
-                            st.schedule_to = step_index(24, st.schedule_to as usize, delta, delta > 1) as u8;
+                            st.schedule_to =
+                                step_index(24, st.schedule_to as usize, delta, delta > 1) as u8;
                             d.tv_apply(cx, st);
                         });
                     }),
                 ));
             }
-            let conn_idx = CONNECTIONS.iter().position(|x| *x == s.connections).unwrap_or(0);
+            let conn_idx = CONNECTIONS
+                .iter()
+                .position(|x| *x == s.connections)
+                .unwrap_or(0);
             out.push(choice(
                 "dl-connections",
                 t!("Parallel connections"),
@@ -498,7 +574,10 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                     precache,
                     locked.is_none(),
                     act(move |_, _, _| {
-                        let _ = client::set_steam_setting(client::SteamSetting::ShaderPreCaching, !precache);
+                        let _ = client::set_steam_setting(
+                            client::SteamSetting::ShaderPreCaching,
+                            !precache,
+                        );
                     }),
                 ));
             }
@@ -516,11 +595,14 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                     }),
                 ));
                 if !precompile
-                    && let Some(bg) = client::steam_setting(client::SteamSetting::ShaderBackgroundProcessing)
+                    && let Some(bg) =
+                        client::steam_setting(client::SteamSetting::ShaderBackgroundProcessing)
                 {
                     let note = locked
                         .map(|why| i18n::tr_dyn(why).to_string())
-                        .unwrap_or_else(|| t!("Steam compiles downloaded shaders while it's open and idle.").into());
+                        .unwrap_or_else(|| {
+                            t!("Steam compiles downloaded shaders while it's open and idle.").into()
+                        });
                     out.push(toggle_enabled(
                         "dl-shader-bg",
                         t!("Allow background processing of Vulkan shaders"),
@@ -528,16 +610,23 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                         bg,
                         locked.is_none(),
                         act(move |_, _, _| {
-                            let _ = client::set_steam_setting(client::SteamSetting::ShaderBackgroundProcessing, !bg);
+                            let _ = client::set_steam_setting(
+                                client::SteamSetting::ShaderBackgroundProcessing,
+                                !bg,
+                            );
                         }),
                     ));
                 }
             }
             #[cfg(windows)]
-            if let Some(bg) = client::steam_setting(client::SteamSetting::ShaderBackgroundProcessing) {
+            if let Some(bg) =
+                client::steam_setting(client::SteamSetting::ShaderBackgroundProcessing)
+            {
                 let note = locked
                     .map(|why| i18n::tr_dyn(why).to_string())
-                    .unwrap_or_else(|| t!("Steam compiles downloaded shaders while it's open and idle.").into());
+                    .unwrap_or_else(|| {
+                        t!("Steam compiles downloaded shaders while it's open and idle.").into()
+                    });
                 out.push(toggle_enabled(
                     "dl-shader-bg",
                     t!("Allow background processing of Vulkan shaders"),
@@ -545,7 +634,10 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                     bg,
                     locked.is_none(),
                     act(move |_, _, _| {
-                        let _ = client::set_steam_setting(client::SteamSetting::ShaderBackgroundProcessing, !bg);
+                        let _ = client::set_steam_setting(
+                            client::SteamSetting::ShaderBackgroundProcessing,
+                            !bg,
+                        );
                     }),
                 ));
             }
@@ -616,7 +708,8 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                 act: act(|bp, f, ctx| {
                     crate::image_cache::clear(ctx);
                     bp.settings.storage_cache = None;
-                    f.actions.push(Action::Toast(t!("Picture cache cleared").into()));
+                    f.actions
+                        .push(Action::Toast(t!("Picture cache cleared").into()));
                 }),
             });
             out.push(Row::Button {
@@ -638,7 +731,10 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                 checked: false,
                 act: act(|bp, f, ctx| {
                     bp.leave(ctx);
-                    f.actions.push(Action::Navigate { page: "settings".into(), arg: None });
+                    f.actions.push(Action::Navigate {
+                        page: "settings".into(),
+                        arg: None,
+                    });
                 }),
             });
             out
@@ -663,7 +759,9 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                 toggle(
                     "lib-cloud",
                     t!("Steam Cloud"),
-                    t!("Enable Steam Cloud for games that support it. Each game can also be turned off in its Properties."),
+                    t!(
+                        "Enable Steam Cloud for games that support it. Each game can also be turned off in its Properties."
+                    ),
                     flags.cloud,
                     flag(|x| &mut x.cloud),
                 ),
@@ -709,7 +807,11 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
         ],
         CONTROLLER => {
             let p = &f.app.prefs;
-            let (swap, repeat, stick) = (p.bigpicture_swap_ab, p.bigpicture_repeat.min(2), p.bigpicture_stick.min(2));
+            let (swap, repeat, stick) = (
+                p.bigpicture_swap_ab,
+                p.bigpicture_repeat.min(2),
+                p.bigpicture_stick.min(2),
+            );
             let hints = p.bigpicture_hints;
             let cfg = client::controller_settings();
             let cal = cfg.calibration;
@@ -747,8 +849,12 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                     hints == ButtonHintMode::Keyboard,
                     step_act(|_, f, _, delta| {
                         let modes = ButtonHintMode::ALL;
-                        let current = modes.iter().position(|mode| *mode == f.app.prefs.bigpicture_hints).unwrap_or(0);
-                        f.app.prefs.bigpicture_hints = modes[step_index(modes.len(), current, delta, delta > 1)];
+                        let current = modes
+                            .iter()
+                            .position(|mode| *mode == f.app.prefs.bigpicture_hints)
+                            .unwrap_or(0);
+                        f.app.prefs.bigpicture_hints =
+                            modes[step_index(modes.len(), current, delta, delta > 1)];
                     }),
                 ),
                 toggle(
@@ -782,19 +888,53 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                         f.app.prefs.bigpicture_stick = step_index(3, cur, delta, delta > 1) as u8;
                     }),
                 ),
-                controller_toggle("ctrl-fam-xbox", t!("Enable Steam Input for Xbox controllers"), cfg.families.xbox, |c| &mut c.families.xbox),
-                controller_toggle("ctrl-fam-ps", t!("Enable Steam Input for PlayStation controllers"), cfg.families.playstation, |c| &mut c.families.playstation),
-                controller_toggle("ctrl-fam-switch", t!("Enable Steam Input for Switch Pro controllers"), cfg.families.switch_pro, |c| &mut c.families.switch_pro),
-                controller_toggle("ctrl-fam-generic", t!("Enable Steam Input for generic controllers"), cfg.families.generic, |c| &mut c.families.generic),
-                controller_toggle("ctrl-rumble", t!("Controller vibration (rumble)"), cal.rumble_enabled, |c| &mut c.calibration.rumble_enabled),
+                controller_toggle(
+                    "ctrl-fam-xbox",
+                    t!("Enable Steam Input for Xbox controllers"),
+                    cfg.families.xbox,
+                    |c| &mut c.families.xbox,
+                ),
+                controller_toggle(
+                    "ctrl-fam-ps",
+                    t!("Enable Steam Input for PlayStation controllers"),
+                    cfg.families.playstation,
+                    |c| &mut c.families.playstation,
+                ),
+                controller_toggle(
+                    "ctrl-fam-switch",
+                    t!("Enable Steam Input for Switch Pro controllers"),
+                    cfg.families.switch_pro,
+                    |c| &mut c.families.switch_pro,
+                ),
+                controller_toggle(
+                    "ctrl-fam-generic",
+                    t!("Enable Steam Input for generic controllers"),
+                    cfg.families.generic,
+                    |c| &mut c.families.generic,
+                ),
+                controller_toggle(
+                    "ctrl-rumble",
+                    t!("Controller vibration (rumble)"),
+                    cal.rumble_enabled,
+                    |c| &mut c.calibration.rumble_enabled,
+                ),
                 toggle(
                     "ctrl-osk-haptics",
                     t!("Keyboard touchpad haptics"),
-                    t!("Subtle vibration when moving across on-screen keyboard keys with touchpads."),
+                    t!(
+                        "Subtle vibration when moving across on-screen keyboard keys with touchpads."
+                    ),
                     f.app.prefs.osk_touchpad_haptics,
-                    act(|_, f, _| f.app.prefs.osk_touchpad_haptics = !f.app.prefs.osk_touchpad_haptics),
+                    act(|_, f, _| {
+                        f.app.prefs.osk_touchpad_haptics = !f.app.prefs.osk_touchpad_haptics
+                    }),
                 ),
-                controller_toggle("ctrl-gyro", t!("Enable gyroscope & motion sensors"), cal.gyro_enabled, |c| &mut c.calibration.gyro_enabled),
+                controller_toggle(
+                    "ctrl-gyro",
+                    t!("Enable gyroscope & motion sensors"),
+                    cal.gyro_enabled,
+                    |c| &mut c.calibration.gyro_enabled,
+                ),
             ];
             if cal.gyro_enabled {
                 let g_step = (cal.gyro_sensitivity * 4.0).round().clamp(1.0, 16.0) as usize;
@@ -807,7 +947,10 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                     g_step >= 16,
                     step_act(|_, _, _, delta| {
                         let mut c = client::controller_settings();
-                        let cur = (c.calibration.gyro_sensitivity * 4.0).round().clamp(1.0, 16.0) as usize - 1;
+                        let cur = (c.calibration.gyro_sensitivity * 4.0)
+                            .round()
+                            .clamp(1.0, 16.0) as usize
+                            - 1;
                         let next = step_index(16, cur, delta, delta > 1) + 1;
                         c.calibration.gyro_sensitivity = next as f32 / 4.0;
                         client::set_controller_settings(c);
@@ -815,10 +958,30 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                 ));
             }
             out.extend([
-                controller_toggle("ctrl-nintendo", t!("Use Nintendo button layout"), cal.nintendo_layout, |c| &mut c.calibration.nintendo_layout),
-                deadzone("ctrl-ldz", t!("Left stick deadzone"), cal.left_deadzone, |c| &mut c.left_deadzone),
-                deadzone("ctrl-rdz", t!("Right stick deadzone"), cal.right_deadzone, |c| &mut c.right_deadzone),
-                deadzone("ctrl-trig", t!("Trigger threshold"), cal.trigger_threshold, |c| &mut c.trigger_threshold),
+                controller_toggle(
+                    "ctrl-nintendo",
+                    t!("Use Nintendo button layout"),
+                    cal.nintendo_layout,
+                    |c| &mut c.calibration.nintendo_layout,
+                ),
+                deadzone(
+                    "ctrl-ldz",
+                    t!("Left stick deadzone"),
+                    cal.left_deadzone,
+                    |c| &mut c.left_deadzone,
+                ),
+                deadzone(
+                    "ctrl-rdz",
+                    t!("Right stick deadzone"),
+                    cal.right_deadzone,
+                    |c| &mut c.right_deadzone,
+                ),
+                deadzone(
+                    "ctrl-trig",
+                    t!("Trigger threshold"),
+                    cal.trigger_threshold,
+                    |c| &mut c.trigger_threshold,
+                ),
                 Row::Button {
                     key: "ctrl-reset".into(),
                     icon: icons::RESTORE,
@@ -835,7 +998,10 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                     checked: false,
                     act: act(|bp, f, ctx| {
                         bp.leave(ctx);
-                        f.actions.push(Action::Navigate { page: "settings".into(), arg: Some("controller".into()) });
+                        f.actions.push(Action::Navigate {
+                            page: "settings".into(),
+                            arg: Some("controller".into()),
+                        });
                     }),
                 },
             ]);
@@ -844,7 +1010,10 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                     .battery_percent
                     .map(|n| format!("{n}% · {}", pad.backend))
                     .unwrap_or_else(|| pad.backend.to_string());
-                out.push(Row::Info { label: pad.name.clone(), value });
+                out.push(Row::Info {
+                    label: pad.name.clone(),
+                    value,
+                });
                 if pad.has_rumble && cal.rumble_enabled {
                     let pad_id = pad.id.clone();
                     out.push(Row::Button {
@@ -860,7 +1029,10 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
             out
         }
         OVERLAY => {
-            let corner_idx = CORNERS.iter().position(|c| *c == flags.fps_counter).unwrap_or(0);
+            let corner_idx = CORNERS
+                .iter()
+                .position(|c| *c == flags.fps_counter)
+                .unwrap_or(0);
             let corner = match flags.fps_counter {
                 FpsCorner::Off => t!("Off"),
                 FpsCorner::TopLeft => t!("Top left"),
@@ -872,14 +1044,18 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                 toggle(
                     "ov-enabled",
                     t!("Show the overlay in games"),
-                    t!("Open in supported games with Shift+Tab or Guide. Applies on the next game launch."),
+                    t!(
+                        "Open in supported games with Shift+Tab or Guide. Applies on the next game launch."
+                    ),
                     flags.overlay_enabled,
                     flag(|x| &mut x.overlay_enabled),
                 ),
                 choice(
                     "ov-fps",
                     t!("FPS counter"),
-                    t!("Shows how many frames per second the game draws, in a corner of the screen."),
+                    t!(
+                        "Shows how many frames per second the game draws, in a corner of the screen."
+                    ),
                     corner.to_string(),
                     corner_idx == 0,
                     corner_idx + 1 >= CORNERS.len(),
@@ -948,8 +1124,11 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                     } else {
                         let id = m.meta.id.clone();
                         let values = st.manager.load_option_values(&id);
-                        let opts: Vec<(String, themes::ThemeOption)> =
-                            m.options.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+                        let opts: Vec<(String, themes::ThemeOption)> = m
+                            .options
+                            .iter()
+                            .map(|(k, v)| (k.clone(), v.clone()))
+                            .collect();
                         Some((id, values, opts))
                     }
                 })
@@ -979,9 +1158,14 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                         }
                         themes::OptionKind::Select if !opt.choices.is_empty() => {
                             let cur_val = current.as_str().unwrap_or("");
-                            let idx = opt.choices.iter().position(|c| c.value == cur_val).unwrap_or(0);
+                            let idx = opt
+                                .choices
+                                .iter()
+                                .position(|c| c.value == cur_val)
+                                .unwrap_or(0);
                             let label_shown = opt.choices[idx].label.clone();
-                            let choices: Vec<String> = opt.choices.iter().map(|c| c.value.clone()).collect();
+                            let choices: Vec<String> =
+                                opt.choices.iter().map(|c| c.value.clone()).collect();
                             let tid = theme_id.clone();
                             let k = opt_key.clone();
                             out.push(choice(
@@ -1004,8 +1188,15 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                         themes::OptionKind::Slider => {
                             let min = opt.min.filter(|v| v.is_finite()).unwrap_or(0.0);
                             let max = opt.max.filter(|v| v.is_finite()).unwrap_or(100.0).max(min);
-                            let step_v = opt.step.filter(|v| v.is_finite() && *v > 0.0).unwrap_or(((max - min) / 10.0).max(1.0));
-                            let cur = current.as_f32().filter(|v| v.is_finite()).unwrap_or(min).clamp(min, max);
+                            let step_v = opt
+                                .step
+                                .filter(|v| v.is_finite() && *v > 0.0)
+                                .unwrap_or(((max - min) / 10.0).max(1.0));
+                            let cur = current
+                                .as_f32()
+                                .filter(|v| v.is_finite())
+                                .unwrap_or(min)
+                                .clamp(min, max);
                             let tid = theme_id.clone();
                             let k = opt_key.clone();
                             out.push(choice(
@@ -1028,7 +1219,8 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                                     f.actions.push(Action::SetThemeOption {
                                         theme_id: tid,
                                         key: k,
-                                        value: themes::OptionValue::Number(f64::from(next)).to_string_value(),
+                                        value: themes::OptionValue::Number(f64::from(next))
+                                            .to_string_value(),
                                     });
                                 }),
                             ));
@@ -1052,7 +1244,12 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
             out
         }
         ACCOUNT => {
-            let me = f.app.state.me().map(|m| m.state).unwrap_or(PersonaState::Online);
+            let me = f
+                .app
+                .state
+                .me()
+                .map(|m| m.state)
+                .unwrap_or(PersonaState::Online);
             let status_idx = STATUSES.iter().position(|s| *s == me).unwrap_or(0);
             let armed = f.now < bp.settings.confirm_until;
             let balance = f
@@ -1064,9 +1261,18 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
             let friend_code = (f.app.state.steam_id & 0xFFFF_FFFF).to_string();
             let online = f.app.state.online();
             let mut out = vec![
-                Row::Info { label: t!("Profile name").to_string(), value: f.app.state.persona_name.clone() },
-                Row::Info { label: t!("Wallet balance").to_string(), value: balance },
-                Row::Info { label: t!("Your friend code").to_string(), value: friend_code },
+                Row::Info {
+                    label: t!("Profile name").to_string(),
+                    value: f.app.state.persona_name.clone(),
+                },
+                Row::Info {
+                    label: t!("Wallet balance").to_string(),
+                    value: balance,
+                },
+                Row::Info {
+                    label: t!("Your friend code").to_string(),
+                    value: friend_code,
+                },
                 choice(
                     "acct-status",
                     t!("Status"),
@@ -1087,7 +1293,11 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                     !online,
                     act(move |_, f, _| {
                         f.app.prefs.wants_offline = online;
-                        f.app.client.send(if online { Command::GoOffline } else { Command::GoOnline });
+                        f.app.client.send(if online {
+                            Command::GoOffline
+                        } else {
+                            Command::GoOnline
+                        });
                     }),
                 ));
             }
@@ -1156,17 +1366,20 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                     label: t!("No installed Proton versions found.").into(),
                     value: String::new(),
                 });
-            } else if let Some(saved) = current
-                .as_deref()
-                .filter(|saved| !builds.iter().any(|(name, _)| saved.eq_ignore_ascii_case(name)))
-            {
+            } else if let Some(saved) = current.as_deref().filter(|saved| {
+                !builds
+                    .iter()
+                    .any(|(name, _)| saved.eq_ignore_ascii_case(name))
+            }) {
                 out.push(Row::Info {
                     label: t!("Saved Proton is unavailable").into(),
                     value: saved.to_string(),
                 });
             }
             out.extend(builds.into_iter().map(|(name, label)| {
-                let checked = current.as_deref().is_some_and(|saved| saved.eq_ignore_ascii_case(&name));
+                let checked = current
+                    .as_deref()
+                    .is_some_and(|saved| saved.eq_ignore_ascii_case(&name));
                 Row::Button {
                     key: format!("compat-tool-{name}"),
                     icon: icons::WINDOWS,
@@ -1199,18 +1412,35 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                 display.push_str(&format!(" · {ppi:.0} PPI"));
             }
             let mut out = vec![
-                Row::Info { label: t!("Aurora version").into(), value: env!("CARGO_PKG_VERSION").into() },
-                Row::Info { label: t!("Mode").into(), value: mode.into() },
-                Row::Info { label: t!("Session").into(), value: bp.sys_status.session_label.clone() },
+                Row::Info {
+                    label: t!("Aurora version").into(),
+                    value: env!("CARGO_PKG_VERSION").into(),
+                },
+                Row::Info {
+                    label: t!("Mode").into(),
+                    value: mode.into(),
+                },
+                Row::Info {
+                    label: t!("Session").into(),
+                    value: bp.sys_status.session_label.clone(),
+                },
                 Row::Info {
                     label: t!("Display").into(),
                     value: display,
                 },
                 Row::Info {
                     label: t!("Touchscreen").into(),
-                    value: if bp.system.has_touchscreen() { t!("Detected") } else { t!("Not detected") }.into(),
+                    value: if bp.system.has_touchscreen() {
+                        t!("Detected")
+                    } else {
+                        t!("Not detected")
+                    }
+                    .into(),
                 },
-                Row::Info { label: t!("Controllers connected").into(), value: bp.pads.to_string() },
+                Row::Info {
+                    label: t!("Controllers connected").into(),
+                    value: bp.pads.to_string(),
+                },
             ];
             if let Some(pct) = bp.sys_status.battery_percent {
                 let label = if bp.sys_status.battery_charging {
@@ -1218,7 +1448,10 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                 } else {
                     format!("{pct}%")
                 };
-                out.push(Row::Info { label: t!("Battery").into(), value: label });
+                out.push(Row::Info {
+                    label: t!("Battery").into(),
+                    value: label,
+                });
             }
             out
         }
@@ -1229,13 +1462,21 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
             let size_idx = SIZES
                 .iter()
                 .enumerate()
-                .min_by(|(_, a), (_, b)| (*a - f.app.prefs.bigpicture_scale).abs().total_cmp(&(*b - f.app.prefs.bigpicture_scale).abs()))
+                .min_by(|(_, a), (_, b)| {
+                    (*a - f.app.prefs.bigpicture_scale)
+                        .abs()
+                        .total_cmp(&(*b - f.app.prefs.bigpicture_scale).abs())
+                })
                 .map(|(i, _)| i)
                 .unwrap_or(1);
             let scroll_idx = SCROLL_SPEEDS
                 .iter()
                 .enumerate()
-                .min_by(|(_, a), (_, b)| (*a - flags.scroll_speed).abs().total_cmp(&(*b - flags.scroll_speed).abs()))
+                .min_by(|(_, a), (_, b)| {
+                    (*a - flags.scroll_speed)
+                        .abs()
+                        .total_cmp(&(*b - flags.scroll_speed).abs())
+                })
                 .map(|(i, _)| i)
                 .unwrap_or(3);
             vec![
@@ -1247,7 +1488,8 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                     size_idx == 0,
                     size_idx + 1 >= SIZES.len(),
                     step_act(|_, f, _, delta| {
-                        f.app.prefs.bigpicture_scale = step_f32(&SIZES, f.app.prefs.bigpicture_scale, delta);
+                        f.app.prefs.bigpicture_scale =
+                            step_f32(&SIZES, f.app.prefs.bigpicture_scale, delta);
                     }),
                 ),
                 toggle(
@@ -1261,10 +1503,12 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                     "gen-start-bp",
                     t!("Start Aurora in Big Picture"),
                     "",
-                    f.app.prefs.bigpicture_start || (bp.system.is_steam_deck() && !f.app.prefs.bigpicture_start_explicit),
+                    f.app.prefs.bigpicture_start
+                        || (bp.system.is_steam_deck() && !f.app.prefs.bigpicture_start_explicit),
                     act(|bp, f, _| {
                         let prefs = &mut f.app.prefs;
-                        let current = prefs.bigpicture_start || (bp.system.is_steam_deck() && !prefs.bigpicture_start_explicit);
+                        let current = prefs.bigpicture_start
+                            || (bp.system.is_steam_deck() && !prefs.bigpicture_start_explicit);
                         prefs.bigpicture_start = !current;
                         prefs.bigpicture_start_explicit = true;
                     }),
@@ -1297,7 +1541,9 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                 toggle(
                     "gen-auto-offline",
                     t!("Start offline when Steam is unreachable"),
-                    t!("Automatically fall back to cached offline mode if no network is available."),
+                    t!(
+                        "Automatically fall back to cached offline mode if no network is available."
+                    ),
                     f.app.prefs.auto_offline,
                     act(|_, f, _| f.app.prefs.auto_offline = !f.app.prefs.auto_offline),
                 ),
@@ -1309,7 +1555,10 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                     checked: false,
                     act: act(|bp, f, ctx| {
                         bp.leave(ctx);
-                        f.actions.push(Action::Navigate { page: "settings".into(), arg: None });
+                        f.actions.push(Action::Navigate {
+                            page: "settings".into(),
+                            arg: None,
+                        });
                     }),
                 },
             ]
@@ -1327,7 +1576,13 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> f32 {
     let left = f.view.left() + f.pad;
     let top = f.view.top() + 8.0 * s - 88.0 * s * bp.bar_hide;
     let p = ui.painter().clone();
-    p.text(pos2(left, top), Align2::LEFT_TOP, t!("Settings"), w::font_bold(38.0 * s), f.t.text);
+    p.text(
+        pos2(left, top),
+        Align2::LEFT_TOP,
+        t!("Settings"),
+        w::font_bold(38.0 * s),
+        f.t.text,
+    );
     let body_top = top + 68.0 * s;
 
     let list = sections();
@@ -1335,7 +1590,11 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> f32 {
     let cur = bp.focus.current;
     let was = bp.settings.last_focus;
     let is_nav = |id: Option<Id>| (0..list.len()).any(|i| id == Some(nav_id(i)));
-    let is_tab = |id: Option<Id>| super::TABS.iter().any(|tab| id == Some(super::tab_id(*tab)));
+    let is_tab = |id: Option<Id>| {
+        super::TABS
+            .iter()
+            .any(|tab| id == Some(super::tab_id(*tab)))
+    };
     let from_row = was.is_some() && !is_nav(was) && !is_tab(was);
     let dir = bp.focus.last_dir;
 
@@ -1359,14 +1618,22 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> f32 {
 
     if !handled_choice_dir {
         if bp.focus.moved && is_nav(cur) && from_row {
-            bp.focus.current = if dir == Some(Dir::Left) { Some(nav_id(bp.settings.section)) } else { was };
+            bp.focus.current = if dir == Some(Dir::Left) {
+                Some(nav_id(bp.settings.section))
+            } else {
+                was
+            };
         }
         // The columns aren't the same height: nothing may be right beside you.
         if !bp.focus.moved && dir == Some(Dir::Left) && from_row && cur == was {
             bp.focus.current = Some(nav_id(bp.settings.section));
         }
     }
-    let into_rows = !handled_choice_dir && dir == Some(Dir::Right) && is_nav(was) && !is_tab(cur) && (bp.focus.moved || cur == was);
+    let into_rows = !handled_choice_dir
+        && dir == Some(Dir::Right)
+        && is_nav(was)
+        && !is_tab(cur)
+        && (bp.focus.moved || cur == was);
     bp.settings.last_focus = bp.focus.current;
 
     // Responsive rail width so 1280×800 handheld screens keep plenty of room for values.
@@ -1388,7 +1655,9 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> f32 {
     for (i, (icon, label)) in list.iter().enumerate() {
         let row_y = i as f32 * (nav_h + nav_gap);
         let r = Rect::from_min_size(pos2(left, body_top + row_y - nav_pos), vec2(nav_w, nav_h));
-        let hit = bp.focus.item(&nav_child, nav_id(i), r, nav_clip, Place::Bar);
+        let hit = bp
+            .focus
+            .item(&nav_child, nav_id(i), r, nav_clip, Place::Bar);
         if hit.focused {
             if bp.settings.section != i {
                 bp.settings.section = i;
@@ -1405,11 +1674,21 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> f32 {
         let fill = if on {
             f.t.accent.gamma_multiply(0.32 + 0.2 * hit.glow)
         } else {
-            w::mix(Color32::TRANSPARENT, Color32::from_white_alpha(22), hit.glow)
+            w::mix(
+                Color32::TRANSPARENT,
+                Color32::from_white_alpha(22),
+                hit.glow,
+            )
         };
         np.rect_filled(r, paint::radius(12.0 * s), fill);
         let c = if on { f.t.text } else { f.t.text_dim };
-        np.text(pos2(r.left() + 34.0 * s, r.center().y), Align2::CENTER_CENTER, *icon, w::font(25.0 * s), c);
+        np.text(
+            pos2(r.left() + 34.0 * s, r.center().y),
+            Align2::CENTER_CENTER,
+            *icon,
+            w::font(25.0 * s),
+            c,
+        );
         paint::line(
             &np,
             pos2(r.left() + 64.0 * s, r.center().y),
@@ -1465,18 +1744,37 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> f32 {
     bp.settings.choice_can_step_left.clear();
 
     for row in list_rows {
-        let has_note = matches!(&row, Row::Toggle { note, .. } | Row::Choice { note, .. } if !note.is_empty());
+        let has_note =
+            matches!(&row, Row::Toggle { note, .. } | Row::Choice { note, .. } if !note.is_empty());
         let h = if has_note { 98.0 } else { 76.0 } * s;
         let r = Rect::from_min_size(pos2(x, y), vec2(width, h));
         y += h + 10.0 * s;
         if let Row::Info { label, value } = &row {
             q.rect_filled(r, paint::radius(14.0 * s), f.t.surface.gamma_multiply(0.55));
-            paint::line(&q, pos2(r.left() + 24.0 * s, r.center().y), Align2::LEFT_CENTER, label, w::font_semibold(21.0 * s), f.t.text_dim, r.width() * 0.56);
-            paint::line(&q, pos2(r.right() - 24.0 * s, r.center().y), Align2::RIGHT_CENTER, value, w::font_medium(21.0 * s), f.t.text, r.width() * 0.40);
+            paint::line(
+                &q,
+                pos2(r.left() + 24.0 * s, r.center().y),
+                Align2::LEFT_CENTER,
+                label,
+                w::font_semibold(21.0 * s),
+                f.t.text_dim,
+                r.width() * 0.56,
+            );
+            paint::line(
+                &q,
+                pos2(r.right() - 24.0 * s, r.center().y),
+                Align2::RIGHT_CENTER,
+                value,
+                w::font_medium(21.0 * s),
+                f.t.text,
+                r.width() * 0.40,
+            );
             continue;
         }
         let key_str = match &row {
-            Row::Toggle { key, .. } | Row::Choice { key, .. } | Row::Button { key, .. } => key.clone(),
+            Row::Toggle { key, .. } | Row::Choice { key, .. } | Row::Button { key, .. } => {
+                key.clone()
+            }
             Row::Info { .. } => unreachable!(),
         };
         let id = Id::unique(("bp-set-row", section, key_str));
@@ -1486,28 +1784,70 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> f32 {
             reveal = Some((r.top() - row_top, r.bottom() - row_top));
         }
         let shown = paint::grow(r, 1.0 + 0.01 * hit.glow);
-        q.rect_filled(shown, paint::radius(14.0 * s), w::mix(f.t.surface.gamma_multiply(0.85), f.t.surface_hover, hit.glow));
+        q.rect_filled(
+            shown,
+            paint::radius(14.0 * s),
+            w::mix(
+                f.t.surface.gamma_multiply(0.85),
+                f.t.surface_hover,
+                hit.glow,
+            ),
+        );
         if hit.focused {
             bp.focus.ring_around_clipped(shown, 14.0 * s, row_clip);
         }
         let text_x = shown.left() + 24.0 * s;
         let right = shown.right() - 24.0 * s;
-        let title_at = |note: &str| if note.is_empty() { shown.center().y } else { shown.top() + 32.0 * s };
+        let title_at = |note: &str| {
+            if note.is_empty() {
+                shown.center().y
+            } else {
+                shown.top() + 32.0 * s
+            }
+        };
         let draw_note = |note: &str, room: f32| {
             if !note.is_empty() {
-                paint::line(&q, pos2(text_x, shown.top() + 66.0 * s), Align2::LEFT_CENTER, note, w::font(17.5 * s), f.t.text_dim, room);
+                paint::line(
+                    &q,
+                    pos2(text_x, shown.top() + 66.0 * s),
+                    Align2::LEFT_CENTER,
+                    note,
+                    w::font(17.5 * s),
+                    f.t.text_dim,
+                    room,
+                );
             }
         };
         match row {
-            Row::Toggle { label, note, on, enabled, act, .. } => {
-                let k = child.ctx().animate_bool_with_time(id.with("switch"), on, 0.14);
-                let track = Rect::from_center_size(pos2(right - 34.0 * s, shown.center().y), vec2(68.0 * s, 36.0 * s));
-                let fill = if enabled { w::mix(f.t.raised, f.t.accent, k) } else { f.t.raised.gamma_multiply(0.5) };
+            Row::Toggle {
+                label,
+                note,
+                on,
+                enabled,
+                act,
+                ..
+            } => {
+                let k = child
+                    .ctx()
+                    .animate_bool_with_time(id.with("switch"), on, 0.14);
+                let track = Rect::from_center_size(
+                    pos2(right - 34.0 * s, shown.center().y),
+                    vec2(68.0 * s, 36.0 * s),
+                );
+                let fill = if enabled {
+                    w::mix(f.t.raised, f.t.accent, k)
+                } else {
+                    f.t.raised.gamma_multiply(0.5)
+                };
                 q.rect_filled(track, paint::radius(18.0 * s), fill);
                 q.circle_filled(
                     pos2(track.left() + 18.0 * s + k * 32.0 * s, track.center().y),
                     13.0 * s,
-                    if enabled { Color32::WHITE } else { f.t.text_faint },
+                    if enabled {
+                        Color32::WHITE
+                    } else {
+                        f.t.text_faint
+                    },
                 );
                 let room = track.left() - text_x - 18.0 * s;
                 paint::line(
@@ -1524,14 +1864,28 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> f32 {
                     picked = Some(act);
                 }
             }
-            Row::Choice { label, note, value, at_start, at_end, step, .. } => {
+            Row::Choice {
+                label,
+                note,
+                value,
+                at_start,
+                at_end,
+                step,
+                ..
+            } => {
                 bp.settings.choice_ids.insert(id);
                 if !at_start {
                     bp.settings.choice_can_step_left.insert(id);
                 }
                 let right_arrow = pos2(right - 8.0 * s, shown.center().y);
                 let right_col = if at_end { f.t.text_faint } else { f.t.accent };
-                q.text(right_arrow, Align2::CENTER_CENTER, icons::CARET_RIGHT, w::font(20.0 * s), right_col);
+                q.text(
+                    right_arrow,
+                    Align2::CENTER_CENTER,
+                    icons::CARET_RIGHT,
+                    w::font(20.0 * s),
+                    right_col,
+                );
                 let vr = paint::line(
                     &q,
                     pos2(right - 26.0 * s, shown.center().y),
@@ -1543,16 +1897,34 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> f32 {
                 );
                 let left_arrow = pos2(vr.left() - 16.0 * s, shown.center().y);
                 let left_col = if at_start { f.t.text_faint } else { f.t.accent };
-                q.text(left_arrow, Align2::CENTER_CENTER, icons::CARET_LEFT, w::font(20.0 * s), left_col);
+                q.text(
+                    left_arrow,
+                    Align2::CENTER_CENTER,
+                    icons::CARET_LEFT,
+                    w::font(20.0 * s),
+                    left_col,
+                );
 
                 // Pointer clicks on the left arrow step backward directly.
                 let left_hit = Rect::from_center_size(left_arrow, vec2(34.0 * s, shown.height()));
                 let left_clicked = child
-                    .interact(left_hit.intersect(row_clip), id.with("dec"), egui::Sense::click())
+                    .interact(
+                        left_hit.intersect(row_clip),
+                        id.with("dec"),
+                        egui::Sense::click(),
+                    )
                     .clicked();
 
                 let room = left_arrow.x - text_x - 24.0 * s;
-                paint::line(&q, pos2(text_x, title_at(&note)), Align2::LEFT_CENTER, &label, w::font_semibold(22.0 * s), f.t.text, room);
+                paint::line(
+                    &q,
+                    pos2(text_x, title_at(&note)),
+                    Align2::LEFT_CENTER,
+                    &label,
+                    w::font_semibold(22.0 * s),
+                    f.t.text,
+                    room,
+                );
                 draw_note(&note, room);
 
                 if left_clicked {
@@ -1566,12 +1938,39 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> f32 {
                     picked_step = Some((step, 2));
                 }
             }
-            Row::Button { icon, label, danger, checked, act, .. } => {
+            Row::Button {
+                icon,
+                label,
+                danger,
+                checked,
+                act,
+                ..
+            } => {
                 let c = if danger { f.t.danger } else { f.t.text };
-                q.text(pos2(text_x + 14.0 * s, shown.center().y), Align2::CENTER_CENTER, icon, w::font(25.0 * s), c);
-                paint::line(&q, pos2(text_x + 48.0 * s, shown.center().y), Align2::LEFT_CENTER, &label, w::font_semibold(22.0 * s), c, width - 140.0 * s);
+                q.text(
+                    pos2(text_x + 14.0 * s, shown.center().y),
+                    Align2::CENTER_CENTER,
+                    icon,
+                    w::font(25.0 * s),
+                    c,
+                );
+                paint::line(
+                    &q,
+                    pos2(text_x + 48.0 * s, shown.center().y),
+                    Align2::LEFT_CENTER,
+                    &label,
+                    w::font_semibold(22.0 * s),
+                    c,
+                    width - 140.0 * s,
+                );
                 if checked {
-                    q.text(pos2(right - 14.0 * s, shown.center().y), Align2::CENTER_CENTER, icons::CHECK, w::font(25.0 * s), f.t.accent);
+                    q.text(
+                        pos2(right - 14.0 * s, shown.center().y),
+                        Align2::CENTER_CENTER,
+                        icons::CHECK,
+                        w::font(25.0 * s),
+                        f.t.accent,
+                    );
                 }
                 if hit.activated {
                     picked = Some(act);

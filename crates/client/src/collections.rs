@@ -36,10 +36,17 @@ pub fn new_id() -> String {
     const ALPHABET: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
     use std::sync::atomic::{AtomicU64, Ordering};
     static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
     // splitmix64 over the time and a counter: unique enough for ids that
     // only have to differ within one account.
-    let mut x = nanos ^ COUNTER.fetch_add(1, Ordering::Relaxed).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (std::process::id() as u64) << 32;
+    let mut x = nanos
+        ^ COUNTER
+            .fetch_add(1, Ordering::Relaxed)
+            .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        ^ (std::process::id() as u64) << 32;
     let mut id = String::from("uc-");
     for _ in 0..12 {
         x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
@@ -57,7 +64,11 @@ pub fn new_id() -> String {
 /// a collection deleted on one side and untouched on the other goes; one
 /// new on both sides (no base) gets the games of both.
 pub fn merge(base: &Collections, local: &Collections, remote: &Collections) -> Collections {
-    let ids: BTreeSet<&String> = base.keys().chain(local.keys()).chain(remote.keys()).collect();
+    let ids: BTreeSet<&String> = base
+        .keys()
+        .chain(local.keys())
+        .chain(remote.keys())
+        .collect();
     let mut out = Collections::new();
     for id in ids {
         let (b, l, r) = (base.get(id), local.get(id), remote.get(id));
@@ -67,7 +78,14 @@ pub fn merge(base: &Collections, local: &Collections, remote: &Collections) -> C
             (None, Some(x), None) | (None, None, Some(x)) => Some(x.clone()),
             // Deleted on one side: gone, unless the other side changed it.
             (Some(b), Some(x), None) | (Some(b), None, Some(x)) => (x != b).then(|| x.clone()),
-            (None, Some(l), Some(r)) => Some(Entry { name: if l.name.is_empty() { r.name.clone() } else { l.name.clone() }, games: l.games.union(&r.games).copied().collect() }),
+            (None, Some(l), Some(r)) => Some(Entry {
+                name: if l.name.is_empty() {
+                    r.name.clone()
+                } else {
+                    l.name.clone()
+                },
+                games: l.games.union(&r.games).copied().collect(),
+            }),
             (Some(b), Some(l), Some(r)) => {
                 let mut games: BTreeSet<AppId> = b.games.clone();
                 for side in [l, r] {
@@ -78,7 +96,11 @@ pub fn merge(base: &Collections, local: &Collections, remote: &Collections) -> C
                         games.remove(gone);
                     }
                 }
-                let name = if l.name != b.name { l.name.clone() } else { r.name.clone() };
+                let name = if l.name != b.name {
+                    l.name.clone()
+                } else {
+                    r.name.clone()
+                };
                 Some(Entry { name, games })
             }
         };
@@ -91,22 +113,36 @@ pub fn merge(base: &Collections, local: &Collections, remote: &Collections) -> C
 
 /// What to send so Steam matches `local`: (changed or new, deleted ids).
 pub fn diff(base: &Collections, local: &Collections) -> (Vec<(String, Entry)>, Vec<String>) {
-    let save = local.iter().filter(|(id, e)| base.get(*id) != Some(e)).map(|(id, e)| (id.clone(), e.clone())).collect();
+    let save = local
+        .iter()
+        .filter(|(id, e)| base.get(*id) != Some(e))
+        .map(|(id, e)| (id.clone(), e.clone()))
+        .collect();
     // Favorites and Hidden always exist in Steam; never delete them.
-    let delete = base.keys().filter(|id| !local.contains_key(*id) && !matches!(id.as_str(), "favorite" | "hidden")).cloned().collect();
+    let delete = base
+        .keys()
+        .filter(|id| !local.contains_key(*id) && !matches!(id.as_str(), "favorite" | "hidden"))
+        .cloned()
+        .collect();
     (save, delete)
 }
 
 /// The JSON Steam stores for a collection, keeping any fields Steam put in
 /// the old value that we don't know about.
 pub fn value(old: Option<&str>, id: &str, e: &Entry) -> String {
-    let mut map: Map<String, Value> = old.and_then(|o| serde_json::from_str::<Value>(o).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default();
+    let mut map: Map<String, Value> = old
+        .and_then(|o| serde_json::from_str::<Value>(o).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default();
     map.insert("id".into(), Value::from(id));
     // Favorites and Hidden have Steam's own names; keep them.
     if !e.name.is_empty() || !map.contains_key("name") {
         map.insert("name".into(), Value::from(e.name.clone()));
     }
-    map.insert("added".into(), Value::from(e.games.iter().copied().collect::<Vec<AppId>>()));
+    map.insert(
+        "added".into(),
+        Value::from(e.games.iter().copied().collect::<Vec<AppId>>()),
+    );
     map.insert("removed".into(), Value::Array(Vec::new()));
     map.remove("filterSpec");
     Value::Object(map).to_string()
@@ -115,21 +151,42 @@ pub fn value(old: Option<&str>, id: &str, e: &Entry) -> String {
 /// Write collections to Steam: `save` are created or replaced, `delete`
 /// removed. Reads the namespace first so each entry goes up with the
 /// version Steam expects.
-pub async fn save(conn: &Connection, save: &[(String, Entry)], delete: &[String]) -> Result<(), String> {
+pub async fn save(
+    conn: &Connection,
+    save: &[(String, Entry)],
+    delete: &[String],
+) -> Result<(), String> {
     use proto::webui::*;
     let current: CCloudConfigStoreDownloadResponse = conn
-        .call("CloudConfigStore.Download#1", &CCloudConfigStoreDownloadRequest { versions: vec![CCloudConfigStoreNamespaceVersion { enamespace: Some(NAMESPACE), version: Some(0) }] })
+        .call(
+            "CloudConfigStore.Download#1",
+            &CCloudConfigStoreDownloadRequest {
+                versions: vec![CCloudConfigStoreNamespaceVersion {
+                    enamespace: Some(NAMESPACE),
+                    version: Some(0),
+                }],
+            },
+        )
         .await
         .map_err(|e| e.to_string())?;
     let data = current.data.iter().find(|d| d.enamespace() == NAMESPACE);
-    let known: BTreeMap<&str, &CCloudConfigStoreEntry> = data.map(|d| d.entries.iter().map(|e| (e.key(), e)).collect()).unwrap_or_default();
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as u32).unwrap_or(0);
+    let known: BTreeMap<&str, &CCloudConfigStoreEntry> = data
+        .map(|d| d.entries.iter().map(|e| (e.key(), e)).collect())
+        .unwrap_or_default();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as u32)
+        .unwrap_or(0);
     let mut entries = Vec::new();
     for (id, e) in save {
         let key = format!("user-collections.{id}");
         let old = known.get(key.as_str());
         entries.push(CCloudConfigStoreEntry {
-            value: Some(value(old.filter(|o| !o.is_deleted()).map(|o| o.value()), id, e)),
+            value: Some(value(
+                old.filter(|o| !o.is_deleted()).map(|o| o.value()),
+                id,
+                e,
+            )),
             key: Some(key),
             is_deleted: Some(false),
             timestamp: Some(now),
@@ -138,14 +195,31 @@ pub async fn save(conn: &Connection, save: &[(String, Entry)], delete: &[String]
     }
     for id in delete {
         let key = format!("user-collections.{id}");
-        let Some(old) = known.get(key.as_str()) else { continue };
-        entries.push(CCloudConfigStoreEntry { key: Some(key), is_deleted: Some(true), value: None, timestamp: Some(now), version: old.version });
+        let Some(old) = known.get(key.as_str()) else {
+            continue;
+        };
+        entries.push(CCloudConfigStoreEntry {
+            key: Some(key),
+            is_deleted: Some(true),
+            value: None,
+            timestamp: Some(now),
+            version: old.version,
+        });
     }
     if entries.is_empty() {
         return Ok(());
     }
-    let req = CCloudConfigStoreUploadRequest { data: vec![CCloudConfigStoreNamespaceData { enamespace: Some(NAMESPACE), version: data.and_then(|d| d.version), entries, horizon: None }] };
-    conn.call::<_, CCloudConfigStoreUploadResponse>("CloudConfigStore.Upload#1", &req).await.map_err(|e| e.to_string())?;
+    let req = CCloudConfigStoreUploadRequest {
+        data: vec![CCloudConfigStoreNamespaceData {
+            enamespace: Some(NAMESPACE),
+            version: data.and_then(|d| d.version),
+            entries,
+            horizon: None,
+        }],
+    };
+    conn.call::<_, CCloudConfigStoreUploadResponse>("CloudConfigStore.Upload#1", &req)
+        .await
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -154,17 +228,38 @@ mod tests {
     use super::*;
 
     fn e(name: &str, games: &[AppId]) -> Entry {
-        Entry { name: name.into(), games: games.iter().copied().collect() }
+        Entry {
+            name: name.into(),
+            games: games.iter().copied().collect(),
+        }
     }
     fn map(items: &[(&str, Entry)]) -> Collections {
-        items.iter().map(|(k, v)| (k.to_string(), v.clone())).collect()
+        items
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.clone()))
+            .collect()
     }
 
     #[test]
     fn merges_changes_from_both_sides() {
-        let base = map(&[("favorite", e("", &[1, 2])), ("uc-a", e("A", &[10])), ("uc-gone-here", e("G", &[5])), ("uc-gone-there", e("T", &[6]))]);
-        let local = map(&[("favorite", e("", &[1, 2, 3])), ("uc-a", e("A2", &[10])), ("uc-gone-there", e("T", &[6])), ("uc-new-here", e("N", &[7]))]);
-        let remote = map(&[("favorite", e("", &[2, 4])), ("uc-a", e("A", &[10, 11])), ("uc-gone-here", e("G", &[5])), ("uc-new-there", e("M", &[8]))]);
+        let base = map(&[
+            ("favorite", e("", &[1, 2])),
+            ("uc-a", e("A", &[10])),
+            ("uc-gone-here", e("G", &[5])),
+            ("uc-gone-there", e("T", &[6])),
+        ]);
+        let local = map(&[
+            ("favorite", e("", &[1, 2, 3])),
+            ("uc-a", e("A2", &[10])),
+            ("uc-gone-there", e("T", &[6])),
+            ("uc-new-here", e("N", &[7])),
+        ]);
+        let remote = map(&[
+            ("favorite", e("", &[2, 4])),
+            ("uc-a", e("A", &[10, 11])),
+            ("uc-gone-here", e("G", &[5])),
+            ("uc-new-there", e("M", &[8])),
+        ]);
         let m = merge(&base, &local, &remote);
         // 3 added here, 4 added there, 1 removed there.
         assert_eq!(m["favorite"], e("", &[2, 3, 4]));
@@ -180,12 +275,20 @@ mod tests {
     fn first_sync_unites_both_sides() {
         let local = map(&[("favorite", e("", &[1]))]);
         let remote = map(&[("favorite", e("Favorites", &[2]))]);
-        assert_eq!(merge(&Collections::new(), &local, &remote)["favorite"], e("Favorites", &[1, 2]));
+        assert_eq!(
+            merge(&Collections::new(), &local, &remote)["favorite"],
+            e("Favorites", &[1, 2])
+        );
     }
 
     #[test]
     fn diff_finds_changes_and_deletes_but_keeps_favorites() {
-        let base = map(&[("favorite", e("", &[1])), ("hidden", e("", &[])), ("uc-a", e("A", &[1])), ("uc-b", e("B", &[2]))]);
+        let base = map(&[
+            ("favorite", e("", &[1])),
+            ("hidden", e("", &[])),
+            ("uc-a", e("A", &[1])),
+            ("uc-b", e("B", &[2])),
+        ]);
         let local = map(&[("favorite", e("", &[1, 2])), ("uc-a", e("A", &[1]))]);
         let (save, delete) = diff(&base, &local);
         assert_eq!(save, vec![("favorite".to_string(), e("", &[1, 2]))]);
@@ -194,7 +297,11 @@ mod tests {
 
     #[test]
     fn value_keeps_unknown_fields_and_steam_names() {
-        let v = value(Some(r#"{"id":"favorite","name":"Favorites","added":[1],"removed":[2],"extra":true}"#), "favorite", &e("", &[3, 1]));
+        let v = value(
+            Some(r#"{"id":"favorite","name":"Favorites","added":[1],"removed":[2],"extra":true}"#),
+            "favorite",
+            &e("", &[3, 1]),
+        );
         let v: Value = serde_json::from_str(&v).unwrap();
         assert_eq!(v["name"], "Favorites");
         assert_eq!(v["added"], serde_json::json!([1, 3]));

@@ -8,7 +8,9 @@
 
 use client::State;
 use client::feed::{Post, PostKind};
-use egui::{Align, Align2, Color32, CornerRadius, Layout, Margin, Rect, Sense, Stroke, Ui, pos2, vec2};
+use egui::{
+    Align, Align2, Color32, CornerRadius, Layout, Margin, Rect, Sense, Stroke, Ui, pos2, vec2,
+};
 use i18n::t;
 use model::{AppId, SteamId, art};
 use ui::{Theme, icons, widgets as w};
@@ -42,14 +44,20 @@ pub fn kind_label(kind: PostKind) -> String {
         PostKind::Review => t!("Review"),
         PostKind::Announcement => t!("Announcement"),
         PostKind::Discussion => t!("Discussion"),
-        PostKind::Achievement | PostKind::Purchase | PostKind::Status | PostKind::Other => return String::new(),
+        PostKind::Achievement | PostKind::Purchase | PostKind::Status | PostKind::Other => {
+            return String::new();
+        }
     }
     .to_string()
 }
 
 /// Whether a post has anything to show (never draw an empty card).
 pub fn showable(p: &Post) -> bool {
-    p.kind == PostKind::Review || !p.title.trim().is_empty() || !p.text.trim().is_empty() || !p.images.is_empty() || !p.action.trim().is_empty()
+    p.kind == PostKind::Review
+        || !p.title.trim().is_empty()
+        || !p.text.trim().is_empty()
+        || !p.images.is_empty()
+        || !p.action.trim().is_empty()
 }
 
 /// Where a click on the post itself goes.
@@ -58,7 +66,9 @@ fn open_target(p: &Post) -> Option<Click> {
     if p.kind == PostKind::Announcement && p.app_id != 0 {
         return Some(Click::News(p.app_id));
     }
-    (!p.url.is_empty()).then(|| Click::Open(p.url.clone())).or((p.app_id != 0).then_some(Click::Hub(p.app_id)))
+    (!p.url.is_empty())
+        .then(|| Click::Open(p.url.clone()))
+        .or((p.app_id != 0).then_some(Click::Hub(p.app_id)))
 }
 
 /// The game's name for a post (Steam's, else the one we know).
@@ -96,7 +106,9 @@ pub fn number(n: u32) -> String {
 /// The post's main picture and its height for `width`.
 fn picture(p: &Post, width: f32) -> Option<(String, f32)> {
     let url = match p.kind {
-        PostKind::Review | PostKind::Status | PostKind::Achievement | PostKind::Other => return None,
+        PostKind::Review | PostKind::Status | PostKind::Achievement | PostKind::Other => {
+            return None;
+        }
         // A purchase shows the game's header, not Steam's small capsule.
         PostKind::Purchase if p.app_id != 0 => art::header(p.app_id),
         PostKind::Guide => return None,
@@ -118,17 +130,29 @@ fn guess_height(p: &Post, width: f32) -> f32 {
         h += ph;
     }
     let chars = (width / 8.0).max(20.0);
-    let lines = p.text.lines().map(|l| (l.chars().count() as f32 / chars).ceil().max(1.0)).sum::<f32>().min(14.0);
+    let lines = p
+        .text
+        .lines()
+        .map(|l| (l.chars().count() as f32 / chars).ceil().max(1.0))
+        .sum::<f32>()
+        .min(14.0);
     h + lines * 19.0
 }
 
-fn hover_frame<R>(ui: &mut Ui, t: &Theme, id: egui::Id, add: impl FnOnce(&mut Ui) -> R) -> (R, egui::Response) {
+fn hover_frame<R>(
+    ui: &mut Ui,
+    t: &Theme,
+    id: egui::Id,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> (R, egui::Response) {
     // Claim last frame's rect before drawing children so interactive controls
     // inside the card keep their own clicks.
     let last: Option<Rect> = ui.data(|d| d.get_temp(id));
     let behind = last.map(|r| ui.interact(r, id, Sense::click()));
     let hovered = behind.as_ref().is_some_and(|r| r.contains_pointer());
-    let anim = ui.ctx().animate_bool_with_time(id.with("hover"), hovered, 0.12);
+    let anim = ui
+        .ctx()
+        .animate_bool_with_time(id.with("hover"), hovered, 0.12);
     let fill = w::mix(t.surface, t.surface_hover, anim * 0.45);
     let border = w::mix(t.border, t.accent.gamma_multiply(0.5), anim);
     let inner = egui::Frame::new()
@@ -152,59 +176,88 @@ fn hover_frame<R>(ui: &mut Ui, t: &Theme, id: egui::Id, add: impl FnOnce(&mut Ui
 /// One post, `width` wide.
 /// `show_game`: the game's name and links on top.
 /// `id`: the card's own (see [`post_ids`]); it must differ between cards.
-pub fn card(ui: &mut Ui, t: &Theme, state: &State, p: &Post, width: f32, show_game: bool, id: egui::Id) -> Option<Click> {
+pub fn card(
+    ui: &mut Ui,
+    t: &Theme,
+    state: &State,
+    p: &Post,
+    width: f32,
+    show_game: bool,
+    id: egui::Id,
+) -> Option<Click> {
     let mut click = None;
     let inner = (width - 32.0).max(60.0);
-    let (_, frame) = ui.push_id(id, |ui| {
-        hover_frame(ui, t, id, |ui| {
-            ui.set_width(inner);
-            ui.spacing_mut().item_spacing.y = 12.0;
-            let game = game_name(state, p);
-            if show_game && p.app_id != 0 && !game.is_empty() {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    let (pic, pr) = ui.allocate_exact_size(vec2(62.0, 29.0), Sense::click());
-                    let header = art::header(p.app_id);
-                    if ui.is_rect_visible(pic) && !w::paint_cover(ui, pic, &header, t.corner_small()) {
-                        if w::image_state(ui, &header) == w::ImageState::Missing {
-                            ui.painter().rect_filled(pic, t.corner_small(), t.raised);
-                            ui.painter().text(pic.center(), Align2::CENTER_CENTER, icons::CONTROLLER, w::font(16.0), t.text_dim);
-                        } else {
-                            w::skeleton(ui, t, pic, t.corner_small());
+    let (_, frame) = ui
+        .push_id(id, |ui| {
+            hover_frame(ui, t, id, |ui| {
+                ui.set_width(inner);
+                ui.spacing_mut().item_spacing.y = 12.0;
+                let game = game_name(state, p);
+                if show_game && p.app_id != 0 && !game.is_empty() {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        let (pic, pr) = ui.allocate_exact_size(vec2(62.0, 29.0), Sense::click());
+                        let header = art::header(p.app_id);
+                        if ui.is_rect_visible(pic)
+                            && !w::paint_cover(ui, pic, &header, t.corner_small())
+                        {
+                            if w::image_state(ui, &header) == w::ImageState::Missing {
+                                ui.painter().rect_filled(pic, t.corner_small(), t.raised);
+                                ui.painter().text(
+                                    pic.center(),
+                                    Align2::CENTER_CENTER,
+                                    icons::CONTROLLER,
+                                    w::font(16.0),
+                                    t.text_dim,
+                                );
+                            } else {
+                                w::skeleton(ui, t, pic, t.corner_small());
+                            }
                         }
-                    }
-                    if pr.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                        click = Some(Click::Hub(p.app_id));
-                    }
-                    let buttons = 32.0 * 2.0 + 16.0;
-                    let room = (ui.available_width() - buttons).max(40.0);
-                    ui.allocate_ui_with_layout(vec2(room, 29.0), Layout::left_to_right(Align::Center), |ui| {
-                        let r = ui.add(egui::Label::new(w::text_bold(&game, 15.0, t.text)).truncate().sense(Sense::click()));
-                        if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                        if pr.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             click = Some(Click::Hub(p.app_id));
                         }
+                        let buttons = 32.0 * 2.0 + 16.0;
+                        let room = (ui.available_width() - buttons).max(40.0);
+                        ui.allocate_ui_with_layout(
+                            vec2(room, 29.0),
+                            Layout::left_to_right(Align::Center),
+                            |ui| {
+                                let r = ui.add(
+                                    egui::Label::new(w::text_bold(&game, 15.0, t.text))
+                                        .truncate()
+                                        .sense(Sense::click()),
+                                );
+                                if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                                    click = Some(Click::Hub(p.app_id));
+                                }
+                            },
+                        );
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        if w::icon_button(ui, t, icons::GLOBE, t!("Community hub"), false, 0)
+                            .clicked()
+                        {
+                            click = Some(Click::Hub(p.app_id));
+                        }
+                        if w::icon_button(ui, t, icons::STOREFRONT, t!("Store page"), false, 0)
+                            .clicked()
+                        {
+                            click = Some(Click::Store(p.app_id));
+                        }
                     });
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    if w::icon_button(ui, t, icons::GLOBE, t!("Community hub"), false, 0).clicked() {
-                        click = Some(Click::Hub(p.app_id));
-                    }
-                    if w::icon_button(ui, t, icons::STOREFRONT, t!("Store page"), false, 0).clicked() {
-                        click = Some(Click::Store(p.app_id));
-                    }
-                });
-            }
-            if let Some(c) = author_row(ui, t, state, p) {
-                click = Some(c);
-            }
-            if let Some(c) = body(ui, t, p, inner) {
-                click = Some(c);
-            }
-            if let Some(c) = footer(ui, t, p) {
-                click = Some(c);
-            }
+                }
+                if let Some(c) = author_row(ui, t, state, p) {
+                    click = Some(c);
+                }
+                if let Some(c) = body(ui, t, p, inner) {
+                    click = Some(c);
+                }
+                if let Some(c) = footer(ui, t, p) {
+                    click = Some(c);
+                }
+            })
         })
-    })
-    .inner;
+        .inner;
     if click.is_none() && frame.clicked() {
         click = open_target(p);
     }
@@ -214,9 +267,19 @@ pub fn card(ui: &mut Ui, t: &Theme, state: &State, p: &Post, width: f32, show_ga
 /// Avatar, name, what they did; the date on the right.
 fn author_row(ui: &mut Ui, t: &Theme, state: &State, p: &Post) -> Option<Click> {
     let mut click = None;
-    let persona = (p.author != 0).then(|| state.personas.get(&p.author)).flatten();
-    let name = persona.map(|x| x.name.as_str()).filter(|n| !n.is_empty()).unwrap_or(&p.author_name);
-    let avatar = p.avatar.clone().or_else(|| persona.as_ref().filter(|x| x.avatar_hash.is_some()).map(|x| art::avatar(x.avatar_hash.as_deref())));
+    let persona = (p.author != 0)
+        .then(|| state.personas.get(&p.author))
+        .flatten();
+    let name = persona
+        .map(|x| x.name.as_str())
+        .filter(|n| !n.is_empty())
+        .unwrap_or(&p.author_name);
+    let avatar = p.avatar.clone().or_else(|| {
+        persona
+            .as_ref()
+            .filter(|x| x.avatar_hash.is_some())
+            .map(|x| art::avatar(x.avatar_hash.as_deref()))
+    });
     let starts = |s: &str| !s.is_empty() && p.action.starts_with(s);
     let sentence = starts(&name) || starts(&p.author_name);
     let detail = match p.kind {
@@ -228,29 +291,44 @@ fn author_row(ui: &mut Ui, t: &Theme, state: &State, p: &Post) -> Option<Click> 
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         let date = when(p);
-        let date = (!date.is_empty()).then(|| ui.painter().layout_no_wrap(date, w::font(12.0), t.text_dim));
+        let date = (!date.is_empty())
+            .then(|| ui.painter().layout_no_wrap(date, w::font(12.0), t.text_dim));
         let date_w = date.as_ref().map_or(0.0, |galley| galley.size().x + 12.0);
         let room = (ui.available_width() - date_w).max(40.0);
-        ui.allocate_ui_with_layout(vec2(room, 22.0), Layout::left_to_right(Align::Center), |ui| {
-            if let Some(a) = &avatar {
-                let r = w::avatar(ui, t, a, 20.0, None);
-                if p.author != 0 && r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                    click = Some(Click::Profile(p.author));
+        ui.allocate_ui_with_layout(
+            vec2(room, 22.0),
+            Layout::left_to_right(Align::Center),
+            |ui| {
+                if let Some(a) = &avatar {
+                    let r = w::avatar(ui, t, a, 20.0, None);
+                    if p.author != 0 && r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+                    {
+                        click = Some(Click::Profile(p.author));
+                    }
+                } else if p.kind == PostKind::Announcement {
+                    ui.label(w::text(super::NEWSPAPER, 13.5, t.text_dim));
                 }
-            } else if p.kind == PostKind::Announcement {
-                ui.label(w::text(super::NEWSPAPER, 13.5, t.text_dim));
-            }
-            let label = if sentence { p.action.trim_end_matches([':', ' ']) } else { name };
-            if !label.is_empty() {
-                let r = ui.add(egui::Label::new(w::text_medium(label, 13.5, t.text)).truncate().sense(Sense::click()));
-                if p.author != 0 && r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                    click = Some(Click::Profile(p.author));
+                let label = if sentence {
+                    p.action.trim_end_matches([':', ' '])
+                } else {
+                    name
+                };
+                if !label.is_empty() {
+                    let r = ui.add(
+                        egui::Label::new(w::text_medium(label, 13.5, t.text))
+                            .truncate()
+                            .sense(Sense::click()),
+                    );
+                    if p.author != 0 && r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+                    {
+                        click = Some(Click::Profile(p.author));
+                    }
                 }
-            }
-            if !detail.is_empty() {
-                ui.add(egui::Label::new(w::text(detail, 13.5, t.text_dim)).truncate());
-            }
-        });
+                if !detail.is_empty() {
+                    ui.add(egui::Label::new(w::text(detail, 13.5, t.text_dim)).truncate());
+                }
+            },
+        );
         if let Some(date) = date {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.label(date);
@@ -272,7 +350,12 @@ fn body(ui: &mut Ui, t: &Theme, p: &Post, width: f32) -> Option<Click> {
         }
         PostKind::Achievement => {
             const SHOWN: usize = 4;
-            let names: Vec<&str> = p.text.split("\n\n").map(str::trim).filter(|s| !s.is_empty()).collect();
+            let names: Vec<&str> = p
+                .text
+                .split("\n\n")
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .collect();
             let count = p.images.len().max(names.len());
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
@@ -281,26 +364,42 @@ fn body(ui: &mut Ui, t: &Theme, p: &Post, width: f32) -> Option<Click> {
                         ui.spacing_mut().item_spacing.x = 12.0;
                         let (r, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
                         match p.images.get(i) {
-                            Some(img) if ui.is_rect_visible(r) => w::image_or_skeleton(ui, t, r, img, t.corner_small()),
+                            Some(img) if ui.is_rect_visible(r) => {
+                                w::image_or_skeleton(ui, t, r, img, t.corner_small())
+                            }
                             Some(_) => {}
                             None => {
                                 ui.painter().rect_filled(r, t.corner_small(), t.raised);
-                                ui.painter().text(r.center(), Align2::CENTER_CENTER, icons::TROPHY, w::font(20.0), t.text_dim);
+                                ui.painter().text(
+                                    r.center(),
+                                    Align2::CENTER_CENTER,
+                                    icons::TROPHY,
+                                    w::font(20.0),
+                                    t.text_dim,
+                                );
                             }
                         }
                         let entry = names.get(i).copied().unwrap_or_default();
                         let mut lines = entry.lines();
                         let name = lines.next().unwrap_or_default().to_string();
                         let desc = lines.collect::<Vec<_>>().join(" ");
-                        ui.allocate_ui_with_layout(vec2(ui.available_width(), 40.0), Layout::top_down(Align::Min), |ui| {
-                            ui.spacing_mut().item_spacing.y = 2.0;
-                            if !name.is_empty() {
-                                ui.add(egui::Label::new(w::text_medium(name, 13.5, t.text)).wrap());
-                            }
-                            if !desc.is_empty() {
-                                ui.add(egui::Label::new(w::text(desc, 12.0, t.text_dim)).wrap());
-                            }
-                        });
+                        ui.allocate_ui_with_layout(
+                            vec2(ui.available_width(), 40.0),
+                            Layout::top_down(Align::Min),
+                            |ui| {
+                                ui.spacing_mut().item_spacing.y = 2.0;
+                                if !name.is_empty() {
+                                    ui.add(
+                                        egui::Label::new(w::text_medium(name, 13.5, t.text)).wrap(),
+                                    );
+                                }
+                                if !desc.is_empty() {
+                                    ui.add(
+                                        egui::Label::new(w::text(desc, 12.0, t.text_dim)).wrap(),
+                                    );
+                                }
+                            },
+                        );
                     });
                 }
                 let hidden = count.saturating_sub(SHOWN) as u32 + p.more;
@@ -321,14 +420,21 @@ fn body(ui: &mut Ui, t: &Theme, p: &Post, width: f32) -> Option<Click> {
                 if p.live {
                     live_badge(ui, t, r);
                 }
-                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                if resp
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .clicked()
+                {
                     click = open();
                 }
             }
             match p.kind {
                 PostKind::Announcement | PostKind::Guide | PostKind::Discussion => {
                     if !p.title.is_empty() {
-                        let r = ui.add(egui::Label::new(w::text_bold(&p.title, 15.5, t.text)).wrap().sense(Sense::click()));
+                        let r = ui.add(
+                            egui::Label::new(w::text_bold(&p.title, 15.5, t.text))
+                                .wrap()
+                                .sense(Sense::click()),
+                        );
                         if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             click = open();
                         }
@@ -372,12 +478,34 @@ fn review_box(ui: &mut Ui, t: &Theme, p: &Post) {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
                 let (r, _) = ui.allocate_exact_size(vec2(46.0, 46.0), Sense::hover());
-                ui.painter().rect_filled(r, t.corner_small(), if up { t.accent_2 } else { t.danger_fill() });
-                ui.painter().text(r.center(), Align2::CENTER_CENTER, if up { icons::THUMBS_UP } else { icons::THUMBS_DOWN }, w::font(26.0), Color32::WHITE);
+                ui.painter().rect_filled(
+                    r,
+                    t.corner_small(),
+                    if up { t.accent_2 } else { t.danger_fill() },
+                );
+                ui.painter().text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    if up {
+                        icons::THUMBS_UP
+                    } else {
+                        icons::THUMBS_DOWN
+                    },
+                    w::font(26.0),
+                    Color32::WHITE,
+                );
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 3.0;
                     ui.add_space(3.0);
-                    ui.label(w::text_semibold(if up { t!("Recommends it") } else { t!("Not Recommended") }, 13.5, t.text));
+                    ui.label(w::text_semibold(
+                        if up {
+                            t!("Recommends it")
+                        } else {
+                            t!("Not Recommended")
+                        },
+                        13.5,
+                        t.text,
+                    ));
                     if !p.hours.is_empty() {
                         ui.label(w::text(&p.hours, 12.5, t.text_dim));
                     }
@@ -388,37 +516,77 @@ fn review_box(ui: &mut Ui, t: &Theme, p: &Post) {
 
 fn play_mark(ui: &Ui, t: &Theme, r: Rect) {
     let b = Rect::from_center_size(r.center(), vec2(58.0, 58.0));
-    ui.painter().rect_filled(b, t.corner_small(), Color32::from_black_alpha(150));
-    ui.painter().text(b.center(), Align2::CENTER_CENTER, icons::PLAY, w::font(26.0), Color32::WHITE);
+    ui.painter()
+        .rect_filled(b, t.corner_small(), Color32::from_black_alpha(150));
+    ui.painter().text(
+        b.center(),
+        Align2::CENTER_CENTER,
+        icons::PLAY,
+        w::font(26.0),
+        Color32::WHITE,
+    );
 }
 
 /// "● LIVE" in the corner of a broadcast.
 fn live_badge(ui: &Ui, t: &Theme, r: Rect) {
-    let g = ui.painter().layout_no_wrap(t!("LIVE").to_string(), w::font_bold(12.0), t.danger);
+    let g = ui
+        .painter()
+        .layout_no_wrap(t!("LIVE").to_string(), w::font_bold(12.0), t.danger);
     let size = vec2(g.size().x + 28.0, 26.0);
     let b = Rect::from_min_size(r.min + vec2(9.0, 10.0), size);
     ui.painter().rect_filled(b, t.corner_small(), t.raised);
-    ui.painter().circle_filled(pos2(b.left() + 13.0, b.center().y), 5.0, t.danger);
-    ui.painter().galley(pos2(b.left() + 22.0, b.center().y - g.size().y / 2.0), g, t.danger);
+    ui.painter()
+        .circle_filled(pos2(b.left() + 13.0, b.center().y), 5.0, t.danger);
+    ui.painter().galley(
+        pos2(b.left() + 22.0, b.center().y - g.size().y / 2.0),
+        g,
+        t.danger,
+    );
 }
 
-fn stat_chip(ui: &mut Ui, t: &Theme, icon: &str, label: Option<&str>, count: &str) -> egui::Response {
+fn stat_chip(
+    ui: &mut Ui,
+    t: &Theme,
+    icon: &str,
+    label: Option<&str>,
+    count: &str,
+) -> egui::Response {
     let lead = match label {
         Some(l) => format!("{icon}  {l}"),
         None => format!("{icon}  {count}"),
     };
-    let lead_g = ui.painter().layout_no_wrap(lead, w::font_medium(12.5), Color32::PLACEHOLDER);
-    let count_g = label.map(|_| ui.painter().layout_no_wrap(count.to_string(), w::font_medium(12.0), Color32::PLACEHOLDER));
+    let lead_g = ui
+        .painter()
+        .layout_no_wrap(lead, w::font_medium(12.5), Color32::PLACEHOLDER);
+    let count_g = label.map(|_| {
+        ui.painter().layout_no_wrap(
+            count.to_string(),
+            w::font_medium(12.0),
+            Color32::PLACEHOLDER,
+        )
+    });
     let extra = count_g.as_ref().map_or(0.0, |g| 6.0 + g.size().x);
-    let (rect, resp) = ui.allocate_exact_size(vec2(lead_g.size().x + extra + 18.0, 26.0), Sense::click());
-    let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
-    ui.painter().rect_filled(rect, t.corner_small(), w::mix(t.raised, t.surface_hover, hover));
+    let (rect, resp) =
+        ui.allocate_exact_size(vec2(lead_g.size().x + extra + 18.0, 26.0), Sense::click());
+    let hover = ui
+        .ctx()
+        .animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+    ui.painter().rect_filled(
+        rect,
+        t.corner_small(),
+        w::mix(t.raised, t.surface_hover, hover),
+    );
     let c = w::mix(t.text_dim, t.text, hover);
     let lead_w = lead_g.size().x;
     let x = rect.left() + 9.0;
-    ui.painter().galley(pos2(x, rect.center().y - lead_g.size().y / 2.0), lead_g, c);
+    ui.painter()
+        .galley(pos2(x, rect.center().y - lead_g.size().y / 2.0), lead_g, c);
     if let Some(cg) = count_g {
-        ui.painter().galley(pos2(x + lead_w + 6.0, rect.center().y - cg.size().y / 2.0), cg, w::mix(t.text_faint, t.text_dim, hover));
+        ui.painter().galley(
+            pos2(x + lead_w + 6.0, rect.center().y - cg.size().y / 2.0),
+            cg,
+            w::mix(t.text_faint, t.text_dim, hover),
+        );
     }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -448,7 +616,9 @@ fn footer(ui: &mut Ui, t: &Theme, p: &Post) -> Option<Click> {
         return click;
     }
     let caption = match p.kind {
-        PostKind::Screenshot | PostKind::Artwork | PostKind::Video | PostKind::Workshop => p.title.clone(),
+        PostKind::Screenshot | PostKind::Artwork | PostKind::Video | PostKind::Workshop => {
+            p.title.clone()
+        }
         _ => String::new(),
     };
     let show_counts = p.votes_up > 0 || p.comments > 0 || p.file_id != 0;
@@ -485,13 +655,27 @@ fn footer(ui: &mut Ui, t: &Theme, p: &Post) -> Option<Click> {
 }
 
 fn caption_link(ui: &mut Ui, t: &Theme, caption: &str) -> bool {
-    let r = ui.add(egui::Label::new(w::text_medium(caption, 14.0, t.accent_text())).truncate().sense(Sense::click()));
+    let r = ui.add(
+        egui::Label::new(w::text_medium(caption, 14.0, t.accent_text()))
+            .truncate()
+            .sense(Sense::click()),
+    );
     r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
 /// A post's own key: what it is, where it links, who and what.
 pub fn key(p: &Post) -> String {
-    format!("{:?}|{}|{}|{}|{}|{}|{}|{}", p.kind, p.url, p.file_id, p.title, p.action, p.author, p.when, p.images.first().map(String::as_str).unwrap_or_default())
+    format!(
+        "{:?}|{}|{}|{}|{}|{}|{}|{}",
+        p.kind,
+        p.url,
+        p.file_id,
+        p.title,
+        p.action,
+        p.author,
+        p.when,
+        p.images.first().map(String::as_str).unwrap_or_default()
+    )
 }
 
 /// Ids for a list of posts: from each post's key, so they stay put while
@@ -514,19 +698,32 @@ pub fn post_ids(salt: &str, posts: &[&Post]) -> Vec<egui::Id> {
 /// column, like a social feed. Heights come from the last frame; a card
 /// off the screen only takes its space (its pictures aren't fetched until
 /// it's near).
-pub fn masonry(ui: &mut Ui, t: &Theme, state: &State, posts: &[&Post], salt: &str, show_game: bool) -> Option<Click> {
+pub fn masonry(
+    ui: &mut Ui,
+    t: &Theme,
+    state: &State,
+    posts: &[&Post],
+    salt: &str,
+    show_game: bool,
+) -> Option<Click> {
     let gap = 16.0;
     let total = ui.available_width();
     let cols = if total >= 900.0 { 2 } else { 1 };
     let col_w = ((total - gap * (cols as f32 - 1.0)) / cols as f32).floor();
     let store = egui::Id::unique(("feed-heights", salt, col_w as u32));
-    let mut heights: std::collections::HashMap<egui::Id, f32> = ui.data(|d| d.get_temp(store)).unwrap_or_default();
+    let mut heights: std::collections::HashMap<egui::Id, f32> =
+        ui.data(|d| d.get_temp(store)).unwrap_or_default();
     let ids = post_ids(salt, posts);
     let mut fill = vec![0.0f32; cols];
     let mut columns: Vec<Vec<usize>> = vec![Vec::new(); cols];
     for (i, p) in posts.iter().enumerate().filter(|(_, p)| showable(p)) {
-        let h = heights.get(&ids[i]).copied().unwrap_or_else(|| guess_height(p, col_w));
-        let c = (0..cols).min_by(|a, b| fill[*a].total_cmp(&fill[*b])).unwrap_or(0);
+        let h = heights
+            .get(&ids[i])
+            .copied()
+            .unwrap_or_else(|| guess_height(p, col_w));
+        let c = (0..cols)
+            .min_by(|a, b| fill[*a].total_cmp(&fill[*b]))
+            .unwrap_or(0);
         fill[c] += h + gap;
         columns[c].push(i);
     }
@@ -542,7 +739,8 @@ pub fn masonry(ui: &mut Ui, t: &Theme, state: &State, posts: &[&Post], salt: &st
                     let p = posts[i];
                     let top = ui.cursor().top();
                     if let Some(h) = heights.get(&ids[i]).copied() {
-                        let span = Rect::from_min_size(pos2(ui.cursor().left(), top), vec2(col_w, h));
+                        let span =
+                            Rect::from_min_size(pos2(ui.cursor().left(), top), vec2(col_w, h));
                         if !near.intersects(span) {
                             ui.allocate_space(vec2(col_w, h));
                             continue;
@@ -566,9 +764,28 @@ mod tests {
 
     #[test]
     fn every_post_gets_its_own_id() {
-        let ach = Post { kind: PostKind::Achievement, author: 7, action: "Ferris achieved Hades".into(), images: vec!["https://x/a.jpg".into()], when: "17 Nov".into(), ..Default::default() };
-        let other = Post { kind: PostKind::Achievement, author: 7, action: "Ferris achieved Hades".into(), images: vec!["https://x/b.jpg".into()], when: "17 Nov".into(), ..Default::default() };
-        let status = Post { kind: PostKind::Status, author: 8, action: "Nova and Pixel are now friends.".into(), ..Default::default() };
+        let ach = Post {
+            kind: PostKind::Achievement,
+            author: 7,
+            action: "Ferris achieved Hades".into(),
+            images: vec!["https://x/a.jpg".into()],
+            when: "17 Nov".into(),
+            ..Default::default()
+        };
+        let other = Post {
+            kind: PostKind::Achievement,
+            author: 7,
+            action: "Ferris achieved Hades".into(),
+            images: vec!["https://x/b.jpg".into()],
+            when: "17 Nov".into(),
+            ..Default::default()
+        };
+        let status = Post {
+            kind: PostKind::Status,
+            author: 8,
+            action: "Nova and Pixel are now friends.".into(),
+            ..Default::default()
+        };
         let posts = [&ach, &ach, &other, &status, &status, &ach];
         let first = post_ids("friends", &posts);
         let unique: std::collections::HashSet<_> = first.iter().collect();
@@ -588,11 +805,29 @@ mod tests {
 
     #[test]
     fn pictures_follow_the_kind() {
-        let shot = Post { kind: PostKind::Screenshot, images: vec!["https://x/a.jpg".into()], ..Default::default() };
-        assert_eq!(picture(&shot, 737.0).map(|(u, h)| (u, h as u32)), Some(("https://x/a.jpg".to_string(), 402)));
-        let review = Post { kind: PostKind::Review, images: vec!["https://x/a.jpg".into()], ..Default::default() };
+        let shot = Post {
+            kind: PostKind::Screenshot,
+            images: vec!["https://x/a.jpg".into()],
+            ..Default::default()
+        };
+        assert_eq!(
+            picture(&shot, 737.0).map(|(u, h)| (u, h as u32)),
+            Some(("https://x/a.jpg".to_string(), 402))
+        );
+        let review = Post {
+            kind: PostKind::Review,
+            images: vec!["https://x/a.jpg".into()],
+            ..Default::default()
+        };
         assert!(picture(&review, 700.0).is_none());
-        let bought = Post { kind: PostKind::Purchase, app_id: 620, ..Default::default() };
-        assert_eq!(picture(&bought, 460.0).map(|(u, _)| u), Some(art::header(620)));
+        let bought = Post {
+            kind: PostKind::Purchase,
+            app_id: 620,
+            ..Default::default()
+        };
+        assert_eq!(
+            picture(&bought, 460.0).map(|(u, _)| u),
+            Some(art::header(620))
+        );
     }
 }

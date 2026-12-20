@@ -23,8 +23,14 @@ fn text(v: &serde_json::Value) -> String {
     }
 }
 
-fn number<T: std::str::FromStr + Default>(o: &serde_json::Map<String, serde_json::Value>, key: &str) -> T {
-    o.get(key).map(text).and_then(|s| s.parse().ok()).unwrap_or_default()
+fn number<T: std::str::FromStr + Default>(
+    o: &serde_json::Map<String, serde_json::Value>,
+    key: &str,
+) -> T {
+    o.get(key)
+        .map(text)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or_default()
 }
 
 /// Items from the service's `item_json` (plus removed ones, flagged).
@@ -38,7 +44,10 @@ pub fn items(item_json: &str, removed: &[u64]) -> Vec<InvItem> {
             // "state" lists flags by name; tradability comes as a timestamp/flag.
             let state = o.get("state").map(text).unwrap_or_default();
             let mut flags = 0u16;
-            if state.contains("notrade") || o.get("tradable").is_some_and(|t| t == &serde_json::Value::Bool(false)) {
+            if state.contains("notrade")
+                || o.get("tradable")
+                    .is_some_and(|t| t == &serde_json::Value::Bool(false))
+            {
                 flags |= 1;
             }
             if quantity == 0 {
@@ -55,7 +64,12 @@ pub fn items(item_json: &str, removed: &[u64]) -> Vec<InvItem> {
         .collect();
     for id in removed {
         if !out.iter().any(|i| i.id == *id) {
-            out.push(InvItem { id: *id, flags: 0x100, props: vec![("itemid".into(), id.to_string())], ..Default::default() });
+            out.push(InvItem {
+                id: *id,
+                flags: 0x100,
+                props: vec![("itemid".into(), id.to_string())],
+                ..Default::default()
+            });
         }
     }
     out
@@ -63,34 +77,65 @@ pub fn items(item_json: &str, removed: &[u64]) -> Vec<InvItem> {
 
 fn reply(r: Result<CInventoryResponse, net::Error>) -> Reply {
     match r {
-        Ok(r) => Reply::Inventory { eresult: eresult::OK, items: items(r.item_json(), &r.removeditemids), ticket: r.ticket().to_vec() },
+        Ok(r) => Reply::Inventory {
+            eresult: eresult::OK,
+            items: items(r.item_json(), &r.removeditemids),
+            ticket: r.ticket().to_vec(),
+        },
         Err(e) => {
             tracing::info!("inventory: {e}");
-            Reply::Inventory { eresult: code(&e), items: Vec::new(), ticket: Vec::new() }
+            Reply::Inventory {
+                eresult: code(&e),
+                items: Vec::new(),
+                ticket: Vec::new(),
+            }
         }
     }
 }
 
 fn now() -> u32 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as u32).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as u32)
+        .unwrap_or(0)
 }
 
 pub async fn run(conn: &Connection, app_id: AppId, me: u64, op: InventoryOp) -> Reply {
-    let all = || CInventoryGetInventoryRequest { appid: Some(app_id), steamid: Some(me) };
+    let all = || CInventoryGetInventoryRequest {
+        appid: Some(app_id),
+        steamid: Some(me),
+    };
     match op {
         InventoryOp::All => reply(conn.call("Inventory.GetInventory#1", &all()).await),
-        InventoryOp::ByIds(ids) => match conn.call::<_, CInventoryResponse>("Inventory.GetInventory#1", &all()).await {
+        InventoryOp::ByIds(ids) => match conn
+            .call::<_, CInventoryResponse>("Inventory.GetInventory#1", &all())
+            .await
+        {
             Ok(r) => {
                 let mut list = items(r.item_json(), &[]);
                 list.retain(|i| ids.contains(&i.id));
-                Reply::Inventory { eresult: eresult::OK, items: list, ticket: r.ticket().to_vec() }
+                Reply::Inventory {
+                    eresult: eresult::OK,
+                    items: list,
+                    ticket: r.ticket().to_vec(),
+                }
             }
-            Err(e) => Reply::Inventory { eresult: code(&e), items: Vec::new(), ticket: Vec::new() },
+            Err(e) => Reply::Inventory {
+                eresult: code(&e),
+                items: Vec::new(),
+                ticket: Vec::new(),
+            },
         },
         InventoryOp::Consume { item, quantity } => reply(
             conn.call(
                 "Inventory.ConsumeItem#1",
-                &CInventoryConsumeItemRequest { appid: Some(app_id), itemid: Some(item), quantity: Some(quantity.max(1)), steamid: Some(me), ..Default::default() },
+                &CInventoryConsumeItemRequest {
+                    appid: Some(app_id),
+                    itemid: Some(item),
+                    quantity: Some(quantity.max(1)),
+                    steamid: Some(me),
+                    ..Default::default()
+                },
             )
             .await,
         ),
@@ -107,32 +152,84 @@ pub async fn run(conn: &Connection, app_id: AppId, me: u64, op: InventoryOp) -> 
             )
             .await,
         ),
-        InventoryOp::Transfer { source, quantity, dest } if dest == 0 || dest == u64::MAX => reply(
-            conn.call("Inventory.SplitItemStack#1", &CInventorySplitItemStackRequest { appid: Some(app_id), itemid: Some(source), quantity: Some(quantity), steamid: Some(me) }).await,
-        ),
-        InventoryOp::Transfer { source, quantity, dest } => reply(
+        InventoryOp::Transfer {
+            source,
+            quantity,
+            dest,
+        } if dest == 0 || dest == u64::MAX => reply(
             conn.call(
-                "Inventory.CombineItemStacks#1",
-                &CInventoryCombineItemStacksRequest { appid: Some(app_id), fromitemid: Some(source), destitemid: Some(dest), quantity: Some(quantity), steamid: Some(me) },
+                "Inventory.SplitItemStack#1",
+                &CInventorySplitItemStackRequest {
+                    appid: Some(app_id),
+                    itemid: Some(source),
+                    quantity: Some(quantity),
+                    steamid: Some(me),
+                },
             )
             .await,
         ),
-        InventoryOp::Drop { def } => {
-            reply(conn.call("Inventory.ConsumePlaytime#1", &CInventoryConsumePlaytimeRequest { appid: Some(app_id), itemdefid: Some(def as u64) }).await)
-        }
+        InventoryOp::Transfer {
+            source,
+            quantity,
+            dest,
+        } => reply(
+            conn.call(
+                "Inventory.CombineItemStacks#1",
+                &CInventoryCombineItemStacksRequest {
+                    appid: Some(app_id),
+                    fromitemid: Some(source),
+                    destitemid: Some(dest),
+                    quantity: Some(quantity),
+                    steamid: Some(me),
+                },
+            )
+            .await,
+        ),
+        InventoryOp::Drop { def } => reply(
+            conn.call(
+                "Inventory.ConsumePlaytime#1",
+                &CInventoryConsumePlaytimeRequest {
+                    appid: Some(app_id),
+                    itemdefid: Some(def as u64),
+                },
+            )
+            .await,
+        ),
         InventoryOp::Promo(defs) => {
             let defs: Vec<u64> = if defs.is_empty() {
                 match promo(conn, app_id, me).await {
                     Ok(d) => d.into_iter().map(|d| d as u64).collect(),
-                    Err(e) => return Reply::Inventory { eresult: e, items: Vec::new(), ticket: Vec::new() },
+                    Err(e) => {
+                        return Reply::Inventory {
+                            eresult: e,
+                            items: Vec::new(),
+                            ticket: Vec::new(),
+                        };
+                    }
                 }
             } else {
                 defs.into_iter().map(|d| d as u64).collect()
             };
             if defs.is_empty() {
-                return Reply::Inventory { eresult: eresult::OK, items: Vec::new(), ticket: Vec::new() };
+                return Reply::Inventory {
+                    eresult: eresult::OK,
+                    items: Vec::new(),
+                    ticket: Vec::new(),
+                };
             }
-            reply(conn.call("Inventory.AddPromoItem#1", &CInventoryAddItemRequest { appid: Some(app_id), itemdefid: defs, steamid: Some(me), notify: Some(true), ..Default::default() }).await)
+            reply(
+                conn.call(
+                    "Inventory.AddPromoItem#1",
+                    &CInventoryAddItemRequest {
+                        appid: Some(app_id),
+                        itemdefid: defs,
+                        steamid: Some(me),
+                        notify: Some(true),
+                        ..Default::default()
+                    },
+                )
+                .await,
+            )
         }
         InventoryOp::Generate(list) => reply(
             conn.call(
@@ -153,7 +250,12 @@ pub async fn run(conn: &Connection, app_id: AppId, me: u64, op: InventoryOp) -> 
             let updates = changes
                 .into_iter()
                 .map(|(item, name, value)| {
-                    let mut u = ItemPropertyUpdate { itemid: Some(item), property_name: Some(name), remove_property: Some(value.is_none()), ..Default::default() };
+                    let mut u = ItemPropertyUpdate {
+                        itemid: Some(item),
+                        property_name: Some(name),
+                        remove_property: Some(value.is_none()),
+                        ..Default::default()
+                    };
                     match value {
                         Some(PropValue::Str(s)) => u.property_value_string = Some(s),
                         Some(PropValue::Bool(b)) => u.property_value_bool = Some(b),
@@ -164,22 +266,45 @@ pub async fn run(conn: &Connection, app_id: AppId, me: u64, op: InventoryOp) -> 
                     u
                 })
                 .collect();
-            reply(conn.call("Inventory.SafeModifyItems#1", &CInventoryModifyItemsRequest { appid: Some(app_id), steamid: Some(me), updates, timestamp: Some(now()) }).await)
+            reply(
+                conn.call(
+                    "Inventory.SafeModifyItems#1",
+                    &CInventoryModifyItemsRequest {
+                        appid: Some(app_id),
+                        steamid: Some(me),
+                        updates,
+                        timestamp: Some(now()),
+                    },
+                )
+                .await,
+            )
         }
     }
 }
 
 async fn promo(conn: &Connection, app_id: AppId, me: u64) -> Result<Vec<i32>, i32> {
-    conn.call::<_, CInventoryGetEligiblePromoItemDefIDsResponse>("Inventory.GetEligiblePromoItemDefIDs#1", &CInventoryGetEligiblePromoItemDefIDsRequest { appid: Some(app_id), steamid: Some(me) })
-        .await
-        .map(|r| r.itemdefids.into_iter().map(|d| d as i32).collect())
-        .map_err(|e| code(&e))
+    conn.call::<_, CInventoryGetEligiblePromoItemDefIDsResponse>(
+        "Inventory.GetEligiblePromoItemDefIDs#1",
+        &CInventoryGetEligiblePromoItemDefIDsRequest {
+            appid: Some(app_id),
+            steamid: Some(me),
+        },
+    )
+    .await
+    .map(|r| r.itemdefids.into_iter().map(|d| d as i32).collect())
+    .map_err(|e| code(&e))
 }
 
 pub async fn promo_items(conn: &Connection, app_id: AppId, me: u64) -> Reply {
     match promo(conn, app_id, me).await {
-        Ok(defs) => Reply::PromoItems { eresult: eresult::OK, defs },
-        Err(eresult) => Reply::PromoItems { eresult, defs: Vec::new() },
+        Ok(defs) => Reply::PromoItems {
+            eresult: eresult::OK,
+            defs,
+        },
+        Err(eresult) => Reply::PromoItems {
+            eresult,
+            defs: Vec::new(),
+        },
     }
 }
 
@@ -213,7 +338,12 @@ pub fn defs(json: &str) -> Vec<(i32, Vec<(String, String)>)> {
     };
     list.iter()
         .filter_map(|v| v.as_object())
-        .filter_map(|o| Some((o.get("itemdefid").map(text)?.parse().ok()?, o.iter().map(|(k, v)| (k.clone(), text(v))).collect())))
+        .filter_map(|o| {
+            Some((
+                o.get("itemdefid").map(text)?.parse().ok()?,
+                o.iter().map(|(k, v)| (k.clone(), text(v))).collect(),
+            ))
+        })
         .collect()
 }
 
@@ -244,8 +374,14 @@ async fn read_bounded(mut resp: reqwest::Response, max_bytes: usize) -> Option<S
 /// (with and without `routing_appid`), then falls back to `IInventoryService/GetItemDefMeta/v1`
 /// using a web access token generated for the signed-in account.
 async fn digest(conn: &Connection, app_id: AppId, me: u64, refresh_token: &str) -> Option<String> {
-    let req = CInventoryGetItemDefMetaRequest { appid: Some(app_id) };
-    let header = CMsgProtoBufHeader { target_job_name: Some("Inventory.GetItemDefMeta#1".into()), routing_appid: Some(app_id), ..Default::default() };
+    let req = CInventoryGetItemDefMetaRequest {
+        appid: Some(app_id),
+    };
+    let header = CMsgProtoBufHeader {
+        target_job_name: Some("Inventory.GetItemDefMeta#1".into()),
+        routing_appid: Some(app_id),
+        ..Default::default()
+    };
     if let Ok(m) = conn
         .request_with(net::emsg::SERVICE_METHOD_CALL_FROM_CLIENT, header, &req)
         .await
@@ -254,7 +390,9 @@ async fn digest(conn: &Connection, app_id: AppId, me: u64, refresh_token: &str) 
     {
         return Some(m.digest().to_string());
     }
-    if let Ok(m) = conn.call::<_, CInventoryGetItemDefMetaResponse>("Inventory.GetItemDefMeta#1", &req).await
+    if let Ok(m) = conn
+        .call::<_, CInventoryGetItemDefMetaResponse>("Inventory.GetItemDefMeta#1", &req)
+        .await
         && is_valid_digest(m.digest())
     {
         return Some(m.digest().to_string());
@@ -265,13 +403,21 @@ async fn digest(conn: &Connection, app_id: AppId, me: u64, refresh_token: &str) 
             steamid: Some(me),
             ..Default::default()
         };
-        if let Ok(tok) = conn.call::<_, CAuthenticationAccessTokenGenerateForAppResponse>("Authentication.GenerateAccessTokenForApp#1", &token_req).await
+        if let Ok(tok) = conn
+            .call::<_, CAuthenticationAccessTokenGenerateForAppResponse>(
+                "Authentication.GenerateAccessTokenForApp#1",
+                &token_req,
+            )
+            .await
             && !tok.access_token().is_empty()
         {
             if let Ok(resp) = crate::http()
                 .get("https://api.steampowered.com/IInventoryService/GetItemDefMeta/v1/")
                 .timeout(Duration::from_secs(15))
-                .query(&[("access_token", tok.access_token()), ("appid", &app_id.to_string())])
+                .query(&[
+                    ("access_token", tok.access_token()),
+                    ("appid", &app_id.to_string()),
+                ])
                 .send()
                 .await
                 && resp.status().is_success()
@@ -314,8 +460,10 @@ fn save_cached_defs(cache_dir: &Path, app_id: AppId, digest: &str, body: &str) {
     let _ = std::fs::create_dir_all(cache_dir);
     let path = cache_path(cache_dir, app_id);
     let tmp = cache_dir.join(format!("itemdefs_{app_id}.json.tmp"));
-    if let Ok(json) = serde_json::to_string(&CachedDefs { digest: digest.to_string(), body: body.to_string() })
-        && std::fs::write(&tmp, json).is_ok()
+    if let Ok(json) = serde_json::to_string(&CachedDefs {
+        digest: digest.to_string(),
+        body: body.to_string(),
+    }) && std::fs::write(&tmp, json).is_ok()
     {
         let _ = std::fs::rename(&tmp, &path);
     }
@@ -323,22 +471,39 @@ fn save_cached_defs(cache_dir: &Path, app_id: AppId, digest: &str, body: &str) {
 
 /// The game's item definitions (the archive is public, keyed by its digest,
 /// cached on disk by `(app_id, digest)` so repeated launches and offline mode work).
-pub async fn item_defs(conn: &Connection, app_id: AppId, me: u64, refresh_token: &str, cache_dir: &Path) -> Reply {
+pub async fn item_defs(
+    conn: &Connection,
+    app_id: AppId,
+    me: u64,
+    refresh_token: &str,
+    cache_dir: &Path,
+) -> Reply {
     let empty = Reply::ItemDefs { defs: Vec::new() };
     let cached = load_cached_defs(cache_dir, app_id);
     let Some(digest) = digest(conn, app_id, me, refresh_token).await else {
         return match cached {
-            Some(c) => Reply::ItemDefs { defs: defs(&c.body) },
+            Some(c) => Reply::ItemDefs {
+                defs: defs(&c.body),
+            },
             None => empty,
         };
     };
     if let Some(c) = &cached
         && c.digest == digest
     {
-        return Reply::ItemDefs { defs: defs(&c.body) };
+        return Reply::ItemDefs {
+            defs: defs(&c.body),
+        };
     }
-    let url = format!("https://api.steampowered.com/IGameInventory/GetItemDefArchive/v0001?appid={app_id}&digest={digest}");
-    match crate::http().get(&url).timeout(Duration::from_secs(15)).send().await {
+    let url = format!(
+        "https://api.steampowered.com/IGameInventory/GetItemDefArchive/v0001?appid={app_id}&digest={digest}"
+    );
+    match crate::http()
+        .get(&url)
+        .timeout(Duration::from_secs(15))
+        .send()
+        .await
+    {
         Ok(r) if r.status().is_success() => match read_bounded(r, MAX_ARCHIVE_BYTES).await {
             Some(body) => {
                 let parsed = defs(&body);
@@ -347,15 +512,27 @@ pub async fn item_defs(conn: &Connection, app_id: AppId, me: u64, refresh_token:
                 }
                 Reply::ItemDefs { defs: parsed }
             }
-            None => cached.map(|c| Reply::ItemDefs { defs: defs(&c.body) }).unwrap_or(empty),
+            None => cached
+                .map(|c| Reply::ItemDefs {
+                    defs: defs(&c.body),
+                })
+                .unwrap_or(empty),
         },
         Ok(r) => {
             tracing::info!("item definitions of {app_id}: HTTP {}", r.status());
-            cached.map(|c| Reply::ItemDefs { defs: defs(&c.body) }).unwrap_or(empty)
+            cached
+                .map(|c| Reply::ItemDefs {
+                    defs: defs(&c.body),
+                })
+                .unwrap_or(empty)
         }
         Err(e) => {
             tracing::info!("item definitions of {app_id}: {e}");
-            cached.map(|c| Reply::ItemDefs { defs: defs(&c.body) }).unwrap_or(empty)
+            cached
+                .map(|c| Reply::ItemDefs {
+                    defs: defs(&c.body),
+                })
+                .unwrap_or(empty)
         }
     }
 }
@@ -368,12 +545,22 @@ mod tests {
     fn parses_items_and_defs() {
         let j = r#"[{"accountid":"1","itemid":"1001","quantity":3,"originalitemid":"1001","itemdefid":"10","appid":480,"acquired":"20240101T000000Z","state":"","origin":"playtime"}]"#;
         let it = items(j, &[77]);
-        assert_eq!((it[0].id, it[0].def, it[0].quantity, it[0].flags), (1001, 10, 3, 0));
-        assert!(it[0].props.contains(&("origin".to_string(), "playtime".to_string())));
+        assert_eq!(
+            (it[0].id, it[0].def, it[0].quantity, it[0].flags),
+            (1001, 10, 3, 0)
+        );
+        assert!(
+            it[0]
+                .props
+                .contains(&("origin".to_string(), "playtime".to_string()))
+        );
         assert_eq!((it[1].id, it[1].flags), (77, 0x100));
         let d = defs("[{\"itemdefid\":10,\"name\":\"Hat\",\"tradable\":true}]\0");
         assert_eq!(d[0].0, 10);
-        assert!(d[0].1.contains(&("tradable".to_string(), "true".to_string())));
+        assert!(
+            d[0].1
+                .contains(&("tradable".to_string(), "true".to_string()))
+        );
         // Also parses wrapped response form.
         let wrapped = defs(r#"{"response":{"items":[{"itemdefid":"20","name":"Cape"}]}}"#);
         assert_eq!(wrapped.len(), 1);
@@ -386,8 +573,14 @@ mod tests {
         assert!(!is_valid_digest(""));
         assert!(!is_valid_digest("abc&appid=999"));
         assert!(!is_valid_digest("../etc/passwd"));
-        assert_eq!(parse_web_digest(r#"{"response":{"modified":1,"digest":"deadbeef"}}"#).as_deref(), Some("deadbeef"));
-        assert_eq!(parse_web_digest(r#"{"response":{"digest":"../bad"}}"#), None);
+        assert_eq!(
+            parse_web_digest(r#"{"response":{"modified":1,"digest":"deadbeef"}}"#).as_deref(),
+            Some("deadbeef")
+        );
+        assert_eq!(
+            parse_web_digest(r#"{"response":{"digest":"../bad"}}"#),
+            None
+        );
 
         let dir = std::env::temp_dir().join(format!("aurora-test-itemdefs-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);

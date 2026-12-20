@@ -11,7 +11,11 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// STUN servers for our public address (Valve's first, like Steam).
-const STUN_SERVERS: [&str; 3] = ["stun.steampowered.com:3478", "stun.l.google.com:19302", "stun.cloudflare.com:3478"];
+const STUN_SERVERS: [&str; 3] = [
+    "stun.steampowered.com:3478",
+    "stun.l.google.com:19302",
+    "stun.cloudflare.com:3478",
+];
 
 pub struct Engine {
     pub sock: Option<Arc<UdpSocket>>,
@@ -30,27 +34,55 @@ pub struct Engine {
 impl Engine {
     pub fn start() -> Engine {
         let sock = UdpSocket::bind("0.0.0.0:0").ok().map(Arc::new);
-        let port = sock.as_ref().and_then(|s| s.local_addr().ok()).map(|a| a.port()).unwrap_or(0);
-        let host = local_ips().into_iter().map(|ip| SocketAddr::new(ip.into(), port)).collect::<Vec<_>>();
+        let port = sock
+            .as_ref()
+            .and_then(|s| s.local_addr().ok())
+            .map(|a| a.port())
+            .unwrap_or(0);
+        let host = local_ips()
+            .into_iter()
+            .map(|ip| SocketAddr::new(ip.into(), port))
+            .collect::<Vec<_>>();
         crate::log!("gns: UDP port {port}, host addresses {host:?}");
         let stun_servers = Arc::new(Mutex::new(Vec::new()));
         let found = stun_servers.clone();
         std::thread::spawn(move || {
             for name in STUN_SERVERS {
-                if let Some(a) = name.to_socket_addrs().ok().and_then(|mut a| a.find(|a| a.is_ipv4())) {
+                if let Some(a) = name
+                    .to_socket_addrs()
+                    .ok()
+                    .and_then(|mut a| a.find(|a| a.is_ipv4()))
+                {
                     found.lock().unwrap_or_else(|e| e.into_inner()).push(a);
                 }
             }
         });
-        Engine { sock, host, srflx: None, stun_servers, stun_txid: None, stun_to: None, stun_sent: None, stun_tries: 0 }
+        Engine {
+            sock,
+            host,
+            srflx: None,
+            stun_servers,
+            stun_txid: None,
+            stun_to: None,
+            stun_sent: None,
+            stun_tries: 0,
+        }
     }
 
     pub fn port(&self) -> u16 {
-        self.sock.as_ref().and_then(|s| s.local_addr().ok()).map(|a| a.port()).unwrap_or(0)
+        self.sock
+            .as_ref()
+            .and_then(|s| s.local_addr().ok())
+            .map(|a| a.port())
+            .unwrap_or(0)
     }
 
     pub fn candidates(&self) -> Vec<Candidate> {
-        let mut out: Vec<Candidate> = self.host.iter().map(|a| Candidate::new(*a, Kind::Host)).collect();
+        let mut out: Vec<Candidate> = self
+            .host
+            .iter()
+            .map(|a| Candidate::new(*a, Kind::Host))
+            .collect();
         if let Some(s) = self.srflx.filter(|s| !self.host.contains(s)) {
             out.push(Candidate::new(s, Kind::Srflx));
         }
@@ -60,7 +92,13 @@ impl Engine {
     /// Ask a STUN server for our public address (and refresh it now and then).
     pub fn poll_stun(&mut self, now: Instant) {
         let Some(sock) = &self.sock else { return };
-        let gap = if self.srflx.is_some() { Duration::from_secs(25) } else if self.stun_tries < 6 { Duration::from_millis(700) } else { Duration::from_secs(10) };
+        let gap = if self.srflx.is_some() {
+            Duration::from_secs(25)
+        } else if self.stun_tries < 6 {
+            Duration::from_millis(700)
+        } else {
+            Duration::from_secs(10)
+        };
         if self.stun_sent.is_some_and(|t| now.duration_since(t) < gap) {
             return;
         }
@@ -99,7 +137,10 @@ impl Engine {
     }
 
     pub fn io<'a>(&'a self, out: &'a mut Vec<(u64, Vec<u8>)>) -> EngineIo<'a> {
-        EngineIo { e: self, signals: out }
+        EngineIo {
+            e: self,
+            signals: out,
+        }
     }
 }
 
@@ -123,7 +164,10 @@ impl Io for EngineIo<'_> {
         self.e.candidates()
     }
     fn unix_time(&self) -> u64 {
-        SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0)
     }
 }
 
@@ -174,7 +218,11 @@ struct CertSlot {
 static CERT: OnceLock<CertSlot> = OnceLock::new();
 
 fn slot() -> &'static CertSlot {
-    CERT.get_or_init(|| CertSlot { cert: Mutex::new(None), ready: Condvar::new(), started: Mutex::new(false) })
+    CERT.get_or_init(|| CertSlot {
+        cert: Mutex::new(None),
+        ready: Condvar::new(),
+        started: Mutex::new(false),
+    })
 }
 
 /// Start getting our certificate from Steam (once).
@@ -191,15 +239,37 @@ pub fn fetch_cert(me: u64, app_id: u32) {
         let key = LocalCert::new_key();
         let public_key = key.verifying_key().to_bytes().to_vec();
         let started = Instant::now();
-        let cert = match crate::ipc::request(crate::protocol::Request::NetworkingCert { public_key }) {
-            Some(crate::protocol::Reply::NetworkingCert { cert, ca_key_id, ca_signature }) => {
+        let cert = match crate::ipc::request(crate::protocol::Request::NetworkingCert {
+            public_key,
+        }) {
+            Some(crate::protocol::Reply::NetworkingCert {
+                cert,
+                ca_key_id,
+                ca_signature,
+            }) => {
                 let c = LocalCert::signed(key, cert, ca_key_id, ca_signature);
-                let parsed = prost::Message::decode(c.cert_bytes()).ok().map(|x: super::msg::Cert| (super::crypto::cert_steam_id(&x), x.app_ids.clone(), x.time_expiry));
-                crate::log!("gns: Steam signed our networking cert in {} ms (CA {}, {:?})", started.elapsed().as_millis(), ca_key_id, parsed);
+                let parsed =
+                    prost::Message::decode(c.cert_bytes())
+                        .ok()
+                        .map(|x: super::msg::Cert| {
+                            (
+                                super::crypto::cert_steam_id(&x),
+                                x.app_ids.clone(),
+                                x.time_expiry,
+                            )
+                        });
+                crate::log!(
+                    "gns: Steam signed our networking cert in {} ms (CA {}, {:?})",
+                    started.elapsed().as_millis(),
+                    ca_key_id,
+                    parsed
+                );
                 c
             }
             other => {
-                crate::log!("gns: no signed cert ({other:?}); using an unsigned one (only Aurora players accept it)");
+                crate::log!(
+                    "gns: no signed cert ({other:?}); using an unsigned one (only Aurora players accept it)"
+                );
                 LocalCert::unsigned(key, me, app_id)
             }
         };
@@ -213,7 +283,10 @@ pub fn cert(me: u64, app_id: u32, wait: Duration) -> Arc<LocalCert> {
     fetch_cert(me, app_id);
     let s = slot();
     let g = s.cert.lock().unwrap_or_else(|e| e.into_inner());
-    let (g, _) = s.ready.wait_timeout_while(g, wait, |c| c.is_none()).unwrap_or_else(|e| e.into_inner());
+    let (g, _) = s
+        .ready
+        .wait_timeout_while(g, wait, |c| c.is_none())
+        .unwrap_or_else(|e| e.into_inner());
     match g.as_ref() {
         Some(c) => c.clone(),
         None => Arc::new(LocalCert::unsigned(LocalCert::new_key(), me, app_id)),
@@ -221,5 +294,9 @@ pub fn cert(me: u64, app_id: u32, wait: Duration) -> Arc<LocalCert> {
 }
 
 pub fn cert_ready() -> Option<Arc<LocalCert>> {
-    slot().cert.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    slot()
+        .cert
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
 }

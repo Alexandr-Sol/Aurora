@@ -95,7 +95,9 @@ const BTN_Y: u16 = 0x8000;
 pub fn spawn(ctx: egui::Context) -> mpsc::Receiver<PadEvent> {
     let (tx, rx) = mpsc::channel();
     let frames = client::subscribe_launcher_pads();
-    let spawned = std::thread::Builder::new().name("gamepads".into()).spawn(move || read_pads(frames, tx, ctx));
+    let spawned = std::thread::Builder::new()
+        .name("gamepads".into())
+        .spawn(move || read_pads(frames, tx, ctx));
     if let Err(e) = spawned {
         tracing::warn!("controllers: {e}");
     }
@@ -156,16 +158,7 @@ fn button_press(bit: u16, swap: bool) -> Option<Press> {
 }
 
 const TRACKED_BUTTONS: [u16; 10] = [
-    BTN_GUIDE,
-    BTN_A,
-    BTN_B,
-    BTN_X,
-    BTN_Y,
-    BTN_LB,
-    BTN_RB,
-    BTN_LSTICK,
-    BTN_RSTICK,
-    BTN_START,
+    BTN_GUIDE, BTN_A, BTN_B, BTN_X, BTN_Y, BTN_LB, BTN_RB, BTN_LSTICK, BTN_RSTICK, BTN_START,
 ];
 
 #[derive(Default)]
@@ -236,12 +229,22 @@ impl HeldDirections {
 
         // Analog triggers.
         let was_lt = self.lt_down;
-        self.lt_down = sample.lt > if was_lt { TRIGGER_RELEASE_THRESHOLD } else { TRIGGER_PRESS_THRESHOLD };
+        self.lt_down = sample.lt
+            > if was_lt {
+                TRIGGER_RELEASE_THRESHOLD
+            } else {
+                TRIGGER_PRESS_THRESHOLD
+            };
         if self.lt_down && !was_lt {
             out.push(Press::Lt);
         }
         let was_rt = self.rt_down;
-        self.rt_down = sample.rt > if was_rt { TRIGGER_RELEASE_THRESHOLD } else { TRIGGER_PRESS_THRESHOLD };
+        self.rt_down = sample.rt
+            > if was_rt {
+                TRIGGER_RELEASE_THRESHOLD
+            } else {
+                TRIGGER_PRESS_THRESHOLD
+            };
         if self.rt_down && !was_rt {
             out.push(Press::Rt);
         }
@@ -277,19 +280,27 @@ impl HeldDirections {
         pressed.then(|| button_press(bit, swap)).flatten()
     }
 
-    fn due(&mut self, now: Instant, first: Duration, repeat: Duration) -> impl Iterator<Item = Dir> + '_ {
-        [Dir::Up, Dir::Down, Dir::Left, Dir::Right].into_iter().enumerate().filter_map(move |(i, dir)| {
-            if !self.dpad[i] && !self.stick[i] {
-                self.next[i] = None;
-                return None;
-            }
-            match self.next[i] {
-                None => self.next[i] = Some(now + first),
-                Some(at) if now >= at => self.next[i] = Some(now + repeat),
-                Some(_) => return None,
-            }
-            Some(dir)
-        })
+    fn due(
+        &mut self,
+        now: Instant,
+        first: Duration,
+        repeat: Duration,
+    ) -> impl Iterator<Item = Dir> + '_ {
+        [Dir::Up, Dir::Down, Dir::Left, Dir::Right]
+            .into_iter()
+            .enumerate()
+            .filter_map(move |(i, dir)| {
+                if !self.dpad[i] && !self.stick[i] {
+                    self.next[i] = None;
+                    return None;
+                }
+                match self.next[i] {
+                    None => self.next[i] = Some(now + first),
+                    Some(at) if now >= at => self.next[i] = Some(now + repeat),
+                    Some(_) => return None,
+                }
+                Some(dir)
+            })
     }
 
     fn due_scroll(&mut self, now: Instant) -> Option<i8> {
@@ -311,7 +322,11 @@ impl HeldDirections {
     }
 
     fn next_deadline(&self) -> Option<Instant> {
-        self.next.into_iter().flatten().chain(self.next_scroll).min()
+        self.next
+            .into_iter()
+            .flatten()
+            .chain(self.next_scroll)
+            .min()
     }
 
     fn has_active_hold(&self) -> bool {
@@ -320,9 +335,14 @@ impl HeldDirections {
 }
 
 fn next_poll_timeout(held: &HashMap<u32, HeldDirections>, now: Instant) -> Duration {
-    let earliest = held.values().filter_map(HeldDirections::next_deadline).min();
+    let earliest = held
+        .values()
+        .filter_map(HeldDirections::next_deadline)
+        .min();
     if let Some(deadline) = earliest {
-        return deadline.saturating_duration_since(now).clamp(Duration::from_millis(5), Duration::from_millis(50));
+        return deadline
+            .saturating_duration_since(now)
+            .clamp(Duration::from_millis(5), Duration::from_millis(50));
     }
     if held.values().any(HeldDirections::has_active_hold) {
         return Duration::from_millis(16);
@@ -331,7 +351,11 @@ fn next_poll_timeout(held: &HashMap<u32, HeldDirections>, now: Instant) -> Durat
     Duration::from_millis(250)
 }
 
-fn read_pads(frames: mpsc::Receiver<LauncherPadFrame>, tx: mpsc::Sender<PadEvent>, ctx: egui::Context) {
+fn read_pads(
+    frames: mpsc::Receiver<LauncherPadFrame>,
+    tx: mpsc::Sender<PadEvent>,
+    ctx: egui::Context,
+) {
     let send = |e: PadEvent| {
         let ok = tx.send(e).is_ok();
         if ok {
@@ -380,8 +404,15 @@ fn read_pads(frames: mpsc::Receiver<LauncherPadFrame>, tx: mpsc::Sender<PadEvent
                             return;
                         }
                     }
-                    let confirm_bit = if SWAP_AB.load(Ordering::Relaxed) { BTN_B } else { BTN_A };
-                    let confirm_down = frame.pads.iter().any(|p| p.buttons & confirm_bit != 0 && p.buttons & BTN_GUIDE == 0);
+                    let confirm_bit = if SWAP_AB.load(Ordering::Relaxed) {
+                        BTN_B
+                    } else {
+                        BTN_A
+                    };
+                    let confirm_down = frame
+                        .pads
+                        .iter()
+                        .any(|p| p.buttons & confirm_bit != 0 && p.buttons & BTN_GUIDE == 0);
                     if confirm_down != last_confirm_down {
                         last_confirm_down = confirm_down;
                         if !send(PadEvent::ConfirmDown(confirm_down)) {
@@ -495,7 +526,10 @@ mod tests {
         assert!(slow.0 > normal.0 && normal.0 > fast.0);
         for level in 0..3 {
             let (on, off) = stick_edges(level);
-            assert!(on > off && off > 0.0 && on < 1.0, "the stick needs a gap between on and off");
+            assert!(
+                on > off && off > 0.0 && on < 1.0,
+                "the stick needs a gap between on and off"
+            );
         }
         assert!(stick_edges(0).0 > stick_edges(1).0 && stick_edges(1).0 > stick_edges(2).0);
     }
@@ -506,28 +540,58 @@ mod tests {
         let now = Instant::now();
         let (first, repeat) = repeat_times(1);
         held.dpad[2] = true;
-        assert_eq!(held.due(now, first, repeat).collect::<Vec<_>>(), [Dir::Left]);
+        assert_eq!(
+            held.due(now, first, repeat).collect::<Vec<_>>(),
+            [Dir::Left]
+        );
         held.dpad[2] = false;
         assert!(held.due(now + first, first, repeat).next().is_none());
         held.dpad[2] = true;
-        assert_eq!(held.due(now + first, first, repeat).collect::<Vec<_>>(), [Dir::Left]);
-        assert_eq!(held.due(now + first + first, first, repeat).collect::<Vec<_>>(), [Dir::Left]);
+        assert_eq!(
+            held.due(now + first, first, repeat).collect::<Vec<_>>(),
+            [Dir::Left]
+        );
+        assert_eq!(
+            held.due(now + first + first, first, repeat)
+                .collect::<Vec<_>>(),
+            [Dir::Left]
+        );
     }
 
     #[test]
     fn backspace_never_goes_back() {
         for typing in [false, true] {
             let map = key_map(typing);
-            assert!(!map.iter().any(|(k, _)| *k == Key::Backspace), "Backspace mapped (typing: {typing})");
-            assert!(map.iter().any(|(k, p)| *k == Key::Escape && *p == Press::B), "Esc must be back (typing: {typing})");
+            assert!(
+                !map.iter().any(|(k, _)| *k == Key::Backspace),
+                "Backspace mapped (typing: {typing})"
+            );
+            assert!(
+                map.iter().any(|(k, p)| *k == Key::Escape && *p == Press::B),
+                "Esc must be back (typing: {typing})"
+            );
         }
     }
 
     #[test]
     fn typing_keeps_letters_for_the_text_box() {
         let map = key_map(true);
-        for key in [Key::Space, Key::Q, Key::E, Key::X, Key::Y, Key::M, Key::W, Key::A, Key::S, Key::D] {
-            assert!(!map.iter().any(|(k, _)| *k == key), "{key:?} must type, not act");
+        for key in [
+            Key::Space,
+            Key::Q,
+            Key::E,
+            Key::X,
+            Key::Y,
+            Key::M,
+            Key::W,
+            Key::A,
+            Key::S,
+            Key::D,
+        ] {
+            assert!(
+                !map.iter().any(|(k, _)| *k == key),
+                "{key:?} must type, not act"
+            );
         }
     }
 
@@ -537,39 +601,123 @@ mod tests {
         let mut held = HeldDirections::default();
         let mut out = Vec::new();
         // Standalone Guide emits on release.
-        held.update_sample(&client::LauncherPadSample { id: 1, buttons: BTN_GUIDE, ..Default::default() }, &mut out);
+        held.update_sample(
+            &client::LauncherPadSample {
+                id: 1,
+                buttons: BTN_GUIDE,
+                ..Default::default()
+            },
+            &mut out,
+        );
         assert!(out.is_empty());
-        held.update_sample(&client::LauncherPadSample { id: 1, buttons: 0, ..Default::default() }, &mut out);
+        held.update_sample(
+            &client::LauncherPadSample {
+                id: 1,
+                buttons: 0,
+                ..Default::default()
+            },
+            &mut out,
+        );
         assert_eq!(out, [Press::Guide]);
         out.clear();
 
         // Guide + A emits QuickAccess immediately and suppresses Guide on release.
-        held.update_sample(&client::LauncherPadSample { id: 1, buttons: BTN_GUIDE, ..Default::default() }, &mut out);
+        held.update_sample(
+            &client::LauncherPadSample {
+                id: 1,
+                buttons: BTN_GUIDE,
+                ..Default::default()
+            },
+            &mut out,
+        );
         assert!(out.is_empty());
-        held.update_sample(&client::LauncherPadSample { id: 1, buttons: BTN_GUIDE | BTN_A, ..Default::default() }, &mut out);
+        held.update_sample(
+            &client::LauncherPadSample {
+                id: 1,
+                buttons: BTN_GUIDE | BTN_A,
+                ..Default::default()
+            },
+            &mut out,
+        );
         assert_eq!(out, [Press::QuickAccess]);
         out.clear();
-        held.update_sample(&client::LauncherPadSample { id: 1, buttons: BTN_GUIDE, ..Default::default() }, &mut out);
+        held.update_sample(
+            &client::LauncherPadSample {
+                id: 1,
+                buttons: BTN_GUIDE,
+                ..Default::default()
+            },
+            &mut out,
+        );
         assert!(out.is_empty());
-        held.update_sample(&client::LauncherPadSample { id: 1, buttons: 0, ..Default::default() }, &mut out);
+        held.update_sample(
+            &client::LauncherPadSample {
+                id: 1,
+                buttons: 0,
+                ..Default::default()
+            },
+            &mut out,
+        );
         assert!(out.is_empty());
 
         // Guide + X emits ToggleOsk immediately and suppresses Guide on release.
-        held.update_sample(&client::LauncherPadSample { id: 1, buttons: BTN_GUIDE, ..Default::default() }, &mut out);
-        held.update_sample(&client::LauncherPadSample { id: 1, buttons: BTN_GUIDE | BTN_X, ..Default::default() }, &mut out);
+        held.update_sample(
+            &client::LauncherPadSample {
+                id: 1,
+                buttons: BTN_GUIDE,
+                ..Default::default()
+            },
+            &mut out,
+        );
+        held.update_sample(
+            &client::LauncherPadSample {
+                id: 1,
+                buttons: BTN_GUIDE | BTN_X,
+                ..Default::default()
+            },
+            &mut out,
+        );
         assert_eq!(out, [Press::ToggleOsk]);
         out.clear();
-        held.update_sample(&client::LauncherPadSample { id: 1, buttons: 0, ..Default::default() }, &mut out);
+        held.update_sample(
+            &client::LauncherPadSample {
+                id: 1,
+                buttons: 0,
+                ..Default::default()
+            },
+            &mut out,
+        );
         assert!(out.is_empty());
 
         // Dedicated Quick Access button (`misc`) emits QuickAccess on rising edge only.
-        held.update_sample(&client::LauncherPadSample { id: 1, misc: true, ..Default::default() }, &mut out);
-        held.update_sample(&client::LauncherPadSample { id: 1, misc: true, ..Default::default() }, &mut out);
+        held.update_sample(
+            &client::LauncherPadSample {
+                id: 1,
+                misc: true,
+                ..Default::default()
+            },
+            &mut out,
+        );
+        held.update_sample(
+            &client::LauncherPadSample {
+                id: 1,
+                misc: true,
+                ..Default::default()
+            },
+            &mut out,
+        );
         assert_eq!(out, [Press::QuickAccess]);
         out.clear();
 
         // L3 / R3 emit cleanly.
-        held.update_sample(&client::LauncherPadSample { id: 1, buttons: BTN_LSTICK | BTN_RSTICK, ..Default::default() }, &mut out);
+        held.update_sample(
+            &client::LauncherPadSample {
+                id: 1,
+                buttons: BTN_LSTICK | BTN_RSTICK,
+                ..Default::default()
+            },
+            &mut out,
+        );
         assert_eq!(out, [Press::L3, Press::R3]);
     }
 
@@ -578,22 +726,64 @@ mod tests {
         let mut held = HeldDirections::default();
         let mut out = Vec::new();
         let now = Instant::now();
-        held.update_sample(&client::LauncherPadSample { id: 1, ry: -0.8, ..Default::default() }, &mut out);
+        held.update_sample(
+            &client::LauncherPadSample {
+                id: 1,
+                ry: -0.8,
+                ..Default::default()
+            },
+            &mut out,
+        );
         assert_eq!(held.due_scroll(now), Some(1));
         assert_eq!(held.due_scroll(now + Duration::from_millis(20)), None);
         assert_eq!(held.due_scroll(now + SCROLL_REPEAT), Some(1));
-        held.update_sample(&client::LauncherPadSample { id: 1, ry: 0.0, ..Default::default() }, &mut out);
+        held.update_sample(
+            &client::LauncherPadSample {
+                id: 1,
+                ry: 0.0,
+                ..Default::default()
+            },
+            &mut out,
+        );
         assert_eq!(held.due_scroll(now + SCROLL_REPEAT * 2), None);
 
         out.clear();
-        held.update_sample(&client::LauncherPadSample { id: 1, lt: 0.50, ..Default::default() }, &mut out);
+        held.update_sample(
+            &client::LauncherPadSample {
+                id: 1,
+                lt: 0.50,
+                ..Default::default()
+            },
+            &mut out,
+        );
         assert_eq!(out, [Press::Lt]);
         out.clear();
-        held.update_sample(&client::LauncherPadSample { id: 1, lt: 0.9, ..Default::default() }, &mut out);
+        held.update_sample(
+            &client::LauncherPadSample {
+                id: 1,
+                lt: 0.9,
+                ..Default::default()
+            },
+            &mut out,
+        );
         assert!(out.is_empty());
-        held.update_sample(&client::LauncherPadSample { id: 1, lt: 0.1, ..Default::default() }, &mut out);
+        held.update_sample(
+            &client::LauncherPadSample {
+                id: 1,
+                lt: 0.1,
+                ..Default::default()
+            },
+            &mut out,
+        );
         assert!(out.is_empty());
-        held.update_sample(&client::LauncherPadSample { id: 1, lt: 0.50, ..Default::default() }, &mut out);
+        held.update_sample(
+            &client::LauncherPadSample {
+                id: 1,
+                lt: 0.50,
+                ..Default::default()
+            },
+            &mut out,
+        );
         assert_eq!(out, [Press::Lt]);
     }
 
@@ -611,6 +801,9 @@ fn button_hint_preference_round_trips_and_auto_is_default() {
     assert_eq!(ButtonHintMode::default(), ButtonHintMode::Auto);
     for mode in ButtonHintMode::ALL {
         let encoded = serde_json::to_string(&mode).unwrap();
-        assert_eq!(serde_json::from_str::<ButtonHintMode>(&encoded).unwrap(), mode);
+        assert_eq!(
+            serde_json::from_str::<ButtonHintMode>(&encoded).unwrap(),
+            mode
+        );
     }
 }

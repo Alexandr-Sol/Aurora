@@ -22,14 +22,16 @@ use std::fs::OpenOptions;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{ChildStdin, Command, Stdio};
-use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicPtr, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 static LOG_PATH: OnceLock<Option<String>> = OnceLock::new();
 
 fn trace_log(msg: std::fmt::Arguments<'_>) {
     let path = LOG_PATH.get_or_init(|| {
-        std::env::var("AURORA_HTML_SHIM_LOG").ok().filter(|s| !s.is_empty())
+        std::env::var("AURORA_HTML_SHIM_LOG")
+            .ok()
+            .filter(|s| !s.is_empty())
     });
     let Some(path) = path else { return };
     if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
@@ -115,10 +117,23 @@ struct HtmlFinishedRequest {
 
 enum QueuedCallback {
     ApiCallCompleted(SteamApiCallCompleted),
-    StartRequest { handle: u32, url: CString, is_redirect: bool },
-    UrlChanged { handle: u32, url: CString, is_redirect: bool },
-    FinishedRequest { handle: u32, url: CString },
-    CloseBrowser { handle: u32 },
+    StartRequest {
+        handle: u32,
+        url: CString,
+        is_redirect: bool,
+    },
+    UrlChanged {
+        handle: u32,
+        url: CString,
+        is_redirect: bool,
+    },
+    FinishedRequest {
+        handle: u32,
+        url: CString,
+    },
+    CloseBrowser {
+        handle: u32,
+    },
 }
 
 #[allow(dead_code)]
@@ -150,11 +165,12 @@ fn enqueue_browser_ready() -> u64 {
     let call = NEXT_CALL.fetch_add(1, Ordering::Relaxed);
     let handle = NEXT_HANDLE.fetch_add(1, Ordering::Relaxed).max(1);
     if let Ok(mut st) = STATE.lock() {
-        st.pending.push_back(QueuedCallback::ApiCallCompleted(SteamApiCallCompleted {
-            h_async_call: call,
-            i_callback: K_I_HTML_BROWSER_READY,
-            cub_param: 4,
-        }));
+        st.pending
+            .push_back(QueuedCallback::ApiCallCompleted(SteamApiCallCompleted {
+                h_async_call: call,
+                i_callback: K_I_HTML_BROWSER_READY,
+                cub_param: 4,
+            }));
         if st.completed.len() >= MAX_COMPLETED {
             st.completed.pop_front();
         }
@@ -174,7 +190,9 @@ static mut DELIVERING_API_CALL: SteamApiCallCompleted = SteamApiCallCompleted {
     i_callback: 0,
     cub_param: 0,
 };
-static mut DELIVERING_CLOSE: HtmlCloseBrowser = HtmlCloseBrowser { un_browser_handle: 0 };
+static mut DELIVERING_CLOSE: HtmlCloseBrowser = HtmlCloseBrowser {
+    un_browser_handle: 0,
+};
 static mut DELIVERING_START: HtmlStartRequest = HtmlStartRequest {
     un_browser_handle: 0,
     pch_url: std::ptr::null(),
@@ -216,7 +234,11 @@ fn pop_next_callback() -> Option<(i32, *mut u8, i32)> {
                 ))
             }
         }
-        QueuedCallback::StartRequest { handle, url, is_redirect } => {
+        QueuedCallback::StartRequest {
+            handle,
+            url,
+            is_redirect,
+        } => {
             let url_ptr = url.as_ptr();
             st.delivering = Some(DeliveringCallback { _url: Some(url) });
             unsafe {
@@ -234,7 +256,11 @@ fn pop_next_callback() -> Option<(i32, *mut u8, i32)> {
                 ))
             }
         }
-        QueuedCallback::UrlChanged { handle, url, is_redirect } => {
+        QueuedCallback::UrlChanged {
+            handle,
+            url,
+            is_redirect,
+        } => {
             let url_ptr = url.as_ptr();
             st.delivering = Some(DeliveringCallback { _url: Some(url) });
             unsafe {
@@ -272,7 +298,9 @@ fn pop_next_callback() -> Option<(i32, *mut u8, i32)> {
         QueuedCallback::CloseBrowser { handle } => {
             st.delivering = Some(DeliveringCallback { _url: None });
             unsafe {
-                DELIVERING_CLOSE = HtmlCloseBrowser { un_browser_handle: handle };
+                DELIVERING_CLOSE = HtmlCloseBrowser {
+                    un_browser_handle: handle,
+                };
                 Some((
                     K_I_HTML_CLOSE_BROWSER,
                     (&raw mut DELIVERING_CLOSE).cast::<u8>(),
@@ -284,7 +312,9 @@ fn pop_next_callback() -> Option<(i32, *mut u8, i32)> {
 }
 
 fn finish_delivering() -> bool {
-    let Ok(mut st) = STATE.lock() else { return false };
+    let Ok(mut st) = STATE.lock() else {
+        return false;
+    };
     st.delivering.take().is_some()
 }
 
@@ -295,7 +325,10 @@ fn take_api_call_result(call: u64) -> Option<u32> {
 }
 
 fn has_api_call_result(call: u64) -> bool {
-    STATE.lock().ok().is_some_and(|st| st.completed.iter().any(|(c, _)| *c == call))
+    STATE
+        .lock()
+        .ok()
+        .is_some_and(|st| st.completed.iter().any(|(c, _)| *c == call))
 }
 
 // ------------------------------------------------ On-demand webview helper
@@ -312,7 +345,10 @@ fn helpers() -> &'static Mutex<HashMap<u32, HelperProc>> {
 }
 
 fn find_helper_binary() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("AURORA_HTML_HELPER").filter(|s| !s.is_empty()).map(PathBuf::from) {
+    if let Some(p) = std::env::var_os("AURORA_HTML_HELPER")
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+    {
         if p.is_file() {
             return Some(p);
         }
@@ -329,7 +365,11 @@ fn find_helper_binary() -> Option<PathBuf> {
 
 fn spawn_helper_for(handle: u32, initial_size: (u32, u32)) -> Option<HelperProc> {
     let bin = find_helper_binary()?;
-    trace_log(format_args!("spawning helper {} for handle={}", bin.display(), handle));
+    trace_log(format_args!(
+        "spawning helper {} for handle={}",
+        bin.display(),
+        handle
+    ));
     let mut cmd = Command::new(&bin);
     cmd.arg("--title")
         .arg("Sign In")
@@ -392,7 +432,10 @@ fn spawn_helper_for(handle: u32, initial_size: (u32, u32)) -> Option<HelperProc>
         }
     });
 
-    Some(HelperProc { stdin, last_size: initial_size })
+    Some(HelperProc {
+        stdin,
+        last_size: initial_size,
+    })
 }
 
 fn helper_load_url(handle: u32, url: &str) {
@@ -400,7 +443,9 @@ fn helper_load_url(handle: u32, url: &str) {
     if clean.is_empty() {
         return;
     }
-    let Ok(mut map) = helpers().lock() else { return };
+    let Ok(mut map) = helpers().lock() else {
+        return;
+    };
     if !map.contains_key(&handle) {
         if let Some(proc) = spawn_helper_for(handle, (700, 720)) {
             map.insert(handle, proc);
@@ -416,7 +461,9 @@ fn helper_set_size(handle: u32, w: u32, h: u32) {
     if w == 0 || h == 0 {
         return;
     }
-    let Ok(mut map) = helpers().lock() else { return };
+    let Ok(mut map) = helpers().lock() else {
+        return;
+    };
     if let Some(proc) = map.get_mut(&handle) {
         if proc.last_size != (w, h) {
             proc.last_size = (w, h);
@@ -427,7 +474,9 @@ fn helper_set_size(handle: u32, w: u32, h: u32) {
 }
 
 fn helper_close(handle: u32) {
-    let Ok(mut map) = helpers().lock() else { return };
+    let Ok(mut map) = helpers().lock() else {
+        return;
+    };
     if let Some(mut proc) = map.remove(&handle) {
         let _ = writeln!(proc.stdin, "CLOSE");
         let _ = proc.stdin.flush();
@@ -435,7 +484,9 @@ fn helper_close(handle: u32) {
 }
 
 fn helper_close_all() {
-    let Ok(mut map) = helpers().lock() else { return };
+    let Ok(mut map) = helpers().lock() else {
+        return;
+    };
     for (_, mut proc) in map.drain() {
         let _ = writeln!(proc.stdin, "CLOSE");
         let _ = proc.stdin.flush();
@@ -455,7 +506,11 @@ extern "C" fn html_shutdown(_self: *mut c_void) -> u8 {
     1
 }
 
-extern "C" fn html_create_browser(_self: *mut c_void, ua: *const c_char, css: *const c_char) -> u64 {
+extern "C" fn html_create_browser(
+    _self: *mut c_void,
+    ua: *const c_char,
+    css: *const c_char,
+) -> u64 {
     let call = enqueue_browser_ready();
     trace_log(format_args!(
         "ISteamHTMLSurface::CreateBrowser(ua={:?}, css={:?}) -> {:#x}",
@@ -467,11 +522,19 @@ extern "C" fn html_create_browser(_self: *mut c_void, ua: *const c_char, css: *c
 }
 
 extern "C" fn html_remove_browser(_self: *mut c_void, handle: u32) {
-    trace_log(format_args!("ISteamHTMLSurface::RemoveBrowser(handle={})", handle));
+    trace_log(format_args!(
+        "ISteamHTMLSurface::RemoveBrowser(handle={})",
+        handle
+    ));
     helper_close(handle);
 }
 
-extern "C" fn html_load_url(_self: *mut c_void, handle: u32, url: *const c_char, post: *const c_char) {
+extern "C" fn html_load_url(
+    _self: *mut c_void,
+    handle: u32,
+    url: *const c_char,
+    post: *const c_char,
+) {
     let url_s = cstr_preview(url);
     trace_log(format_args!(
         "ISteamHTMLSurface::LoadURL(handle={}, url={:?}, post={:?})",
@@ -488,7 +551,12 @@ extern "C" fn html_set_size(_self: *mut c_void, handle: u32, w: u32, h: u32) {
     helper_set_size(handle, w, h);
 }
 
-extern "C" fn html_add_header(_self: *mut c_void, handle: u32, key: *const c_char, val: *const c_char) {
+extern "C" fn html_add_header(
+    _self: *mut c_void,
+    handle: u32,
+    key: *const c_char,
+    val: *const c_char,
+) {
     trace_log(format_args!(
         "ISteamHTMLSurface::AddHeader(handle={}, key={:?}, val={:?})",
         handle,
@@ -582,7 +650,9 @@ struct HtmlObject {
 }
 unsafe impl Sync for HtmlObject {}
 
-static HTML_OBJ: HtmlObject = HtmlObject { vptr: HTML_VTABLE.0.as_ptr() };
+static HTML_OBJ: HtmlObject = HtmlObject {
+    vptr: HTML_VTABLE.0.as_ptr(),
+};
 
 // ------------------------------------------------ ISteamClient wrapper
 
@@ -601,7 +671,11 @@ unsafe fn real_client(wrapper: *mut c_void) -> *mut c_void {
     if wrapper.is_null() {
         return std::ptr::null_mut();
     }
-    unsafe { (*(wrapper as *const ClientObject)).real.load(Ordering::Acquire) }
+    unsafe {
+        (*(wrapper as *const ClientObject))
+            .real
+            .load(Ordering::Acquire)
+    }
 }
 
 unsafe extern "C" fn my_get_generic(
@@ -613,7 +687,10 @@ unsafe extern "C" fn my_get_generic(
     if !ver.is_null() {
         if let Ok(s) = unsafe { CStr::from_ptr(ver) }.to_str() {
             if s.starts_with("STEAMHTMLSURFACE_INTERFACE_VERSION") {
-                trace_log(format_args!("GetISteamGenericInterface(ver={:?}) -> HTML_OBJ", s));
+                trace_log(format_args!(
+                    "GetISteamGenericInterface(ver={:?}) -> HTML_OBJ",
+                    s
+                ));
                 return &raw const HTML_OBJ as *mut c_void;
             }
         }
@@ -638,7 +715,10 @@ unsafe extern "C" fn my_get_html_surface<const SLOT: usize>(
     if !ver.is_null() {
         if let Ok(s) = unsafe { CStr::from_ptr(ver) }.to_str() {
             if s.starts_with("STEAMHTMLSURFACE_INTERFACE_VERSION") {
-                trace_log(format_args!("GetISteamHTMLSurface<{}>(ver={:?}) -> HTML_OBJ", SLOT, s));
+                trace_log(format_args!(
+                    "GetISteamHTMLSurface<{}>(ver={:?}) -> HTML_OBJ",
+                    SLOT, s
+                ));
                 return &raw const HTML_OBJ as *mut c_void;
             }
         }
@@ -668,7 +748,8 @@ macro_rules! client_thunk {
             if real.is_null() {
                 return 0;
             }
-            type Fn5 = unsafe extern "C" fn(*mut c_void, usize, usize, usize, usize, usize) -> usize;
+            type Fn5 =
+                unsafe extern "C" fn(*mut c_void, usize, usize, usize, usize, usize) -> usize;
             unsafe {
                 let vt = *(real as *const *const *const c_void);
                 let f: Fn5 = std::mem::transmute(*vt.add($slot));
@@ -794,13 +875,34 @@ static CLIENT_VT_HTML_27: ClientVtable = client_vtable_with_html_slot::<27>();
 // Per-version wrapper instances so requesting SteamClient017 (e.g. from lsteamclient.so)
 // and SteamClient020 (e.g. from the game's steam_api64.dll) in the same process never
 // overwrite each other's real interface pointer or vtable layout.
-static CLIENT_016: ClientObject = ClientObject { vptr: CLIENT_VT_HTML_30.0.as_ptr(), real: AtomicPtr::new(std::ptr::null_mut()) };
-static CLIENT_017: ClientObject = ClientObject { vptr: CLIENT_VT_HTML_30.0.as_ptr(), real: AtomicPtr::new(std::ptr::null_mut()) };
-static CLIENT_018: ClientObject = ClientObject { vptr: CLIENT_VT_HTML_31.0.as_ptr(), real: AtomicPtr::new(std::ptr::null_mut()) };
-static CLIENT_019: ClientObject = ClientObject { vptr: CLIENT_VT_HTML_31.0.as_ptr(), real: AtomicPtr::new(std::ptr::null_mut()) };
-static CLIENT_020: ClientObject = ClientObject { vptr: CLIENT_VT_HTML_31.0.as_ptr(), real: AtomicPtr::new(std::ptr::null_mut()) };
-static CLIENT_021: ClientObject = ClientObject { vptr: CLIENT_VT_HTML_29.0.as_ptr(), real: AtomicPtr::new(std::ptr::null_mut()) };
-static CLIENT_023: ClientObject = ClientObject { vptr: CLIENT_VT_HTML_27.0.as_ptr(), real: AtomicPtr::new(std::ptr::null_mut()) };
+static CLIENT_016: ClientObject = ClientObject {
+    vptr: CLIENT_VT_HTML_30.0.as_ptr(),
+    real: AtomicPtr::new(std::ptr::null_mut()),
+};
+static CLIENT_017: ClientObject = ClientObject {
+    vptr: CLIENT_VT_HTML_30.0.as_ptr(),
+    real: AtomicPtr::new(std::ptr::null_mut()),
+};
+static CLIENT_018: ClientObject = ClientObject {
+    vptr: CLIENT_VT_HTML_31.0.as_ptr(),
+    real: AtomicPtr::new(std::ptr::null_mut()),
+};
+static CLIENT_019: ClientObject = ClientObject {
+    vptr: CLIENT_VT_HTML_31.0.as_ptr(),
+    real: AtomicPtr::new(std::ptr::null_mut()),
+};
+static CLIENT_020: ClientObject = ClientObject {
+    vptr: CLIENT_VT_HTML_31.0.as_ptr(),
+    real: AtomicPtr::new(std::ptr::null_mut()),
+};
+static CLIENT_021: ClientObject = ClientObject {
+    vptr: CLIENT_VT_HTML_29.0.as_ptr(),
+    real: AtomicPtr::new(std::ptr::null_mut()),
+};
+static CLIENT_023: ClientObject = ClientObject {
+    vptr: CLIENT_VT_HTML_27.0.as_ptr(),
+    real: AtomicPtr::new(std::ptr::null_mut()),
+};
 
 fn client_wrapper_for_version(name: &str) -> Option<&'static ClientObject> {
     match name {
@@ -846,7 +948,10 @@ unsafe extern "C" fn my_create_interface(name: *const c_char, rc: *mut c_int) ->
     }
     if let Ok(s) = unsafe { CStr::from_ptr(name) }.to_str() {
         if let Some(wrapper) = client_wrapper_for_version(s) {
-            trace_log(format_args!("CreateInterface({:?}) -> wrapped (real={:?})", s, res));
+            trace_log(format_args!(
+                "CreateInterface({:?}) -> wrapped (real={:?})",
+                s, res
+            ));
             wrapper.real.store(res, Ordering::Release);
             return (wrapper as *const ClientObject).cast_mut().cast::<c_void>();
         }
@@ -857,7 +962,10 @@ unsafe extern "C" fn my_create_interface(name: *const c_char, rc: *mut c_int) ->
 unsafe extern "C" fn my_bget_callback(pipe: i32, msg: *mut CallbackMsg) -> u8 {
     if !msg.is_null() {
         if let Some((cb_id, ptr, len)) = pop_next_callback() {
-            trace_log(format_args!("Steam_BGetCallback(pipe={}) -> synthetic cb={} len={}", pipe, cb_id, len));
+            trace_log(format_args!(
+                "Steam_BGetCallback(pipe={}) -> synthetic cb={} len={}",
+                pipe, cb_id, len
+            ));
             unsafe {
                 (*msg).h_steam_user = 1;
                 (*msg).i_callback = cb_id;
@@ -898,10 +1006,17 @@ unsafe extern "C" fn my_get_api_call_result(
     if is_fake_call(call) {
         if expected == K_I_HTML_BROWSER_READY {
             if let Some(handle) = take_api_call_result(call) {
-                trace_log(format_args!("Steam_GetAPICallResult(call={:#x}, expected={}) -> handle={}", call, expected, handle));
+                trace_log(format_args!(
+                    "Steam_GetAPICallResult(call={:#x}, expected={}) -> handle={}",
+                    call, expected, handle
+                ));
                 if !buf.is_null() && cub >= 4 {
                     unsafe {
-                        std::ptr::copy_nonoverlapping(handle.to_le_bytes().as_ptr(), buf.cast::<u8>(), 4);
+                        std::ptr::copy_nonoverlapping(
+                            handle.to_le_bytes().as_ptr(),
+                            buf.cast::<u8>(),
+                            4,
+                        );
                     }
                 }
                 if !failed.is_null() {
@@ -910,7 +1025,10 @@ unsafe extern "C" fn my_get_api_call_result(
                 return 1;
             }
         }
-        trace_log(format_args!("Steam_GetAPICallResult(call={:#x}, expected={}) -> FAILED", call, expected));
+        trace_log(format_args!(
+            "Steam_GetAPICallResult(call={:#x}, expected={}) -> FAILED",
+            call, expected
+        ));
         if !failed.is_null() {
             unsafe { *failed = 1 };
         }
@@ -957,7 +1075,11 @@ mod interpose {
     }
 
     unsafe extern "C" {
-        fn dlvsym(handle: *mut c_void, symbol: *const c_char, version: *const c_char) -> *mut c_void;
+        fn dlvsym(
+            handle: *mut c_void,
+            symbol: *const c_char,
+            version: *const c_char,
+        ) -> *mut c_void;
         fn dladdr(addr: *const c_void, info: *mut DlInfo) -> c_int;
     }
 
@@ -968,7 +1090,8 @@ mod interpose {
             dli_sname: std::ptr::null(),
             dli_saddr: std::ptr::null_mut(),
         };
-        if unsafe { dladdr(html_init as *const c_void, &mut info) } == 0 || info.dli_fname.is_null() {
+        if unsafe { dladdr(html_init as *const c_void, &mut info) } == 0 || info.dli_fname.is_null()
+        {
             return None;
         }
         let path = unsafe { CStr::from_ptr(info.dli_fname) }.to_str().ok()?;
@@ -1006,14 +1129,21 @@ mod interpose {
                 }
             }
         }
-        if p.is_null() { None } else { Some(unsafe { std::mem::transmute(p) }) }
+        if p.is_null() {
+            None
+        } else {
+            Some(unsafe { std::mem::transmute(p) })
+        }
     }
 
     static GL_OVERLAY_FILTER: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
     type FilterSymFn = unsafe extern "C" fn(*const c_char, *mut c_void) -> *mut c_void;
 
     #[unsafe(no_mangle)]
-    pub unsafe extern "C" fn aurora_html_shim_filter_sym(symbol: *const c_char, res: *mut c_void) -> *mut c_void {
+    pub unsafe extern "C" fn aurora_html_shim_filter_sym(
+        symbol: *const c_char,
+        res: *mut c_void,
+    ) -> *mut c_void {
         if res.is_null() || symbol.is_null() {
             return res;
         }
@@ -1060,7 +1190,12 @@ mod interpose {
         }
         let mut gl_filter = GL_OVERLAY_FILTER.load(Ordering::Acquire);
         if gl_filter.is_null() {
-            gl_filter = unsafe { next(std::ptr::null_mut(), c"aurora_gl_overlay_filter_sym".as_ptr()) };
+            gl_filter = unsafe {
+                next(
+                    std::ptr::null_mut(),
+                    c"aurora_gl_overlay_filter_sym".as_ptr(),
+                )
+            };
             if !gl_filter.is_null() {
                 GL_OVERLAY_FILTER.store(gl_filter, Ordering::Release);
             }
@@ -1126,15 +1261,31 @@ mod tests {
         assert!(should_wrap_steamclient_version("SteamClient021"));
         assert!(!should_wrap_steamclient_version("SteamClient022"));
         assert!(should_wrap_steamclient_version("SteamClient023"));
-        assert!(!should_wrap_steamclient_version("CLIENTENGINE_INTERFACE_VERSION005"));
+        assert!(!should_wrap_steamclient_version(
+            "CLIENTENGINE_INTERFACE_VERSION005"
+        ));
     }
 
     #[test]
     fn per_version_html_surface_slots_and_isolated_real_pointers() {
-        unsafe extern "C" fn sentinel_30(_self: *mut c_void, _: usize, _: usize, _: usize, _: usize, _: usize) -> usize {
+        unsafe extern "C" fn sentinel_30(
+            _self: *mut c_void,
+            _: usize,
+            _: usize,
+            _: usize,
+            _: usize,
+            _: usize,
+        ) -> usize {
             0x3030
         }
-        unsafe extern "C" fn sentinel_31(_self: *mut c_void, _: usize, _: usize, _: usize, _: usize, _: usize) -> usize {
+        unsafe extern "C" fn sentinel_31(
+            _self: *mut c_void,
+            _: usize,
+            _: usize,
+            _: usize,
+            _: usize,
+            _: usize,
+        ) -> usize {
             0x3131
         }
         #[repr(C)]
@@ -1144,20 +1295,32 @@ mod tests {
 
         let mut fake_vt_17 = [std::ptr::null::<c_void>(); 44];
         fake_vt_17[31] = sentinel_31 as *const c_void;
-        let mut fake_17 = FakeClient { vptr: fake_vt_17.as_ptr() };
+        let mut fake_17 = FakeClient {
+            vptr: fake_vt_17.as_ptr(),
+        };
 
         let mut fake_vt_20 = [std::ptr::null::<c_void>(); 44];
         fake_vt_20[30] = sentinel_30 as *const c_void;
-        let mut fake_20 = FakeClient { vptr: fake_vt_20.as_ptr() };
+        let mut fake_20 = FakeClient {
+            vptr: fake_vt_20.as_ptr(),
+        };
 
         let w17 = client_wrapper_for_version("SteamClient017").unwrap();
         let w20 = client_wrapper_for_version("SteamClient020").unwrap();
-        w17.real.store((&raw mut fake_17).cast::<c_void>(), Ordering::Release);
-        w20.real.store((&raw mut fake_20).cast::<c_void>(), Ordering::Release);
+        w17.real
+            .store((&raw mut fake_17).cast::<c_void>(), Ordering::Release);
+        w20.real
+            .store((&raw mut fake_20).cast::<c_void>(), Ordering::Release);
 
         // Both real pointers stay distinct.
-        assert_eq!(w17.real.load(Ordering::Acquire), (&raw mut fake_17).cast::<c_void>());
-        assert_eq!(w20.real.load(Ordering::Acquire), (&raw mut fake_20).cast::<c_void>());
+        assert_eq!(
+            w17.real.load(Ordering::Acquire),
+            (&raw mut fake_17).cast::<c_void>()
+        );
+        assert_eq!(
+            w20.real.load(Ordering::Acquire),
+            (&raw mut fake_20).cast::<c_void>()
+        );
 
         let ver = c"STEAMHTMLSURFACE_INTERFACE_VERSION_005";
         let html_obj_ptr = &raw const HTML_OBJ as *mut c_void;
@@ -1167,8 +1330,14 @@ mod tests {
             let w17_ptr = (w17 as *const ClientObject).cast_mut().cast::<c_void>();
             let get_html_17: GetHtmlFn = std::mem::transmute(*w17.vptr.add(30));
             assert_eq!(get_html_17(w17_ptr, 1, 1, ver.as_ptr()), html_obj_ptr);
-            let fwd_31: unsafe extern "C" fn(*mut c_void, usize, usize, usize, usize, usize) -> usize =
-                std::mem::transmute(*w17.vptr.add(31));
+            let fwd_31: unsafe extern "C" fn(
+                *mut c_void,
+                usize,
+                usize,
+                usize,
+                usize,
+                usize,
+            ) -> usize = std::mem::transmute(*w17.vptr.add(31));
             assert_eq!(fwd_31(w17_ptr, 0, 0, 0, 0, 0), 0x3131);
         }
 
@@ -1177,8 +1346,14 @@ mod tests {
             let w20_ptr = (w20 as *const ClientObject).cast_mut().cast::<c_void>();
             let get_html_20: GetHtmlFn = std::mem::transmute(*w20.vptr.add(31));
             assert_eq!(get_html_20(w20_ptr, 1, 1, ver.as_ptr()), html_obj_ptr);
-            let fwd_30: unsafe extern "C" fn(*mut c_void, usize, usize, usize, usize, usize) -> usize =
-                std::mem::transmute(*w20.vptr.add(30));
+            let fwd_30: unsafe extern "C" fn(
+                *mut c_void,
+                usize,
+                usize,
+                usize,
+                usize,
+                usize,
+            ) -> usize = std::mem::transmute(*w20.vptr.add(30));
             assert_eq!(fwd_30(w20_ptr, 0, 0, 0, 0, 0), 0x3030);
         }
 
@@ -1211,6 +1386,9 @@ mod tests {
 
         assert_eq!(size_of::<HtmlFinishedRequest>(), 20);
         assert_eq!(std::mem::offset_of!(HtmlFinishedRequest, pch_url), 0x04);
-        assert_eq!(std::mem::offset_of!(HtmlFinishedRequest, pch_page_title), 0x0c);
+        assert_eq!(
+            std::mem::offset_of!(HtmlFinishedRequest, pch_page_title),
+            0x0c
+        );
     }
 }

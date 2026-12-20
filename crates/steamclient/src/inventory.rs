@@ -89,7 +89,12 @@ struct Inv {
     updates: HashMap<u64, Vec<(u64, String, Option<PropValue>)>>,
 }
 
-static I: LazyLock<Mutex<Inv>> = LazyLock::new(|| Mutex::new(Inv { next: 1, ..Default::default() }));
+static I: LazyLock<Mutex<Inv>> = LazyLock::new(|| {
+    Mutex::new(Inv {
+        next: 1,
+        ..Default::default()
+    })
+});
 
 /// Lock order: this first, then the global state.
 fn inv() -> MutexGuard<'static, Inv> {
@@ -107,19 +112,38 @@ fn start(out: *mut i32, op: InventoryOp) -> bool {
         let mut i = inv();
         let h = i.next;
         i.next += 1;
-        i.results.insert(h, Res { status: PENDING, items: Vec::new(), ticket: Vec::new(), owner: 0, time: 0 });
+        i.results.insert(
+            h,
+            Res {
+                status: PENDING,
+                items: Vec::new(),
+                ticket: Vec::new(),
+                owner: 0,
+                time: 0,
+            },
+        );
         h
     };
     put(out, h);
     std::thread::spawn(move || {
         let (status, items, ticket) = match crate::ipc::request(Request::Inventory(op)) {
-            Some(Reply::Inventory { eresult, items, ticket }) => (eresult, items, ticket),
+            Some(Reply::Inventory {
+                eresult,
+                items,
+                ticket,
+            }) => (eresult, items, ticket),
             _ => (FAIL, Vec::new(), Vec::new()),
         };
         crate::log!("inventory: result {h}: {status}, {} item(s)", items.len());
         let owner = me();
         if let Some(r) = inv().results.get_mut(&h) {
-            *r = Res { status, items, ticket, owner, time: now() };
+            *r = Res {
+                status,
+                items,
+                ticket,
+                owner,
+                time: now(),
+            };
         }
         let mut b = Bytes::new(8);
         b.i32(0, h).i32(4, status);
@@ -140,7 +164,16 @@ fn ready(out: *mut i32, status: i32) -> bool {
         let mut i = inv();
         let h = i.next;
         i.next += 1;
-        i.results.insert(h, Res { status, items: Vec::new(), ticket: Vec::new(), owner: 0, time: now() });
+        i.results.insert(
+            h,
+            Res {
+                status,
+                items: Vec::new(),
+                ticket: Vec::new(),
+                owner: 0,
+                time: now(),
+            },
+        );
         h
     };
     put(out, h);
@@ -157,7 +190,9 @@ extern "C" fn status(_t: This, h: i32) -> i32 {
 /// SteamItemDetails_t: id, definition, quantity, flags (16 bytes).
 extern "C" fn result_items(_t: This, h: i32, out: *mut u8, size: *mut u32) -> bool {
     let i = inv();
-    let Some(r) = i.results.get(&h).filter(|r| r.status == OK) else { return false };
+    let Some(r) = i.results.get(&h).filter(|r| r.status == OK) else {
+        return false;
+    };
     if size.is_null() {
         return false;
     }
@@ -172,7 +207,9 @@ extern "C" fn result_items(_t: This, h: i32, out: *mut u8, size: *mut u32) -> bo
     }
     for (k, it) in r.items.iter().enumerate() {
         let mut b = Bytes::new(16);
-        b.u64(0, it.id).i32(8, it.def).u32(12, it.quantity as u32 | (it.flags as u32) << 16);
+        b.u64(0, it.id)
+            .i32(8, it.def)
+            .u32(12, it.quantity as u32 | (it.flags as u32) << 16);
         unsafe { std::ptr::copy_nonoverlapping(b.0.as_ptr(), out.add(k * 16), 16) };
     }
     put(size, r.items.len() as u32);
@@ -198,16 +235,34 @@ fn string_out(s: &str, buf: *mut c_char, size: *mut u32) -> bool {
 
 fn property(props: &[(String, String)], name: *const c_char) -> Option<String> {
     if name.is_null() {
-        return Some(props.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>().join(","));
+        return Some(
+            props
+                .iter()
+                .map(|(k, _)| k.as_str())
+                .collect::<Vec<_>>()
+                .join(","),
+        );
     }
     let name = unsafe { text(name) };
-    props.iter().find(|(k, _)| *k == name).map(|(_, v)| v.clone())
+    props
+        .iter()
+        .find(|(k, _)| *k == name)
+        .map(|(_, v)| v.clone())
 }
 
-extern "C" fn result_property(_t: This, h: i32, index: u32, name: *const c_char, buf: *mut c_char, size: *mut u32) -> bool {
+extern "C" fn result_property(
+    _t: This,
+    h: i32,
+    index: u32,
+    name: *const c_char,
+    buf: *mut c_char,
+    size: *mut u32,
+) -> bool {
     let Some(value) = ({
         let i = inv();
-        let Some(it) = i.results.get(&h).and_then(|r| r.items.get(index as usize)) else { return false };
+        let Some(it) = i.results.get(&h).and_then(|r| r.items.get(index as usize)) else {
+            return false;
+        };
         property(&it.props, name)
     }) else {
         return false;
@@ -233,14 +288,19 @@ extern "C" fn all_items(_t: This, out: *mut i32) -> bool {
 }
 
 extern "C" fn items_by_id(_t: This, out: *mut i32, ids: *const u64, n: u32) -> bool {
-    let ids = (0..n as usize).filter(|_| !ids.is_null()).map(|k| unsafe { ids.add(k).read_unaligned() }).collect();
+    let ids = (0..n as usize)
+        .filter(|_| !ids.is_null())
+        .map(|k| unsafe { ids.add(k).read_unaligned() })
+        .collect();
     start(out, InventoryOp::ByIds(ids))
 }
 
 /// Steam's signed blob for this result (what the service returned).
 extern "C" fn serialize(_t: This, h: i32, buf: *mut u8, size: *mut u32) -> bool {
     let i = inv();
-    let Some(r) = i.results.get(&h).filter(|r| r.status == OK) else { return false };
+    let Some(r) = i.results.get(&h).filter(|r| r.status == OK) else {
+        return false;
+    };
     if size.is_null() {
         return false;
     }
@@ -258,7 +318,13 @@ extern "C" fn serialize(_t: This, h: i32, buf: *mut u8, size: *mut u32) -> bool 
     true
 }
 
-extern "C" fn deserialize(_t: This, out: *mut i32, _buf: *const u8, _size: u32, _reserved: bool) -> bool {
+extern "C" fn deserialize(
+    _t: This,
+    out: *mut i32,
+    _buf: *const u8,
+    _size: u32,
+    _reserved: bool,
+) -> bool {
     crate::log!("inventory: can't verify another player's items");
     ready(out, FAIL)
 }
@@ -267,7 +333,18 @@ fn pairs<A: Copy, B: Copy>(a: *const A, b: *const B, n: u32, default: B) -> Vec<
     if a.is_null() {
         return Vec::new();
     }
-    (0..n as usize).map(|k| unsafe { (a.add(k).read_unaligned(), if b.is_null() { default } else { b.add(k).read_unaligned() }) }).collect()
+    (0..n as usize)
+        .map(|k| unsafe {
+            (
+                a.add(k).read_unaligned(),
+                if b.is_null() {
+                    default
+                } else {
+                    b.add(k).read_unaligned()
+                },
+            )
+        })
+        .collect()
 }
 
 extern "C" fn generate(_t: This, out: *mut i32, defs: *const i32, qty: *const u32, n: u32) -> bool {
@@ -283,7 +360,10 @@ extern "C" fn add_promo(_t: This, out: *mut i32, def: i32) -> bool {
 }
 
 extern "C" fn add_promos(_t: This, out: *mut i32, defs: *const i32, n: u32) -> bool {
-    let defs = pairs(defs, std::ptr::null::<u8>(), n, 0).into_iter().map(|(d, _)| d).collect();
+    let defs = pairs(defs, std::ptr::null::<u8>(), n, 0)
+        .into_iter()
+        .map(|(d, _)| d)
+        .collect();
     start(out, InventoryOp::Promo(defs))
 }
 
@@ -292,17 +372,39 @@ extern "C" fn consume(_t: This, out: *mut i32, item: u64, quantity: u32) -> bool
 }
 
 #[allow(clippy::too_many_arguments)]
-extern "C" fn exchange(_t: This, out: *mut i32, gen_defs: *const i32, _gen_qty: *const u32, gen_n: u32, destroy: *const u64, destroy_qty: *const u32, destroy_n: u32) -> bool {
+extern "C" fn exchange(
+    _t: This,
+    out: *mut i32,
+    gen_defs: *const i32,
+    _gen_qty: *const u32,
+    gen_n: u32,
+    destroy: *const u64,
+    destroy_qty: *const u32,
+    destroy_n: u32,
+) -> bool {
     // Steam makes exactly one item per exchange.
     if gen_defs.is_null() || gen_n != 1 {
         return false;
     }
     let generate = unsafe { gen_defs.read_unaligned() };
-    start(out, InventoryOp::Exchange { generate, destroy: pairs(destroy, destroy_qty, destroy_n, 1) })
+    start(
+        out,
+        InventoryOp::Exchange {
+            generate,
+            destroy: pairs(destroy, destroy_qty, destroy_n, 1),
+        },
+    )
 }
 
 extern "C" fn transfer(_t: This, out: *mut i32, source: u64, quantity: u32, dest: u64) -> bool {
-    start(out, InventoryOp::Transfer { source, quantity, dest })
+    start(
+        out,
+        InventoryOp::Transfer {
+            source,
+            quantity,
+            dest,
+        },
+    )
 }
 
 extern "C" fn drop(_t: This, out: *mut i32, def: i32) -> bool {
@@ -347,7 +449,9 @@ extern "C" fn load_defs(_t: This) -> bool {
 extern "C" fn def_ids(_t: This, out: *mut i32, size: *mut u32) -> bool {
     load_defs_once(false);
     let i = inv();
-    let Some(defs) = i.defs.as_ref() else { return false };
+    let Some(defs) = i.defs.as_ref() else {
+        return false;
+    };
     if size.is_null() {
         return false;
     }
@@ -363,11 +467,24 @@ extern "C" fn def_ids(_t: This, out: *mut i32, size: *mut u32) -> bool {
     cap >= defs.len()
 }
 
-extern "C" fn def_property(_t: This, def: i32, name: *const c_char, buf: *mut c_char, size: *mut u32) -> bool {
+extern "C" fn def_property(
+    _t: This,
+    def: i32,
+    name: *const c_char,
+    buf: *mut c_char,
+    size: *mut u32,
+) -> bool {
     load_defs_once(false);
     let Some(value) = ({
         let i = inv();
-        let Some(props) = i.defs.as_ref().and_then(|d| d.iter().find(|(id, _)| *id == def)).map(|(_, p)| p.clone()) else { return false };
+        let Some(props) = i
+            .defs
+            .as_ref()
+            .and_then(|d| d.iter().find(|(id, _)| *id == def))
+            .map(|(_, p)| p.clone())
+        else {
+            return false;
+        };
         property(&props, name)
     }) else {
         return false;
@@ -452,7 +569,13 @@ extern "C" fn remove_property(_t: This, h: u64, item: u64, name: *const c_char) 
     change(h, item, name, None)
 }
 
-extern "C" fn set_string(_t: This, h: u64, item: u64, name: *const c_char, value: *const c_char) -> bool {
+extern "C" fn set_string(
+    _t: This,
+    h: u64,
+    item: u64,
+    name: *const c_char,
+    value: *const c_char,
+) -> bool {
     let v = unsafe { text(value) };
     change(h, item, name, Some(PropValue::Str(v)))
 }
@@ -470,7 +593,9 @@ extern "C" fn set_float(_t: This, h: u64, item: u64, name: *const c_char, value:
 }
 
 extern "C" fn submit_update(_t: This, h: u64, out: *mut i32) -> bool {
-    let Some(list) = inv().updates.remove(&h) else { return false };
+    let Some(list) = inv().updates.remove(&h) else {
+        return false;
+    };
     start(out, InventoryOp::Modify(list))
 }
 
@@ -485,28 +610,77 @@ mod tests {
             h,
             Res {
                 status: OK,
-                items: vec![InvItem { id: 9, def: 100, quantity: 2, flags: 1, props: vec![("origin".into(), "playtime".into()), ("itemdefid".into(), "100".into())] }],
+                items: vec![InvItem {
+                    id: 9,
+                    def: 100,
+                    quantity: 2,
+                    flags: 1,
+                    props: vec![
+                        ("origin".into(), "playtime".into()),
+                        ("itemdefid".into(), "100".into()),
+                    ],
+                }],
                 ticket: vec![1, 2, 3],
                 owner: 5,
                 time: 1,
             },
         );
         let mut n = 0u32;
-        assert!(result_items(std::ptr::null_mut(), h, std::ptr::null_mut(), &mut n));
+        assert!(result_items(
+            std::ptr::null_mut(),
+            h,
+            std::ptr::null_mut(),
+            &mut n
+        ));
         assert_eq!(n, 1);
         let mut out = [0u8; 16];
-        assert!(result_items(std::ptr::null_mut(), h, out.as_mut_ptr(), &mut n));
+        assert!(result_items(
+            std::ptr::null_mut(),
+            h,
+            out.as_mut_ptr(),
+            &mut n
+        ));
         assert_eq!(u64::from_le_bytes(out[0..8].try_into().unwrap()), 9);
         assert_eq!(i32::from_le_bytes(out[8..12].try_into().unwrap()), 100);
-        assert_eq!((u16::from_le_bytes(out[12..14].try_into().unwrap()), u16::from_le_bytes(out[14..16].try_into().unwrap())), (2, 1));
+        assert_eq!(
+            (
+                u16::from_le_bytes(out[12..14].try_into().unwrap()),
+                u16::from_le_bytes(out[14..16].try_into().unwrap())
+            ),
+            (2, 1)
+        );
         let mut size = 0u32;
-        assert!(result_property(std::ptr::null_mut(), h, 0, std::ptr::null(), std::ptr::null_mut(), &mut size));
+        assert!(result_property(
+            std::ptr::null_mut(),
+            h,
+            0,
+            std::ptr::null(),
+            std::ptr::null_mut(),
+            &mut size
+        ));
         let mut buf = vec![0 as c_char; size as usize];
-        assert!(result_property(std::ptr::null_mut(), h, 0, std::ptr::null(), buf.as_mut_ptr(), &mut size));
-        assert_eq!(unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) }.to_str().unwrap(), "origin,itemdefid");
+        assert!(result_property(
+            std::ptr::null_mut(),
+            h,
+            0,
+            std::ptr::null(),
+            buf.as_mut_ptr(),
+            &mut size
+        ));
+        assert_eq!(
+            unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) }
+                .to_str()
+                .unwrap(),
+            "origin,itemdefid"
+        );
         assert!(check_owner(std::ptr::null_mut(), h, 5));
         let mut s = 0u32;
-        assert!(serialize(std::ptr::null_mut(), h, std::ptr::null_mut(), &mut s));
+        assert!(serialize(
+            std::ptr::null_mut(),
+            h,
+            std::ptr::null_mut(),
+            &mut s
+        ));
         assert_eq!(s, 3);
         destroy(std::ptr::null_mut(), h);
         assert_eq!(status(std::ptr::null_mut(), h), FAIL);

@@ -45,7 +45,13 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn new(conn: Conn, main: &egui::Context, rt: &tokio::runtime::Runtime, theme: &ui::Theme, fonts: Option<&ui::CustomFonts>) -> Self {
+    pub fn new(
+        conn: Conn,
+        main: &egui::Context,
+        rt: &tokio::runtime::Runtime,
+        theme: &ui::Theme,
+        fonts: Option<&ui::CustomFonts>,
+    ) -> Self {
         let ctx = egui::Context::default();
         egui_extras::install_image_loaders(&ctx);
         ui::install_fonts_for_theme(&ctx, false, theme.weight_preset, fonts);
@@ -84,7 +90,12 @@ impl Session {
     }
 
     pub fn send_config(&self, overlay_mods: u8, overlay_vk: u32, shot_mods: u8, shot_vk: u32) {
-        self.conn.send(&ToGame::Config { overlay_mods, overlay_vk, shot_mods, shot_vk });
+        self.conn.send(&ToGame::Config {
+            overlay_mods,
+            overlay_vk,
+            shot_mods,
+            shot_vk,
+        });
     }
 
     pub fn take_screenshot(&self) {
@@ -93,7 +104,13 @@ impl Session {
 
     /// Read what the game sent. Returns events and whether the game is still alive.
     pub fn poll(&mut self) -> PollResult {
-        let mut res = PollResult { alive: true, opened: None, fps: None, screenshot_saved: None, screenshot_rgb: None };
+        let mut res = PollResult {
+            alive: true,
+            opened: None,
+            fps: None,
+            screenshot_saved: None,
+            screenshot_rgb: None,
+        };
         loop {
             match self.conn.from_game.try_recv() {
                 Ok(FromGame::Opened(open)) => {
@@ -121,7 +138,9 @@ impl Session {
                     self.wake_now();
                 }
                 Ok(FromGame::ScreenshotStart { width, height }) => {
-                    let expected = (width as usize).checked_mul(height as usize).and_then(|px| px.checked_mul(3));
+                    let expected = (width as usize)
+                        .checked_mul(height as usize)
+                        .and_then(|px| px.checked_mul(3));
                     if let Some(cap) = expected.filter(|&c| c > 0 && c <= MAX_SCREENSHOT_BYTES) {
                         self.shot_buf = Some((width, height, Vec::with_capacity(cap)));
                     } else {
@@ -215,7 +234,12 @@ impl Session {
                         _ => PointerButton::Extra2,
                     };
                     self.events.push(Event::PointerMoved(pos(x, y)));
-                    self.events.push(Event::PointerButton { pos: pos(x, y), button, pressed: down, modifiers: m });
+                    self.events.push(Event::PointerButton {
+                        pos: pos(x, y),
+                        button,
+                        pressed: down,
+                        modifiers: m,
+                    });
                 }
                 Input::Wheel { x, y } => self.events.push(Event::MouseWheel {
                     unit: egui::MouseWheelUnit::Line,
@@ -235,7 +259,13 @@ impl Session {
                         }
                     }
                     if let Some(key) = key_from_vk(vk) {
-                        self.events.push(Event::Key { key, physical_key: None, pressed: down, repeat, modifiers: m });
+                        self.events.push(Event::Key {
+                            key,
+                            physical_key: None,
+                            pressed: down,
+                            repeat,
+                            modifiers: m,
+                        });
                     }
                 }
                 Input::Text(t) => self.events.push(Event::Text(t)),
@@ -248,7 +278,9 @@ impl Session {
     /// Whether the UI should run now; if not yet, asks the main window to
     /// come back in time.
     fn due(&self, main: &egui::Context) -> bool {
-        let Some(at) = *self.wake_at.lock().unwrap() else { return false };
+        let Some(at) = *self.wake_at.lock().unwrap() else {
+            return false;
+        };
         let now = Instant::now();
         // Cap in-game overlay UI updates to ~166 FPS.
         let earliest = self.last_run.map(|t| t + MIN_FRAME_INTERVAL).unwrap_or(now);
@@ -265,7 +297,13 @@ impl Session {
     pub fn run(&mut self, main: &egui::Context, draw: bool, ui: impl FnMut(&mut egui::Ui)) {
         if !draw {
             if !self.sent_empty {
-                self.conn.send(&ToGame::Frame { pixels_per_point: self.pixels_per_point, cursor: wire::cursor::ARROW, set: vec![], free: vec![], meshes: vec![] });
+                self.conn.send(&ToGame::Frame {
+                    pixels_per_point: self.pixels_per_point,
+                    cursor: wire::cursor::ARROW,
+                    set: vec![],
+                    free: vec![],
+                    meshes: vec![],
+                });
                 self.sent_empty = true;
             }
             self.events.clear();
@@ -353,12 +391,23 @@ impl Session {
                         vertices.extend_from_slice(&v.color.to_array());
                     }
                     let c = p.clip_rect;
-                    Some(wire::Mesh { clip: [c.min.x, c.min.y, c.max.x, c.max.y], texture: tex_id(m.texture_id), vertices, indices: m.indices })
+                    Some(wire::Mesh {
+                        clip: [c.min.x, c.min.y, c.max.x, c.max.y],
+                        texture: tex_id(m.texture_id),
+                        vertices,
+                        indices: m.indices,
+                    })
                 }
                 _ => None,
             })
             .collect();
-        self.conn.send(&ToGame::Frame { pixels_per_point: out.pixels_per_point, cursor, set, free, meshes });
+        self.conn.send(&ToGame::Frame {
+            pixels_per_point: out.pixels_per_point,
+            cursor,
+            set,
+            free,
+            meshes,
+        });
     }
 }
 

@@ -68,7 +68,10 @@ pub enum Error {
     #[error("option '{key}' not found on theme '{theme_id}'")]
     OptionNotFound { theme_id: String, key: String },
     #[error("invalid option value '{value}' (expected {expected})")]
-    InvalidOptionValue { expected: &'static str, value: String },
+    InvalidOptionValue {
+        expected: &'static str,
+        value: String,
+    },
 }
 
 /// A discovered, valid theme package on disk.
@@ -197,7 +200,8 @@ impl ThemeManager {
             {
                 Ok(manifest) => {
                     let layout_rel = manifest.layout_file.as_deref().unwrap_or("layout.toml");
-                    let has_layout_file = safe_rel_path(&path, layout_rel).is_some_and(|p| p.is_file());
+                    let has_layout_file =
+                        safe_rel_path(&path, layout_rel).is_some_and(|p| p.is_file());
                     let has_inline_layout = manifest.layout.as_ref().is_some_and(|l| !l.is_empty());
                     let has_script = path.join("theme.rhai").is_file();
                     self.installed.push(InstalledTheme {
@@ -260,18 +264,32 @@ impl ThemeManager {
     }
 
     pub fn uses_native_appearance(&self) -> bool {
-        self.active_manifest().is_some_and(|manifest| manifest.native.is_some())
+        self.active_manifest()
+            .is_some_and(|manifest| manifest.native.is_some())
     }
 
     /// Update palette tokens from cached manifest/options only. Assets and file
     /// reload timestamps stay untouched; desktop changes never read packages.
     pub fn set_native_appearance(&mut self, appearance: native::NativeAppearance) -> bool {
-        if self.native_appearance == appearance { return false; }
+        if self.native_appearance == appearance {
+            return false;
+        }
         self.native_appearance = appearance;
-        let Some(manifest) = self.active_manifest().filter(|manifest| manifest.native.is_some()) else { return false; };
-        let theme = manifest.resolve_tokens_with_native(&self.active_option_values, appearance).theme;
-        let Some(resolved) = self.resolved.as_mut() else { return false; };
-        if resolved.theme == theme { return false; }
+        let Some(manifest) = self
+            .active_manifest()
+            .filter(|manifest| manifest.native.is_some())
+        else {
+            return false;
+        };
+        let theme = manifest
+            .resolve_tokens_with_native(&self.active_option_values, appearance)
+            .theme;
+        let Some(resolved) = self.resolved.as_mut() else {
+            return false;
+        };
+        if resolved.theme == theme {
+            return false;
+        }
         resolved.theme = theme;
         true
     }
@@ -387,24 +405,25 @@ impl ThemeManager {
             .clone();
 
         let user_options = self.load_option_values(theme_id);
-        let parts = installed.manifest.resolve_tokens_with_native(&user_options, self.native_appearance);
+        let parts = installed
+            .manifest
+            .resolve_tokens_with_native(&user_options, self.native_appearance);
 
         // Load declarative LayoutTree:
         // 1. Explicit `layout_file` (from manifest or option override), else
         // 2. `layout.toml` in theme folder if present, else
         // 3. inline `[layout]` in `theme.toml`, else empty `LayoutTree::default()`.
         let layout_rel = parts.layout_file.as_deref().unwrap_or("layout.toml");
-        let layout = if let Some(path) =
-            safe_rel_path(&installed.dir, layout_rel).filter(|p| p.is_file())
-        {
-            let src = read_bounded_text(&path, tree::MAX_LAYOUT_TOML_BYTES as u64)?;
-            LayoutTree::parse(&src).map_err(Error::InvalidLayout)?
-        } else if let Some(mut inline) = installed.manifest.layout.clone() {
-            inline.validate().map_err(Error::InvalidLayout)?;
-            inline
-        } else {
-            LayoutTree::default()
-        };
+        let layout =
+            if let Some(path) = safe_rel_path(&installed.dir, layout_rel).filter(|p| p.is_file()) {
+                let src = read_bounded_text(&path, tree::MAX_LAYOUT_TOML_BYTES as u64)?;
+                LayoutTree::parse(&src).map_err(Error::InvalidLayout)?
+            } else if let Some(mut inline) = installed.manifest.layout.clone() {
+                inline.validate().map_err(Error::InvalidLayout)?;
+                inline
+            } else {
+                LayoutTree::default()
+            };
 
         let custom_fonts = load_custom_fonts(&installed.dir, &installed.manifest.fonts);
         let background_path = parts
@@ -488,7 +507,12 @@ pub(crate) fn open_regular_no_symlinks(path: &Path) -> Result<fs::File, Error> {
             return Err(Error::UnsafePath(path.display().to_string()));
         }
         let start = if is_abs { c"/" } else { c"." };
-        let fd = unsafe { libc::open(start.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC) };
+        let fd = unsafe {
+            libc::open(
+                start.as_ptr(),
+                libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC,
+            )
+        };
         if fd < 0 {
             return Err(Error::Io(std::io::Error::last_os_error()));
         }
@@ -497,7 +521,8 @@ pub(crate) fn open_regular_no_symlinks(path: &Path) -> Result<fs::File, Error> {
             let is_last = idx + 1 == comps.len();
             let cseg = match comp {
                 Component::ParentDir => CString::new("..").unwrap(),
-                Component::Normal(s) => CString::new(s.as_bytes()).map_err(|_| Error::UnsafePath(path.display().to_string()))?,
+                Component::Normal(s) => CString::new(s.as_bytes())
+                    .map_err(|_| Error::UnsafePath(path.display().to_string()))?,
                 _ => continue,
             };
             let flags = if is_last {
@@ -566,7 +591,8 @@ pub(crate) fn read_bounded_bytes(path: &Path, max_bytes: u64) -> Result<Vec<u8>,
         )));
     }
     let mut buf = Vec::new();
-    file.take(max_bytes.saturating_add(1)).read_to_end(&mut buf)?;
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)?;
     if buf.len() as u64 > max_bytes {
         return Err(Error::PackageLimit(format!(
             "file '{}' exceeds maximum size of {max_bytes} bytes",
@@ -578,7 +604,8 @@ pub(crate) fn read_bounded_bytes(path: &Path, max_bytes: u64) -> Result<Vec<u8>,
 
 pub(crate) fn read_bounded_text(path: &Path, max_bytes: u64) -> Result<String, Error> {
     let bytes = read_bounded_bytes(path, max_bytes)?;
-    String::from_utf8(bytes).map_err(|e| Error::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)))
+    String::from_utf8(bytes)
+        .map_err(|e| Error::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)))
 }
 
 fn load_custom_fonts(dir: &Path, cfg: &FontsConfig) -> Option<ui::CustomFonts> {
@@ -593,7 +620,12 @@ fn load_custom_fonts(dir: &Path, cfg: &FontsConfig) -> Option<ui::CustomFonts> {
     if regular.is_none() && bold.is_none() && mono.is_none() && icons.is_none() {
         None
     } else {
-        Some(ui::CustomFonts { regular, bold, mono, icons })
+        Some(ui::CustomFonts {
+            regular,
+            bold,
+            mono,
+            icons,
+        })
     }
 }
 
@@ -639,8 +671,15 @@ mod tests {
     #[test]
     fn native_package_options_keep_manual_and_system_preferences_independent() {
         use native::NativeAppearance;
-        let manifest = ThemeManifest::parse(include_str!("../../../docs/examples/adwaita/theme.toml")).unwrap();
-        let desktop = NativeAppearance { dark: Some(false), accent: Some(Color32::from_rgb(0x91, 0x41, 0xac)), high_contrast: false, ..Default::default() };
+        let manifest =
+            ThemeManifest::parse(include_str!("../../../docs/examples/adwaita/theme.toml"))
+                .unwrap();
+        let desktop = NativeAppearance {
+            dark: Some(false),
+            accent: Some(Color32::from_rgb(0x91, 0x41, 0xac)),
+            high_contrast: false,
+            ..Default::default()
+        };
         let mut options = BTreeMap::new();
         let system = manifest.resolve_tokens_with_native(&options, desktop);
         assert!(!system.theme.dark);
@@ -648,12 +687,18 @@ mod tests {
         options.insert("appearance".into(), OptionValue::Text("dark".into()));
         let manual_dark = manifest.resolve_tokens_with_native(&options, desktop);
         assert!(manual_dark.theme.dark);
-        assert_eq!(manual_dark.theme.accent, Color32::from_rgb(0x91, 0x41, 0xac));
+        assert_eq!(
+            manual_dark.theme.accent,
+            Color32::from_rgb(0x91, 0x41, 0xac)
+        );
         options.insert("accent".into(), OptionValue::Text("yellow".into()));
         options.insert("appearance".into(), OptionValue::Text("system".into()));
         let manual_accent = manifest.resolve_tokens_with_native(&options, desktop);
         assert!(!manual_accent.theme.dark);
-        assert_eq!(manual_accent.theme.accent, Color32::from_rgb(0xc8, 0x88, 0x00));
+        assert_eq!(
+            manual_accent.theme.accent,
+            Color32::from_rgb(0xc8, 0x88, 0x00)
+        );
         assert_eq!(manual_accent.theme.on_accent, Color32::WHITE);
     }
 
@@ -664,12 +709,34 @@ mod tests {
         assert!(!fallback.theme.dark);
         assert_eq!(fallback.theme.accent, Color32::from_rgb(0x35, 0x84, 0xe4));
         assert_eq!(fallback.theme.bg, Color32::from_rgb(0x12, 0x34, 0x56));
-        let contrast = manifest.resolve_tokens_with_native(&BTreeMap::new(), native::NativeAppearance { dark: Some(false), high_contrast: true, ..Default::default() });
+        let contrast = manifest.resolve_tokens_with_native(
+            &BTreeMap::new(),
+            native::NativeAppearance {
+                dark: Some(false),
+                high_contrast: true,
+                ..Default::default()
+            },
+        );
         assert_eq!(contrast.theme.text_dim, Color32::BLACK);
         assert_eq!(contrast.theme.border, Color32::BLACK);
         assert_eq!(contrast.theme.bg, Color32::from_rgb(0x12, 0x34, 0x56));
-        let legacy = ThemeManifest::parse("[meta]\nid = 'legacy-test'\nname = 'Legacy test'\n[theme]\naccent = '#abcdef'\n").unwrap();
-        assert_eq!(legacy.resolve_tokens(&BTreeMap::new()).theme, legacy.resolve_tokens_with_native(&BTreeMap::new(), native::NativeAppearance { dark: Some(false), high_contrast: true, ..Default::default() }).theme);
+        let legacy = ThemeManifest::parse(
+            "[meta]\nid = 'legacy-test'\nname = 'Legacy test'\n[theme]\naccent = '#abcdef'\n",
+        )
+        .unwrap();
+        assert_eq!(
+            legacy.resolve_tokens(&BTreeMap::new()).theme,
+            legacy
+                .resolve_tokens_with_native(
+                    &BTreeMap::new(),
+                    native::NativeAppearance {
+                        dark: Some(false),
+                        high_contrast: true,
+                        ..Default::default()
+                    }
+                )
+                .theme
+        );
     }
 
     #[test]
@@ -681,21 +748,61 @@ mod tests {
         let mut manager = ThemeManager::new(installed, root.join("options"));
         manager.scan();
         assert!(!manager.uses_native_appearance());
-        assert!(!manager.set_native_appearance(native::NativeAppearance { dark: Some(false), ..Default::default() }));
+        assert!(!manager.set_native_appearance(native::NativeAppearance {
+            dark: Some(false),
+            ..Default::default()
+        }));
         manager.activate(Some("adwaita")).unwrap();
         assert!(manager.uses_native_appearance());
         let resolved = manager.resolved.as_ref().unwrap();
         assert!(!resolved.theme.dark);
         assert!(resolved.custom_fonts.is_some());
-        assert!(resolved.layout.shell.iter().any(|node| matches!(node, Node::Panel { side: PanelSide::Top, size: Some(46.0), .. })), "Adwaita should provide its compact header");
-        assert!(!resolved.layout.shell.iter().any(|node| matches!(node, Node::Panel { side: PanelSide::Bottom, .. })), "Adwaita should omit the Steam bottom footer");
-        assert!(resolved.layout.library.is_empty(), "Adwaita should retain Aurora's default library");
-        assert!(manager.set_native_appearance(native::NativeAppearance { dark: Some(true), ..Default::default() }));
+        assert!(
+            resolved.layout.shell.iter().any(|node| matches!(
+                node,
+                Node::Panel {
+                    side: PanelSide::Top,
+                    size: Some(46.0),
+                    ..
+                }
+            )),
+            "Adwaita should provide its compact header"
+        );
+        assert!(
+            !resolved.layout.shell.iter().any(|node| matches!(
+                node,
+                Node::Panel {
+                    side: PanelSide::Bottom,
+                    ..
+                }
+            )),
+            "Adwaita should omit the Steam bottom footer"
+        );
+        assert!(
+            resolved.layout.library.is_empty(),
+            "Adwaita should retain Aurora's default library"
+        );
+        assert!(manager.set_native_appearance(native::NativeAppearance {
+            dark: Some(true),
+            ..Default::default()
+        }));
         assert!(manager.resolved.as_ref().unwrap().theme.dark);
-        assert!(!manager.set_native_appearance(native::NativeAppearance { dark: Some(true), ..Default::default() }));
-        manager.set_option("adwaita", "appearance", OptionValue::Text("light".into())).unwrap();
-        manager.set_option("adwaita", "accent", OptionValue::Text("red".into())).unwrap();
-        assert!(!manager.set_native_appearance(native::NativeAppearance { dark: Some(false), accent: Some(Color32::GREEN), high_contrast: false, ..Default::default() }));
+        assert!(!manager.set_native_appearance(native::NativeAppearance {
+            dark: Some(true),
+            ..Default::default()
+        }));
+        manager
+            .set_option("adwaita", "appearance", OptionValue::Text("light".into()))
+            .unwrap();
+        manager
+            .set_option("adwaita", "accent", OptionValue::Text("red".into()))
+            .unwrap();
+        assert!(!manager.set_native_appearance(native::NativeAppearance {
+            dark: Some(false),
+            accent: Some(Color32::GREEN),
+            high_contrast: false,
+            ..Default::default()
+        }));
         assert!(!manager.resolved.as_ref().unwrap().theme.dark);
         fs::remove_dir_all(root).unwrap();
     }
@@ -703,10 +810,18 @@ mod tests {
     #[test]
     fn account_profile_action_is_opt_in_and_rounding_round_trips() {
         let legacy: Node = serde_json::from_value(serde_json::json!({"type": "account"})).unwrap();
-        assert!(matches!(legacy, Node::Account { action: None, avatar_radius: None, .. }));
+        assert!(matches!(
+            legacy,
+            Node::Account {
+                action: None,
+                avatar_radius: None,
+                ..
+            }
+        ));
         let configured: Node = serde_json::from_value(serde_json::json!({
             "type": "account", "action": "navigate:profile", "avatar_radius": 6,
-        })).unwrap();
+        }))
+        .unwrap();
         let saved = serde_json::to_value(&configured).unwrap();
         assert_eq!(saved["action"], "navigate:profile");
         assert_eq!(saved["avatar_radius"], 6);
@@ -714,37 +829,97 @@ mod tests {
 
     #[test]
     fn adwaita_header_uses_profile_avatar_and_flat_notifications() {
-        let layout: LayoutTree = toml::from_str(include_str!("../../../docs/examples/adwaita/layout.toml")).unwrap();
-        let top = layout.shell.iter().find_map(|n| match n {
-            Node::Panel { side: PanelSide::Top, children, .. } => Some(children),
-            _ => None,
-        }).expect("Adwaita top panel");
-        let row = top.iter().find_map(|n| match n {
-            Node::Row { children, .. } => Some(children),
-            _ => None,
-        }).expect("Adwaita header row");
-        assert!(row.iter().any(|n| matches!(n, Node::NavTabs { profile_as_username: true, profile_avatar: true, .. })));
+        let layout: LayoutTree =
+            toml::from_str(include_str!("../../../docs/examples/adwaita/layout.toml")).unwrap();
+        let top = layout
+            .shell
+            .iter()
+            .find_map(|n| match n {
+                Node::Panel {
+                    side: PanelSide::Top,
+                    children,
+                    ..
+                } => Some(children),
+                _ => None,
+            })
+            .expect("Adwaita top panel");
+        let row = top
+            .iter()
+            .find_map(|n| match n {
+                Node::Row { children, .. } => Some(children),
+                _ => None,
+            })
+            .expect("Adwaita header row");
+        assert!(row.iter().any(|n| matches!(
+            n,
+            Node::NavTabs {
+                profile_as_username: true,
+                profile_avatar: true,
+                ..
+            }
+        )));
         assert!(!row.iter().any(|n| matches!(n, Node::Account { .. })));
         assert!(row.iter().any(|n| matches!(n, Node::WindowControls { .. })));
         assert!(row.iter().any(|n| matches!(n, Node::BackForward { .. })));
-        assert!(row.iter().any(|n| matches!(n, Node::Notifications { highlight_unread_bg: None, .. })));
+        assert!(row.iter().any(|n| matches!(
+            n,
+            Node::Notifications {
+                highlight_unread_bg: None,
+                ..
+            }
+        )));
 
-        let first_flex = row.iter().position(|n| matches!(n, Node::Spacer { flex: true, .. })).unwrap();
-        let last_flex = row.iter().rposition(|n| matches!(n, Node::Spacer { flex: true, .. })).unwrap();
+        let first_flex = row
+            .iter()
+            .position(|n| matches!(n, Node::Spacer { flex: true, .. }))
+            .unwrap();
+        let last_flex = row
+            .iter()
+            .rposition(|n| matches!(n, Node::Spacer { flex: true, .. }))
+            .unwrap();
         assert!(first_flex < last_flex);
         let left = &row[..first_flex];
         let right = &row[last_flex + 1..];
         assert!(left.iter().any(|n| matches!(n, Node::BackForward { .. })));
         assert!(left.iter().any(|n| matches!(n, Node::Button { action, icon, .. } if action == "toggle_sidebar" && icon.as_deref() == Some("sidebar"))));
-        assert!(left.iter().any(|n| matches!(n, Node::Button { action, .. } if action == "navigate:downloads")));
+        assert!(
+            left.iter().any(
+                |n| matches!(n, Node::Button { action, .. } if action == "navigate:downloads")
+            )
+        );
         assert!(right.iter().any(|n| matches!(n, Node::Button { action, icon, .. } if action == "open_friends" && icon.as_deref() == Some("users"))));
-        assert!(right.iter().any(|n| matches!(n, Node::Notifications { highlight_unread_bg: None, .. })));
+        assert!(right.iter().any(|n| matches!(
+            n,
+            Node::Notifications {
+                highlight_unread_bg: None,
+                ..
+            }
+        )));
 
-        for expr in ["header_nav=left", "header_downloads=left", "header_friends=left", "header_notifications=left"] {
-            assert!(left.iter().any(|n| n.style().and_then(|s| s.when.as_deref()) == Some(expr)), "missing {expr} on left");
+        for expr in [
+            "header_nav=left",
+            "header_downloads=left",
+            "header_friends=left",
+            "header_notifications=left",
+        ] {
+            assert!(
+                left.iter()
+                    .any(|n| n.style().and_then(|s| s.when.as_deref()) == Some(expr)),
+                "missing {expr} on left"
+            );
         }
-        for expr in ["header_nav=right", "header_downloads=right", "header_friends=right", "header_notifications=right"] {
-            assert!(right.iter().any(|n| n.style().and_then(|s| s.when.as_deref()) == Some(expr)), "missing {expr} on right");
+        for expr in [
+            "header_nav=right",
+            "header_downloads=right",
+            "header_friends=right",
+            "header_notifications=right",
+        ] {
+            assert!(
+                right
+                    .iter()
+                    .any(|n| n.style().and_then(|s| s.when.as_deref()) == Some(expr)),
+                "missing {expr} on right"
+            );
         }
     }
 
@@ -759,11 +934,27 @@ mod tests {
         opts.insert("k".into(), OptionValue::Text("hidden".into()));
         assert!(!eval_when("k", &opts));
 
-        let manifest: ThemeManifest = toml::from_str(include_str!("../../../docs/examples/adwaita/theme.toml")).unwrap();
-        assert_eq!(manifest.options.get("header_nav").map(|o| &o.default), Some(&OptionValue::Text("left".into())));
-        assert_eq!(manifest.options.get("header_downloads").map(|o| &o.default), Some(&OptionValue::Text("left".into())));
-        assert_eq!(manifest.options.get("header_friends").map(|o| &o.default), Some(&OptionValue::Text("right".into())));
-        assert_eq!(manifest.options.get("header_notifications").map(|o| &o.default), Some(&OptionValue::Text("right".into())));
+        let manifest: ThemeManifest =
+            toml::from_str(include_str!("../../../docs/examples/adwaita/theme.toml")).unwrap();
+        assert_eq!(
+            manifest.options.get("header_nav").map(|o| &o.default),
+            Some(&OptionValue::Text("left".into()))
+        );
+        assert_eq!(
+            manifest.options.get("header_downloads").map(|o| &o.default),
+            Some(&OptionValue::Text("left".into()))
+        );
+        assert_eq!(
+            manifest.options.get("header_friends").map(|o| &o.default),
+            Some(&OptionValue::Text("right".into()))
+        );
+        assert_eq!(
+            manifest
+                .options
+                .get("header_notifications")
+                .map(|o| &o.default),
+            Some(&OptionValue::Text("right".into()))
+        );
     }
 
     #[test]
@@ -773,25 +964,43 @@ mod tests {
         let installed = root.join("themes");
         install_folder(&source, &installed).unwrap();
         // Test hot reload independently of the shipped package's default layout.
-        fs::write(installed.join("adwaita/layout.toml"), "[[shell]]\ntype = 'panel'\nside = 'center'\n").unwrap();
+        fs::write(
+            installed.join("adwaita/layout.toml"),
+            "[[shell]]\ntype = 'panel'\nside = 'center'\n",
+        )
+        .unwrap();
         let mut manager = ThemeManager::new(installed.clone(), root.join("options"));
         manager.scan();
         manager.activate(Some("adwaita")).unwrap();
         let shell_count = manager.resolved.as_ref().unwrap().layout.shell.len();
         let previous_mtime = manager.last_mtime;
         fs::write(installed.join("adwaita/layout.toml"), "broken = [").unwrap();
-        assert!(manager.set_native_appearance(native::NativeAppearance { dark: Some(true), ..Default::default() }));
+        assert!(manager.set_native_appearance(native::NativeAppearance {
+            dark: Some(true),
+            ..Default::default()
+        }));
         assert!(manager.resolved.as_ref().unwrap().theme.dark);
-        assert_eq!(manager.resolved.as_ref().unwrap().layout.shell.len(), shell_count);
+        assert_eq!(
+            manager.resolved.as_ref().unwrap().layout.shell.len(),
+            shell_count
+        );
         assert_eq!(manager.last_mtime, previous_mtime);
 
         fs::write(installed.join("adwaita/layout.toml"), "").unwrap();
         // Ensure a file reload is pending regardless of filesystem timestamp precision.
         manager.last_mtime = Some(SystemTime::UNIX_EPOCH);
         let accent = Color32::from_rgb(0x91, 0x41, 0xac);
-        assert!(manager.set_native_appearance(native::NativeAppearance { dark: Some(true), accent: Some(accent), high_contrast: false, ..Default::default() }));
+        assert!(manager.set_native_appearance(native::NativeAppearance {
+            dark: Some(true),
+            accent: Some(accent),
+            high_contrast: false,
+            ..Default::default()
+        }));
         assert_eq!(manager.resolved.as_ref().unwrap().theme.accent, accent);
-        assert_eq!(manager.resolved.as_ref().unwrap().layout.shell.len(), shell_count);
+        assert_eq!(
+            manager.resolved.as_ref().unwrap().layout.shell.len(),
+            shell_count
+        );
         assert_eq!(manager.last_mtime, Some(SystemTime::UNIX_EPOCH));
         assert!(manager.check_hot_reload());
         assert!(manager.resolved.as_ref().unwrap().layout.shell.is_empty());
@@ -824,34 +1033,59 @@ mod tests {
     #[test]
     fn library_grouping_is_opt_in_and_rejects_unknown_values() {
         let old = LayoutTree::parse("[[library]]\ntype = 'library_list'").unwrap();
-        assert!(matches!(old.library[0], Node::LibraryList { group_by: LibraryGrouping::Installed, .. }));
-        let recent = LayoutTree::parse("[[library]]\ntype = 'library_list'\ngroup_by = 'last_played'").unwrap();
-        assert!(matches!(recent.library[0], Node::LibraryList { group_by: LibraryGrouping::LastPlayed, .. }));
-        assert!(LayoutTree::parse("[[library]]\ntype = 'library_list'\ngroup_by = 'typo'").is_err());
+        assert!(matches!(
+            old.library[0],
+            Node::LibraryList {
+                group_by: LibraryGrouping::Installed,
+                ..
+            }
+        ));
+        let recent =
+            LayoutTree::parse("[[library]]\ntype = 'library_list'\ngroup_by = 'last_played'")
+                .unwrap();
+        assert!(matches!(
+            recent.library[0],
+            Node::LibraryList {
+                group_by: LibraryGrouping::LastPlayed,
+                ..
+            }
+        ));
+        assert!(
+            LayoutTree::parse("[[library]]\ntype = 'library_list'\ngroup_by = 'typo'").is_err()
+        );
     }
 
     #[test]
     fn steam_replica_package_installs_and_resolves_every_era() {
         let root = temp_dir("steam-replica");
-        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples/steam-replica");
+        let source =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples/steam-replica");
         let installed = root.join("themes");
         install_folder(&source, &installed).expect("install the shipped theme package");
         let mut manager = ThemeManager::new(installed, root.join("options"));
         manager.scan();
-        manager.activate(Some("steam-replica")).expect("activate installed replica");
+        manager
+            .activate(Some("steam-replica"))
+            .expect("activate installed replica");
         for (era, chrome) in [
             ("modern_2023", Color32::from_rgb(0x17, 0x1D, 0x25)),
             ("classic_2018", Color32::from_rgb(0x17, 0x1A, 0x21)),
             ("vgui_2010", Color32::from_rgb(0x1E, 0x20, 0x1D)),
         ] {
-            manager.set_option("steam-replica", "steam_era", OptionValue::Text(era.into())).unwrap();
+            manager
+                .set_option("steam-replica", "steam_era", OptionValue::Text(era.into()))
+                .unwrap();
             let resolved = manager.resolved.as_mut().unwrap();
             assert_eq!(resolved.theme.chrome, chrome, "palette for {era}");
             assert!(!resolved.layout.shell.is_empty());
             assert!(!resolved.layout.library.is_empty());
             assert!(resolved.script_error.is_none());
             let script = resolved.script.as_mut().expect("visual hooks");
-            assert!(!script.paint_background(1280.0, 800.0, 0.0, &resolved.theme).is_empty());
+            assert!(
+                !script
+                    .paint_background(1280.0, 800.0, 0.0, &resolved.theme)
+                    .is_empty()
+            );
             assert!(script.error().is_none());
         }
         fs::remove_dir_all(root).unwrap();
@@ -888,15 +1122,37 @@ s_auto = "auto"
         let sample: BoxSample = toml::from_str(src).expect("parse BoxSample");
         let theme = ui::Theme::nevko();
 
-        assert_eq!(sample.c_hex.resolve(&theme), Color32::from_rgb(0x1A, 0x9F, 0xFF));
+        assert_eq!(
+            sample.c_hex.resolve(&theme),
+            Color32::from_rgb(0x1A, 0x9F, 0xFF)
+        );
         assert_eq!(sample.c_tok.resolve(&theme), theme.accent);
-        assert_eq!(sample.c_alpha.resolve(&theme), theme.accent.gamma_multiply(0.2));
+        assert_eq!(
+            sample.c_alpha.resolve(&theme),
+            theme.accent.gamma_multiply(0.2)
+        );
         assert_eq!(sample.c_trans.resolve(&theme), Color32::TRANSPARENT);
 
         assert_eq!(sample.e_scalar, Edges::all(8.0));
         assert_eq!(sample.e_pair, Edges::symmetric(6.0, 12.0));
-        assert_eq!(sample.e_quad, Edges { top: 1.0, right: 2.0, bottom: 3.0, left: 4.0 });
-        assert_eq!(sample.e_quad.to_egui_margin(), egui::Margin { left: 4, right: 2, top: 1, bottom: 3 });
+        assert_eq!(
+            sample.e_quad,
+            Edges {
+                top: 1.0,
+                right: 2.0,
+                bottom: 3.0,
+                left: 4.0
+            }
+        );
+        assert_eq!(
+            sample.e_quad.to_egui_margin(),
+            egui::Margin {
+                left: 4,
+                right: 2,
+                top: 1,
+                bottom: 3
+            }
+        );
 
         assert_eq!(sample.s_px, SizeVal::Px(240.0));
         assert_eq!(sample.s_fill, SizeVal::Fill);
@@ -1086,7 +1342,13 @@ style = { bg = "$bg" }
         assert_eq!(tree.shell.len(), 3);
         assert_eq!(tree.library.len(), 2);
         match &tree.shell[0] {
-            Node::Panel { side, size, drag_window, children, .. } => {
+            Node::Panel {
+                side,
+                size,
+                drag_window,
+                children,
+                ..
+            } => {
                 assert_eq!(*side, PanelSide::Top);
                 assert_eq!(*size, Some(66.0));
                 assert!(*drag_window);
@@ -1190,7 +1452,13 @@ side = "center"
 
         // 1. Flat zip
         let flat = root.join("flat.zip");
-        make_zip(&flat, &[("theme.toml", valid_manifest), ("layout.toml", valid_layout)]);
+        make_zip(
+            &flat,
+            &[
+                ("theme.toml", valid_manifest),
+                ("layout.toml", valid_layout),
+            ],
+        );
         let meta = install_zip(&flat, &themes_dir).expect("install flat zip");
         assert_eq!(meta.id, "steam-decl");
         assert!(themes_dir.join("steam-decl/layout.toml").is_file());
@@ -1216,23 +1484,29 @@ name = "Nested Declarative"
         let evil = root.join("evil.zip");
         make_zip(
             &evil,
-            &[
-                ("theme.toml", valid_manifest),
-                ("../escape.txt", b"nope"),
-            ],
+            &[("theme.toml", valid_manifest), ("../escape.txt", b"nope")],
         );
-        assert!(matches!(install_zip(&evil, &themes_dir), Err(Error::UnsafePath(_))));
+        assert!(matches!(
+            install_zip(&evil, &themes_dir),
+            Err(Error::UnsafePath(_))
+        ));
 
         // 4. Invalid layout.toml rejection (must not install)
         let bad_layout = root.join("bad-layout.zip");
         make_zip(
             &bad_layout,
             &[
-                ("theme.toml", b"[meta]\nid = \"bad-layout\"\nname = \"Bad\"\n"),
+                (
+                    "theme.toml",
+                    b"[meta]\nid = \"bad-layout\"\nname = \"Bad\"\n",
+                ),
                 ("layout.toml", b"[[shell]]\ntype = \"nonexistent_widget\"\n"),
             ],
         );
-        assert!(matches!(install_zip(&bad_layout, &themes_dir), Err(Error::InvalidLayout(_))));
+        assert!(matches!(
+            install_zip(&bad_layout, &themes_dir),
+            Err(Error::InvalidLayout(_))
+        ));
         assert!(!themes_dir.join("bad-layout").exists());
 
         // 5. ThemeManager resolves active theme + option layout_file switching
@@ -1240,7 +1514,8 @@ name = "Nested Declarative"
         let mut mgr = ThemeManager::new(themes_dir.clone(), data_dir);
         mgr.scan();
         assert!(mgr.broken.is_empty());
-        mgr.activate(Some("steam-decl")).expect("activate steam-decl");
+        mgr.activate(Some("steam-decl"))
+            .expect("activate steam-decl");
         let res = mgr.resolved.as_ref().expect("resolved");
         assert_eq!(res.theme.weight_preset, ui::WeightPreset::Balanced);
         assert!((res.theme.font_scale - 0.96).abs() < 1e-5);

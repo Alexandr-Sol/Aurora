@@ -12,7 +12,8 @@ const BASE_ID: u64 = 76561197960265728;
 /// The answer of `ajaxgetusernews`: JSON with the feed's HTML (one day) and
 /// the link to the day before.
 pub fn parse_activity(body: &str) -> Result<Feed, String> {
-    let v: serde_json::Value = serde_json::from_str(body).map_err(|_| "Steam didn't send the activity feed".to_string())?;
+    let v: serde_json::Value = serde_json::from_str(body)
+        .map_err(|_| "Steam didn't send the activity feed".to_string())?;
     if v.get("success").and_then(|s| s.as_bool()) != Some(true) {
         return Err("Steam didn't send the activity feed".into());
     }
@@ -23,8 +24,14 @@ pub fn parse_activity(body: &str) -> Result<Feed, String> {
         .and_then(|n| n.split('&').next())
         .and_then(|n| n.parse().ok())
         .unwrap_or(0);
-    let html = v.get("blotter_html").and_then(|h| h.as_str()).unwrap_or_default();
-    Ok(Feed { posts: parse_blotter(html), next })
+    let html = v
+        .get("blotter_html")
+        .and_then(|h| h.as_str())
+        .unwrap_or_default();
+    Ok(Feed {
+        posts: parse_blotter(html),
+        next,
+    })
 }
 
 /// The activity feed's HTML: days, each with a roll-up of small events
@@ -33,7 +40,9 @@ pub fn parse_activity(body: &str) -> Result<Feed, String> {
 pub fn parse_blotter(html: &str) -> Vec<Post> {
     let mut posts = Vec::new();
     for day in html.split("class=\"blotter_day\"").skip(1) {
-        let when = div_inner(day, "blotter_day_header_date").map(text).unwrap_or_default();
+        let when = div_inner(day, "blotter_day_header_date")
+            .map(text)
+            .unwrap_or_default();
         for block in day.split("class=\"blotter_block\"").skip(1) {
             if let Some(rollup) = div_inner(block, "blotter_daily_rollup") {
                 for line in rollup.split("class=\"blotter_daily_rollup_line\"").skip(1) {
@@ -54,53 +63,113 @@ fn rollup_line(line: &str, when: &str) -> Option<Post> {
         return None;
     }
     let author = miniprofile(line);
-    let author_name = between(span, "data-miniprofile=\"", "</a>").and_then(|s| s.split_once('>')).map(|(_, n)| text(n)).unwrap_or_default();
-    let avatar = img_srcs(div_inner(line, "blotter_rollup_avatar").unwrap_or_default()).into_iter().find(|s| s.contains("avatars."));
+    let author_name = between(span, "data-miniprofile=\"", "</a>")
+        .and_then(|s| s.split_once('>'))
+        .map(|(_, n)| text(n))
+        .unwrap_or_default();
+    let avatar = img_srcs(div_inner(line, "blotter_rollup_avatar").unwrap_or_default())
+        .into_iter()
+        .find(|s| s.contains("avatars."));
     // Achievement icons come after the line, named in their `title`.
     let tail = line.split_once("</span>").map(|x| x.1).unwrap_or_default();
-    let images: Vec<String> = img_srcs(tail).into_iter().filter(|s| !s.contains("avatars.")).collect();
-    let names: Vec<String> = tail.split("<img").skip(1).filter_map(|t| attr(t.split('>').next().unwrap_or_default(), "title")).map(|t| t.trim().to_string()).collect();
+    let images: Vec<String> = img_srcs(tail)
+        .into_iter()
+        .filter(|s| !s.contains("avatars."))
+        .collect();
+    let names: Vec<String> = tail
+        .split("<img")
+        .skip(1)
+        .filter_map(|t| attr(t.split('>').next().unwrap_or_default(), "title"))
+        .map(|t| t.trim().to_string())
+        .collect();
     // Achievement icons only come with achievements: that tells them in any
     // language (the words are the reader's).
     let lower = action.to_lowercase();
-    let kind = if images.iter().any(|s| s.contains("/images/apps/")) || span.contains("achievement") || lower.contains("achieved") || lower.contains("unlocked") {
+    let kind = if images.iter().any(|s| s.contains("/images/apps/"))
+        || span.contains("achievement")
+        || lower.contains("achieved")
+        || lower.contains("unlocked")
+    {
         PostKind::Achievement
     } else if lower.contains("now owns") || lower.contains("purchased") {
         PostKind::Purchase
     } else {
         PostKind::Status
     };
-    let url = links(span).into_iter().find(|l| l.contains("/app/") || l.contains("filedetails")).unwrap_or_default();
+    let url = links(span)
+        .into_iter()
+        .find(|l| l.contains("/app/") || l.contains("filedetails"))
+        .unwrap_or_default();
     let names = names.join("\n\n");
     // "+18": more achievements than the icons shown.
-    let more = div_inner(tail, "rollup_plus").map(|m| first_number(&text(m))).unwrap_or(0);
+    let more = div_inner(tail, "rollup_plus")
+        .map(|m| first_number(&text(m)))
+        .unwrap_or(0);
     // The game's name, from its link.
-    let game = span.split("<a ").skip(1).find(|a| a.contains("/app/")).and_then(|a| between(a, ">", "</a>")).map(text).unwrap_or_default();
-    Some(Post { kind, author, author_name, avatar, app_id: app_link(span), game, action, text: names, images, url, more, when: when.to_string(), ..Default::default() })
+    let game = span
+        .split("<a ")
+        .skip(1)
+        .find(|a| a.contains("/app/"))
+        .and_then(|a| between(a, ">", "</a>"))
+        .map(text)
+        .unwrap_or_default();
+    Some(Post {
+        kind,
+        author,
+        author_name,
+        avatar,
+        app_id: app_link(span),
+        game,
+        action,
+        text: names,
+        images,
+        url,
+        more,
+        when: when.to_string(),
+        ..Default::default()
+    })
 }
 
 fn blotter_block(block: &str, when: &str) -> Option<Post> {
     let block = block.split_once('>')?.1;
-    let class = between(block, "class=\"", "\"")?.split_whitespace().next()?.to_string();
-    let mut p = Post { when: when.to_string(), ..Default::default() };
+    let class = between(block, "class=\"", "\"")?
+        .split_whitespace()
+        .next()?
+        .to_string();
+    let mut p = Post {
+        when: when.to_string(),
+        ..Default::default()
+    };
     let head = block.split('>').next().unwrap_or_default();
-    p.app_id = attr(head, "data-appid").and_then(|a| a.parse().ok()).unwrap_or(0);
+    p.app_id = attr(head, "data-appid")
+        .and_then(|a| a.parse().ok())
+        .unwrap_or(0);
     if let Some(author) = div_inner(block, "blotter_author_block") {
         p.author = miniprofile(author);
         if p.author == 0 {
             p.author = profile_id(author);
         }
-        p.avatar = img_srcs(author).into_iter().find(|s| s.contains("avatars."));
+        p.avatar = img_srcs(author)
+            .into_iter()
+            .find(|s| s.contains("avatars."));
         // The author's name, then what they did ("reviewed <game>").
         let rest = match author.rfind("blotter_avatar_holder") {
             Some(_) => after_div(author, "blotter_avatar_holder"),
             None => author,
         };
-        let rest = if rest.contains("blotter_userstatus_game") { after_div(rest, "blotter_userstatus_game") } else { rest };
+        let rest = if rest.contains("blotter_userstatus_game") {
+            after_div(rest, "blotter_userstatus_game")
+        } else {
+            rest
+        };
         let names = links_text(rest);
         p.author_name = names.first().cloned().unwrap_or_default();
         let all = text(rest);
-        p.action = all.strip_prefix(p.author_name.as_str()).unwrap_or(&all).trim().to_string();
+        p.action = all
+            .strip_prefix(p.author_name.as_str())
+            .unwrap_or(&all)
+            .trim()
+            .to_string();
         if p.app_id == 0 {
             p.app_id = app_link(author);
         }
@@ -108,7 +177,9 @@ fn blotter_block(block: &str, when: &str) -> Option<Post> {
     p.kind = match class.as_str() {
         "blotter_gamepurchase" => PostKind::Purchase,
         "blotter_recommendation" => PostKind::Review,
-        "blotter_userstatus" if block.contains("blotter_group_announcement") => PostKind::Announcement,
+        "blotter_userstatus" if block.contains("blotter_group_announcement") => {
+            PostKind::Announcement
+        }
         "blotter_userstatus" => PostKind::Status,
         "blotter_workshopitempublished" => {
             let kind = classes_of(block, "blotter_workshopitem");
@@ -132,10 +203,14 @@ fn blotter_block(block: &str, when: &str) -> Option<Post> {
         PostKind::Purchase => {
             if let Some(c) = div_inner(block, "blotter_gamepurchase_content") {
                 p.images = img_srcs(c);
-                p.text = between(c, "class=\"blotter_gamepurchase_text\">", "<").map(text).unwrap_or_default();
+                p.text = between(c, "class=\"blotter_gamepurchase_text\">", "<")
+                    .map(text)
+                    .unwrap_or_default();
                 p.url = links(c).into_iter().next().unwrap_or_default();
                 if p.app_id == 0 {
-                    p.app_id = between(c, "data-appid=\"", "\"").and_then(|a| a.parse().ok()).unwrap_or(0);
+                    p.app_id = between(c, "data-appid=\"", "\"")
+                        .and_then(|a| a.parse().ok())
+                        .unwrap_or(0);
                 }
             }
         }
@@ -145,10 +220,15 @@ fn blotter_block(block: &str, when: &str) -> Option<Post> {
             }
         }
         PostKind::Announcement => {
-            let head = div_inner(block, "blotter_group_announcement_header_text").unwrap_or_default();
+            let head =
+                div_inner(block, "blotter_group_announcement_header_text").unwrap_or_default();
             p.game = links_text(head).into_iter().next().unwrap_or_default();
             p.author_name = p.game.clone();
-            p.avatar = img_srcs(div_inner(block, "blotter_group_announcement_header_ogg").unwrap_or_default()).into_iter().next();
+            p.avatar = img_srcs(
+                div_inner(block, "blotter_group_announcement_header_ogg").unwrap_or_default(),
+            )
+            .into_iter()
+            .next();
             if p.app_id == 0 {
                 p.app_id = app_link(head);
             }
@@ -162,16 +242,35 @@ fn blotter_block(block: &str, when: &str) -> Option<Post> {
             }
         }
         PostKind::Status => {
-            p.text = div_inner(block, "blotter_userstatus_content").map(text_lines).unwrap_or_default();
-            p.url = links(block).into_iter().find(|l| l.contains("/status/")).unwrap_or_default();
+            p.text = div_inner(block, "blotter_userstatus_content")
+                .map(text_lines)
+                .unwrap_or_default();
+            p.url = links(block)
+                .into_iter()
+                .find(|l| l.contains("/status/"))
+                .unwrap_or_default();
         }
         _ => {
-            let item = div_inner(block, "blotter_workshopitem").or_else(|| div_inner(block, "blotter_screenshot")).unwrap_or(block);
-            p.images = img_srcs(item).into_iter().filter(|s| !s.contains("avatars.") && !s.contains("community_assets")).collect();
-            p.title = div_inner(item, "blotter_workshopitem_title").map(text).unwrap_or_default();
-            p.text = div_inner(item, "blotter_workshopitem_description").map(text_lines).unwrap_or_default();
-            p.file_id = between(item, "data-publishedfileid=\"", "\"").and_then(|a| a.parse().ok()).unwrap_or(0);
-            p.url = links(item).into_iter().find(|l| l.contains("filedetails")).unwrap_or_default();
+            let item = div_inner(block, "blotter_workshopitem")
+                .or_else(|| div_inner(block, "blotter_screenshot"))
+                .unwrap_or(block);
+            p.images = img_srcs(item)
+                .into_iter()
+                .filter(|s| !s.contains("avatars.") && !s.contains("community_assets"))
+                .collect();
+            p.title = div_inner(item, "blotter_workshopitem_title")
+                .map(text)
+                .unwrap_or_default();
+            p.text = div_inner(item, "blotter_workshopitem_description")
+                .map(text_lines)
+                .unwrap_or_default();
+            p.file_id = between(item, "data-publishedfileid=\"", "\"")
+                .and_then(|a| a.parse().ok())
+                .unwrap_or(0);
+            p.url = links(item)
+                .into_iter()
+                .find(|l| l.contains("filedetails"))
+                .unwrap_or_default();
         }
     }
     if let Some(v) = between(block, "class=\"blotter_voters_names\"", "</span>") {
@@ -183,7 +282,8 @@ fn blotter_block(block: &str, when: &str) -> Option<Post> {
     if let Some(c) = between(block, "View all ", " comment") {
         p.comments = first_number(c);
     }
-    (!p.action.is_empty() || !p.title.is_empty() || !p.text.is_empty() || !p.images.is_empty()).then_some(p)
+    (!p.action.is_empty() || !p.title.is_empty() || !p.text.is_empty() || !p.images.is_empty())
+        .then_some(p)
 }
 
 /// A review card's parts (a review in the feed, or on the community home).
@@ -218,7 +318,10 @@ fn review_fields(p: &mut Post, c: &str) {
         }
     }
     if p.url.is_empty() {
-        p.url = links(c).into_iter().find(|l| l.contains("/recommended/")).unwrap_or_default();
+        p.url = links(c)
+            .into_iter()
+            .find(|l| l.contains("/recommended/"))
+            .unwrap_or_default();
     }
 }
 
@@ -230,7 +333,9 @@ pub fn parse_explore(html: &str) -> Vec<Post> {
     while let Some(i) = html[from..].find("apphub_Card").map(|i| i + from) {
         from = i + "apphub_Card".len();
         let next = html[from..].chars().next();
-        let in_class = html[..i].rfind("class=\"").is_some_and(|c| !html[c + 7..i].contains('"'));
+        let in_class = html[..i]
+            .rfind("class=\"")
+            .is_some_and(|c| !html[c + 7..i].contains('"'));
         if in_class && matches!(next, Some(' ' | '"')) {
             starts.push(html[..i].rfind("<div").unwrap_or(i));
         }
@@ -246,16 +351,24 @@ pub fn parse_explore(html: &str) -> Vec<Post> {
 fn explore_card(card: &str) -> Option<Post> {
     let mut p = Post::default();
     let head = card.split('>').next().unwrap_or_default();
-    p.url = attr(head, "data-modal-content-url").filter(|u| u.starts_with("https://")).unwrap_or_default();
-    p.file_id = attr(card, "data-publishedfileid").and_then(|a| a.parse().ok()).unwrap_or(0);
-    p.app_id = attr(card, "data-appid").and_then(|a| a.parse().ok()).unwrap_or(0);
+    p.url = attr(head, "data-modal-content-url")
+        .filter(|u| u.starts_with("https://"))
+        .unwrap_or_default();
+    p.file_id = attr(card, "data-publishedfileid")
+        .and_then(|a| a.parse().ok())
+        .unwrap_or(0);
+    p.app_id = attr(card, "data-appid")
+        .and_then(|a| a.parse().ok())
+        .unwrap_or(0);
     if let Some(name) = div_inner(card, "apphub_CardContentAppName") {
         p.game = text(name);
         if p.app_id == 0 {
             p.app_id = app_link(name);
         }
     }
-    let label = div_inner(card, "apphub_CardContentType").map(text).unwrap_or_default();
+    let label = div_inner(card, "apphub_CardContentType")
+        .map(text)
+        .unwrap_or_default();
     if let Some((game, _)) = label.rsplit_once(": ") {
         if p.game.is_empty() {
             p.game = game.trim().to_string();
@@ -275,11 +388,18 @@ fn explore_card(card: &str) -> Option<Post> {
         PostKind::Review
     } else if has_class("Broadcast_Card") {
         PostKind::Broadcast
-    } else if card.contains("apphub_CardContentGuideTitle") || classes_of(card, "apphub_CardContentType").iter().any(|c| c == "guide") {
+    } else if card.contains("apphub_CardContentGuideTitle")
+        || classes_of(card, "apphub_CardContentType")
+            .iter()
+            .any(|c| c == "guide")
+    {
         PostKind::Guide
     } else if card.contains("apphub_CardContentPlayVideoIcon") {
         PostKind::Video
-    } else if classes_of(card, "apphub_CardBG").iter().any(|c| c == "workshop") {
+    } else if classes_of(card, "apphub_CardBG")
+        .iter()
+        .any(|c| c == "workshop")
+    {
         PostKind::Workshop
     } else if kind.contains("artwork") {
         PostKind::Artwork
@@ -290,24 +410,36 @@ fn explore_card(card: &str) -> Option<Post> {
     } else {
         PostKind::Other
     };
-    let preview = tag_of(card, "apphub_CardContentPreviewImage").or_else(|| tag_of(card, "apphub_CardContentGuideImage")).and_then(|t| attr(t, "src"));
-    p.images = preview.into_iter().filter(|s| s.starts_with("https://")).collect();
+    let preview = tag_of(card, "apphub_CardContentPreviewImage")
+        .or_else(|| tag_of(card, "apphub_CardContentGuideImage"))
+        .and_then(|t| attr(t, "src"));
+    p.images = preview
+        .into_iter()
+        .filter(|s| s.starts_with("https://"))
+        .collect();
     // The author (Steam shows one on some cards only).
     if let Some(block) = div_inner(card, "apphub_CardContentAuthorBlock") {
         p.author = miniprofile(block);
         if p.author == 0 {
             p.author = profile_id(block);
         }
-        p.author_name = div_inner(block, "apphub_CardContentAuthorName").map(text).unwrap_or_default();
+        p.author_name = div_inner(block, "apphub_CardContentAuthorName")
+            .map(text)
+            .unwrap_or_default();
         p.avatar = img_srcs(block).into_iter().find(|s| s.contains("avatars."));
     }
     match p.kind {
         PostKind::Announcement => {
-            p.title = div_inner(card, "apphub_CardContentNewsTitle").map(text).unwrap_or_default();
-            p.when = div_inner(card, "apphub_CardContentNewsDate").map(text).unwrap_or_default();
+            p.title = div_inner(card, "apphub_CardContentNewsTitle")
+                .map(text)
+                .unwrap_or_default();
+            p.when = div_inner(card, "apphub_CardContentNewsDate")
+                .map(text)
+                .unwrap_or_default();
             if p.app_id == 0 {
                 // Steam quotes this one with single quotes.
-                let id = attr(head, "data-partner-event-appid").or_else(|| between(head, "data-partner-event-appid='", "'").map(String::from));
+                let id = attr(head, "data-partner-event-appid")
+                    .or_else(|| between(head, "data-partner-event-appid='", "'").map(String::from));
                 p.app_id = id.and_then(|a| a.parse().ok()).unwrap_or(0);
             }
             if let Some(body) = div_inner(card, "apphub_CardTextContent") {
@@ -316,18 +448,29 @@ fn explore_card(card: &str) -> Option<Post> {
             }
         }
         PostKind::Discussion => {
-            p.title = div_inner(card, "apphub_CardContentDiscussionTitle").map(text).unwrap_or_default();
-            p.text = div_inner(card, "apphub_CardTextContent").map(text_lines).map(|t| shorten(&t, 600)).unwrap_or_default();
+            p.title = div_inner(card, "apphub_CardContentDiscussionTitle")
+                .map(text)
+                .unwrap_or_default();
+            p.text = div_inner(card, "apphub_CardTextContent")
+                .map(text_lines)
+                .map(|t| shorten(&t, 600))
+                .unwrap_or_default();
             // Which forum it's in, where a friend's post says what they did.
-            p.action = div_inner(card, "apphub_CardContentDiscussionType").map(text).unwrap_or_default();
+            p.action = div_inner(card, "apphub_CardContentDiscussionType")
+                .map(text)
+                .unwrap_or_default();
             if let Some(block) = div_inner(card, "apphub_CardContentDiscussionAuthorBlock") {
                 p.author = miniprofile(block);
                 if p.author == 0 {
                     p.author = profile_id(block);
                 }
-                p.author_name = div_inner(block, "apphub_CardContentAuthorName").map(text).unwrap_or_default();
+                p.author_name = div_inner(block, "apphub_CardContentAuthorName")
+                    .map(text)
+                    .unwrap_or_default();
                 p.avatar = img_srcs(block).into_iter().find(|s| s.contains("avatars."));
-                p.when = div_inner(block, "apphub_CardContentDiscussionDate").map(text).unwrap_or_default();
+                p.when = div_inner(block, "apphub_CardContentDiscussionDate")
+                    .map(text)
+                    .unwrap_or_default();
             }
         }
         PostKind::Review => {
@@ -337,18 +480,33 @@ fn explore_card(card: &str) -> Option<Post> {
             }
         }
         PostKind::Guide => {
-            p.title = div_inner(card, "apphub_CardContentGuideTitle").map(text).unwrap_or_default();
-            p.text = div_inner(card, "apphub_CardContentGuideDesc").map(text).unwrap_or_default();
+            p.title = div_inner(card, "apphub_CardContentGuideTitle")
+                .map(text)
+                .unwrap_or_default();
+            p.text = div_inner(card, "apphub_CardContentGuideDesc")
+                .map(text)
+                .unwrap_or_default();
         }
         PostKind::Broadcast => {
             p.live = true;
-            p.views = div_inner(card, "apphub_CardContentViewers").map(|v| first_number(&text(v))).unwrap_or(0);
-            p.title = div_inner(card, "apphub_CardContentTitle").map(text).unwrap_or_default();
+            p.views = div_inner(card, "apphub_CardContentViewers")
+                .map(|v| first_number(&text(v)))
+                .unwrap_or(0);
+            p.title = div_inner(card, "apphub_CardContentTitle")
+                .map(text)
+                .unwrap_or_default();
             if p.url.is_empty() {
-                p.url = links(card).into_iter().find(|l| l.contains("/broadcast/")).unwrap_or_default();
+                p.url = links(card)
+                    .into_iter()
+                    .find(|l| l.contains("/broadcast/"))
+                    .unwrap_or_default();
             }
         }
-        _ => p.title = div_inner(card, "apphub_CardContentTitle").map(text).unwrap_or_default(),
+        _ => {
+            p.title = div_inner(card, "apphub_CardContentTitle")
+                .map(text)
+                .unwrap_or_default()
+        }
     }
     if p.kind != PostKind::Review {
         if let Some(r) = div_inner(card, "apphub_CardRating").map(text) {
@@ -357,7 +515,9 @@ fn explore_card(card: &str) -> Option<Post> {
             }
         }
     }
-    p.comments = div_inner(card, "apphub_CardCommentCount").map(|c| first_number(&text(c))).unwrap_or(0);
+    p.comments = div_inner(card, "apphub_CardCommentCount")
+        .map(|c| first_number(&text(c)))
+        .unwrap_or(0);
     // Never a card with nothing in it.
     let something = !p.title.is_empty() || !p.text.is_empty() || !p.images.is_empty();
     (something && (!p.url.is_empty() || !p.images.is_empty())).then_some(p)
@@ -396,7 +556,10 @@ fn find_class(html: &str, class: &str) -> Option<(usize, String, usize)> {
             continue;
         }
         let open = html[..i].rfind('<')?;
-        let tag = html[open + 1..].split(|c: char| c.is_whitespace() || c == '>').next()?.to_string();
+        let tag = html[open + 1..]
+            .split(|c: char| c.is_whitespace() || c == '>')
+            .next()?
+            .to_string();
         let body = html[end..].find('>')? + end + 1;
         return Some((open, tag, body));
     }
@@ -417,7 +580,9 @@ fn div_inner<'a>(html: &'a str, class: &str) -> Option<&'a str> {
 
 /// What comes after the first element with this class.
 fn after_div<'a>(html: &'a str, class: &str) -> &'a str {
-    let Some((_, tag, start)) = find_class(html, class) else { return html };
+    let Some((_, tag, start)) = find_class(html, class) else {
+        return html;
+    };
     let end = close_of(html, &tag, start);
     let rest = &html[end..];
     rest.split_once('>').map(|x| x.1).unwrap_or(rest)
@@ -430,7 +595,9 @@ fn close_of(html: &str, tag: &str, start: usize) -> usize {
     let mut pos = start;
     loop {
         let next_o = html[pos..].find(&o).map(|x| x + pos);
-        let Some(b) = html[pos..].find(&c).map(|x| x + pos) else { return html.len() };
+        let Some(b) = html[pos..].find(&c).map(|x| x + pos) else {
+            return html.len();
+        };
         match next_o {
             Some(a) if a < b => {
                 depth += 1;
@@ -449,8 +616,14 @@ fn close_of(html: &str, tag: &str, start: usize) -> usize {
 
 /// The classes of the first element whose class list has `class`.
 fn classes_of(html: &str, class: &str) -> Vec<String> {
-    let Some((open, _, body)) = find_class(html, class) else { return Vec::new() };
-    attr(&html[open..body], "class").unwrap_or_default().split_whitespace().map(String::from).collect()
+    let Some((open, _, body)) = find_class(html, class) else {
+        return Vec::new();
+    };
+    attr(&html[open..body], "class")
+        .unwrap_or_default()
+        .split_whitespace()
+        .map(String::from)
+        .collect()
 }
 
 fn text(html: &str) -> String {
@@ -487,7 +660,9 @@ fn img_srcs(html: &str) -> Vec<String> {
         if tag.contains("class=\"emoticon\"") {
             continue;
         }
-        let src = attr(tag, "src").or_else(|| attr(tag, "srcset").map(|s| s.split_whitespace().next().unwrap_or_default().to_string()));
+        let src = attr(tag, "src").or_else(|| {
+            attr(tag, "srcset").map(|s| s.split_whitespace().next().unwrap_or_default().to_string())
+        });
         if let Some(s) = src.filter(|s| s.starts_with("https://")) {
             out.push(s);
         }
@@ -496,30 +671,69 @@ fn img_srcs(html: &str) -> Vec<String> {
 }
 
 fn links(html: &str) -> Vec<String> {
-    html.split("href=\"").skip(1).filter_map(|p| p.split('"').next()).filter(|l| l.starts_with("https://")).map(decode).collect()
+    html.split("href=\"")
+        .skip(1)
+        .filter_map(|p| p.split('"').next())
+        .filter(|l| l.starts_with("https://"))
+        .map(decode)
+        .collect()
 }
 
 fn links_text(html: &str) -> Vec<String> {
-    html.split("<a ").skip(1).filter_map(|p| between(p, ">", "</a>")).map(text).filter(|s| !s.is_empty()).collect()
+    html.split("<a ")
+        .skip(1)
+        .filter_map(|p| between(p, ">", "</a>"))
+        .map(text)
+        .filter(|s| !s.is_empty())
+        .collect()
 }
 
 /// The game of the first `/app/<id>` link.
 fn app_link(html: &str) -> model::AppId {
-    links(html).iter().find_map(|l| l.split("/app/").nth(1)?.split(['/', '?']).next()?.parse().ok()).unwrap_or(0)
+    links(html)
+        .iter()
+        .find_map(|l| {
+            l.split("/app/")
+                .nth(1)?
+                .split(['/', '?'])
+                .next()?
+                .parse()
+                .ok()
+        })
+        .unwrap_or(0)
 }
 
 /// The SteamID of the first `data-miniprofile` (an account id).
 fn miniprofile(html: &str) -> SteamId {
-    between(html, "data-miniprofile=\"", "\"").and_then(|a| a.parse::<u64>().ok()).filter(|a| *a > 0 && *a < BASE_ID).map(|a| a + BASE_ID).unwrap_or(0)
+    between(html, "data-miniprofile=\"", "\"")
+        .and_then(|a| a.parse::<u64>().ok())
+        .filter(|a| *a > 0 && *a < BASE_ID)
+        .map(|a| a + BASE_ID)
+        .unwrap_or(0)
 }
 
 /// The SteamID of the first `/profiles/<id>` link.
 fn profile_id(html: &str) -> SteamId {
-    links(html).iter().find_map(|l| l.split("/profiles/").nth(1)?.split(['/', '?']).next()?.parse().ok()).unwrap_or(0)
+    links(html)
+        .iter()
+        .find_map(|l| {
+            l.split("/profiles/")
+                .nth(1)?
+                .split(['/', '?'])
+                .next()?
+                .parse()
+                .ok()
+        })
+        .unwrap_or(0)
 }
 
 fn first_number(s: &str) -> u32 {
-    let digits: String = s.chars().skip_while(|c| !c.is_ascii_digit()).take_while(|c| c.is_ascii_digit() || *c == ',' || *c == '.' || *c == '\u{a0}').filter(|c| c.is_ascii_digit()).collect();
+    let digits: String = s
+        .chars()
+        .skip_while(|c| !c.is_ascii_digit())
+        .take_while(|c| c.is_ascii_digit() || *c == ',' || *c == '.' || *c == '\u{a0}')
+        .filter(|c| c.is_ascii_digit())
+        .collect();
     digits.parse().unwrap_or(0)
 }
 

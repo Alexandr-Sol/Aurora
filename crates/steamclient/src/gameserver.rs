@@ -202,7 +202,13 @@ fn challenge_for_bucket(secret: &[u8; 32], src_ip: u32, src_port: u16, bucket: u
     if c == 0 { 1 } else { c }
 }
 
-fn is_valid_challenge(secret: &[u8; 32], src_ip: u32, src_port: u16, bucket: u64, supplied: i32) -> bool {
+fn is_valid_challenge(
+    secret: &[u8; 32],
+    src_ip: u32,
+    src_port: u16,
+    bucket: u64,
+    supplied: i32,
+) -> bool {
     if supplied == challenge_for_bucket(secret, src_ip, src_port, bucket) {
         return true;
     }
@@ -299,7 +305,11 @@ fn process_a2s(s: &Gs, data: &[u8], src_ip: u32, src_port: u16) -> Option<Vec<u8
                 return None;
             }
             if data.len() >= A2S_INFO_HEADER.len() + 4 {
-                let ch = i32::from_le_bytes(data[A2S_INFO_HEADER.len()..A2S_INFO_HEADER.len() + 4].try_into().ok()?);
+                let ch = i32::from_le_bytes(
+                    data[A2S_INFO_HEADER.len()..A2S_INFO_HEADER.len() + 4]
+                        .try_into()
+                        .ok()?,
+                );
                 if is_valid_challenge(&s.challenge_secret, src_ip, src_port, bucket, ch) {
                     return Some(build_a2s_info(s));
                 }
@@ -330,7 +340,15 @@ fn process_a2s(s: &Gs, data: &[u8], src_ip: u32, src_port: u16) -> Option<Vec<u8
 
 // ------------------------------------------------------ ISteamGameServer
 
-extern "C" fn init_game_server(_t: This, ip: u32, game_port: u16, query_port: u16, flags: u32, app_id: u32, version: *const c_char) -> bool {
+extern "C" fn init_game_server(
+    _t: This,
+    ip: u32,
+    game_port: u16,
+    query_port: u16,
+    flags: u32,
+    app_id: u32,
+    version: *const c_char,
+) -> bool {
     let ver = unsafe { text(version) };
     let fallback_app = lock().app_id();
     let mut s = gs();
@@ -346,7 +364,13 @@ extern "C" fn init_game_server(_t: This, ip: u32, game_port: u16, query_port: u1
     if s.steam_id == 0 {
         s.steam_id = make_anon_gs_id(std::process::id());
     }
-    crate::log!("gameserver: init app {} port {}/{} ip {:#x}", s.app_id, game_port, query_port, ip);
+    crate::log!(
+        "gameserver: init app {} port {}/{} ip {:#x}",
+        s.app_id,
+        game_port,
+        query_port,
+        ip
+    );
     true
 }
 
@@ -479,7 +503,13 @@ extern "C" fn get_public_ip(_t: This, ret: *mut u8) -> *mut u8 {
     ret
 }
 
-extern "C" fn handle_incoming_packet(_t: This, data: *const u8, len: i32, src_ip: u32, src_port: u16) -> bool {
+extern "C" fn handle_incoming_packet(
+    _t: This,
+    data: *const u8,
+    len: i32,
+    src_ip: u32,
+    src_port: u16,
+) -> bool {
     if data.is_null() || len <= 0 || len > 4096 {
         return false;
     }
@@ -495,11 +525,19 @@ extern "C" fn handle_incoming_packet(_t: This, data: *const u8, len: i32, src_ip
     false
 }
 
-extern "C" fn get_next_outgoing_packet(_t: This, out: *mut u8, max_out: i32, net_adr: *mut u32, port: *mut u16) -> i32 {
+extern "C" fn get_next_outgoing_packet(
+    _t: This,
+    out: *mut u8,
+    max_out: i32,
+    net_adr: *mut u32,
+    port: *mut u16,
+) -> i32 {
     if out.is_null() || max_out <= 0 {
         return 0;
     }
-    let Some((pkt, ip, p)) = gs().outgoing.pop_front() else { return 0 };
+    let Some((pkt, ip, p)) = gs().outgoing.pop_front() else {
+        return 0;
+    };
     let n = pkt.len().min(max_out as usize);
     unsafe { std::ptr::copy_nonoverlapping(pkt.as_ptr(), out, n) };
     put(net_adr, ip);
@@ -531,7 +569,14 @@ extern "C" fn update_user_data(_t: This, user: u64, name: *const c_char, score: 
     if s.players.len() >= MAX_PLAYERS {
         return false;
     }
-    s.players.insert(user, PlayerInfo { name, score, joined: Instant::now() });
+    s.players.insert(
+        user,
+        PlayerInfo {
+            name,
+            score,
+            joined: Instant::now(),
+        },
+    );
     true
 }
 
@@ -553,27 +598,47 @@ extern "C" fn stats_request(_t: This, user: u64) -> u64 {
             _ => false,
         };
         let mut b = Bytes::new(16);
-        b.i32(0, if ok { state::RESULT_OK } else { state::RESULT_FAIL }).u64(8, user);
+        b.i32(
+            0,
+            if ok {
+                state::RESULT_OK
+            } else {
+                state::RESULT_FAIL
+            },
+        )
+        .u64(8, user);
         lock().complete(call, GS_STATS_RECEIVED, b.0, !ok);
     });
     call
 }
 
 fn find_stat<'a>(st: &'a Stats, name: &str) -> Option<usize> {
-    st.stats.iter().position(|e| e.name.eq_ignore_ascii_case(name))
+    st.stats
+        .iter()
+        .position(|e| e.name.eq_ignore_ascii_case(name))
 }
 
 fn find_ach<'a>(st: &'a Stats, name: &str) -> Option<usize> {
-    st.achievements.iter().position(|a| a.name.eq_ignore_ascii_case(name))
+    st.achievements
+        .iter()
+        .position(|a| a.name.eq_ignore_ascii_case(name))
 }
 
 extern "C" fn stats_get_int(_t: This, user: u64, name: *const c_char, out: *mut i32) -> bool {
     let name = unsafe { text(name) };
     let s = gs();
-    let Some(st) = s.user_stats.get(&user) else { return false };
-    let Some(i) = find_stat(st, &name) else { return false };
+    let Some(st) = s.user_stats.get(&user) else {
+        return false;
+    };
+    let Some(i) = find_stat(st, &name) else {
+        return false;
+    };
     let e = &st.stats[i];
-    let v = if e.kind == 1 { e.value as i32 } else { f32::from_bits(e.value) as i32 };
+    let v = if e.kind == 1 {
+        e.value as i32
+    } else {
+        f32::from_bits(e.value) as i32
+    };
     put(out, v);
     true
 }
@@ -581,10 +646,18 @@ extern "C" fn stats_get_int(_t: This, user: u64, name: *const c_char, out: *mut 
 extern "C" fn stats_get_float(_t: This, user: u64, name: *const c_char, out: *mut f32) -> bool {
     let name = unsafe { text(name) };
     let s = gs();
-    let Some(st) = s.user_stats.get(&user) else { return false };
-    let Some(i) = find_stat(st, &name) else { return false };
+    let Some(st) = s.user_stats.get(&user) else {
+        return false;
+    };
+    let Some(i) = find_stat(st, &name) else {
+        return false;
+    };
     let e = &st.stats[i];
-    let v = if e.kind == 1 { e.value as i32 as f32 } else { f32::from_bits(e.value) };
+    let v = if e.kind == 1 {
+        e.value as i32 as f32
+    } else {
+        f32::from_bits(e.value)
+    };
     put(out, v);
     true
 }
@@ -592,8 +665,12 @@ extern "C" fn stats_get_float(_t: This, user: u64, name: *const c_char, out: *mu
 extern "C" fn stats_get_ach(_t: This, user: u64, name: *const c_char, out: *mut bool) -> bool {
     let name = unsafe { text(name) };
     let s = gs();
-    let Some(st) = s.user_stats.get(&user) else { return false };
-    let Some(i) = find_ach(st, &name) else { return false };
+    let Some(st) = s.user_stats.get(&user) else {
+        return false;
+    };
+    let Some(i) = find_ach(st, &name) else {
+        return false;
+    };
     put(out, st.achievements[i].unlocked);
     true
 }
@@ -601,22 +678,44 @@ extern "C" fn stats_get_ach(_t: This, user: u64, name: *const c_char, out: *mut 
 extern "C" fn stats_set_int(_t: This, user: u64, name: *const c_char, val: i32) -> bool {
     let name = unsafe { text(name) };
     let mut s = gs();
-    let Some(st) = s.user_stats.get_mut(&user) else { return false };
-    let Some(i) = find_stat(st, &name) else { return false };
-    st.stats[i].value = if st.stats[i].kind == 1 { val as u32 } else { (val as f32).to_bits() };
+    let Some(st) = s.user_stats.get_mut(&user) else {
+        return false;
+    };
+    let Some(i) = find_stat(st, &name) else {
+        return false;
+    };
+    st.stats[i].value = if st.stats[i].kind == 1 {
+        val as u32
+    } else {
+        (val as f32).to_bits()
+    };
     true
 }
 
 extern "C" fn stats_set_float(_t: This, user: u64, name: *const c_char, val: f32) -> bool {
     let name = unsafe { text(name) };
     let mut s = gs();
-    let Some(st) = s.user_stats.get_mut(&user) else { return false };
-    let Some(i) = find_stat(st, &name) else { return false };
-    st.stats[i].value = if st.stats[i].kind == 1 { val as i32 as u32 } else { val.to_bits() };
+    let Some(st) = s.user_stats.get_mut(&user) else {
+        return false;
+    };
+    let Some(i) = find_stat(st, &name) else {
+        return false;
+    };
+    st.stats[i].value = if st.stats[i].kind == 1 {
+        val as i32 as u32
+    } else {
+        val.to_bits()
+    };
     true
 }
 
-extern "C" fn stats_update_avg(_t: This, user: u64, name: *const c_char, count: f32, len: f64) -> bool {
+extern "C" fn stats_update_avg(
+    _t: This,
+    user: u64,
+    name: *const c_char,
+    count: f32,
+    len: f64,
+) -> bool {
     if len <= 0.0 {
         return false;
     }
@@ -626,8 +725,12 @@ extern "C" fn stats_update_avg(_t: This, user: u64, name: *const c_char, count: 
 extern "C" fn stats_set_ach(_t: This, user: u64, name: *const c_char) -> bool {
     let name = unsafe { text(name) };
     let mut s = gs();
-    let Some(st) = s.user_stats.get_mut(&user) else { return false };
-    let Some(i) = find_ach(st, &name) else { return false };
+    let Some(st) = s.user_stats.get_mut(&user) else {
+        return false;
+    };
+    let Some(i) = find_ach(st, &name) else {
+        return false;
+    };
     let (block, bit) = (st.achievements[i].block, st.achievements[i].bit);
     st.achievements[i].unlocked = true;
     if let Some(b) = st.stats.iter_mut().find(|e| e.id == block) {
@@ -639,8 +742,12 @@ extern "C" fn stats_set_ach(_t: This, user: u64, name: *const c_char) -> bool {
 extern "C" fn stats_clear_ach(_t: This, user: u64, name: *const c_char) -> bool {
     let name = unsafe { text(name) };
     let mut s = gs();
-    let Some(st) = s.user_stats.get_mut(&user) else { return false };
-    let Some(i) = find_ach(st, &name) else { return false };
+    let Some(st) = s.user_stats.get_mut(&user) else {
+        return false;
+    };
+    let Some(i) = find_ach(st, &name) else {
+        return false;
+    };
     let (block, bit) = (st.achievements[i].block, st.achievements[i].bit);
     st.achievements[i].unlocked = false;
     if let Some(b) = st.stats.iter_mut().find(|e| e.id == block) {
@@ -661,7 +768,11 @@ extern "C" fn stats_store(_t: This, user: u64) -> u64 {
         let eresult = if user == me {
             if let Some(st) = st {
                 let stats: Vec<(u32, u32)> = st.stats.iter().map(|e| (e.id, e.value)).collect();
-                match crate::ipc::request(Request::StoreStats { stats, crc: st.crc, reset: false }) {
+                match crate::ipc::request(Request::StoreStats {
+                    stats,
+                    crc: st.crc,
+                    reset: false,
+                }) {
                     Some(Reply::Stored { eresult, .. }) => eresult,
                     _ => state::RESULT_FAIL,
                 }
@@ -695,7 +806,14 @@ mod tests {
         s.max_players = 16;
         s.game_port = 27015;
         s.kv.insert("mode".into(), "coop".into());
-        s.players.insert(1, PlayerInfo { name: "Alice".into(), score: 10, joined: Instant::now() });
+        s.players.insert(
+            1,
+            PlayerInfo {
+                name: "Alice".into(),
+                score: 10,
+                joined: Instant::now(),
+            },
+        );
 
         // Short/malformed A2S_INFO probe is ignored.
         assert!(process_a2s(&s, b"\xff\xff\xff\xffT", 0x7f00_0001, 12345).is_none());
@@ -716,10 +834,19 @@ mod tests {
         info_req.extend_from_slice(&info_ch[5..9]);
         let info = process_a2s(&s, &info_req, 0x7f00_0001, 12345).unwrap();
         assert_eq!(&info[..5], b"\xff\xff\xff\xffI");
-        assert!(info.windows(b"Aurora Listen".len()).any(|w| w == b"Aurora Listen"));
+        assert!(
+            info.windows(b"Aurora Listen".len())
+                .any(|w| w == b"Aurora Listen")
+        );
 
         // A2S_PLAYER with -1 challenge returns challenge packet.
-        let ch_pkt = process_a2s(&s, b"\xff\xff\xff\xff\x55\xff\xff\xff\xff", 0x7f00_0001, 12345).unwrap();
+        let ch_pkt = process_a2s(
+            &s,
+            b"\xff\xff\xff\xff\x55\xff\xff\xff\xff",
+            0x7f00_0001,
+            12345,
+        )
+        .unwrap();
         assert_eq!(&ch_pkt[..5], b"\xff\xff\xff\xffA");
         let mut req = vec![0xFF, 0xFF, 0xFF, 0xFF, 0x55];
         req.extend_from_slice(&ch_pkt[5..9]);

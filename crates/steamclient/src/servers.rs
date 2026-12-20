@@ -84,7 +84,12 @@ struct Servers {
     queries: HashMap<i32, Arc<AtomicBool>>,
 }
 
-static S: LazyLock<Mutex<Servers>> = LazyLock::new(|| Mutex::new(Servers { next: 0x5000, ..Default::default() }));
+static S: LazyLock<Mutex<Servers>> = LazyLock::new(|| {
+    Mutex::new(Servers {
+        next: 0x5000,
+        ..Default::default()
+    })
+});
 
 fn s() -> MutexGuard<'static, Servers> {
     S.lock().unwrap_or_else(|e| e.into_inner())
@@ -118,7 +123,11 @@ const A2S_INFO: &[u8] = b"\xFF\xFF\xFF\xFFTSource Engine Query\0";
 
 fn cstr(d: &[u8], at: &mut usize) -> String {
     let start = (*at).min(d.len());
-    let end = d[start..].iter().position(|b| *b == 0).map(|p| start + p).unwrap_or(d.len());
+    let end = d[start..]
+        .iter()
+        .position(|b| *b == 0)
+        .map(|p| start + p)
+        .unwrap_or(d.len());
     *at = (end + 1).min(d.len() + 1);
     String::from_utf8_lossy(&d[start..end]).into_owned()
 }
@@ -139,8 +148,26 @@ fn parse_info(d: &[u8], ip: u32, query_port: u16) -> Option<GameServer> {
     let (password, secure) = (b[7] == 1, b[8] == 1);
     at += 9;
     let version_text = cstr(d, &mut at);
-    let mut s = GameServer { ip, query_port, game_port: query_port, app_id, name, map, game_dir, description, players, max_players, bots, password, secure, ..Default::default() };
-    s.version = version_text.split('.').fold(0u32, |v, p| v.saturating_mul(10).saturating_add(p.parse::<u32>().unwrap_or(0)));
+    let mut s = GameServer {
+        ip,
+        query_port,
+        game_port: query_port,
+        app_id,
+        name,
+        map,
+        game_dir,
+        description,
+        players,
+        max_players,
+        bots,
+        password,
+        secure,
+        ..Default::default()
+    };
+    s.version = version_text.split('.').fold(0u32, |v, p| {
+        v.saturating_mul(10)
+            .saturating_add(p.parse::<u32>().unwrap_or(0))
+    });
     if let Some(&edf) = d.get(at) {
         at += 1;
         if edf & 0x80 != 0 {
@@ -172,9 +199,16 @@ fn addr(ip: u32, port: u16) -> SocketAddr {
 
 /// Ask many servers at once; (ip, port) -> (fresh info, ping ms). Replies
 /// are read while queries still go out, so pings stay real.
-fn query_all(targets: &[(u32, u16)], wait: Duration, cancelled: &AtomicBool, broadcast: bool) -> HashMap<(u32, u16), (GameServer, u32)> {
+fn query_all(
+    targets: &[(u32, u16)],
+    wait: Duration,
+    cancelled: &AtomicBool,
+    broadcast: bool,
+) -> HashMap<(u32, u16), (GameServer, u32)> {
     let mut out = HashMap::new();
-    let Ok(sock) = UdpSocket::bind("0.0.0.0:0") else { return out };
+    let Ok(sock) = UdpSocket::bind("0.0.0.0:0") else {
+        return out;
+    };
     let _ = sock.set_broadcast(broadcast);
     let _ = sock.set_read_timeout(Some(Duration::from_millis(5)));
     let mut sent: HashMap<(u32, u16), Instant> = HashMap::new();
@@ -195,10 +229,14 @@ fn query_all(targets: &[(u32, u16)], wait: Duration, cancelled: &AtomicBool, bro
         if next == targets.len() && finished.is_none() {
             finished = Some(Instant::now());
         }
-        if finished.is_some_and(|f| f.elapsed() > wait) || !broadcast && !targets.is_empty() && out.len() == targets.len() {
+        if finished.is_some_and(|f| f.elapsed() > wait)
+            || !broadcast && !targets.is_empty() && out.len() == targets.len()
+        {
             break;
         }
-        let Ok((n, from)) = sock.recv_from(&mut buf) else { continue };
+        let Ok((n, from)) = sock.recv_from(&mut buf) else {
+            continue;
+        };
         let SocketAddr::V4(from) = from else { continue };
         let key = (u32::from(*from.ip()), from.port());
         let d = &buf[..n];
@@ -212,7 +250,10 @@ fn query_all(targets: &[(u32, u16)], wait: Duration, cancelled: &AtomicBool, bro
             continue;
         }
         if let Some(s) = parse_info(d, key.0, key.1) {
-            let ping = sent.get(&key).map(|t| t.elapsed().as_millis() as u32).unwrap_or(0);
+            let ping = sent
+                .get(&key)
+                .map(|t| t.elapsed().as_millis() as u32)
+                .unwrap_or(0);
             out.insert(key, (s, ping.max(1)));
         }
     }
@@ -222,14 +263,17 @@ fn query_all(targets: &[(u32, u16)], wait: Duration, cancelled: &AtomicBool, bro
 /// One request/challenge/reply exchange (A2S_PLAYER 'U' → 'D', A2S_RULES 'V' → 'E').
 fn query_one(ip: u32, port: u16, kind: u8, want: u8, cancelled: &AtomicBool) -> Option<Vec<u8>> {
     let sock = UdpSocket::bind("0.0.0.0:0").ok()?;
-    sock.set_read_timeout(Some(Duration::from_millis(100))).ok()?;
+    sock.set_read_timeout(Some(Duration::from_millis(100)))
+        .ok()?;
     let mut q = vec![0xFF, 0xFF, 0xFF, 0xFF, kind, 0xFF, 0xFF, 0xFF, 0xFF];
     sock.send_to(&q, addr(ip, port)).ok()?;
     let start = Instant::now();
     let mut parts: HashMap<u8, Vec<u8>> = HashMap::new();
     let mut buf = [0u8; 1500];
     while start.elapsed() < Duration::from_secs(3) && !cancelled.load(Ordering::Relaxed) {
-        let Ok((n, _)) = sock.recv_from(&mut buf) else { continue };
+        let Ok((n, _)) = sock.recv_from(&mut buf) else {
+            continue;
+        };
         let d = &buf[..n];
         if n >= 9 && d[..4] == [0xFF; 4] && d[4] == b'A' {
             q.truncate(5);
@@ -242,7 +286,9 @@ fn query_one(ip: u32, port: u16, kind: u8, want: u8, cancelled: &AtomicBool) -> 
             let (total, number) = (d[8], d[9]);
             parts.insert(number, d[12..].to_vec());
             if parts.len() == total as usize {
-                let whole: Vec<u8> = (0..total).flat_map(|i| parts.remove(&i).unwrap_or_default()).collect();
+                let whole: Vec<u8> = (0..total)
+                    .flat_map(|i| parts.remove(&i).unwrap_or_default())
+                    .collect();
                 if whole.len() >= 5 && whole[4] == want {
                     return Some(whole[5..].to_vec());
                 }
@@ -256,10 +302,23 @@ fn query_one(ip: u32, port: u16, kind: u8, want: u8, cancelled: &AtomicBool) -> 
 /// gameserveritem_t for a server.
 fn item(s: &GameServer, ping: u32, responded: bool) -> Box<[u8; ITEM]> {
     let mut b = Bytes::new(ITEM);
-    b.u32(0, s.game_port as u32 | (s.query_port as u32) << 16).u32(4, s.ip).i32(8, ping as i32).u8(12, responded as u8);
-    b.str(14, 32, &s.game_dir).str(46, 32, &s.map).str(78, 64, &s.description);
-    b.u32(144, s.app_id).i32(148, s.players as i32).i32(152, s.max_players as i32).i32(156, s.bots as i32);
-    b.u8(160, s.password as u8).u8(161, s.secure as u8).i32(168, s.version as i32).str(172, 64, &s.name).str(236, 128, &s.tags).u64(368, s.steam_id);
+    b.u32(0, s.game_port as u32 | (s.query_port as u32) << 16)
+        .u32(4, s.ip)
+        .i32(8, ping as i32)
+        .u8(12, responded as u8);
+    b.str(14, 32, &s.game_dir)
+        .str(46, 32, &s.map)
+        .str(78, 64, &s.description);
+    b.u32(144, s.app_id)
+        .i32(148, s.players as i32)
+        .i32(152, s.max_players as i32)
+        .i32(156, s.bots as i32);
+    b.u8(160, s.password as u8)
+        .u8(161, s.secure as u8)
+        .i32(168, s.version as i32)
+        .str(172, 64, &s.name)
+        .str(236, 128, &s.tags)
+        .u64(368, s.steam_id);
     Box::new(b.0.try_into().expect("size"))
 }
 
@@ -295,27 +354,59 @@ fn new_list(app_id: u32, filter: String, response: usize, kind: ListKind) -> usi
     let mut st = s();
     st.next += 8;
     let h = st.next;
-    st.lists.insert(h, List { app_id, filter, response, items: Vec::new(), refreshing: true, cancelled: Arc::new(AtomicBool::new(false)), kind });
+    st.lists.insert(
+        h,
+        List {
+            app_id,
+            filter,
+            response,
+            items: Vec::new(),
+            refreshing: true,
+            cancelled: Arc::new(AtomicBool::new(false)),
+            kind,
+        },
+    );
     h
 }
 
 /// Fetch and query a list, then tell the game server by server.
 fn run_list(h: usize) {
-    let Some((app_id, filter, response, cancelled, kind)) = s().lists.get(&h).map(|l| (l.app_id, l.filter.clone(), l.response, l.cancelled.clone(), l.kind)) else { return };
+    let Some((app_id, filter, response, cancelled, kind)) = s().lists.get(&h).map(|l| {
+        (
+            l.app_id,
+            l.filter.clone(),
+            l.response,
+            l.cancelled.clone(),
+            l.kind,
+        )
+    }) else {
+        return;
+    };
     std::thread::spawn(move || {
         let (listed, fresh) = match kind {
             ListKind::Lan => {
-                let targets: Vec<(u32, u16)> = (27015..=27020).chain(26900..=26905).map(|p| (u32::MAX, p)).collect();
+                let targets: Vec<(u32, u16)> = (27015..=27020)
+                    .chain(26900..=26905)
+                    .map(|p| (u32::MAX, p))
+                    .collect();
                 let found = query_all(&targets, Duration::from_millis(1500), &cancelled, true);
-                (found.values().map(|(s, _)| s.clone()).collect::<Vec<_>>(), found)
+                (
+                    found.values().map(|(s, _)| s.clone()).collect::<Vec<_>>(),
+                    found,
+                )
             }
             ListKind::Internet => {
-                let filter = if app_id != 0 && !filter.contains("\\appid\\") { format!("\\appid\\{app_id}{filter}") } else { filter };
+                let filter = if app_id != 0 && !filter.contains("\\appid\\") {
+                    format!("\\appid\\{app_id}{filter}")
+                } else {
+                    filter
+                };
                 let listed = match crate::ipc::request(Request::ServerList { filter, max: 0 }) {
                     Some(Reply::Servers { servers }) => servers,
                     _ => Vec::new(),
                 };
-                let targets: Vec<(u32, u16)> = listed.iter().map(|s| (s.ip, s.query_port)).collect();
+                let targets: Vec<(u32, u16)> =
+                    listed.iter().map(|s| (s.ip, s.query_port)).collect();
                 let fresh = query_all(&targets, Duration::from_millis(2500), &cancelled, false);
                 (listed, fresh)
             }
@@ -330,13 +421,18 @@ fn run_list(h: usize) {
                     .filter(|s| app_id == 0 || s.app_id == 0 || s.app_id == app_id)
                     .map(|s| GameServer {
                         ip: s.ip,
-                        query_port: if s.query_port != 0 { s.query_port } else { s.conn_port },
+                        query_port: if s.query_port != 0 {
+                            s.query_port
+                        } else {
+                            s.conn_port
+                        },
                         game_port: s.conn_port,
                         app_id: s.app_id,
                         ..Default::default()
                     })
                     .collect();
-                let targets: Vec<(u32, u16)> = listed.iter().map(|s| (s.ip, s.query_port)).collect();
+                let targets: Vec<(u32, u16)> =
+                    listed.iter().map(|s| (s.ip, s.query_port)).collect();
                 let fresh = query_all(&targets, Duration::from_millis(2500), &cancelled, false);
                 (listed, fresh)
             }
@@ -345,12 +441,17 @@ fn run_list(h: usize) {
                     Some(Reply::Servers { servers }) => servers,
                     _ => Vec::new(),
                 };
-                let targets: Vec<(u32, u16)> = listed.iter().map(|s| (s.ip, s.query_port)).collect();
+                let targets: Vec<(u32, u16)> =
+                    listed.iter().map(|s| (s.ip, s.query_port)).collect();
                 let fresh = query_all(&targets, Duration::from_millis(2500), &cancelled, false);
                 (listed, fresh)
             }
         };
-        crate::log!("servers: list {h}: {} listed, {} answered", listed.len(), fresh.len());
+        crate::log!(
+            "servers: list {h}: {} listed, {} answered",
+            listed.len(),
+            fresh.len()
+        );
         let mut answered = Vec::new();
         let items: Vec<Box<[u8; ITEM]>> = listed
             .iter()
@@ -358,7 +459,20 @@ fn run_list(h: usize) {
                 Some((f, ping)) => {
                     answered.push(true);
                     // Fresh state from the server, the address from the master list.
-                    item(&GameServer { ip: s.ip, query_port: s.query_port, steam_id: if f.steam_id != 0 { f.steam_id } else { s.steam_id }, ..f.clone() }, *ping, true)
+                    item(
+                        &GameServer {
+                            ip: s.ip,
+                            query_port: s.query_port,
+                            steam_id: if f.steam_id != 0 {
+                                f.steam_id
+                            } else {
+                                s.steam_id
+                            },
+                            ..f.clone()
+                        },
+                        *ping,
+                        true,
+                    )
                 }
                 None => {
                     answered.push(false);
@@ -392,17 +506,34 @@ fn run_list(h: usize) {
             if let Some(l) = s().lists.get_mut(&h) {
                 l.refreshing = false;
             }
-            let result = if answered.is_empty() { NONE_LISTED } else if answered.iter().any(|a| *a) { RESPONDED } else { FAILED };
+            let result = if answered.is_empty() {
+                NONE_LISTED
+            } else if answered.iter().any(|a| *a) {
+                RESPONDED
+            } else {
+                FAILED
+            };
             virt!(response, 2, fn(usize, i32), h, result);
         });
     });
 }
 
-extern "C" fn internet(_t: This, app_id: u32, filters: *const *const u8, n: u32, response: *mut c_void) -> usize {
+extern "C" fn internet(
+    _t: This,
+    app_id: u32,
+    filters: *const *const u8,
+    n: u32,
+    response: *mut c_void,
+) -> usize {
     if response.is_null() {
         return 0;
     }
-    let h = new_list(app_id, filter_text(filters, n), response as usize, ListKind::Internet);
+    let h = new_list(
+        app_id,
+        filter_text(filters, n),
+        response as usize,
+        ListKind::Internet,
+    );
     run_list(h);
     h
 }
@@ -416,34 +547,73 @@ extern "C" fn lan(_t: This, app_id: u32, response: *mut c_void) -> usize {
     h
 }
 
-extern "C" fn friends(_t: This, app_id: u32, filters: *const *const u8, n: u32, response: *mut c_void) -> usize {
+extern "C" fn friends(
+    _t: This,
+    app_id: u32,
+    filters: *const *const u8,
+    n: u32,
+    response: *mut c_void,
+) -> usize {
     if response.is_null() {
         return 0;
     }
-    let h = new_list(app_id, filter_text(filters, n), response as usize, ListKind::Friends);
+    let h = new_list(
+        app_id,
+        filter_text(filters, n),
+        response as usize,
+        ListKind::Friends,
+    );
     run_list(h);
     h
 }
 
-extern "C" fn favorites(_t: This, app_id: u32, filters: *const *const u8, n: u32, response: *mut c_void) -> usize {
+extern "C" fn favorites(
+    _t: This,
+    app_id: u32,
+    filters: *const *const u8,
+    n: u32,
+    response: *mut c_void,
+) -> usize {
     if response.is_null() {
         return 0;
     }
-    let h = new_list(app_id, filter_text(filters, n), response as usize, ListKind::Favorites);
+    let h = new_list(
+        app_id,
+        filter_text(filters, n),
+        response as usize,
+        ListKind::Favorites,
+    );
     run_list(h);
     h
 }
 
-extern "C" fn history(_t: This, app_id: u32, filters: *const *const u8, n: u32, response: *mut c_void) -> usize {
+extern "C" fn history(
+    _t: This,
+    app_id: u32,
+    filters: *const *const u8,
+    n: u32,
+    response: *mut c_void,
+) -> usize {
     if response.is_null() {
         return 0;
     }
-    let h = new_list(app_id, filter_text(filters, n), response as usize, ListKind::History);
+    let h = new_list(
+        app_id,
+        filter_text(filters, n),
+        response as usize,
+        ListKind::History,
+    );
     run_list(h);
     h
 }
 
-extern "C" fn empty_list(_t: This, app_id: u32, _filters: *const *const u8, _n: u32, response: *mut c_void) -> usize {
+extern "C" fn empty_list(
+    _t: This,
+    app_id: u32,
+    _filters: *const *const u8,
+    _n: u32,
+    response: *mut c_void,
+) -> usize {
     if response.is_null() {
         return 0;
     }
@@ -472,7 +642,11 @@ extern "C" fn release(_t: This, h: usize) {
 
 extern "C" fn details(_t: This, h: usize, i: i32) -> *const u8 {
     let st = s();
-    st.lists.get(&h).and_then(|l| l.items.get(i as usize)).map(|b| b.as_ptr()).unwrap_or(std::ptr::null())
+    st.lists
+        .get(&h)
+        .and_then(|l| l.items.get(i as usize))
+        .map(|b| b.as_ptr())
+        .unwrap_or(std::ptr::null())
 }
 
 extern "C" fn cancel(_t: This, h: usize) {
@@ -504,15 +678,32 @@ extern "C" fn count(_t: This, h: usize) -> i32 {
 extern "C" fn refresh_server(_t: This, h: usize, i: i32) {
     let Some((response, cancelled, ip, port)) = s().lists.get(&h).and_then(|l| {
         let b = l.items.get(i as usize)?;
-        Some((l.response, l.cancelled.clone(), u32::from_le_bytes(b[4..8].try_into().unwrap()), u16::from_le_bytes(b[2..4].try_into().unwrap())))
+        Some((
+            l.response,
+            l.cancelled.clone(),
+            u32::from_le_bytes(b[4..8].try_into().unwrap()),
+            u16::from_le_bytes(b[2..4].try_into().unwrap()),
+        ))
     }) else {
         return;
     };
     std::thread::spawn(move || {
         let found = query_all(&[(ip, port)], Duration::from_secs(2), &cancelled, false);
         let ok = if let Some((f, ping)) = found.get(&(ip, port)) {
-            if let Some(slot) = s().lists.get_mut(&h).and_then(|l| l.items.get_mut(i as usize)) {
-                *slot = item(&GameServer { ip, query_port: port, ..f.clone() }, *ping, true);
+            if let Some(slot) = s()
+                .lists
+                .get_mut(&h)
+                .and_then(|l| l.items.get_mut(i as usize))
+            {
+                *slot = item(
+                    &GameServer {
+                        ip,
+                        query_port: port,
+                        ..f.clone()
+                    },
+                    *ping,
+                    true,
+                );
             }
             true
         } else {
@@ -549,7 +740,8 @@ extern "C" fn ping(_t: This, ip: u32, port: u16, response: *mut c_void) -> i32 {
     }
     let (id, cancelled) = new_query();
     std::thread::spawn(move || {
-        let found = query_all(&[(ip, port)], Duration::from_secs(3), &cancelled, false).remove(&(ip, port));
+        let found =
+            query_all(&[(ip, port)], Duration::from_secs(3), &cancelled, false).remove(&(ip, port));
         on_game_thread(move || {
             done(id);
             if cancelled.load(Ordering::Relaxed) {
@@ -557,7 +749,15 @@ extern "C" fn ping(_t: This, ip: u32, port: u16, response: *mut c_void) -> i32 {
             }
             match found {
                 Some((s, p)) => {
-                    let it = item(&GameServer { ip, query_port: port, ..s }, p, true);
+                    let it = item(
+                        &GameServer {
+                            ip,
+                            query_port: port,
+                            ..s
+                        },
+                        p,
+                        true,
+                    );
                     virt!(r, 0, fn(*const u8), it.as_ptr());
                 }
                 None => virt!(r, 1, fn(),),
@@ -582,7 +782,11 @@ extern "C" fn players(_t: This, ip: u32, port: u16, response: *mut c_void) -> i3
                 at += 1;
                 let name = cstr(&d, &mut at);
                 let Some(b) = d.get(at..at + 8) else { break };
-                out.push((name, i32::from_le_bytes(b[0..4].try_into().unwrap()), f32::from_le_bytes(b[4..8].try_into().unwrap())));
+                out.push((
+                    name,
+                    i32::from_le_bytes(b[0..4].try_into().unwrap()),
+                    f32::from_le_bytes(b[4..8].try_into().unwrap()),
+                ));
                 at += 8;
             }
             out
@@ -616,9 +820,14 @@ extern "C" fn rules(_t: This, ip: u32, port: u16, response: *mut c_void) -> i32 
     let (id, cancelled) = new_query();
     std::thread::spawn(move || {
         let list = query_one(ip, port, b'V', b'E', &cancelled).map(|d| {
-            let n = d.get(0..2).map(|b| u16::from_le_bytes([b[0], b[1]])).unwrap_or(0);
+            let n = d
+                .get(0..2)
+                .map(|b| u16::from_le_bytes([b[0], b[1]]))
+                .unwrap_or(0);
             let mut at = 2;
-            (0..n).map_while(|_| (at < d.len()).then(|| (cstr(&d, &mut at), cstr(&d, &mut at)))).collect::<Vec<_>>()
+            (0..n)
+                .map_while(|_| (at < d.len()).then(|| (cstr(&d, &mut at), cstr(&d, &mut at))))
+                .collect::<Vec<_>>()
         });
         on_game_thread(move || {
             done(id);
@@ -628,8 +837,17 @@ extern "C" fn rules(_t: This, ip: u32, port: u16, response: *mut c_void) -> i32 
             match list {
                 Some(list) => {
                     for (k, v) in list {
-                        let (k, v) = (CString::new(k.replace('\0', "")).unwrap_or_default(), CString::new(v.replace('\0', "")).unwrap_or_default());
-                        virt!(r, 0, fn(*const c_char, *const c_char), k.as_ptr(), v.as_ptr());
+                        let (k, v) = (
+                            CString::new(k.replace('\0', "")).unwrap_or_default(),
+                            CString::new(v.replace('\0', "")).unwrap_or_default(),
+                        );
+                        virt!(
+                            r,
+                            0,
+                            fn(*const c_char, *const c_char),
+                            k.as_ptr(),
+                            v.as_ptr()
+                        );
                     }
                     virt!(r, 2, fn(),);
                 }
@@ -665,14 +883,31 @@ mod tests {
         d.extend_from_slice(&90000000000000001u64.to_le_bytes());
         d.extend_from_slice(b"secure,casual\0");
         let s = parse_info(&d, 0x7F000001, 27016).unwrap();
-        assert_eq!((s.name.as_str(), s.map.as_str(), s.players, s.max_players, s.bots, s.password, s.secure), ("My Server", "de_dust2", 5, 10, 1, true, true));
-        assert_eq!((s.game_port, s.steam_id, s.tags.as_str(), s.version), (27015, 90000000000000001, "secure,casual", 1001));
+        assert_eq!(
+            (
+                s.name.as_str(),
+                s.map.as_str(),
+                s.players,
+                s.max_players,
+                s.bots,
+                s.password,
+                s.secure
+            ),
+            ("My Server", "de_dust2", 5, 10, 1, true, true)
+        );
+        assert_eq!(
+            (s.game_port, s.steam_id, s.tags.as_str(), s.version),
+            (27015, 90000000000000001, "secure,casual", 1001)
+        );
         let it = item(&s, 42, true);
         assert_eq!(u16::from_le_bytes(it[0..2].try_into().unwrap()), 27015);
         assert_eq!(u16::from_le_bytes(it[2..4].try_into().unwrap()), 27016);
         assert_eq!(i32::from_le_bytes(it[8..12].try_into().unwrap()), 42);
         assert_eq!(&it[172..181], b"My Server");
-        assert_eq!(u64::from_le_bytes(it[368..376].try_into().unwrap()), 90000000000000001);
+        assert_eq!(
+            u64::from_le_bytes(it[368..376].try_into().unwrap()),
+            90000000000000001
+        );
     }
 
     #[test]
@@ -690,10 +925,18 @@ mod tests {
         // Unterminated 256-byte key and 256-byte value must be bounded at 256 bytes each.
         let pair2 = Box::new([b'x'; 512]);
 
-        let ptrs: [*const u8; 4] = [pair0.as_ptr(), std::ptr::null(), pair1.as_ptr(), pair2.as_ptr()];
+        let ptrs: [*const u8; 4] = [
+            pair0.as_ptr(),
+            std::ptr::null(),
+            pair1.as_ptr(),
+            pair2.as_ptr(),
+        ];
         let got = filter_text(ptrs.as_ptr(), ptrs.len() as u32);
         let expected_256 = "x".repeat(256);
-        assert_eq!(got, format!("\\gamedir\\csgo\\full\\1\\{expected_256}\\{expected_256}"));
+        assert_eq!(
+            got,
+            format!("\\gamedir\\csgo\\full\\1\\{expected_256}\\{expected_256}")
+        );
     }
 
     #[test]
@@ -722,7 +965,9 @@ mod tests {
 
         let fp = cb as *const () as usize;
         let vt: [usize; 3] = [fp, fp, fp];
-        let mut resp = Box::new(FakeResponse { vtable: vt.as_ptr() });
+        let mut resp = Box::new(FakeResponse {
+            vtable: vt.as_ptr(),
+        });
         let resp_ptr = (&mut *resp as *mut FakeResponse).cast::<c_void>();
 
         // 0. Sanity: active empty_list invokes RefreshComplete once.

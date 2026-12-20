@@ -56,16 +56,25 @@ impl Manifest {
         let mut pos = 0;
         let mut m = Manifest::default();
         let mut payload = None;
-        let u32_at = |p: usize| p.checked_add(4).and_then(|end| data.get(p..end)).map(|b| u32::from_le_bytes(b.try_into().unwrap()));
+        let u32_at = |p: usize| {
+            p.checked_add(4)
+                .and_then(|end| data.get(p..end))
+                .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+        };
         while let Some(magic) = u32_at(pos) {
             pos += 4;
             if magic == END {
                 break;
             }
-            let len = u32_at(pos).ok_or_else(|| Error::Format("truncated manifest".into()))? as usize;
+            let len =
+                u32_at(pos).ok_or_else(|| Error::Format("truncated manifest".into()))? as usize;
             pos += 4;
-            let end = pos.checked_add(len).ok_or_else(|| Error::Format("truncated manifest section".into()))?;
-            let body = data.get(pos..end).ok_or_else(|| Error::Format("truncated manifest section".into()))?;
+            let end = pos
+                .checked_add(len)
+                .ok_or_else(|| Error::Format("truncated manifest section".into()))?;
+            let body = data
+                .get(pos..end)
+                .ok_or_else(|| Error::Format("truncated manifest section".into()))?;
             pos = end;
             match magic {
                 PAYLOAD => payload = Some(proto::ContentManifestPayload::decode(body)?),
@@ -78,7 +87,11 @@ impl Manifest {
                     m.compressed_size = meta.cb_disk_compressed();
                 }
                 SIGNATURE => {}
-                other => return Err(Error::Format(format!("unknown manifest section {other:#x}"))),
+                other => {
+                    return Err(Error::Format(format!(
+                        "unknown manifest section {other:#x}"
+                    )));
+                }
             }
         }
         let payload = payload.ok_or_else(|| Error::Format("manifest has no file list".into()))?;
@@ -89,7 +102,12 @@ impl Manifest {
                 let mut chunks: Vec<Chunk> = f
                     .chunks
                     .iter()
-                    .map(|c| Chunk { sha: c.sha().to_vec(), offset: c.offset(), size: c.cb_original(), compressed: c.cb_compressed() })
+                    .map(|c| Chunk {
+                        sha: c.sha().to_vec(),
+                        offset: c.offset(),
+                        size: c.cb_original(),
+                        compressed: c.cb_compressed(),
+                    })
                     .collect();
                 chunks.sort_by_key(|c| c.offset);
                 FileEntry {
@@ -104,7 +122,12 @@ impl Manifest {
             })
             .collect();
         if m.compressed_size == 0 {
-            m.compressed_size = m.files.iter().flat_map(|f| &f.chunks).map(|c| c.compressed as u64).sum();
+            m.compressed_size = m
+                .files
+                .iter()
+                .flat_map(|f| &f.chunks)
+                .map(|c| c.compressed as u64)
+                .sum();
         }
         if m.original_size == 0 {
             m.original_size = m.files.iter().map(|f| f.size).sum();
@@ -114,13 +137,17 @@ impl Manifest {
 
     /// Parse a manifest downloaded from the CDN (a zip with one entry).
     pub fn from_cdn(zipped: &[u8]) -> Result<Manifest> {
-        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zipped)).map_err(|e| Error::Format(format!("manifest zip: {e}")))?;
-        let file = archive.by_index(0).map_err(|e| Error::Format(format!("manifest zip: {e}")))?;
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zipped))
+            .map_err(|e| Error::Format(format!("manifest zip: {e}")))?;
+        let file = archive
+            .by_index(0)
+            .map_err(|e| Error::Format(format!("manifest zip: {e}")))?;
         if file.size() > MAX_MANIFEST_SIZE as u64 {
             return Err(Error::Format("manifest exceeds 256 MiB limit".into()));
         }
         let mut raw = Vec::with_capacity((file.size() as usize).min(MAX_MANIFEST_PREALLOC));
-        file.take(MAX_MANIFEST_SIZE as u64 + 1).read_to_end(&mut raw)?;
+        file.take(MAX_MANIFEST_SIZE as u64 + 1)
+            .read_to_end(&mut raw)?;
         if raw.len() > MAX_MANIFEST_SIZE {
             return Err(Error::Format("manifest exceeds 256 MiB limit".into()));
         }
@@ -138,13 +165,22 @@ impl Manifest {
                 .map(|f| FileMapping {
                     filename: Some(f.name.replace('/', "\\")),
                     size: Some(f.size),
-                    flags: Some(if f.directory { FLAG_DIRECTORY } else { 0 } | if f.executable { FLAG_EXECUTABLE } else { 0 }),
+                    flags: Some(
+                        if f.directory { FLAG_DIRECTORY } else { 0 }
+                            | if f.executable { FLAG_EXECUTABLE } else { 0 },
+                    ),
                     sha_content: Some(f.sha.clone()),
                     linktarget: f.link.clone(),
                     chunks: f
                         .chunks
                         .iter()
-                        .map(|c| ChunkData { sha: Some(c.sha.clone()), offset: Some(c.offset), cb_original: Some(c.size), cb_compressed: Some(c.compressed), crc: None })
+                        .map(|c| ChunkData {
+                            sha: Some(c.sha.clone()),
+                            offset: Some(c.offset),
+                            cb_original: Some(c.size),
+                            cb_compressed: Some(c.compressed),
+                            crc: None,
+                        })
                         .collect(),
                     ..Default::default()
                 })
@@ -159,7 +195,10 @@ impl Manifest {
             ..Default::default()
         };
         let mut out = Vec::new();
-        for (magic, body) in [(PAYLOAD, payload.encode_to_vec()), (METADATA, meta.encode_to_vec())] {
+        for (magic, body) in [
+            (PAYLOAD, payload.encode_to_vec()),
+            (METADATA, meta.encode_to_vec()),
+        ] {
             out.extend(magic.to_le_bytes());
             out.extend((body.len() as u32).to_le_bytes());
             out.extend(body);
@@ -177,7 +216,9 @@ impl Manifest {
         let mut raw_buf = Vec::with_capacity(256);
         let mut plain_buf = Vec::with_capacity(256);
         for f in &mut self.files {
-            f.name = dk.decrypt_filename_with(&f.name, &mut raw_buf, &mut plain_buf)?.replace('\\', "/");
+            f.name = dk
+                .decrypt_filename_with(&f.name, &mut raw_buf, &mut plain_buf)?
+                .replace('\\', "/");
             if let Some(l) = &f.link {
                 f.link = Some(dk.decrypt_filename_with(l, &mut raw_buf, &mut plain_buf)?);
             }
@@ -194,11 +235,35 @@ mod tests {
     /// Our cached copy keeps which files are programs.
     #[test]
     fn keeps_the_executable_flag() {
-        let file = |name: &str, executable| FileEntry { name: name.into(), size: 0, sha: vec![0; 20], chunks: vec![], directory: false, executable, link: None };
-        let m = Manifest { depot: 1, gid: 2, encrypted_names: false, files: vec![file("Crab Game.x86_64", true), file("UnityPlayer.so", false)], ..Default::default() };
+        let file = |name: &str, executable| FileEntry {
+            name: name.into(),
+            size: 0,
+            sha: vec![0; 20],
+            chunks: vec![],
+            directory: false,
+            executable,
+            link: None,
+        };
+        let m = Manifest {
+            depot: 1,
+            gid: 2,
+            encrypted_names: false,
+            files: vec![
+                file("Crab Game.x86_64", true),
+                file("UnityPlayer.so", false),
+            ],
+            ..Default::default()
+        };
         let back = Manifest::parse(&m.to_bytes()).unwrap();
-        let flags: Vec<(&str, bool)> = back.files.iter().map(|f| (f.name.as_str(), f.executable)).collect();
-        assert_eq!(flags, vec![("Crab Game.x86_64", true), ("UnityPlayer.so", false)]);
+        let flags: Vec<(&str, bool)> = back
+            .files
+            .iter()
+            .map(|f| (f.name.as_str(), f.executable))
+            .collect();
+        assert_eq!(
+            flags,
+            vec![("Crab Game.x86_64", true), ("UnityPlayer.so", false)]
+        );
     }
 
     #[test]
@@ -207,7 +272,12 @@ mod tests {
         let mut buf = std::io::Cursor::new(Vec::new());
         {
             let mut z = zip::ZipWriter::new(&mut buf);
-            z.start_file("m", zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated)).unwrap();
+            z.start_file(
+                "m",
+                zip::write::SimpleFileOptions::default()
+                    .compression_method(zip::CompressionMethod::Deflated),
+            )
+            .unwrap();
             let block = vec![0u8; 1024 * 1024];
             for _ in 0..257 {
                 z.write_all(&block).unwrap();
@@ -215,6 +285,9 @@ mod tests {
             z.finish().unwrap();
         }
         let err = Manifest::from_cdn(buf.get_ref()).unwrap_err().to_string();
-        assert!(err.contains("256 MiB") || err.contains("limit"), "expected size limit error, got {err}");
+        assert!(
+            err.contains("256 MiB") || err.contains("limit"),
+            "expected size limit error, got {err}"
+        );
     }
 }

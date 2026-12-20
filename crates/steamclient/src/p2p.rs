@@ -115,7 +115,22 @@ struct Peer {
 impl Peer {
     fn new() -> Self {
         let now = Instant::now();
-        Peer { receive_token: rand::random::<u64>() | 1, token: 0, candidates: Vec::new(), addr: None, since: now, last_ping: now - Duration::from_secs(1), last_heard: None, waiting: VecDeque::new(), channels: HashMap::new(), failed: false, announced: false, answered: false, rtt: None, official: false }
+        Peer {
+            receive_token: rand::random::<u64>() | 1,
+            token: 0,
+            candidates: Vec::new(),
+            addr: None,
+            since: now,
+            last_ping: now - Duration::from_secs(1),
+            last_heard: None,
+            waiting: VecDeque::new(),
+            channels: HashMap::new(),
+            failed: false,
+            announced: false,
+            answered: false,
+            rtt: None,
+            official: false,
+        }
     }
 }
 
@@ -153,7 +168,12 @@ pub struct Endpoint {
 fn random_u64() -> u64 {
     use std::hash::{BuildHasher, Hasher};
     let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-    h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+    h.write_u128(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0),
+    );
     h.write_u32(std::process::id());
     h.finish() | 1
 }
@@ -199,7 +219,15 @@ impl Endpoint {
     }
 
     fn signal_peer(&self, peer: u64, answer: bool) {
-        let Some(token) = self.peers.lock().unwrap().get(&peer).map(|p| p.receive_token) else { return };
+        let Some(token) = self
+            .peers
+            .lock()
+            .unwrap()
+            .get(&peer)
+            .map(|p| p.receive_token)
+        else {
+            return;
+        };
         let mut b = SIGNAL_MAGIC.to_vec();
         b.push(answer as u8);
         b.extend_from_slice(&token.to_le_bytes());
@@ -266,7 +294,12 @@ impl Endpoint {
         if new {
             crate::log!("p2p: connecting to {to}");
             self.signal_peer(to, false);
-            let known_sir = self.peers.lock().unwrap().get(&to).is_some_and(|p| p.answered);
+            let known_sir = self
+                .peers
+                .lock()
+                .unwrap()
+                .get(&to)
+                .is_some_and(|p| p.answered);
             if !known_sir {
                 self.start_official(to);
             }
@@ -295,7 +328,11 @@ impl Endpoint {
         if ips.is_empty() {
             ips.push(Ipv4Addr::LOCALHOST);
         }
-        Some(ips.into_iter().map(|ip| SocketAddr::V4(SocketAddrV4::new(ip, port))).collect())
+        Some(
+            ips.into_iter()
+                .map(|ip| SocketAddr::V4(SocketAddrV4::new(ip, port)))
+                .collect(),
+        )
     }
 
     /// Reads one official peer's socket until the session is dropped.
@@ -304,11 +341,17 @@ impl Endpoint {
         let mut stun_at: Option<Instant> = None;
         let mut public = false;
         loop {
-            let current = self.jsock.lock().unwrap().get(&id).is_some_and(|s| Arc::ptr_eq(s, &sock));
+            let current = self
+                .jsock
+                .lock()
+                .unwrap()
+                .get(&id)
+                .is_some_and(|s| Arc::ptr_eq(s, &sock));
             if !current {
                 return;
             }
-            if self.stun && !public && stun_at.is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
+            if self.stun && !public && stun_at.is_none_or(|t| t.elapsed() > Duration::from_secs(2))
+            {
                 stun_at = Some(Instant::now());
                 let server = *self.stun_server.lock().unwrap();
                 let server = server.or_else(|| {
@@ -320,7 +363,9 @@ impl Endpoint {
                     let _ = sock.send_to(&stun_request(), s);
                 }
             }
-            let Ok((n, from)) = sock.recv_from(&mut buf) else { continue };
+            let Ok((n, from)) = sock.recv_from(&mut buf) else {
+                continue;
+            };
             let d = &buf[..n];
             if let Some(addr) = parse_stun_response(d) {
                 public = true;
@@ -333,7 +378,9 @@ impl Endpoint {
     }
 
     fn start_official(self: &Arc<Self>, to: u64) {
-        let Some(local) = self.official_socket(to) else { return };
+        let Some(local) = self.official_socket(to) else {
+            return;
+        };
         {
             let mut j = self.jingle.lock().unwrap();
             j.ensure(to, local);
@@ -343,10 +390,18 @@ impl Endpoint {
     }
 
     fn on_official_candidate(self: &Arc<Self>, from: u64, c: crate::jingle::Candidate) {
-        if self.peers.lock().unwrap().get(&from).is_some_and(|p| p.answered) {
+        if self
+            .peers
+            .lock()
+            .unwrap()
+            .get(&from)
+            .is_some_and(|p| p.answered)
+        {
             return; // a Aurora player: our own protocol
         }
-        let Some(local) = self.official_socket(from) else { return };
+        let Some(local) = self.official_socket(from) else {
+            return;
+        };
         {
             let mut j = self.jingle.lock().unwrap();
             j.ensure(from, local);
@@ -359,7 +414,13 @@ impl Endpoint {
     fn flush_official(&self) {
         loop {
             let out = self.jingle.lock().unwrap().take_out();
-            if out.datagrams.is_empty() && out.signals.is_empty() && out.delivered.is_empty() && out.opened.is_empty() && out.closed.is_empty() && out.requests.is_empty() {
+            if out.datagrams.is_empty()
+                && out.signals.is_empty()
+                && out.delivered.is_empty()
+                && out.opened.is_empty()
+                && out.closed.is_empty()
+                && out.requests.is_empty()
+            {
                 return;
             }
             {
@@ -394,7 +455,10 @@ impl Endpoint {
                     p.failed = false;
                     p.waiting.drain(..).collect()
                 };
-                crate::log!("p2p: {id} is on the official client; {} queued packet(s) go now", waiting.len());
+                crate::log!(
+                    "p2p: {id} is on the official client; {} queued packet(s) go now",
+                    waiting.len()
+                );
                 let mut j = self.jingle.lock().unwrap();
                 for (ch, rel, data) in waiting {
                     j.send(id, ch, rel, &data);
@@ -424,11 +488,19 @@ impl Endpoint {
 
     pub fn send(self: &Arc<Self>, to: u64, data: &[u8], send_type: i32, channel: i32) -> bool {
         let rel = reliable(send_type);
-        if data.is_empty() || data.len() > if rel { MAX_RELIABLE } else { MAX_UNRELIABLE } || to == 0 {
+        if data.is_empty()
+            || data.len() > if rel { MAX_RELIABLE } else { MAX_UNRELIABLE }
+            || to == 0
+        {
             return false;
         }
         self.ensure_peer(to);
-        let sir_connected = self.peers.lock().unwrap().get(&to).is_some_and(|p| p.addr.is_some());
+        let sir_connected = self
+            .peers
+            .lock()
+            .unwrap()
+            .get(&to)
+            .is_some_and(|p| p.addr.is_some());
         if !sir_connected {
             let sent = self.jingle.lock().unwrap().send(to, channel, rel, data);
             if sent {
@@ -437,7 +509,9 @@ impl Endpoint {
             }
         }
         let mut peers = self.peers.lock().unwrap();
-        let Some(p) = peers.get_mut(&to) else { return false };
+        let Some(p) = peers.get_mut(&to) else {
+            return false;
+        };
         match p.addr {
             Some(addr) => {
                 let token = p.token;
@@ -464,7 +538,16 @@ impl Endpoint {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn transmit(&self, p: &mut Peer, to: u64, token: u64, addr: SocketAddr, channel: i32, rel: bool, data: &[u8]) {
+    fn transmit(
+        &self,
+        p: &mut Peer,
+        to: u64,
+        token: u64,
+        addr: SocketAddr,
+        channel: i32,
+        rel: bool,
+        data: &[u8],
+    ) {
         if !rel {
             let mut b = self.header(UNRELIABLE, to, token);
             b.extend_from_slice(&channel.to_le_bytes());
@@ -490,14 +573,21 @@ impl Endpoint {
     }
 
     pub fn available(&self, channel: i32) -> Option<usize> {
-        self.inbox.lock().unwrap().get(&channel).and_then(|q| q.front()).map(|(_, d)| d.len())
+        self.inbox
+            .lock()
+            .unwrap()
+            .get(&channel)
+            .and_then(|q| q.front())
+            .map(|(_, d)| d.len())
     }
 
     pub fn read(&self, channel: i32) -> Option<(u64, Vec<u8>)> {
         let mut inbox = self.inbox.lock().unwrap();
         let q = inbox.get_mut(&channel)?;
         let message = q.pop_front();
-        if q.is_empty() { inbox.remove(&channel); }
+        if q.is_empty() {
+            inbox.remove(&channel);
+        }
         message
     }
 
@@ -518,13 +608,25 @@ impl Endpoint {
         {
             let j = self.jingle.lock().unwrap();
             if j.is_open(peer) {
-                return Some((true, false, false, j.link(peer).map(|l| l.0), j.queued(peer)));
+                return Some((
+                    true,
+                    false,
+                    false,
+                    j.link(peer).map(|l| l.0),
+                    j.queued(peer),
+                ));
             }
         }
         let peers = self.peers.lock().unwrap();
         let p = peers.get(&peer)?;
         let queued = p.waiting.len() + p.channels.values().map(|c| c.unacked.len()).sum::<usize>();
-        Some((p.addr.is_some(), p.addr.is_none() && !p.failed, p.failed, p.addr, queued))
+        Some((
+            p.addr.is_some(),
+            p.addr.is_none() && !p.failed,
+            p.failed,
+            p.addr,
+            queued,
+        ))
     }
 
     fn run(self: Arc<Self>, stun: bool) {
@@ -532,7 +634,10 @@ impl Endpoint {
         let mut stun_server: Option<SocketAddr> = None;
         let mut buf = vec![0u8; 65536];
         loop {
-            if stun && self.public.lock().unwrap().is_none() && stun_at.elapsed() > Duration::from_secs(5) {
+            if stun
+                && self.public.lock().unwrap().is_none()
+                && stun_at.elapsed() > Duration::from_secs(5)
+            {
                 stun_at = Instant::now();
                 if stun_server.is_none() {
                     stun_server = resolve_stun();
@@ -555,7 +660,14 @@ impl Endpoint {
             if first {
                 crate::log!("p2p: public address {addr}");
                 // Tell peers we're still trying to reach about it.
-                let pending: Vec<u64> = self.peers.lock().unwrap().iter().filter(|(_, p)| p.addr.is_none()).map(|(id, _)| *id).collect();
+                let pending: Vec<u64> = self
+                    .peers
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|(_, p)| p.addr.is_none())
+                    .map(|(id, _)| *id)
+                    .collect();
                 for id in pending {
                     self.signal_peer(id, false);
                 }
@@ -603,7 +715,10 @@ impl Endpoint {
                 }
                 PONG => p.rtt = Some(p.last_ping.elapsed()),
                 UNRELIABLE if body.len() >= 4 => {
-                    deliver.push((i32::from_le_bytes(body[..4].try_into().unwrap()), body[4..].to_vec()));
+                    deliver.push((
+                        i32::from_le_bytes(body[..4].try_into().unwrap()),
+                        body[4..].to_vec(),
+                    ));
                 }
                 RELIABLE if body.len() >= 12 => {
                     let ch = i32::from_le_bytes(body[..4].try_into().unwrap());
@@ -632,7 +747,9 @@ impl Endpoint {
                     ack.extend_from_slice(&ch.to_le_bytes());
                     ack.extend_from_slice(&seq.to_le_bytes());
                     let _ = self.socket.send_to(&ack, from);
-                    c.early.entry(seq).or_insert_with(|| (idx, count, part.to_vec()));
+                    c.early
+                        .entry(seq)
+                        .or_insert_with(|| (idx, count, part.to_vec()));
                     while let Some((idx, count, part)) = c.early.remove(&c.expect) {
                         c.expect = c.expect.wrapping_add(1);
                         if idx == 0 {
@@ -684,11 +801,15 @@ impl Endpoint {
         }
         let mut inbox = self.inbox.lock().unwrap();
         for (ch, data) in msgs {
-            if inbox.len() >= MAX_CHANNELS && !inbox.contains_key(&ch) { continue; }
+            if inbox.len() >= MAX_CHANNELS && !inbox.contains_key(&ch) {
+                continue;
+            }
             let q = inbox.entry(ch).or_default();
             if q.len() < 8192 {
                 q.push(src, data.capacity(), (src, data));
-                if q.is_empty() { inbox.remove(&ch); }
+                if q.is_empty() {
+                    inbox.remove(&ch);
+                }
             }
         }
     }
@@ -702,14 +823,23 @@ impl Endpoint {
         // Players whose official client answered: their own timeouts apply.
         let official: std::collections::HashSet<u64> = {
             let j = self.jingle.lock().unwrap();
-            self.peers.lock().unwrap().keys().copied().filter(|id| j.heard(*id) || j.is_open(*id)).collect()
+            self.peers
+                .lock()
+                .unwrap()
+                .keys()
+                .copied()
+                .filter(|id| j.heard(*id) || j.is_open(*id))
+                .collect()
         };
         let mut peers = self.peers.lock().unwrap();
         for (id, p) in peers.iter_mut() {
             if p.official || official.contains(id) {
                 continue;
             }
-            if p.token != 0 && (p.addr.is_none() || p.last_ping.elapsed() > Duration::from_secs(2)) && p.last_ping.elapsed() > Duration::from_millis(200) {
+            if p.token != 0
+                && (p.addr.is_none() || p.last_ping.elapsed() > Duration::from_secs(2))
+                && p.last_ping.elapsed() > Duration::from_millis(200)
+            {
                 p.last_ping = now;
                 let b = self.header(PING, *id, p.token);
                 let targets: Vec<SocketAddr> = match p.addr {
@@ -721,7 +851,10 @@ impl Endpoint {
                 }
             }
             let waited = p.since.elapsed();
-            if p.addr.is_none() && !p.failed && (waited > CONNECT_TIMEOUT || !p.answered && waited > NO_ANSWER_TIMEOUT) {
+            if p.addr.is_none()
+                && !p.failed
+                && (waited > CONNECT_TIMEOUT || !p.answered && waited > NO_ANSWER_TIMEOUT)
+            {
                 if !p.answered {
                     crate::log!("p2p: {id} never answered (not on Aurora?)");
                 }
@@ -767,7 +900,10 @@ fn parse_signal(d: &[u8]) -> Option<(bool, u64, Vec<SocketAddr>)> {
     for i in 0..n {
         let at = 14 + i * 6;
         let c = d.get(at..at + 6)?;
-        out.push(SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::new(c[0], c[1], c[2], c[3]), u16::from_le_bytes([c[4], c[5]]))));
+        out.push(SocketAddr::V4(SocketAddrV4::new(
+            Ipv4Addr::new(c[0], c[1], c[2], c[3]),
+            u16::from_le_bytes([c[4], c[5]]),
+        )));
     }
     (token != 0).then_some((answer, token, out))
 }
@@ -787,7 +923,9 @@ fn local_ips() -> Vec<Ipv4Addr> {
 
 fn resolve_stun() -> Option<SocketAddr> {
     use std::net::ToSocketAddrs;
-    ["stun.l.google.com:19302", "stun.cloudflare.com:3478"].iter().find_map(|h| h.to_socket_addrs().ok()?.find(|a| a.is_ipv4()))
+    ["stun.l.google.com:19302", "stun.cloudflare.com:3478"]
+        .iter()
+        .find_map(|h| h.to_socket_addrs().ok()?.find(|a| a.is_ipv4()))
 }
 
 /// STUN binding request (RFC 5389).
@@ -834,13 +972,25 @@ impl Outside for Steam {
         std::thread::spawn(move || {
             // Steam's P2P signalling message, and a lobby message addressed
             // to that player when we share a lobby.
-            let lobby = crate::lobby::members_of_joined().into_iter().find(|(_, m)| m.contains(&to)).map(|(id, _)| id).unwrap_or(0);
-            let _ = crate::ipc::request(Request::Signal { to, data: payload, lobby });
+            let lobby = crate::lobby::members_of_joined()
+                .into_iter()
+                .find(|(_, m)| m.contains(&to))
+                .map(|(id, _)| id)
+                .unwrap_or(0);
+            let _ = crate::ipc::request(Request::Signal {
+                to,
+                data: payload,
+                lobby,
+            });
         });
     }
     fn signal_official(&self, to: u64, payload: Vec<u8>) {
         std::thread::spawn(move || {
-            let _ = crate::ipc::request(Request::Signal { to, data: payload, lobby: 0 });
+            let _ = crate::ipc::request(Request::Signal {
+                to,
+                data: payload,
+                lobby: 0,
+            });
         });
     }
     fn session_request(&self, from: u64) {
@@ -887,7 +1037,14 @@ pub fn signal(from: u64, payload: &[u8]) {
 pub fn lobby_changed(_lobby: u64) {}
 pub fn left_lobby(_lobby: u64) {}
 
-extern "C" fn send_p2p(_t: This, to: u64, data: *const u8, len: u32, send_type: i32, channel: i32) -> bool {
+extern "C" fn send_p2p(
+    _t: This,
+    to: u64,
+    data: *const u8,
+    len: u32,
+    send_type: i32,
+    channel: i32,
+) -> bool {
     ep().is_some_and(|e| e.send(to, slice(data, len as usize), send_type, channel))
 }
 
@@ -904,8 +1061,17 @@ extern "C" fn available(_t: This, size: *mut u32, channel: i32) -> bool {
     }
 }
 
-extern "C" fn read_p2p(_t: This, dest: *mut u8, cap: u32, size: *mut u32, remote: *mut u64, channel: i32) -> bool {
-    let Some((from, data)) = ep().and_then(|e| e.read(channel)) else { return false };
+extern "C" fn read_p2p(
+    _t: This,
+    dest: *mut u8,
+    cap: u32,
+    size: *mut u32,
+    remote: *mut u64,
+    channel: i32,
+) -> bool {
+    let Some((from, data)) = ep().and_then(|e| e.read(channel)) else {
+        return false;
+    };
     let n = data.len().min(cap as usize);
     if !dest.is_null() {
         unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), dest, n) };
@@ -930,10 +1096,15 @@ extern "C" fn close_channel(_t: This, _user: u64, _channel: i32) -> bool {
 /// P2PSessionState_t: active, connecting, error, relay, bytes and packets
 /// queued, remote IP and port.
 extern "C" fn session_state(_t: This, user: u64, out: *mut u8) -> bool {
-    let Some((active, connecting, failed, addr, queued)) = ep().and_then(|e| e.state(user)) else { return false };
+    let Some((active, connecting, failed, addr, queued)) = ep().and_then(|e| e.state(user)) else {
+        return false;
+    };
     if !out.is_null() {
         let mut b = Bytes::new(20);
-        b.u8(0, active as u8).u8(1, connecting as u8).u8(2, if failed { 4 } else { 0 }).i32(8, queued as i32);
+        b.u8(0, active as u8)
+            .u8(1, connecting as u8)
+            .u8(2, if failed { 4 } else { 0 })
+            .i32(8, queued as i32);
         if let Some(SocketAddr::V4(a)) = addr {
             b.u32(12, u32::from(*a.ip())).u32(16, a.port() as u32);
         }
@@ -988,8 +1159,16 @@ mod tests {
     #[test]
     fn two_players_exchange_packets() {
         let (a_id, b_id) = (76561198000000001u64, 76561198000000002u64);
-        let wa = Arc::new(Wire { other: Mutex::new(Weak::new()), me: a_id, requests: Mutex::default() });
-        let wb = Arc::new(Wire { other: Mutex::new(Weak::new()), me: b_id, requests: Mutex::default() });
+        let wa = Arc::new(Wire {
+            other: Mutex::new(Weak::new()),
+            me: a_id,
+            requests: Mutex::default(),
+        });
+        let wb = Arc::new(Wire {
+            other: Mutex::new(Weak::new()),
+            me: b_id,
+            requests: Mutex::default(),
+        });
         let a = Endpoint::start(a_id, Box::new(wa.clone()), false).unwrap();
         let b = Endpoint::start(b_id, Box::new(wb.clone()), false).unwrap();
         *wa.other.lock().unwrap() = Arc::downgrade(&b);
@@ -998,7 +1177,11 @@ mod tests {
         // Sent before any connection exists: waits, then arrives.
         assert!(a.send(b_id, b"hello", 2, 0));
         assert_eq!(wait_for(&b, 0), Some((a_id, b"hello".to_vec())));
-        assert_eq!(wb.requests.lock().unwrap().as_slice(), &[a_id], "P2PSessionRequest once");
+        assert_eq!(
+            wb.requests.lock().unwrap().as_slice(),
+            &[a_id],
+            "P2PSessionRequest once"
+        );
 
         // A reliable message bigger than one datagram, on another channel.
         let big: Vec<u8> = (0..50_000u32).map(|i| (i % 251) as u8).collect();
@@ -1014,7 +1197,10 @@ mod tests {
         for i in 0..50u8 {
             assert_eq!(wait_for(&b, 2).map(|m| m.1), Some(vec![i]));
         }
-        assert!(matches!(a.state(b_id), Some((true, false, false, Some(_), _))));
+        assert!(matches!(
+            a.state(b_id),
+            Some((true, false, false, Some(_), _))
+        ));
         // Unreliable packets over Steam's limit are refused, like Steam does.
         assert!(!a.send(b_id, &[0u8; 1300], 0, 0));
     }
@@ -1030,14 +1216,20 @@ mod tests {
         for (i, b) in ip.iter().enumerate() {
             d.push(b ^ [0x21, 0x12, 0xA4, 0x42][i]);
         }
-        assert_eq!(parse_stun_response(&d), Some("203.0.113.5:40000".parse().unwrap()));
+        assert_eq!(
+            parse_stun_response(&d),
+            Some("203.0.113.5:40000".parse().unwrap())
+        );
         let mut s = SIGNAL_MAGIC.to_vec();
         s.push(0);
         s.extend_from_slice(&7u64.to_le_bytes());
         s.push(1);
         s.extend_from_slice(&[192, 168, 1, 2]);
         s.extend_from_slice(&5000u16.to_le_bytes());
-        assert_eq!(parse_signal(&s), Some((false, 7, vec!["192.168.1.2:5000".parse().unwrap()])));
+        assert_eq!(
+            parse_signal(&s),
+            Some((false, 7, vec!["192.168.1.2:5000".parse().unwrap()]))
+        );
     }
 
     /// Signalling to a stand-in official client: candidates only.
@@ -1073,15 +1265,22 @@ mod tests {
         fn new(id: u64) -> Self {
             let ip = local_ips().first().copied().unwrap_or(Ipv4Addr::LOCALHOST);
             let sock = UdpSocket::bind(SocketAddrV4::new(ip, 0)).unwrap();
-            sock.set_read_timeout(Some(Duration::from_millis(5))).unwrap();
-            Official { id, sock, j: crate::jingle::Jingle::new(), got: Vec::new() }
+            sock.set_read_timeout(Some(Duration::from_millis(5)))
+                .unwrap();
+            Official {
+                id,
+                sock,
+                j: crate::jingle::Jingle::new(),
+                got: Vec::new(),
+            }
         }
         /// Run a bit: our signals in, its signals out to `ep`.
         fn step(&mut self, us: u64, ep: &Arc<Endpoint>, rx: &std::sync::mpsc::Receiver<Vec<u8>>) {
             let local = vec![self.sock.local_addr().unwrap()];
             while let Ok(c) = rx.try_recv() {
                 self.j.ensure(us, local.clone());
-                self.j.on_candidate(us, crate::jingle::Candidate::decode(&c).unwrap());
+                self.j
+                    .on_candidate(us, crate::jingle::Candidate::decode(&c).unwrap());
             }
             let mut buf = [0u8; 65536];
             while let Ok((n, from)) = self.sock.recv_from(&mut buf) {
@@ -1099,10 +1298,20 @@ mod tests {
         }
     }
 
-    fn official_pair() -> (u64, u64, Arc<Endpoint>, Arc<ToOfficial>, std::sync::mpsc::Receiver<Vec<u8>>, Official) {
+    fn official_pair() -> (
+        u64,
+        u64,
+        Arc<Endpoint>,
+        Arc<ToOfficial>,
+        std::sync::mpsc::Receiver<Vec<u8>>,
+        Official,
+    ) {
         let (us, them) = (76561198000000011u64, 76561198000000012u64);
         let (tx, rx) = std::sync::mpsc::channel();
-        let w = Arc::new(ToOfficial { tx: Mutex::new(tx), requests: Mutex::default() });
+        let w = Arc::new(ToOfficial {
+            tx: Mutex::new(tx),
+            requests: Mutex::default(),
+        });
         let ep = Endpoint::start(us, Box::new(w.clone()), false).unwrap();
         (us, them, ep, w, rx, Official::new(them))
     }
@@ -1117,7 +1326,11 @@ mod tests {
         while start.elapsed() < Duration::from_secs(10) && off.got.len() < 2 {
             off.step(us, &ep, &rx);
         }
-        assert!(off.got.contains(&(us, 0, b"join please".to_vec())), "reliable packet reached them: {:?}", off.got);
+        assert!(
+            off.got.contains(&(us, 0, b"join please".to_vec())),
+            "reliable packet reached them: {:?}",
+            off.got
+        );
         // Unreliable sent before the link existed is queued too.
         assert!(off.got.contains(&(us, 7, b"hello on 7".to_vec())));
         // And back.
@@ -1129,7 +1342,10 @@ mod tests {
             got = ep.read(1);
         }
         assert_eq!(got, Some((them, b"welcome".to_vec())));
-        assert!(matches!(ep.state(them), Some((true, false, false, Some(_), _))));
+        assert!(matches!(
+            ep.state(them),
+            Some((true, false, false, Some(_), _))
+        ));
     }
 
     #[test]
@@ -1151,7 +1367,11 @@ mod tests {
             got = ep.read(0);
         }
         assert_eq!(got, Some((them, b"state".to_vec())));
-        assert_eq!(w.requests.lock().unwrap().as_slice(), &[them], "P2PSessionRequest_t once");
+        assert_eq!(
+            w.requests.lock().unwrap().as_slice(),
+            &[them],
+            "P2PSessionRequest_t once"
+        );
         assert!(ep.send(them, b"ack", 2, 0));
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(5) && off.got.is_empty() {
@@ -1180,7 +1400,11 @@ mod tests {
         }
         let from: SocketAddr = "127.0.0.1:40000".parse().unwrap();
         let make_reliable = |ch: i32, seq: u32, idx: u16, count: u16, payload: &[u8]| {
-            let mut d = ep.header(RELIABLE, me, ep.peers.lock().unwrap()[&peer_id].receive_token);
+            let mut d = ep.header(
+                RELIABLE,
+                me,
+                ep.peers.lock().unwrap()[&peer_id].receive_token,
+            );
             // Fix src to peer_id.
             d[5..13].copy_from_slice(&peer_id.to_le_bytes());
             d[13..21].copy_from_slice(&me.to_le_bytes());
@@ -1196,7 +1420,10 @@ mod tests {
         for ch in 0..80 {
             ep.on_datagram(&make_reliable(ch, 0, 0, 1, b"x"), from);
         }
-        assert!(ep.peers.lock().unwrap()[&peer_id].channels.len() <= 64, "channels must be capped at 64");
+        assert!(
+            ep.peers.lock().unwrap()[&peer_id].channels.len() <= 64,
+            "channels must be capped at 64"
+        );
         assert_eq!(ep.read(1), Some((peer_id, b"x".to_vec())));
         assert_eq!(ep.read(3), Some((peer_id, b"x".to_vec())));
 
@@ -1204,7 +1431,10 @@ mod tests {
         for seq in 10..650u32 {
             ep.on_datagram(&make_reliable(0, seq, 0, 1, b"y"), from);
         }
-        assert!(ep.peers.lock().unwrap()[&peer_id].channels[&0].early.len() <= 512, "early queue must be capped at 512");
+        assert!(
+            ep.peers.lock().unwrap()[&peer_id].channels[&0].early.len() <= 512,
+            "early queue must be capped at 512"
+        );
 
         // 3. u16 idx + 1 overflow (idx = 65535, count = 65535) must not panic, and a valid packet on channel 3 still works.
         ep.on_datagram(&make_reliable(1, 1, u16::MAX, u16::MAX, b"z"), from);
@@ -1217,9 +1447,17 @@ mod tests {
         let chunk = vec![0xABu8; 1200];
         let total_frags = (MAX_RELIABLE / chunk.len()) as u16 + 10;
         for i in 0..total_frags {
-            ep.on_datagram(&make_reliable(2, 1 + i as u32, i, total_frags, &chunk), from);
+            ep.on_datagram(
+                &make_reliable(2, 1 + i as u32, i, total_frags, &chunk),
+                from,
+            );
         }
-        assert!(ep.peers.lock().unwrap()[&peer_id].channels[&2].assembling.len() <= MAX_RELIABLE);
+        assert!(
+            ep.peers.lock().unwrap()[&peer_id].channels[&2]
+                .assembling
+                .len()
+                <= MAX_RELIABLE
+        );
         assert_eq!(ep.read(2), None);
     }
 }

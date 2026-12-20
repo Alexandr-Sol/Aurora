@@ -58,7 +58,11 @@ where
     }
     Ok(match Option::<Repr>::deserialize(deserializer)? {
         Some(Repr::Current(p)) => Some(p),
-        Some(Repr::Tuple3((version, path, sha256))) => Some(PendingUpdate { version, path, sha256 }),
+        Some(Repr::Tuple3((version, path, sha256))) => Some(PendingUpdate {
+            version,
+            path,
+            sha256,
+        }),
         // Legacy entries without an expected SHA-256 are discarded fail-closed.
         Some(Repr::LegacyTuple2(_)) | None => None,
     })
@@ -78,7 +82,11 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { auto: true, skipped: None, pending: None }
+        Self {
+            auto: true,
+            skipped: None,
+            pending: None,
+        }
     }
 }
 
@@ -92,7 +100,15 @@ struct Inner {
     open: bool,
 }
 
-static STATE: LazyLock<Arc<Mutex<Inner>>> = LazyLock::new(|| Arc::new(Mutex::new(Inner { status: Status::Idle, last_check: None, settings: load(), prompted: None, open: false })));
+static STATE: LazyLock<Arc<Mutex<Inner>>> = LazyLock::new(|| {
+    Arc::new(Mutex::new(Inner {
+        status: Status::Idle,
+        last_check: None,
+        settings: load(),
+        prompted: None,
+        open: false,
+    }))
+});
 
 fn settings_path() -> PathBuf {
     client::store::config_dir().join("updater.json")
@@ -117,7 +133,10 @@ pub(crate) fn is_safe_setup_name(name: &str) -> bool {
         return false;
     }
     let mut comps = std::path::Path::new(name).components();
-    matches!((comps.next(), comps.next()), (Some(std::path::Component::Normal(_)), None))
+    matches!(
+        (comps.next(), comps.next()),
+        (Some(std::path::Component::Normal(_)), None)
+    )
 }
 
 fn is_valid_sha256(h: &str) -> bool {
@@ -129,7 +148,9 @@ fn ct_eq_hex(a: &str, b: &str) -> bool {
     if a.len() != b.len() {
         return false;
     }
-    a.iter().zip(b.iter()).fold(0u8, |acc, (x, y)| acc | (x.to_ascii_lowercase() ^ y.to_ascii_lowercase())) == 0
+    a.iter().zip(b.iter()).fold(0u8, |acc, (x, y)| {
+        acc | (x.to_ascii_lowercase() ^ y.to_ascii_lowercase())
+    }) == 0
 }
 
 fn ensure_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
@@ -141,7 +162,10 @@ fn ensure_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
         b.create(dir)?;
         let meta = std::fs::symlink_metadata(dir)?;
         if meta.file_type().is_symlink() {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "directory is a symlink"));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "directory is a symlink",
+            ));
         }
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
         Ok(())
@@ -152,13 +176,20 @@ fn ensure_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
     }
 }
 
-fn write_atomic_private(dir: &std::path::Path, file_name: &str, data: &[u8]) -> std::io::Result<PathBuf> {
+fn write_atomic_private(
+    dir: &std::path::Path,
+    file_name: &str,
+    data: &[u8],
+) -> std::io::Result<PathBuf> {
     use std::io::Write;
     ensure_private_dir(dir)?;
     let dst = dir.join(file_name);
     if let Ok(meta) = std::fs::symlink_metadata(&dst) {
         if meta.file_type().is_symlink() {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "target is a symlink"));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "target is a symlink",
+            ));
         }
     }
     let hex = client::ipc::os_random_hex(8);
@@ -192,7 +223,11 @@ fn write_atomic_private(dir: &std::path::Path, file_name: &str, data: &[u8]) -> 
     Ok(dst)
 }
 
-fn stage_installer_in(updates_root: &std::path::Path, setup_name: &str, data: &[u8]) -> Result<PathBuf, String> {
+fn stage_installer_in(
+    updates_root: &std::path::Path,
+    setup_name: &str,
+    data: &[u8],
+) -> Result<PathBuf, String> {
     if !is_safe_setup_name(setup_name) {
         return Err("unsafe installer filename".into());
     }
@@ -202,26 +237,39 @@ fn stage_installer_in(updates_root: &std::path::Path, setup_name: &str, data: &[
     write_atomic_private(updates_root, setup_name, data).map_err(|e| e.to_string())
 }
 
-fn verify_staged_setup_in(updates_root: &std::path::Path, setup: &std::path::Path, expected_sha256: &str) -> bool {
+fn verify_staged_setup_in(
+    updates_root: &std::path::Path,
+    setup: &std::path::Path,
+    expected_sha256: &str,
+) -> bool {
     use sha2::{Digest, Sha256};
     use std::io::Read;
 
     if !is_valid_sha256(expected_sha256) {
         return false;
     }
-    let Some(name) = setup.file_name().and_then(|n| n.to_str()) else { return false };
+    let Some(name) = setup.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
     if !is_safe_setup_name(name) {
         return false;
     }
-    let Ok(dir_meta) = std::fs::symlink_metadata(updates_root) else { return false };
+    let Ok(dir_meta) = std::fs::symlink_metadata(updates_root) else {
+        return false;
+    };
     if !dir_meta.is_dir() || dir_meta.file_type().is_symlink() {
         return false;
     }
-    let Ok(file_meta) = std::fs::symlink_metadata(setup) else { return false };
+    let Ok(file_meta) = std::fs::symlink_metadata(setup) else {
+        return false;
+    };
     if !file_meta.is_file() || file_meta.file_type().is_symlink() {
         return false;
     }
-    let (Ok(canon_root), Some(Ok(canon_parent))) = (updates_root.canonicalize(), setup.parent().map(|p| p.canonicalize())) else {
+    let (Ok(canon_root), Some(Ok(canon_parent))) = (
+        updates_root.canonicalize(),
+        setup.parent().map(|p| p.canonicalize()),
+    ) else {
         return false;
     };
     if canon_parent != canon_root {
@@ -235,7 +283,9 @@ fn verify_staged_setup_in(updates_root: &std::path::Path, setup: &std::path::Pat
         use std::os::unix::fs::OpenOptionsExt;
         opts.custom_flags(libc::O_NOFOLLOW);
     }
-    let Ok(mut f) = opts.open(setup) else { return false };
+    let Ok(mut f) = opts.open(setup) else {
+        return false;
+    };
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 64 * 1024];
     loop {
@@ -245,7 +295,11 @@ fn verify_staged_setup_in(updates_root: &std::path::Path, setup: &std::path::Pat
             Err(_) => return false,
         }
     }
-    let got: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    let got: String = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
     if !ct_eq_hex(&got, expected_sha256) {
         let _ = std::fs::remove_file(setup);
         return false;
@@ -254,12 +308,19 @@ fn verify_staged_setup_in(updates_root: &std::path::Path, setup: &std::path::Pat
 }
 
 fn load() -> Settings {
-    std::fs::read_to_string(settings_path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    std::fs::read_to_string(settings_path())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
 }
 
 fn save(s: &Settings) {
     if let Ok(text) = serde_json::to_string_pretty(s) {
-        let _ = write_atomic_private(&client::store::config_dir(), "updater.json", text.as_bytes());
+        let _ = write_atomic_private(
+            &client::store::config_dir(),
+            "updater.json",
+            text.as_bytes(),
+        );
     }
 }
 
@@ -285,7 +346,11 @@ fn parse(v: &str) -> (u32, u32, u32, u8, String, u32) {
     let v = v.split('+').next().unwrap_or(v);
     let (core, suffix) = v.split_once('-').unwrap_or((v, ""));
     let mut n = core.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
-    let (maj, min, pat) = (n.next().unwrap_or(0), n.next().unwrap_or(0), n.next().unwrap_or(0));
+    let (maj, min, pat) = (
+        n.next().unwrap_or(0),
+        n.next().unwrap_or(0),
+        n.next().unwrap_or(0),
+    );
     if suffix.is_empty() {
         return (maj, min, pat, 1, String::new(), 0);
     }
@@ -306,7 +371,9 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
 /// opens (Steam does the same). Returns true when the app should quit.
 pub fn apply_pending_on_start() -> bool {
     let mut s = load();
-    let Some(pending) = s.pending.take() else { return false };
+    let Some(pending) = s.pending.take() else {
+        return false;
+    };
     save(&s);
     if !is_installed() || !is_newer(&pending.version, env!("CARGO_PKG_VERSION")) {
         return false;
@@ -315,12 +382,21 @@ pub fn apply_pending_on_start() -> bool {
 }
 
 fn run_setup(setup: &std::path::Path, expected_sha256: &str) -> bool {
-    let Some(dir) = install_dir() else { return false };
+    let Some(dir) = install_dir() else {
+        return false;
+    };
     if !verify_staged_setup_in(&updates_dir(), setup, expected_sha256) {
-        tracing::warn!("refusing to run unverified or tampered installer {}", setup.display());
+        tracing::warn!(
+            "refusing to run unverified or tampered installer {}",
+            setup.display()
+        );
         return false;
     }
-    std::process::Command::new(setup).args(["--update", "--dir"]).arg(&dir).spawn().is_ok()
+    std::process::Command::new(setup)
+        .args(["--update", "--dir"])
+        .arg(&dir)
+        .spawn()
+        .is_ok()
 }
 
 /// Called every frame: schedules checks and shows the update window.
@@ -330,7 +406,10 @@ fn is_dev_build() -> bool {
     static IS_DEV: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *IS_DEV.get_or_init(|| {
         cfg!(debug_assertions)
-            || std::env::current_exe().is_ok_and(|p| p.components().any(|c| c.as_os_str().eq_ignore_ascii_case("target")))
+            || std::env::current_exe().is_ok_and(|p| {
+                p.components()
+                    .any(|c| c.as_os_str().eq_ignore_ascii_case("target"))
+            })
     })
 }
 
@@ -392,7 +471,11 @@ pub fn check(ctx: egui::Context, manual: bool) {
             Ok(_) => Status::UpToDate,
             Err(e) => {
                 tracing::debug!("update check: {e}");
-                if manual { Status::Failed(e) } else { Status::Idle }
+                if manual {
+                    Status::Failed(e)
+                } else {
+                    Status::Idle
+                }
             }
         };
         // Asked from the menu: always say how it went, like Steam does.
@@ -420,7 +503,11 @@ fn download(ctx: egui::Context, r: Release) {
         let mut g = state.lock().unwrap();
         g.status = match result {
             Ok((path, sha256)) => {
-                g.settings.pending = Some(PendingUpdate { version: r.version.clone(), path: path.clone(), sha256: sha256.clone() });
+                g.settings.pending = Some(PendingUpdate {
+                    version: r.version.clone(),
+                    path: path.clone(),
+                    sha256: sha256.clone(),
+                });
                 save(&g.settings);
                 Status::Ready(r, path, sha256)
             }
@@ -431,7 +518,11 @@ fn download(ctx: egui::Context, r: Release) {
 }
 
 fn block_on<T>(f: impl std::future::Future<Output = T>) -> T {
-    tokio::runtime::Builder::new_current_thread().enable_all().build().expect("runtime").block_on(f)
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(f)
 }
 
 fn http() -> reqwest::Client {
@@ -467,25 +558,48 @@ struct ApiAsset {
 }
 
 async fn latest() -> Result<Option<Release>, String> {
-    let resp = http().get(format!("https://api.github.com/repos/{REPO}/releases/latest")).header("Accept", "application/vnd.github+json").send().await.map_err(|e| e.to_string())?;
+    let resp = http()
+        .get(format!(
+            "https://api.github.com/repos/{REPO}/releases/latest"
+        ))
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
     // Private repository or no release yet.
     if resp.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(None);
     }
-    let rel: ApiRelease = resp.error_for_status().map_err(|e| e.to_string())?.json().await.map_err(|e| e.to_string())?;
+    let rel: ApiRelease = resp
+        .error_for_status()
+        .map_err(|e| e.to_string())?
+        .json()
+        .await
+        .map_err(|e| e.to_string())?;
     if rel.draft || rel.prerelease {
         return Ok(None);
     }
     // "SteamInRust-Setup…" is the same setup under its name from before the rename.
-    let setup_named = |prefix: &str| rel.assets.iter().find(|a| a.name.starts_with(prefix) && is_safe_setup_name(&a.name));
-    let Some(setup) = setup_named("Aurora-Setup").or_else(|| setup_named("SteamInRust-Setup")) else { return Ok(None) };
+    let setup_named = |prefix: &str| {
+        rel.assets
+            .iter()
+            .find(|a| a.name.starts_with(prefix) && is_safe_setup_name(&a.name))
+    };
+    let Some(setup) = setup_named("Aurora-Setup").or_else(|| setup_named("SteamInRust-Setup"))
+    else {
+        return Ok(None);
+    };
     Ok(Some(Release {
         version: rel.tag_name.trim_start_matches('v').to_string(),
         notes: rel.body.unwrap_or_default(),
         page: rel.html_url,
         setup_url: setup.browser_download_url.clone(),
         setup_name: setup.name.clone(),
-        sums_url: rel.assets.iter().find(|a| a.name == "SHA256SUMS.txt").map(|a| a.browser_download_url.clone()),
+        sums_url: rel
+            .assets
+            .iter()
+            .find(|a| a.name == "SHA256SUMS.txt")
+            .map(|a| a.browser_download_url.clone()),
     }))
 }
 
@@ -499,11 +613,22 @@ async fn fetch_setup(r: &Release, progress: impl Fn(f32)) -> Result<(PathBuf, St
         return Err("unsafe installer filename".into());
     }
     let client = http();
-    let sums_url = r.sums_url.as_ref().ok_or_else(|| t!("The release has no checksums; not installing it.").to_string())?;
+    let sums_url = r
+        .sums_url
+        .as_ref()
+        .ok_or_else(|| t!("The release has no checksums; not installing it.").to_string())?;
     if !sums_url.starts_with("https://") || !r.setup_url.starts_with("https://") {
         return Err("refusing non-HTTPS update URL".into());
     }
-    let sums = client.get(sums_url).send().await.and_then(|r| r.error_for_status()).map_err(|e| e.to_string())?.text().await.map_err(|e| e.to_string())?;
+    let sums = client
+        .get(sums_url)
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| e.to_string())?
+        .text()
+        .await
+        .map_err(|e| e.to_string())?;
     let want = sums
         .lines()
         .find_map(|l| {
@@ -512,9 +637,19 @@ async fn fetch_setup(r: &Release, progress: impl Fn(f32)) -> Result<(PathBuf, St
         })
         .filter(|h| is_valid_sha256(h))
         .ok_or_else(|| t!("The release has no checksums; not installing it.").to_string())?;
-    let mut resp = client.get(&r.setup_url).send().await.and_then(|r| r.error_for_status()).map_err(|e| e.to_string())?;
-    if resp.content_length().is_some_and(|len| len > MAX_INSTALLER_BYTES as u64) {
-        return Err(t!("The download was damaged (checksum mismatch). Try again later.").to_string());
+    let mut resp = client
+        .get(&r.setup_url)
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| e.to_string())?;
+    if resp
+        .content_length()
+        .is_some_and(|len| len > MAX_INSTALLER_BYTES as u64)
+    {
+        return Err(
+            t!("The download was damaged (checksum mismatch). Try again later.").to_string(),
+        );
     }
     let total = resp.content_length().unwrap_or(0).max(1);
     let dir = updates_dir();
@@ -529,7 +664,11 @@ async fn fetch_setup(r: &Release, progress: impl Fn(f32)) -> Result<(PathBuf, St
         return Err("refusing symlink update destination".into());
     }
     let hex = client::ipc::os_random_hex(8);
-    let tmp = dir.join(format!(".{}.{}-{hex}.tmp", r.setup_name, std::process::id()));
+    let tmp = dir.join(format!(
+        ".{}.{}-{hex}.tmp",
+        r.setup_name,
+        std::process::id()
+    ));
     let mut opts = std::fs::OpenOptions::new();
     opts.write(true).create_new(true);
     #[cfg(unix)]
@@ -552,7 +691,10 @@ async fn fetch_setup(r: &Release, progress: impl Fn(f32)) -> Result<(PathBuf, St
     let stream_res: Result<(), String> = async {
         while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
             if written.saturating_add(chunk.len()) > MAX_INSTALLER_BYTES {
-                return Err(t!("The download was damaged (checksum mismatch). Try again later.").to_string());
+                return Err(
+                    t!("The download was damaged (checksum mismatch). Try again later.")
+                        .to_string(),
+                );
             }
             file.write_all(&chunk).map_err(|e| e.to_string())?;
             hasher.update(&chunk);
@@ -568,10 +710,16 @@ async fn fetch_setup(r: &Release, progress: impl Fn(f32)) -> Result<(PathBuf, St
         let _ = std::fs::remove_file(&tmp);
         return Err(e);
     }
-    let got: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    let got: String = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
     if !ct_eq_hex(&got, &want) {
         let _ = std::fs::remove_file(&tmp);
-        return Err(t!("The download was damaged (checksum mismatch). Try again later.").to_string());
+        return Err(
+            t!("The download was damaged (checksum mismatch). Try again later.").to_string(),
+        );
     }
     if let Err(e) = std::fs::rename(&tmp, &dst) {
         let _ = std::fs::remove_file(&tmp);
@@ -581,7 +729,12 @@ async fn fetch_setup(r: &Release, progress: impl Fn(f32)) -> Result<(PathBuf, St
 }
 
 /// Close the app and let the setup replace it, then it starts again.
-fn restart_to_update(app: &mut SteamApp, ctx: &egui::Context, setup: &std::path::Path, expected_sha256: &str) {
+fn restart_to_update(
+    app: &mut SteamApp,
+    ctx: &egui::Context,
+    setup: &std::path::Path,
+    expected_sha256: &str,
+) {
     if let Ok(mut g) = STATE.lock() {
         g.settings.pending = None;
         save(&g.settings);
@@ -611,7 +764,10 @@ fn window(app: &mut SteamApp, ctx: &egui::Context) {
                 ui.add_space(10.0);
                 let text = match &status {
                     Status::Checking => t!("Checking for updates…").to_string(),
-                    Status::UpToDate => t!("Your Aurora client is already up to date ({v}).", v = env!("CARGO_PKG_VERSION")),
+                    Status::UpToDate => t!(
+                        "Your Aurora client is already up to date ({v}).",
+                        v = env!("CARGO_PKG_VERSION")
+                    ),
                     Status::Failed(e) => t!("Couldn't check for updates: {error}", error = e),
                     _ => String::new(),
                 };
@@ -639,27 +795,47 @@ fn window(app: &mut SteamApp, ctx: &egui::Context) {
         ui.horizontal(|ui| {
             w::logo(ui, &t, 34.0);
             ui.vertical(|ui| {
-                ui.label(w::text_bold(t!("Aurora {v} is available", v = release.version), 17.0, t.text));
-                ui.label(w::text(t!("You have {v}", v = env!("CARGO_PKG_VERSION")), 12.5, t.text_dim));
+                ui.label(w::text_bold(
+                    t!("Aurora {v} is available", v = release.version),
+                    17.0,
+                    t.text,
+                ));
+                ui.label(w::text(
+                    t!("You have {v}", v = env!("CARGO_PKG_VERSION")),
+                    12.5,
+                    t.text_dim,
+                ));
             });
         });
         ui.add_space(10.0);
         ui.label(w::text_bold(t!("WHAT'S NEW"), 10.5, t.text_faint));
-        egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| notes(ui, &t, &release.notes));
+        egui::ScrollArea::vertical()
+            .max_height(240.0)
+            .show(ui, |ui| notes(ui, &t, &release.notes));
         ui.add_space(12.0);
         if let Status::Downloading(_, f) = &status {
-            ui.label(w::text(t!("Downloading… {pct}%", pct = (f * 100.0) as u32), 12.5, t.text_dim));
+            ui.label(w::text(
+                t!("Downloading… {pct}%", pct = (f * 100.0) as u32),
+                12.5,
+                t.text_dim,
+            ));
             w::progress(ui, &t, *f, ui.available_width());
             ui.add_space(8.0);
         }
         // Small links on their own row, so long labels (Russian) never overlap.
         ui.horizontal_wrapped(|ui| {
-            if ui.link(w::text(t!("Release page"), 12.5, t.accent_text())).clicked() {
+            if ui
+                .link(w::text(t!("Release page"), 12.5, t.accent_text()))
+                .clicked()
+            {
                 crate::links::open_http(&release.page);
             }
             if let (None, Status::Available(r)) = (&ready, &status) {
                 ui.label(w::text("·", 12.5, t.text_faint));
-                if ui.link(w::text(t!("Skip this version"), 12.5, t.text_dim)).clicked() {
+                if ui
+                    .link(w::text(t!("Skip this version"), 12.5, t.text_dim))
+                    .clicked()
+                {
                     if let Ok(mut g) = STATE.lock() {
                         g.settings.skipped = Some(r.version.clone());
                         save(&g.settings);
@@ -673,28 +849,72 @@ fn window(app: &mut SteamApp, ctx: &egui::Context) {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 match (&ready, &status) {
                     (Some((setup, sha)), _) => {
-                        if w::button(ui, &t, Some(icons::REFRESH), t!("Restart and update"), w::Kind::Primary, w::Size::Md).clicked() {
+                        if w::button(
+                            ui,
+                            &t,
+                            Some(icons::REFRESH),
+                            t!("Restart and update"),
+                            w::Kind::Primary,
+                            w::Size::Md,
+                        )
+                        .clicked()
+                        {
                             restart_to_update(app, ctx, setup, sha);
                             close = true;
                         }
-                        if w::button(ui, &t, None, t!("On next start"), w::Kind::Ghost, w::Size::Md).on_hover_text(t!("It installs the next time you open Aurora")).clicked() {
+                        if w::button(
+                            ui,
+                            &t,
+                            None,
+                            t!("On next start"),
+                            w::Kind::Ghost,
+                            w::Size::Md,
+                        )
+                        .on_hover_text(t!("It installs the next time you open Aurora"))
+                        .clicked()
+                        {
                             close = true;
                         }
                     }
                     (None, Status::Available(r)) => {
                         if is_installed() {
-                            if w::button(ui, &t, Some(icons::DOWNLOAD), t!("Download and install"), w::Kind::Primary, w::Size::Md).clicked() {
+                            if w::button(
+                                ui,
+                                &t,
+                                Some(icons::DOWNLOAD),
+                                t!("Download and install"),
+                                w::Kind::Primary,
+                                w::Size::Md,
+                            )
+                            .clicked()
+                            {
                                 download(ctx.clone(), r.clone());
                             }
-                        } else if w::button(ui, &t, Some(icons::DOWNLOAD), t!("Get the installer"), w::Kind::Primary, w::Size::Md).on_hover_text(t!("This copy wasn't installed with the setup, so it can't replace itself")).clicked() {
+                        } else if w::button(
+                            ui,
+                            &t,
+                            Some(icons::DOWNLOAD),
+                            t!("Get the installer"),
+                            w::Kind::Primary,
+                            w::Size::Md,
+                        )
+                        .on_hover_text(t!(
+                            "This copy wasn't installed with the setup, so it can't replace itself"
+                        ))
+                        .clicked()
+                        {
                             crate::links::open_http(&r.page);
                         }
-                        if w::button(ui, &t, None, t!("Later"), w::Kind::Ghost, w::Size::Md).clicked() {
+                        if w::button(ui, &t, None, t!("Later"), w::Kind::Ghost, w::Size::Md)
+                            .clicked()
+                        {
                             close = true;
                         }
                     }
                     _ => {
-                        if w::button(ui, &t, None, t!("Hide"), w::Kind::Ghost, w::Size::Md).clicked() {
+                        if w::button(ui, &t, None, t!("Hide"), w::Kind::Ghost, w::Size::Md)
+                            .clicked()
+                        {
                             close = true;
                         }
                     }
@@ -752,8 +972,12 @@ fn plain(s: &str) -> String {
     let mut out = String::new();
     let mut rest = s;
     while let Some(open) = rest.find('[') {
-        let Some(close) = rest[open..].find("](").map(|i| open + i) else { break };
-        let Some(end) = rest[close..].find(')').map(|i| close + i) else { break };
+        let Some(close) = rest[open..].find("](").map(|i| open + i) else {
+            break;
+        };
+        let Some(end) = rest[close..].find(')').map(|i| close + i) else {
+            break;
+        };
         out.push_str(&rest[..open]);
         let text = &rest[open + 1..close];
         // A bare commit hash: leave it out.
@@ -764,7 +988,11 @@ fn plain(s: &str) -> String {
         rest = &rest[end + 1..];
     }
     out.push_str(rest);
-    let out = out.replace("**", "").replace('`', "").replace(" ()", "").replace("()", "");
+    let out = out
+        .replace("**", "")
+        .replace('`', "")
+        .replace(" ()", "")
+        .replace("()", "");
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -863,21 +1091,31 @@ mod tests {
             "Aurora-Setup.exe.",
             "Aurora\0Setup.exe",
         ] {
-            assert!(!super::is_safe_setup_name(bad), "expected unsafe setup_name rejection for {bad:?}");
+            assert!(
+                !super::is_safe_setup_name(bad),
+                "expected unsafe setup_name rejection for {bad:?}"
+            );
         }
 
         // Updates dir lives under config_dir/updates, never std::env::temp_dir().
-        assert_eq!(super::updates_dir(), client::store::config_dir().join("updates"));
+        assert_eq!(
+            super::updates_dir(),
+            client::store::config_dir().join("updates")
+        );
 
         let base = std::env::temp_dir().join(format!("sir-upd-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let updates = base.join("cfg").join("updates");
 
         let payload = b"MZ-fake-aurora-installer-binary";
-        let want: String = Sha256::digest(payload).iter().map(|b| format!("{b:02x}")).collect();
+        let want: String = Sha256::digest(payload)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
 
         assert!(super::stage_installer_in(&updates, "../evil.exe", payload).is_err());
-        let staged = super::stage_installer_in(&updates, "Aurora-Setup-0.9.1.exe", payload).unwrap();
+        let staged =
+            super::stage_installer_in(&updates, "Aurora-Setup-0.9.1.exe", payload).unwrap();
 
         #[cfg(unix)]
         {
@@ -892,17 +1130,25 @@ mod tests {
         let s = super::Settings {
             auto: true,
             skipped: Some("0.8.0".into()),
-            pending: Some(super::PendingUpdate { version: "0.9.1".into(), path: staged.clone(), sha256: want.clone() }),
+            pending: Some(super::PendingUpdate {
+                version: "0.9.1".into(),
+                path: staged.clone(),
+                sha256: want.clone(),
+            }),
         };
         let json = serde_json::to_string(&s).unwrap();
         let back: super::Settings = serde_json::from_str(&json).unwrap();
         assert_eq!(back.pending.as_ref().unwrap().sha256, want);
 
-        let legacy = r#"{"auto":false,"skipped":"0.8.0","pending":["0.9.1","/tmp/Aurora-Setup.exe"]}"#;
+        let legacy =
+            r#"{"auto":false,"skipped":"0.8.0","pending":["0.9.1","/tmp/Aurora-Setup.exe"]}"#;
         let legacy_parsed: super::Settings = serde_json::from_str(legacy).unwrap();
         assert!(!legacy_parsed.auto);
         assert_eq!(legacy_parsed.skipped.as_deref(), Some("0.8.0"));
-        assert!(legacy_parsed.pending.is_none(), "legacy pending without SHA-256 must be discarded");
+        assert!(
+            legacy_parsed.pending.is_none(),
+            "legacy pending without SHA-256 must be discarded"
+        );
 
         // Pre-spawn verification succeeds on matching hash inside updates_root...
         assert!(super::verify_staged_setup_in(&updates, &staged, &want));

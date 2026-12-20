@@ -80,7 +80,13 @@ pub struct PageSpec {
 impl PageSpec {
     /// A page for the Apps menu.
     pub fn new(id: impl Into<String>, title: impl Into<String>, icon: impl Into<String>) -> Self {
-        Self { id: id.into(), title: title.into(), icon: icon.into(), placement: Placement::Apps, order: 100 }
+        Self {
+            id: id.into(),
+            title: title.into(),
+            icon: icon.into(),
+            placement: Placement::Apps,
+            order: 100,
+        }
     }
     pub fn order(mut self, order: i32) -> Self {
         self.order = order;
@@ -100,27 +106,46 @@ impl PageSpec {
 #[derive(Debug, Clone)]
 pub enum Action {
     /// Go to a page, with an optional argument (e.g. an app id).
-    Navigate { page: String, arg: Option<String> },
+    Navigate {
+        page: String,
+        arg: Option<String>,
+    },
     Toast(String),
     SetTheme(Theme),
     SetZoom(f32),
-    SetEnabled { id: String, enabled: bool },
+    SetEnabled {
+        id: String,
+        enabled: bool,
+    },
     /// Open the friends & chat panel on a conversation.
     OpenChat(model::SteamId),
     /// Clear the unread count for a conversation.
     MarkRead(model::SteamId),
     /// Open a group chat (and optionally a specific channel).
-    OpenGroupChat { group_id: model::GroupChatId, chat_id: Option<model::ChatRoomId> },
+    OpenGroupChat {
+        group_id: model::GroupChatId,
+        chat_id: Option<model::ChatRoomId>,
+    },
     /// Clear unread count and acknowledge the latest message in a group channel.
-    MarkGroupRead { group_id: model::GroupChatId, chat_id: model::ChatRoomId },
+    MarkGroupRead {
+        group_id: model::GroupChatId,
+        chat_id: model::ChatRoomId,
+    },
     /// Join a group chat from an inline invite card or invite link.
-    JoinGroupInvite { group_id: Option<model::GroupChatId>, chat_id: Option<model::ChatRoomId>, code: Option<String> },
+    JoinGroupInvite {
+        group_id: Option<model::GroupChatId>,
+        chat_id: Option<model::ChatRoomId>,
+        code: Option<String>,
+    },
     /// Re-scan the local Steam library (after an uninstall, for example).
     ReloadLocal,
     ToggleOverlay,
     /// Accept a game invite: start the game with `connect` (its launch
     /// arguments, e.g. `+connect_lobby 123`), or install it first.
-    JoinGame { app_id: model::AppId, connect: String },
+    JoinGame {
+        app_id: model::AppId,
+        connect: String,
+    },
     /// Switch the interface language (`"en"`, `"ru"`).
     SetLanguage(String),
     /// Activate an installed theme by id, or `None` to use the default Aurora UI.
@@ -128,7 +153,11 @@ pub enum Action {
     /// Re-scan the themes folder and reload the active theme.
     ReloadThemes,
     /// Set a user-configurable option on an installed theme.
-    SetThemeOption { theme_id: String, key: String, value: String },
+    SetThemeOption {
+        theme_id: String,
+        key: String,
+        value: String,
+    },
     /// Toggle compact single-column library Small Mode.
     ToggleSmallMode,
     /// Enter Big Picture Mode.
@@ -207,7 +236,15 @@ impl<'a> Ctx<'a> {
         registry: &'a mut Registry,
         actions: &'a mut Vec<Action>,
     ) -> Self {
-        Self { state, local, theme, zoom, client, registry, actions }
+        Self {
+            state,
+            local,
+            theme,
+            zoom,
+            client,
+            registry,
+            actions,
+        }
     }
 
     pub fn send(&self, cmd: Command) {
@@ -220,7 +257,10 @@ impl<'a> Ctx<'a> {
         self.act(Action::Toast(text.into()));
     }
     pub fn navigate(&mut self, page: &str, arg: Option<String>) {
-        self.act(Action::Navigate { page: page.into(), arg });
+        self.act(Action::Navigate {
+            page: page.into(),
+            arg,
+        });
     }
     pub fn extensions(&self) -> Vec<ExtensionInfo> {
         self.registry.info()
@@ -279,7 +319,9 @@ impl<'a> Ctx<'a> {
             if !self.registry.entries[i].enabled {
                 continue;
             }
-            let Some(mut ext) = self.registry.entries[i].ext.take() else { continue };
+            let Some(mut ext) = self.registry.entries[i].ext.take() else {
+                continue;
+            };
             {
                 let mut sub = Ctx {
                     state: self.state,
@@ -317,13 +359,20 @@ impl Registry {
             "duplicate extension id {}",
             manifest.id
         );
-        self.entries.push(Entry { manifest, enabled: true, ext: Some(Box::new(ext)) });
+        self.entries.push(Entry {
+            manifest,
+            enabled: true,
+            ext: Some(Box::new(ext)),
+        });
     }
 
     pub fn info(&self) -> Vec<ExtensionInfo> {
         self.entries
             .iter()
-            .map(|e| ExtensionInfo { manifest: e.manifest, enabled: e.enabled })
+            .map(|e| ExtensionInfo {
+                manifest: e.manifest,
+                enabled: e.enabled,
+            })
             .collect()
     }
 
@@ -348,7 +397,10 @@ impl Registry {
 
     fn owner_of(&self, page: &str) -> Option<usize> {
         self.entries.iter().position(|e| {
-            e.enabled && e.ext.as_ref().is_some_and(|x| x.pages().iter().any(|p| p.id == page))
+            e.enabled
+                && e.ext
+                    .as_ref()
+                    .is_some_and(|x| x.pages().iter().any(|p| p.id == page))
         })
     }
 
@@ -362,7 +414,15 @@ impl Registry {
     ) -> Option<R> {
         let mut ext = self.entries.get_mut(index)?.ext.take()?;
         let r = {
-            let mut ctx = Ctx::new(env.state, env.local, env.theme, env.zoom, env.client, self, env.actions);
+            let mut ctx = Ctx::new(
+                env.state,
+                env.local,
+                env.theme,
+                env.zoom,
+                env.client,
+                self,
+                env.actions,
+            );
             f(ext.as_mut(), &mut ctx)
         };
         self.entries[index].ext = Some(ext);
@@ -371,14 +431,26 @@ impl Registry {
 
     /// Call `f` on the extension with this id if it's a `T` (see
     /// [`Extension::as_any`]), with a [`Ctx`] like a page gets.
-    pub fn with_ext<T: 'static, R>(&mut self, id: &str, env: Env<'_>, f: impl FnOnce(&mut T, &mut Ctx) -> R) -> Option<R> {
+    pub fn with_ext<T: 'static, R>(
+        &mut self,
+        id: &str,
+        env: Env<'_>,
+        f: impl FnOnce(&mut T, &mut Ctx) -> R,
+    ) -> Option<R> {
         let index = self.entries.iter().position(|e| e.manifest.id == id)?;
-        self.with(index, env, |ext, ctx| ext.as_any().and_then(|a| a.downcast_mut::<T>()).map(|x| f(x, ctx))).flatten()
+        self.with(index, env, |ext, ctx| {
+            ext.as_any()
+                .and_then(|a| a.downcast_mut::<T>())
+                .map(|x| f(x, ctx))
+        })
+        .flatten()
     }
 
     pub fn show_page(&mut self, page: &str, ui: &mut egui::Ui, env: Env<'_>) -> bool {
         match self.owner_of(page) {
-            Some(i) => self.with(i, env, |ext, ctx| ext.page(page, ui, ctx)).is_some(),
+            Some(i) => self
+                .with(i, env, |ext, ctx| ext.page(page, ui, ctx))
+                .is_some(),
             None => false,
         }
     }
@@ -392,27 +464,62 @@ impl Registry {
     }
 
     pub fn tick(&mut self, env: Env<'_>) {
-        let Env { state, local, theme, zoom, client, actions } = env;
+        let Env {
+            state,
+            local,
+            theme,
+            zoom,
+            client,
+            actions,
+        } = env;
         for i in 0..self.entries.len() {
             if self.entries[i].enabled {
-                let env = Env { state, local, theme, zoom, client, actions: &mut *actions };
+                let env = Env {
+                    state,
+                    local,
+                    theme,
+                    zoom,
+                    client,
+                    actions: &mut *actions,
+                };
                 self.with(i, env, |ext, ctx| ext.tick(ctx));
             }
         }
     }
 
     pub fn broadcast(&mut self, event: &Event, env: Env<'_>) {
-        let Env { state, local, theme, zoom, client, actions } = env;
+        let Env {
+            state,
+            local,
+            theme,
+            zoom,
+            client,
+            actions,
+        } = env;
         for i in 0..self.entries.len() {
             if self.entries[i].enabled {
-                let env = Env { state, local, theme, zoom, client, actions: &mut *actions };
+                let env = Env {
+                    state,
+                    local,
+                    theme,
+                    zoom,
+                    client,
+                    actions: &mut *actions,
+                };
                 self.with(i, env, |ext, ctx| ext.on_event(event, ctx));
             }
         }
     }
 
     pub fn friend_menu(&mut self, friend: &Persona, ui: &mut egui::Ui, env: Env<'_>) {
-        let Env { state, local, theme, zoom, client, actions } = env;
+        let Env {
+            state,
+            local,
+            theme,
+            zoom,
+            client,
+            actions,
+        } = env;
         let mut ctx = Ctx::new(state, local, theme, zoom, client, self, actions);
         ctx.friend_menu(friend, ui);
     }
@@ -425,7 +532,12 @@ impl Registry {
     }
 
     pub fn load(&mut self, id: &str, data: &str) {
-        if let Some(x) = self.entries.iter_mut().find(|e| e.manifest.id == id).and_then(|e| e.ext.as_mut()) {
+        if let Some(x) = self
+            .entries
+            .iter_mut()
+            .find(|e| e.manifest.id == id)
+            .and_then(|e| e.ext.as_mut())
+        {
             x.load(data);
         }
     }

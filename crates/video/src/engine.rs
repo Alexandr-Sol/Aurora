@@ -20,7 +20,11 @@ use std::time::Instant;
 /// plain MP4, from the key frame before `target`).
 fn samples(plan: &Plan, track: &Track, data: &[u8], target: f64) -> Vec<Sample> {
     if plan.single {
-        let start = track.samples.iter().rposition(|s| s.key && track.pts(s) <= target + 0.001).unwrap_or(0);
+        let start = track
+            .samples
+            .iter()
+            .rposition(|s| s.key && track.pts(s) <= target + 0.001)
+            .unwrap_or(0);
         track.samples[start..].to_vec()
     } else {
         mp4::parse_fragment(data, track)
@@ -29,12 +33,20 @@ fn samples(plan: &Plan, track: &Track, data: &[u8], target: f64) -> Vec<Sample> 
 
 fn track_of(data: &[u8], video: bool) -> Option<Track> {
     let m = mp4::parse_movie(data).ok()?;
-    if video { m.video().cloned() } else { m.audio().cloned() }
+    if video {
+        m.video().cloned()
+    } else {
+        m.audio().cloned()
+    }
 }
 
 pub fn video_thread(sh: Arc<Shared>) {
     if let Err(e) = mf::init_thread() {
-        return sh.fail(if cfg!(windows) { format!("Media Foundation: {e}") } else { e.to_string() });
+        return sh.fail(if cfg!(windows) {
+            format!("Media Foundation: {e}")
+        } else {
+            e.to_string()
+        });
     }
     let mut dec: Option<(mf::H264, String)> = None;
     let mut track: Option<(String, Track)> = None;
@@ -66,7 +78,9 @@ pub fn video_thread(sh: Arc<Shared>) {
 
         // The track header (init segment, or the whole file).
         let init_url = p.init_url().to_string();
-        let Some(init) = sh.wait_data(&init_url, Some(epoch)) else { continue };
+        let Some(init) = sh.wait_data(&init_url, Some(epoch)) else {
+            continue;
+        };
         if track.as_ref().is_none_or(|(u, _)| *u != init_url) {
             match track_of(&init, true) {
                 Some(t) => {
@@ -79,7 +93,9 @@ pub fn video_thread(sh: Arc<Shared>) {
             }
         }
         let t = &track.as_ref().unwrap().1;
-        let Codec::H264 { nal_len, sps, pps } = &t.codec else { return };
+        let Codec::H264 { nal_len, sps, pps } = &t.codec else {
+            return;
+        };
         if dec.as_ref().is_none_or(|(_, u)| *u != init_url) {
             drop(dec.take());
             if t.width == 0 || t.height == 0 || t.width > mp4::MAX_DIM || t.height > mp4::MAX_DIM {
@@ -125,10 +141,25 @@ pub fn video_thread(sh: Arc<Shared>) {
             if sh.epoch() != epoch || sh.stopped() {
                 break;
             }
-            let Some(bytes) = s.offset.checked_add(s.size).and_then(|end| data.get(s.offset..end)) else { continue };
-            mp4::annex_b(bytes, *nal_len, s.key.then_some((sps.as_slice(), pps.as_slice())), &mut au);
+            let Some(bytes) = s
+                .offset
+                .checked_add(s.size)
+                .and_then(|end| data.get(s.offset..end))
+            else {
+                continue;
+            };
+            mp4::annex_b(
+                bytes,
+                *nal_len,
+                s.key.then_some((sps.as_slice(), pps.as_slice())),
+                &mut au,
+            );
             pics.clear();
-            let dur = if s.duration > 0 { t.seconds(s.duration as i64) } else { fps_dur };
+            let dur = if s.duration > 0 {
+                t.seconds(s.duration as i64)
+            } else {
+                fps_dur
+            };
             if let Err(e) = d.decode(&au, t.pts(&s), dur, &mut pics) {
                 tracing::debug!("video: decode: {e}");
             }
@@ -143,18 +174,40 @@ pub fn video_thread(sh: Arc<Shared>) {
 }
 
 /// Convert a decoded picture and queue it (waiting for room).
-fn emit(sh: &Shared, epoch: u64, target: f64, t: &Track, pic: mf::Picture, px: &mut Vec<egui::Color32>) {
+fn emit(
+    sh: &Shared,
+    epoch: u64,
+    target: f64,
+    t: &Track,
+    pic: mf::Picture,
+    px: &mut Vec<egui::Color32>,
+) {
     // Pictures between the key frame and a seek target are only decoded.
     if pic.pts < target - 0.02 {
         return;
     }
     let (w, h) = (t.width as usize, t.height as usize);
-    let (w, h) = (if w == 0 { pic.stride } else { w.min(pic.stride) }, if h == 0 { pic.rows } else { h.min(pic.rows) });
+    let (w, h) = (
+        if w == 0 {
+            pic.stride
+        } else {
+            w.min(pic.stride)
+        },
+        if h == 0 { pic.rows } else { h.min(pic.rows) },
+    );
     if w == 0 || h == 0 || w > mp4::MAX_DIM as usize || h > mp4::MAX_DIM as usize {
         return;
     }
-    let Some(luma) = pic.stride.checked_mul(pic.rows) else { return };
-    let Some(need) = pic.stride.checked_mul(h.div_ceil(2)).and_then(|c| luma.checked_add(c)) else { return };
+    let Some(luma) = pic.stride.checked_mul(pic.rows) else {
+        return;
+    };
+    let Some(need) = pic
+        .stride
+        .checked_mul(h.div_ceil(2))
+        .and_then(|c| luma.checked_add(c))
+    else {
+        return;
+    };
     if pic.data.len() < need {
         return;
     }
@@ -176,7 +229,10 @@ fn emit(sh: &Shared, epoch: u64, target: f64, t: &Track, pic: mf::Picture, px: &
         return;
     }
     let first = st.frames.is_empty();
-    st.frames.push_back(Frame { pts: pic.pts, image });
+    st.frames.push_back(Frame {
+        pts: pic.pts,
+        image,
+    });
     st.has_frame = true;
     drop(st);
     sh.notify();
@@ -207,10 +263,23 @@ pub fn audio_thread(sh: Arc<Shared>) {
     if sh.stopped() {
         return;
     }
-    let Some(plan) = plan else { return audio_off(&sh, "no audio stream") };
-    let Some(init) = sh.wait_data(plan.init_url(), None) else { return };
-    let Some(track) = track_of(&init, false) else { return audio_off(&sh, "no AAC track") };
-    let Codec::Aac { config, channels, rate } = &track.codec else { return };
+    let Some(plan) = plan else {
+        return audio_off(&sh, "no audio stream");
+    };
+    let Some(init) = sh.wait_data(plan.init_url(), None) else {
+        return;
+    };
+    let Some(track) = track_of(&init, false) else {
+        return audio_off(&sh, "no AAC track");
+    };
+    let Codec::Aac {
+        config,
+        channels,
+        rate,
+    } = &track.codec
+    else {
+        return;
+    };
     let mut aac = match mf::Aac::new(config, *rate, *channels) {
         Ok(a) => a,
         Err(e) => return audio_off(&sh, &format!("AAC decoder: {e}")),
@@ -251,7 +320,13 @@ pub fn audio_thread(sh: Arc<Shared>) {
                 st.auto_paused = true;
             }
             let vol = if st.muted { 0.0 } else { st.volume * st.volume };
-            (st.epoch, st.target, !st.paused && !st.auto_paused, vol, st.has_frame || st.video_eos)
+            (
+                st.epoch,
+                st.target,
+                !st.paused && !st.auto_paused,
+                vol,
+                st.has_frame || st.video_eos,
+            )
         };
         if g != epoch {
             epoch = g;
@@ -280,7 +355,11 @@ pub fn audio_thread(sh: Arc<Shared>) {
             #[cfg(not(windows))]
             aac.ready(&mut chunks);
             if seg_pos >= seg_samples.len() && seg < n {
-                let url = if plan.single { plan.init_url() } else { &plan.segs[seg].url };
+                let url = if plan.single {
+                    plan.init_url()
+                } else {
+                    &plan.segs[seg].url
+                };
                 if let Some(data) = sh.lock().cache.get(url).cloned() {
                     seg_samples = samples(&plan, &track, &data, target);
                     seg_data = (!seg_samples.is_empty()).then_some(data);
@@ -295,8 +374,19 @@ pub fn audio_thread(sh: Arc<Shared>) {
                         if sh.stopped() || sh.epoch() != epoch {
                             break;
                         }
-                        let Some(bytes) = s.offset.checked_add(s.size).and_then(|e| data.get(s.offset..e)) else { continue };
-                        if let Err(e) = aac.decode(bytes, track.pts(s), track.seconds(s.duration as i64), &mut chunks) {
+                        let Some(bytes) = s
+                            .offset
+                            .checked_add(s.size)
+                            .and_then(|e| data.get(s.offset..e))
+                        else {
+                            continue;
+                        };
+                        if let Err(e) = aac.decode(
+                            bytes,
+                            track.pts(s),
+                            track.seconds(s.duration as i64),
+                            &mut chunks,
+                        ) {
                             tracing::debug!("video: aac: {e}");
                         }
                     }

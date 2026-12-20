@@ -44,7 +44,9 @@ impl ManageState {
             busy,
         );
         let app_changed = self.app_id != Some(app_id);
-        let stale = self.probed_at.is_none_or(|t| t.elapsed() >= Duration::from_secs(10));
+        let stale = self
+            .probed_at
+            .is_none_or(|t| t.elapsed() >= Duration::from_secs(10));
         if !app_changed && self.cache_key.as_ref() == Some(&key) && !stale {
             return;
         }
@@ -109,7 +111,8 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
     })
     .unwrap_or_default();
     let running = f.app.state.playing == Some(id);
-    bp.manage.refresh_if_needed(id, installed.as_ref(), &f.app.local.libraries, op_busy);
+    bp.manage
+        .refresh_if_needed(id, installed.as_ref(), &f.app.local.libraries, op_busy);
 
     heading(ui, f, &mut y, &t!("Manage {game}", game = name));
     if let Some(g) = &installed {
@@ -118,7 +121,15 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
             ui::bytes(g.size_on_disk),
             g.install_dir.display()
         );
-        paint::line(ui.painter(), pos2(left, y), Align2::LEFT_TOP, &subtitle, w::font(18.0 * s), f.t.text_dim, width);
+        paint::line(
+            ui.painter(),
+            pos2(left, y),
+            Align2::LEFT_TOP,
+            &subtitle,
+            w::font(18.0 * s),
+            f.t.text_dim,
+            width,
+        );
         y += 38.0 * s;
     }
 
@@ -154,7 +165,11 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
         Rect::from_min_size(pos2(left, y), vec2(width, row_h)),
         icons::EYE_SLASH,
         t!("Hide this game"),
-        if snap.hidden { t!("Hidden") } else { t!("Visible") },
+        if snap.hidden {
+            t!("Hidden")
+        } else {
+            t!("Visible")
+        },
     )
     .activated
     {
@@ -175,7 +190,9 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
     )
     .activated
     {
-        with_library(f.app, f.actions, |lib, _| lib.set_game_overlay(id, !snap.overlay_on));
+        with_library(f.app, f.actions, |lib, _| {
+            lib.set_game_overlay(id, !snap.overlay_on)
+        });
     }
     y += row_step;
 
@@ -257,17 +274,33 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
         )
         .activated
         {
-            with_library(f.app, f.actions, |lib, cx| lib.set_game_cloud(cx, id, !cloud_on));
+            with_library(f.app, f.actions, |lib, cx| {
+                lib.set_game_cloud(cx, id, !cloud_on)
+            });
         }
         y += row_step;
 
-        let quota = report.as_ref().map(|r| r.quota_bytes).filter(|q| *q > 0).unwrap_or(cloud_cfg.quota);
-        let used = report.as_ref().map(|r| ui::bytes(r.cloud_bytes)).unwrap_or_else(|| "—".into());
+        let quota = report
+            .as_ref()
+            .map(|r| r.quota_bytes)
+            .filter(|q| *q > 0)
+            .unwrap_or(cloud_cfg.quota);
+        let used = report
+            .as_ref()
+            .map(|r| ui::bytes(r.cloud_bytes))
+            .unwrap_or_else(|| "—".into());
         let summary = if let Some(r) = &report {
             if !r.conflicts.is_empty() {
-                t!("{n} files changed both here and in the cloud", n = r.conflicts.len())
+                t!(
+                    "{n} files changed both here and in the cloud",
+                    n = r.conflicts.len()
+                )
             } else {
-                format!("{used} / {} · {}", ui::bytes(quota), t!("{n} files in the cloud", n = r.cloud_files))
+                format!(
+                    "{used} / {} · {}",
+                    ui::bytes(quota),
+                    t!("{n} files in the cloud", n = r.cloud_files)
+                )
             }
         } else {
             format!("{used} / {}", ui::bytes(quota))
@@ -278,7 +311,11 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
             Align2::LEFT_TOP,
             &summary,
             w::font(18.0 * s),
-            if report.as_ref().is_some_and(|r| !r.conflicts.is_empty()) { f.t.away } else { f.t.text_dim },
+            if report.as_ref().is_some_and(|r| !r.conflicts.is_empty()) {
+                f.t.away
+            } else {
+                f.t.text_dim
+            },
             width,
         );
         y += 34.0 * s;
@@ -301,7 +338,11 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
                 0.0,
                 Some(icons::REFRESH),
                 sync_label,
-                if cloud_locked { Kind::Muted } else { Kind::Secondary },
+                if cloud_locked {
+                    Kind::Muted
+                } else {
+                    Kind::Secondary
+                },
                 None,
             );
             if sync_hit.activated && !cloud_locked {
@@ -326,7 +367,11 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
                     0.0,
                     Some(icons::DOWNLOAD),
                     t!("Use the cloud's saves"),
-                    if cloud_locked { Kind::Muted } else { Kind::Primary },
+                    if cloud_locked {
+                        Kind::Muted
+                    } else {
+                        Kind::Primary
+                    },
                     None,
                 );
                 if use_cloud.activated && !cloud_locked {
@@ -349,7 +394,11 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
                     0.0,
                     Some(icons::DESKTOP),
                     t!("Keep this PC's saves"),
-                    if cloud_locked { Kind::Muted } else { Kind::Secondary },
+                    if cloud_locked {
+                        Kind::Muted
+                    } else {
+                        Kind::Secondary
+                    },
                     None,
                 );
                 if keep_local.activated && !cloud_locked {
@@ -383,7 +432,9 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
     .activated
     {
         let next = (snap.auto_update + 1) % 3;
-        with_library(f.app, f.actions, |lib, _| lib.set_game_auto_update(id, next));
+        with_library(f.app, f.actions, |lib, _| {
+            lib.set_game_auto_update(id, next)
+        });
     }
     y += row_step;
 
@@ -400,13 +451,16 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
     .activated
     {
         let next = (snap.background + 1) % 3;
-        with_library(f.app, f.actions, |lib, _| lib.set_game_background_downloads(id, next));
+        with_library(f.app, f.actions, |lib, _| {
+            lib.set_game_background_downloads(id, next)
+        });
     }
     y += row_step;
 
     // Public / passwordless betas.
     if let Some(o) = &owned {
-        let public_branches: Vec<&model::Branch> = o.branches.iter().filter(|b| !b.password).collect();
+        let public_branches: Vec<&model::Branch> =
+            o.branches.iter().filter(|b| !b.password).collect();
         if public_branches.len() > 1 {
             y += 14.0 * s;
             heading(ui, f, &mut y, t!("Versions & betas"));
@@ -442,7 +496,11 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
                     f,
                     Id::unique(("bp-manage-beta", id, &branch.name)),
                     Rect::from_min_size(pos2(left, y), vec2(width, row_h)),
-                    if selected { icons::CHECK } else { icons::BRANCH },
+                    if selected {
+                        icons::CHECK
+                    } else {
+                        icons::BRANCH
+                    },
                     &label,
                     status,
                 )
@@ -470,7 +528,9 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
                 );
                 if hit.activated {
                     let lib_path = g.library.clone();
-                    with_library(f.app, f.actions, |lib, cx| lib.apply_game_changes(cx, id, lib_path));
+                    with_library(f.app, f.actions, |lib, cx| {
+                        lib.apply_game_changes(cx, id, lib_path)
+                    });
                 }
                 y += 92.0 * s;
             }
@@ -483,17 +543,29 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
         .state
         .apps
         .as_ref()
-        .map(|a| a.values().filter(|d| d.is_dlc() && d.parent == Some(id)).cloned().collect())
+        .map(|a| {
+            a.values()
+                .filter(|d| d.is_dlc() && d.parent == Some(id))
+                .cloned()
+                .collect()
+        })
         .unwrap_or_default();
     dlcs.sort_by(|a, b| model::cmp_ignore_case(&a.name, &b.name));
     if !dlcs.is_empty() {
         y += 14.0 * s;
         heading(ui, f, &mut y, &format!("{} · {}", t!("DLC"), dlcs.len()));
         for dlc in dlcs.iter().take(24) {
-            let has_content = owned.as_ref().is_some_and(|o| o.depots.iter().any(|x| x.dlc_app == Some(dlc.app_id)));
-            let is_installed = bp.manage.installed_depots.iter().any(|x| x.dlc_app == Some(dlc.app_id));
+            let has_content = owned
+                .as_ref()
+                .is_some_and(|o| o.depots.iter().any(|x| x.dlc_app == Some(dlc.app_id)));
+            let is_installed = bp
+                .manage
+                .installed_depots
+                .iter()
+                .any(|x| x.dlc_app == Some(dlc.app_id));
             let on = if installed.is_some() && has_content {
-                (is_installed && !snap.disabled_dlc.contains(&dlc.app_id)) || snap.enabled_dlc.contains(&dlc.app_id)
+                (is_installed && !snap.disabled_dlc.contains(&dlc.app_id))
+                    || snap.enabled_dlc.contains(&dlc.app_id)
             } else {
                 !snap.disabled_dlc.contains(&dlc.app_id)
             };
@@ -508,7 +580,11 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
                 })
                 .unwrap_or(0);
             let status = if size > 0 {
-                format!("{} · {}", ui::bytes(size), if on { t!("On") } else { t!("Off") })
+                format!(
+                    "{} · {}",
+                    ui::bytes(size),
+                    if on { t!("On") } else { t!("Off") }
+                )
             } else if on {
                 t!("On").into()
             } else {
@@ -526,7 +602,9 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
             )
             .activated
             {
-                with_library(f.app, f.actions, |lib, _| lib.toggle_game_dlc(id, dlc.app_id, !on));
+                with_library(f.app, f.actions, |lib, _| {
+                    lib.toggle_game_dlc(id, dlc.app_id, !on)
+                });
             }
             y += row_step;
         }
@@ -545,7 +623,9 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
             );
             if hit.activated {
                 let lib_path = g.library.clone();
-                with_library(f.app, f.actions, |lib, cx| lib.apply_game_changes(cx, id, lib_path));
+                with_library(f.app, f.actions, |lib, cx| {
+                    lib.apply_game_changes(cx, id, lib_path)
+                });
             }
             y += 92.0 * s;
         }
@@ -557,7 +637,11 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
         heading(ui, f, &mut y, t!("Installed files"));
 
         if let Some((ok, total, healthy)) = snap.verify_report {
-            let msg = t!("Last check: {ok} of {total} files OK", ok = ok, total = total);
+            let msg = t!(
+                "Last check: {ok} of {total} files OK",
+                ok = ok,
+                total = total
+            );
             paint::line(
                 ui.painter(),
                 pos2(left + 4.0 * s, y),
@@ -593,9 +677,15 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
         if !bp.manage.move_targets.is_empty() {
             let targets = bp.manage.move_targets.clone();
             for (dest, free) in targets {
-                let free_str = free.map(|b| t!("{free} free", free = ui::bytes(b))).unwrap_or_else(|| "—".into());
+                let free_str = free
+                    .map(|b| t!("{free} free", free = ui::bytes(b)))
+                    .unwrap_or_else(|| "—".into());
                 let label = t!("Move to {path}", path = dest.display());
-                let status = if op_busy { t!("Busy").to_string() } else { free_str };
+                let status = if op_busy {
+                    t!("Busy").to_string()
+                } else {
+                    free_str
+                };
                 if compact_row(
                     bp,
                     ui,
@@ -613,7 +703,8 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
                         game: g.clone(),
                         dest_library: dest,
                     });
-                    f.actions.push(extensions::Action::Toast(t!("Moving game…").into()));
+                    f.actions
+                        .push(extensions::Action::Toast(t!("Moving game…").into()));
                 }
                 y += row_step;
             }
@@ -623,7 +714,11 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
         y += 14.0 * s;
         if bp.manage.confirm_uninstall {
             let panel = Rect::from_min_size(pos2(left, y), vec2(width, 192.0 * s));
-            ui.painter().rect_filled(panel, paint::radius(14.0 * s), f.t.danger.gamma_multiply(0.14));
+            ui.painter().rect_filled(
+                panel,
+                paint::radius(14.0 * s),
+                f.t.danger.gamma_multiply(0.14),
+            );
             ui.painter().rect_stroke(
                 panel,
                 paint::radius(14.0 * s),
@@ -642,7 +737,10 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
                 ui.painter(),
                 inner.left_top() + vec2(0.0, 34.0 * s),
                 Align2::LEFT_TOP,
-                &t!("This deletes {size} from:", size = ui::bytes(g.size_on_disk)),
+                &t!(
+                    "This deletes {size} from:",
+                    size = ui::bytes(g.size_on_disk)
+                ),
                 w::font(18.0 * s),
                 f.t.text_dim,
                 inner.width(),
@@ -651,7 +749,9 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
                 ui.painter(),
                 inner.left_top() + vec2(0.0, 60.0 * s),
                 Align2::LEFT_TOP,
-                t!("Saves kept inside the game folder are deleted too. Steam Cloud saves aren't affected."),
+                t!(
+                    "Saves kept inside the game folder are deleted too. Steam Cloud saves aren't affected."
+                ),
                 w::font(17.0 * s),
                 f.t.text_faint,
                 inner.width(),
@@ -724,7 +824,13 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppId
         }
     } else {
         // Not installed: keep a valid focusable back/install hint if needed.
-        let _ = bp.focus.item(ui, Id::unique(("bp-manage-spacer", id)), Rect::NOTHING, Rect::NOTHING, Place::Page);
+        let _ = bp.focus.item(
+            ui,
+            Id::unique(("bp-manage-spacer", id)),
+            Rect::NOTHING,
+            Rect::NOTHING,
+            Place::Page,
+        );
     }
 
     y - top + 40.0 * s

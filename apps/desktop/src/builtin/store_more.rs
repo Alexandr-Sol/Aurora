@@ -13,7 +13,10 @@ use store::query::{QueryItem, Sort};
 use ui::{Theme, icons, widgets as w};
 
 /// Popular tags offered as quick filters (Steam tag ids).
-const TAGS: &[u32] = &[19, 21, 122, 9, 597, 599, 492, 1664, 1667, 1774, 1695, 3810, 1662, 4182, 3859, 1685, 701, 699, 1742, 3964, 128, 3871];
+const TAGS: &[u32] = &[
+    19, 21, 122, 9, 597, 599, 492, 1664, 1667, 1774, 1695, 3810, 1662, 4182, 3859, 1685, 701, 699,
+    1742, 3964, 128, 3871,
+];
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub enum WishSort {
@@ -100,9 +103,14 @@ impl Store {
     pub(super) fn browse_page(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx) {
         let mut f = self.filters.clone();
         f.hidden_descriptors = self.hidden.iter().copied().collect();
-        if self.query.as_ref().is_none_or(|(key, page, _)| *key != f || *page != self.browse_page) {
+        if self
+            .query
+            .as_ref()
+            .is_none_or(|(key, page, _)| *key != f || *page != self.browse_page)
+        {
             let (api, ff, start) = (self.api.clone(), f.clone(), self.browse_page * 48);
-            let slot = self.fetch(async move { api.query(&ff, start, 48).await.map(std::sync::Arc::new) });
+            let slot =
+                self.fetch(async move { api.query(&ff, start, 48).await.map(std::sync::Arc::new) });
             self.query = Some((f.clone(), self.browse_page, slot));
         }
         ui.horizontal_top(|ui| {
@@ -112,14 +120,19 @@ impl Store {
                 self.filter_panel(ui, t);
             });
             ui.vertical(|ui| {
-                let Some((_, _, slot)) = &self.query else { return };
+                let Some((_, _, slot)) = &self.query else {
+                    return;
+                };
                 match snapshot(slot) {
                     None => w::loading(ui, t, t!("Searching…")),
                     Some(Err(e)) => w::empty(ui, t, icons::WARNING, t!("Search failed"), &e),
                     Some(Ok(result)) => {
                         let (items, total) = result.as_ref();
                         let owned = |id: &AppId| self.owned.contains(id);
-                        let items: Vec<_> = items.iter().filter(|i| !self.hide_owned || !owned(&i.app_id)).collect();
+                        let items: Vec<_> = items
+                            .iter()
+                            .filter(|i| !self.hide_owned || !owned(&i.app_id))
+                            .collect();
                         ui.label(w::text(t!("{n} results", n = total), 13.5, t.text_dim));
                         ui.add_space(8.0);
                         for it in &items {
@@ -132,13 +145,39 @@ impl Store {
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
                             ui.add_enabled_ui(self.browse_page > 0, |ui| {
-                                if w::button(ui, t, Some(icons::BACK), t!("Previous"), w::Kind::Secondary, w::Size::Sm).clicked() {
+                                if w::button(
+                                    ui,
+                                    t,
+                                    Some(icons::BACK),
+                                    t!("Previous"),
+                                    w::Kind::Secondary,
+                                    w::Size::Sm,
+                                )
+                                .clicked()
+                                {
                                     self.browse_page -= 1;
                                 }
                             });
-                            ui.label(w::text(t!("Page {page} of {pages}", page = self.browse_page + 1, pages = pages), 13.0, t.text_dim));
+                            ui.label(w::text(
+                                t!(
+                                    "Page {page} of {pages}",
+                                    page = self.browse_page + 1,
+                                    pages = pages
+                                ),
+                                13.0,
+                                t.text_dim,
+                            ));
                             ui.add_enabled_ui(self.browse_page + 1 < pages, |ui| {
-                                if w::button(ui, t, Some(icons::CARET_RIGHT), t!("Next"), w::Kind::Secondary, w::Size::Sm).clicked() {
+                                if w::button(
+                                    ui,
+                                    t,
+                                    Some(icons::CARET_RIGHT),
+                                    t!("Next"),
+                                    w::Kind::Secondary,
+                                    w::Size::Sm,
+                                )
+                                .clicked()
+                                {
                                     self.browse_page += 1;
                                 }
                             });
@@ -159,7 +198,15 @@ impl Store {
             w::dropdown(ui, t, &i18n::tr_dyn(f.sort.label()), Some(200.0), |ui| {
                 for s in Sort::ALL {
                     let on = f.sort == s;
-                    if w::menu_row(ui, t, if on { icons::CHECK } else { "" }, &i18n::tr_dyn(s.label()), on).clicked() {
+                    if w::menu_row(
+                        ui,
+                        t,
+                        if on { icons::CHECK } else { "" },
+                        &i18n::tr_dyn(s.label()),
+                        on,
+                    )
+                    .clicked()
+                    {
                         f.sort = s;
                         ui.close();
                     }
@@ -185,7 +232,11 @@ impl Store {
             w::check(ui, t, &mut f.only_discounted, t!("Special offers only"));
             ui.add_space(10.0);
             ui.label(w::caption_text(t, t!("REVIEWS")));
-            for (min, label) in [(None, "Any reviews"), (Some(7), "Mostly positive and up"), (Some(8), "Very positive and up")] {
+            for (min, label) in [
+                (None, "Any reviews"),
+                (Some(7), "Mostly positive and up"),
+                (Some(8), "Very positive and up"),
+            ] {
                 if w::radio(ui, t, f.min_review_score == min, i18n::tr_dyn(label)).clicked() {
                     f.min_review_score = min;
                 }
@@ -211,7 +262,12 @@ impl Store {
             w::search(ui, t, &mut self.tag_query, t!("Find a tag…"), width);
             let query = self.tag_query.trim().to_string();
             if query.chars().count() >= 2 {
-                let found: Vec<(u32, String)> = self.find_tags(&query).into_iter().filter(|(id, _)| !TAGS.contains(id) && !self.filters.tags.contains(id)).take(12).collect();
+                let found: Vec<(u32, String)> = self
+                    .find_tags(&query)
+                    .into_iter()
+                    .filter(|(id, _)| !TAGS.contains(id) && !self.filters.tags.contains(id))
+                    .take(12)
+                    .collect();
                 ui.add_space(6.0);
                 if found.is_empty() {
                     ui.label(w::text(t!("No tags match."), 12.5, t.text_faint));
@@ -228,7 +284,13 @@ impl Store {
             }
             ui.add_space(8.0);
             // Active tags not in the quick list stay visible first (waiting for names as skeletons, never `#19`).
-            let extra: Vec<u32> = self.filters.tags.iter().copied().filter(|tag| !TAGS.contains(tag)).collect();
+            let extra: Vec<u32> = self
+                .filters
+                .tags
+                .iter()
+                .copied()
+                .filter(|tag| !TAGS.contains(tag))
+                .collect();
             if !extra.is_empty() {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
@@ -238,7 +300,10 @@ impl Store {
                             w::skeleton(ui, t, r, t.corner_small());
                             continue;
                         };
-                        if w::chip(ui, t, &format!("{name}  {}", icons::X), true).on_hover_text(t!("Remove this tag")).clicked() {
+                        if w::chip(ui, t, &format!("{name}  {}", icons::X), true)
+                            .on_hover_text(t!("Remove this tag"))
+                            .clicked()
+                        {
                             self.filters.tags.retain(|x| *x != tag);
                         }
                     }
@@ -247,14 +312,17 @@ impl Store {
             }
             if !self.tag_names_ready() {
                 for _ in 0..6 {
-                    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
+                    let (r, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
                     w::skeleton(ui, t, r.shrink2(vec2(0.0, 3.0)), t.corner_small());
                 }
             } else {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                     for tag in TAGS {
-                        let Some(name) = self.tag_name(*tag) else { continue };
+                        let Some(name) = self.tag_name(*tag) else {
+                            continue;
+                        };
                         let on = self.filters.tags.contains(tag);
                         if w::chip(ui, t, &name, on).clicked() {
                             if on {
@@ -266,12 +334,19 @@ impl Store {
                     }
                 });
             }
-            if !self.filters.tags.is_empty() && ui.link(w::text(t!("Clear tags"), 12.5, t.text_dim)).clicked() {
+            if !self.filters.tags.is_empty()
+                && ui
+                    .link(w::text(t!("Clear tags"), 12.5, t.text_dim))
+                    .clicked()
+            {
                 self.filters.tags.clear();
             }
         });
         if reset {
-            self.filters = store::query::Filters { sort: self.filters.sort, ..Default::default() };
+            self.filters = store::query::Filters {
+                sort: self.filters.sort,
+                ..Default::default()
+            };
             self.hide_owned = false;
             self.tag_query.clear();
         }
@@ -283,12 +358,23 @@ impl Store {
     /// One game in a list (Browse or Wishlist): rank column when reorderable,
     /// header art, title, clickable tags, platforms/release date, review bar,
     /// price/discount expiry, Add to Cart, and Wishlist heart. Returns true when clicked.
-    fn result_row(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx, it: &QueryItem, rank: Option<(usize, usize)>) -> bool {
+    fn result_row(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        ctx: &mut Ctx,
+        it: &QueryItem,
+        rank: Option<(usize, usize)>,
+    ) -> bool {
         let avail_w = ui.available_width();
         let img_h = (avail_w * 0.145).clamp(84.0, 116.0).round();
         let h = (img_h + 28.0).max(132.0);
         let reorder = rank.is_some() && self.wish.reorderable;
-        let sense = if reorder { Sense::click_and_drag() } else { Sense::click() };
+        let sense = if reorder {
+            Sense::click_and_drag()
+        } else {
+            Sense::click()
+        };
         let (rect, resp) = ui.allocate_exact_size(vec2(avail_w, h), sense);
         if let (true, Some((n, _))) = (reorder, rank) {
             self.wish.rows.push((it.app_id, n, rect));
@@ -302,10 +388,20 @@ impl Store {
         }
         let dragging = self.wish.drag == Some(it.app_id);
         self.prefetch_on_hover(ui, it.app_id, !dragging && resp.hovered());
-        let hover = if dragging { 0.0 } else { ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1) };
-        ui.painter().rect_filled(rect, t.corner_small(), w::mix(t.surface, t.surface_hover, hover));
+        let hover = if dragging {
+            0.0
+        } else {
+            ui.ctx()
+                .animate_bool_with_time(resp.id, resp.hovered(), 0.1)
+        };
+        ui.painter().rect_filled(
+            rect,
+            t.corner_small(),
+            w::mix(t.surface, t.surface_hover, hover),
+        );
         if dragging {
-            ui.painter().rect_filled(rect, t.corner_small(), Color32::from_black_alpha(120));
+            ui.painter()
+                .rect_filled(rect, t.corner_small(), Color32::from_black_alpha(120));
         }
         let mut x_left = rect.left() + 8.0;
         if let Some((pos, total)) = rank {
@@ -315,19 +411,42 @@ impl Store {
                 x_left = rank_rect.right() + 4.0;
             }
         }
-        let img = Rect::from_min_size(pos2(x_left, rect.top() + ((h - img_h) * 0.5).round()), vec2((img_h * 460.0 / 215.0).round(), img_h));
+        let img = Rect::from_min_size(
+            pos2(x_left, rect.top() + ((h - img_h) * 0.5).round()),
+            vec2((img_h * 460.0 / 215.0).round(), img_h),
+        );
         w::image_or_skeleton(ui, t, img, &it.header, t.corner_small());
         let owned = self.owned.contains(&it.app_id);
         let wished = self.is_wishlisted(ctx, it.app_id);
         let right_w = (rect.width() * 0.25).clamp(196.0, 265.0);
-        let mid = Rect::from_min_max(pos2(img.right() + 14.0, rect.top() + 8.0), pos2((rect.right() - right_w - 10.0).max(img.right() + 120.0), rect.bottom() - 4.0));
-        let opened = resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
-        let mut c = ui.new_child(egui::UiBuilder::new().max_rect(mid).layout(Layout::top_down(Align::Min)));
+        let mid = Rect::from_min_max(
+            pos2(img.right() + 14.0, rect.top() + 8.0),
+            pos2(
+                (rect.right() - right_w - 10.0).max(img.right() + 120.0),
+                rect.bottom() - 4.0,
+            ),
+        );
+        let opened = resp
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .clicked();
+        let mut c = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(mid)
+                .layout(Layout::top_down(Align::Min)),
+        );
         c.set_clip_rect(mid.intersect(ui.clip_rect()));
         c.spacing_mut().item_spacing.y = 3.0;
-        c.add(egui::Label::new(w::text_semibold(&it.name, 16.0, t.text)).truncate().selectable(false));
+        c.add(
+            egui::Label::new(w::text_semibold(&it.name, 16.0, t.text))
+                .truncate()
+                .selectable(false),
+        );
         let mut open_tag = None;
-        let names: Vec<(u32, String)> = it.tags.iter().filter_map(|tag| Some((*tag, self.tag_name(*tag)?))).collect();
+        let names: Vec<(u32, String)> = it
+            .tags
+            .iter()
+            .filter_map(|tag| Some((*tag, self.tag_name(*tag)?)))
+            .collect();
         if !names.is_empty() {
             let max_row_w = mid.width();
             let more_reserve = 32.0;
@@ -341,7 +460,8 @@ impl Store {
                     if avail < 44.0 && shown_tags > 0 {
                         break;
                     }
-                    let max_tag_w = (max_row_w - used - if has_more { more_reserve } else { 0.0 }).max(48.0);
+                    let max_tag_w =
+                        (max_row_w - used - if has_more { more_reserve } else { 0.0 }).max(48.0);
                     let r = small_tag_clamped(ui, t, name, Some(max_tag_w));
                     used += r.rect.width() + 4.0;
                     shown_tags += 1;
@@ -353,17 +473,24 @@ impl Store {
                     }
                 }
                 if shown_tags < names.len() {
-                    let more = small_tag(ui, t, &format!("+{}", names.len() - shown_tags)).on_hover_text(t!("More tags"));
-                    egui::Popup::from_toggle_button_response(&more).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).width(320.0).show(|ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-                            for (tag, name) in names.iter().skip(shown_tags) {
-                                if small_tag(ui, t, name).on_hover_text(t!("Browse games with this tag")).clicked() {
-                                    open_tag = Some(*tag);
+                    let more = small_tag(ui, t, &format!("+{}", names.len() - shown_tags))
+                        .on_hover_text(t!("More tags"));
+                    egui::Popup::from_toggle_button_response(&more)
+                        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                        .width(320.0)
+                        .show(|ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+                                for (tag, name) in names.iter().skip(shown_tags) {
+                                    if small_tag(ui, t, name)
+                                        .on_hover_text(t!("Browse games with this tag"))
+                                        .clicked()
+                                    {
+                                        open_tag = Some(*tag);
+                                    }
                                 }
-                            }
+                            });
                         });
-                    });
                 }
             });
         }
@@ -373,44 +500,104 @@ impl Store {
         c.horizontal(|ui| {
             w::platform_icons(ui, it.platforms, 13.5, t.text_faint);
             if it.coming_soon {
-                ui.add(egui::Label::new(w::text(format!("{}  {}", icons::CALENDAR, i18n::tr_dyn(&it.release_text)), 12.5, t.accent_text())).truncate().selectable(false));
+                ui.add(
+                    egui::Label::new(w::text(
+                        format!("{}  {}", icons::CALENDAR, i18n::tr_dyn(&it.release_text)),
+                        12.5,
+                        t.accent_text(),
+                    ))
+                    .truncate()
+                    .selectable(false),
+                );
             } else if it.released > 0 {
-                ui.add(egui::Label::new(w::text(ui::date(it.released), 12.5, t.text_faint)).truncate().selectable(false));
+                ui.add(
+                    egui::Label::new(w::text(ui::date(it.released), 12.5, t.text_faint))
+                        .truncate()
+                        .selectable(false),
+                );
             }
             if owned {
                 w::pill(ui, t!("In library"), t.play, t.play.gamma_multiply(0.15));
             } else if it.demo.is_some() {
-                w::pill(ui, t!("Demo available"), t.accent, t.accent.gamma_multiply(0.15));
+                w::pill(
+                    ui,
+                    t!("Demo available"),
+                    t.accent,
+                    t.accent.gamma_multiply(0.15),
+                );
             }
         });
         if it.review_count > 0 {
-            rating_bar(&mut c, t, it.review_percent, it.review_count, (mid.width() - 46.0).max(40.0));
+            rating_bar(
+                &mut c,
+                t,
+                it.review_percent,
+                it.review_count,
+                (mid.width() - 46.0).max(40.0),
+            );
         }
 
-        let side = Rect::from_min_max(pos2(rect.right() - right_w, rect.top() + 8.0), rect.max - vec2(10.0, 8.0));
-        let mut r = ui.new_child(egui::UiBuilder::new().max_rect(side).layout(Layout::right_to_left(Align::Min)));
+        let side = Rect::from_min_max(
+            pos2(rect.right() - right_w, rect.top() + 8.0),
+            rect.max - vec2(10.0, 8.0),
+        );
+        let mut r = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(side)
+                .layout(Layout::right_to_left(Align::Min)),
+        );
         r.set_clip_rect(side.intersect(ui.clip_rect()));
-        let heart = if wished { t!("Remove from wishlist") } else { t!("Add to wishlist") };
+        let heart = if wished {
+            t!("Remove from wishlist")
+        } else {
+            t!("Add to wishlist")
+        };
         if w::heart_button(&mut r, t, wished, heart).clicked() {
             self.toggle_wishlist(ctx, it.app_id, wished);
         }
         if let Some(ends) = discount_ends_text(it.discount_ends) {
-            let ends_rect = Rect::from_min_max(pos2(side.left() + 4.0, side.bottom() - 58.0), pos2(side.right(), side.bottom() - 40.0));
-            let mut e = ui.new_child(egui::UiBuilder::new().max_rect(ends_rect).layout(Layout::right_to_left(Align::Center)));
+            let ends_rect = Rect::from_min_max(
+                pos2(side.left() + 4.0, side.bottom() - 58.0),
+                pos2(side.right(), side.bottom() - 40.0),
+            );
+            let mut e = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(ends_rect)
+                    .layout(Layout::right_to_left(Align::Center)),
+            );
             e.set_clip_rect(ends_rect.intersect(ui.clip_rect()));
-            e.add(egui::Label::new(w::text(ends, 11.5, t.text_dim)).truncate().selectable(false));
+            e.add(
+                egui::Label::new(w::text(ends, 11.5, t.text_dim))
+                    .truncate()
+                    .selectable(false),
+            );
         }
-        let mut b = ui.new_child(egui::UiBuilder::new().max_rect(side).layout(Layout::right_to_left(Align::Max)));
+        let mut b = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(side)
+                .layout(Layout::right_to_left(Align::Max)),
+        );
         b.set_clip_rect(side.intersect(ui.clip_rect()));
         if !owned && !it.coming_soon {
             if let Some(pkg) = it.package_id {
                 let clicked = if side.width() < 215.0 {
                     w::icon_button(&mut b, t, icons::CART, t!("Add to cart"), false, 0).clicked()
                 } else {
-                    w::button(&mut b, t, Some(icons::CART), t!("Add to cart"), w::Kind::Primary, w::Size::Sm).clicked()
+                    w::button(
+                        &mut b,
+                        t,
+                        Some(icons::CART),
+                        t!("Add to cart"),
+                        w::Kind::Primary,
+                        w::Size::Sm,
+                    )
+                    .clicked()
                 };
                 if clicked {
-                    let price = it.formatted_price.clone().map(|p| (p, it.formatted_original.clone(), it.price.discount));
+                    let price = it
+                        .formatted_price
+                        .clone()
+                        .map(|p| (p, it.formatted_original.clone(), it.price.discount));
                     self.add_to_cart(ctx, it.app_id, pkg, &it.name, price, owned);
                 }
             }
@@ -420,7 +607,13 @@ impl Store {
                 b.label(w::text_semibold(t!("Coming soon"), 14.0, t.text_dim));
             }
             Some(p) => {
-                w::price_tag(&mut b, t, p, it.formatted_original.as_deref(), it.price.discount);
+                w::price_tag(
+                    &mut b,
+                    t,
+                    p,
+                    it.formatted_original.as_deref(),
+                    it.price.discount,
+                );
             }
             None if it.is_free => {
                 b.label(w::text_semibold(t!("Free"), 14.0, t.text));
@@ -432,18 +625,49 @@ impl Store {
 
     /// Drag handle + editable place number for reordering a wishlist row.
     #[allow(clippy::too_many_arguments)]
-    fn rank_column(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx, id: AppId, pos: usize, total: usize, col: Rect) {
-        let grip = Rect::from_min_size(pos2(col.left(), col.center().y - 26.0), vec2(col.width(), 24.0));
+    fn rank_column(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        ctx: &mut Ctx,
+        id: AppId,
+        pos: usize,
+        total: usize,
+        col: Rect,
+    ) {
+        let grip = Rect::from_min_size(
+            pos2(col.left(), col.center().y - 26.0),
+            vec2(col.width(), 24.0),
+        );
         let g = ui.interact(grip, ui.scope_id().with(("wish-grip", id)), Sense::drag());
-        let drag_color = if g.hovered() || self.wish.drag == Some(id) { t.text } else { t.text_faint };
-        ui.painter().text(grip.center(), Align2::CENTER_CENTER, icons::LIST, w::font(15.0), drag_color);
-        let g = g.on_hover_text(t!("Drag to change its place in your wishlist")).on_hover_cursor(egui::CursorIcon::Grab);
+        let drag_color = if g.hovered() || self.wish.drag == Some(id) {
+            t.text
+        } else {
+            t.text_faint
+        };
+        ui.painter().text(
+            grip.center(),
+            Align2::CENTER_CENTER,
+            icons::LIST,
+            w::font(15.0),
+            drag_color,
+        );
+        let g = g
+            .on_hover_text(t!("Drag to change its place in your wishlist"))
+            .on_hover_cursor(egui::CursorIcon::Grab);
         if g.drag_started() {
             self.wish.drag = Some(id);
             self.wish.rank_edit = None;
         }
-        let num = Rect::from_min_size(pos2(col.left() + 4.0, col.center().y + 2.0), vec2(col.width() - 8.0, 24.0));
-        let editing = self.wish.rank_edit.as_ref().is_some_and(|(a, _, _)| *a == id);
+        let num = Rect::from_min_size(
+            pos2(col.left() + 4.0, col.center().y + 2.0),
+            vec2(col.width() - 8.0, 24.0),
+        );
+        let editing = self
+            .wish
+            .rank_edit
+            .as_ref()
+            .is_some_and(|(a, _, _)| *a == id);
         if editing {
             let mut move_to = None;
             let mut close = false;
@@ -478,10 +702,24 @@ impl Store {
             let nr = ui.interact(num, ui.scope_id().with(("wish-num", id)), Sense::click());
             let hover = ui.ctx().animate_bool_with_time(nr.id, nr.hovered(), 0.1);
             if hover > 0.0 {
-                ui.painter().rect_filled(num, t.corner_small(), t.surface_hover.gamma_multiply(hover));
+                ui.painter().rect_filled(
+                    num,
+                    t.corner_small(),
+                    t.surface_hover.gamma_multiply(hover),
+                );
             }
-            ui.painter().text(num.center(), Align2::CENTER_CENTER, format!("{}", pos + 1), w::font_semibold(13.0), if nr.hovered() { t.text } else { t.text_dim });
-            if nr.on_hover_text(t!("Type a number to move it to that place")).on_hover_cursor(egui::CursorIcon::Text).clicked() {
+            ui.painter().text(
+                num.center(),
+                Align2::CENTER_CENTER,
+                format!("{}", pos + 1),
+                w::font_semibold(13.0),
+                if nr.hovered() { t.text } else { t.text_dim },
+            );
+            if nr
+                .on_hover_text(t!("Type a number to move it to that place"))
+                .on_hover_cursor(egui::CursorIcon::Text)
+                .clicked()
+            {
                 self.wish.rank_edit = Some((id, (pos + 1).to_string(), true));
             }
         }
@@ -496,12 +734,22 @@ impl Store {
             return;
         };
         if list.is_empty() {
-            w::empty(ui, t, icons::HEART, t!("Your wishlist is empty"), t!("Add games from their store pages and you'll be told when they go on sale."));
+            w::empty(
+                ui,
+                t,
+                icons::HEART,
+                t!("Your wishlist is empty"),
+                t!("Add games from their store pages and you'll be told when they go on sale."),
+            );
             return;
         }
         let mut sorted_ids: Vec<AppId> = list.iter().map(|x| x.0).collect();
         sorted_ids.sort_unstable();
-        if self.wish_items.as_ref().is_none_or(|(k, _)| *k != sorted_ids) {
+        if self
+            .wish_items
+            .as_ref()
+            .is_none_or(|(k, _)| *k != sorted_ids)
+        {
             let (api, ids2) = (self.api.clone(), sorted_ids.clone());
             let slot = self.fetch(async move { api.items(&ids2).await.map(std::sync::Arc::from) });
             self.wish_items = Some((sorted_ids, slot));
@@ -527,20 +775,37 @@ impl Store {
         if order.is_empty() {
             order = list.iter().map(|(id, _)| *id).collect();
         }
-        let rank_of: std::collections::HashMap<AppId, usize> = order.iter().enumerate().map(|(i, id)| (*id, i)).collect();
+        let rank_of: std::collections::HashMap<AppId, usize> =
+            order.iter().enumerate().map(|(i, id)| (*id, i)).collect();
         let total_ranked = order.len();
         let on_sale = items.iter().filter(|i| i.price.discount > 0).count();
 
         let side_w = 240.0;
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(10.0, 8.0);
-            ui.label(w::text(t!("{n} games · {sale} on sale now", n = items.len(), sale = on_sale), 13.5, t.text_dim));
+            ui.label(w::text(
+                t!(
+                    "{n} games · {sale} on sale now",
+                    n = items.len(),
+                    sale = on_sale
+                ),
+                13.5,
+                t.text_dim,
+            ));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 w::dropdown(ui, t, &i18n::tr_dyn(self.wish.sort.label()), None, |ui| {
                     for s in WishSort::ALL {
                         let on = self.wish.sort == s;
-                        if w::menu_row(ui, t, if on { icons::CHECK } else { "" }, &i18n::tr_dyn(s.label()), on).clicked() {
+                        if w::menu_row(
+                            ui,
+                            t,
+                            if on { icons::CHECK } else { "" },
+                            &i18n::tr_dyn(s.label()),
+                            on,
+                        )
+                        .clicked()
+                        {
                             self.wish.sort = s;
                             ui.close();
                         }
@@ -579,13 +844,36 @@ impl Store {
             })
             .collect();
         match self.wish.sort {
-            WishSort::Rank => shown.sort_by_key(|i| rank_of.get(&i.app_id).copied().unwrap_or(usize::MAX)),
-            WishSort::Discount => shown.sort_by(|a, b| (std::cmp::Reverse(a.price.discount)).cmp(&(std::cmp::Reverse(b.price.discount))).then_with(|| model::cmp_ignore_case(&a.name, &b.name))),
-            WishSort::PriceLow => shown.sort_by(|a, b| (a.price.final_.unwrap_or(u64::MAX)).cmp(&(b.price.final_.unwrap_or(u64::MAX))).then_with(|| model::cmp_ignore_case(&a.name, &b.name))),
-            WishSort::PriceHigh => shown.sort_by(|a, b| (std::cmp::Reverse(a.price.final_.unwrap_or(0))).cmp(&(std::cmp::Reverse(b.price.final_.unwrap_or(0)))).then_with(|| model::cmp_ignore_case(&a.name, &b.name))),
+            WishSort::Rank => {
+                shown.sort_by_key(|i| rank_of.get(&i.app_id).copied().unwrap_or(usize::MAX))
+            }
+            WishSort::Discount => shown.sort_by(|a, b| {
+                (std::cmp::Reverse(a.price.discount))
+                    .cmp(&(std::cmp::Reverse(b.price.discount)))
+                    .then_with(|| model::cmp_ignore_case(&a.name, &b.name))
+            }),
+            WishSort::PriceLow => shown.sort_by(|a, b| {
+                (a.price.final_.unwrap_or(u64::MAX))
+                    .cmp(&(b.price.final_.unwrap_or(u64::MAX)))
+                    .then_with(|| model::cmp_ignore_case(&a.name, &b.name))
+            }),
+            WishSort::PriceHigh => shown.sort_by(|a, b| {
+                (std::cmp::Reverse(a.price.final_.unwrap_or(0)))
+                    .cmp(&(std::cmp::Reverse(b.price.final_.unwrap_or(0))))
+                    .then_with(|| model::cmp_ignore_case(&a.name, &b.name))
+            }),
             WishSort::Name => shown.sort_by(|a, b| model::cmp_ignore_case(&a.name, &b.name)),
-            WishSort::Released => shown.sort_by(|a, b| (std::cmp::Reverse(a.released)).cmp(&(std::cmp::Reverse(b.released))).then_with(|| model::cmp_ignore_case(&a.name, &b.name))),
-            WishSort::Reviews => shown.sort_by_key(|i| (std::cmp::Reverse(i.review_percent), std::cmp::Reverse(i.review_count))),
+            WishSort::Released => shown.sort_by(|a, b| {
+                (std::cmp::Reverse(a.released))
+                    .cmp(&(std::cmp::Reverse(b.released)))
+                    .then_with(|| model::cmp_ignore_case(&a.name, &b.name))
+            }),
+            WishSort::Reviews => shown.sort_by_key(|i| {
+                (
+                    std::cmp::Reverse(i.review_percent),
+                    std::cmp::Reverse(i.review_count),
+                )
+            }),
         }
 
         ui.horizontal_top(|ui| {
@@ -601,14 +889,26 @@ impl Store {
                     w::check(ui, t, &mut v.on_sale, t!("Special offers only"));
                     ui.add_space(10.0);
                     ui.label(w::caption_text(t, t!("PLATFORM")));
-                    for (p, label) in [(0u8, "Any platform"), (1, "Windows"), (2, "macOS"), (3, "Linux")] {
+                    for (p, label) in [
+                        (0u8, "Any platform"),
+                        (1, "Windows"),
+                        (2, "macOS"),
+                        (3, "Linux"),
+                    ] {
                         if w::radio(ui, t, v.platform == p, i18n::tr_dyn(label)).clicked() {
                             v.platform = p;
                         }
                     }
                     ui.add_space(10.0);
                     ui.label(w::caption_text(t, t!("PRICE")));
-                    for (max, label) in [(None, "Any price"), (Some(0), "Free"), (Some(500), "Under $5"), (Some(1000), "Under $10"), (Some(2000), "Under $20"), (Some(4000), "Under $40")] {
+                    for (max, label) in [
+                        (None, "Any price"),
+                        (Some(0), "Free"),
+                        (Some(500), "Under $5"),
+                        (Some(1000), "Under $10"),
+                        (Some(2000), "Under $20"),
+                        (Some(4000), "Under $40"),
+                    ] {
                         if w::radio(ui, t, v.max_price == max, i18n::tr_dyn(label)).clicked() {
                             v.max_price = max;
                         }
@@ -623,14 +923,21 @@ impl Store {
             });
             ui.vertical(|ui| {
                 if shown.is_empty() {
-                    w::empty(ui, t, icons::SEARCH, t!("No results"), t!("Try changing or clearing your filters."));
+                    w::empty(
+                        ui,
+                        t,
+                        icons::SEARCH,
+                        t!("No results"),
+                        t!("Try changing or clearing your filters."),
+                    );
                     return;
                 }
                 self.wish.rows.clear();
                 self.wish.reorderable = self.wish.sort == WishSort::Rank && !self.wish.grid;
                 if self.wish.grid {
                     let gap = 16.0;
-                    let per = (((ui.available_width() + gap) / (250.0 + gap)).floor() as usize).max(1);
+                    let per =
+                        (((ui.available_width() + gap) / (250.0 + gap)).floor() as usize).max(1);
                     let cw = (ui.available_width() - gap * (per as f32 - 1.0)) / per as f32;
                     for row in shown.chunks(per) {
                         if w::skip_offscreen_row(ui, cw * 215.0 / 460.0 + super::CARD_FOOTER_H) {
@@ -651,7 +958,11 @@ impl Store {
                     }
                 } else {
                     for it in &shown {
-                        let rank = if self.wish.reorderable { rank_of.get(&it.app_id).map(|&pos| (pos, total_ranked)) } else { None };
+                        let rank = if self.wish.reorderable {
+                            rank_of.get(&it.app_id).map(|&pos| (pos, total_ranked))
+                        } else {
+                            None
+                        };
                         if self.result_row(ui, t, ctx, it, rank) {
                             self.open(View::App(it.app_id));
                         }
@@ -663,8 +974,17 @@ impl Store {
         });
     }
 
-    fn wish_drag(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx, order: &[AppId], shown: &[&QueryItem]) {
-        let Some(dragged) = self.wish.drag else { return };
+    fn wish_drag(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        ctx: &mut Ctx,
+        order: &[AppId],
+        shown: &[&QueryItem],
+    ) {
+        let Some(dragged) = self.wish.drag else {
+            return;
+        };
         let Some(pos) = ui.ctx().pointer_latest_pos() else {
             if !ui.input(|i| i.pointer.primary_down()) {
                 self.wish.drag = None;
@@ -679,22 +999,43 @@ impl Store {
         let _ = first_id;
         // Pick insertion index and indicator Y from pointer Y vs row midpoints.
         let mut target = rows.last().map(|(_, r, _)| r + 1).unwrap_or(order.len());
-        let mut line_y = rows.last().map(|(_, _, r)| r.bottom() + 3.0).unwrap_or(first_rect.top());
+        let mut line_y = rows
+            .last()
+            .map(|(_, _, r)| r.bottom() + 3.0)
+            .unwrap_or(first_rect.top());
         for (i, (_, rank, rect)) in rows.iter().enumerate() {
             if pos.y < rect.center().y {
                 target = *rank;
-                line_y = if i == 0 { rect.top() - 3.0 } else { (rows[i - 1].2.bottom() + rect.top()) / 2.0 };
+                line_y = if i == 0 {
+                    rect.top() - 3.0
+                } else {
+                    (rows[i - 1].2.bottom() + rect.top()) / 2.0
+                };
                 break;
             }
         }
-        let from_rank = rows.iter().find(|(id, _, _)| *id == dragged).map(|(_, r, _)| *r).unwrap_or(first_rank);
-        let final_to = if target > from_rank { target.saturating_sub(1) } else { target };
+        let from_rank = rows
+            .iter()
+            .find(|(id, _, _)| *id == dragged)
+            .map(|(_, r, _)| *r)
+            .unwrap_or(first_rank);
+        let final_to = if target > from_rank {
+            target.saturating_sub(1)
+        } else {
+            target
+        };
 
         // Draw accent drop line across the row column.
-        let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("wish-drop-line")));
+        let p = ui.ctx().layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::new("wish-drop-line"),
+        ));
         let x0 = first_rect.left();
         let x1 = first_rect.right();
-        p.line_segment([pos2(x0, line_y), pos2(x1, line_y)], Stroke::new(2.0, t.accent));
+        p.line_segment(
+            [pos2(x0, line_y), pos2(x1, line_y)],
+            Stroke::new(2.0, t.accent),
+        );
         p.circle_filled(pos2(x0, line_y), 4.0, t.accent);
         p.circle_filled(pos2(x1, line_y), 4.0, t.accent);
 
@@ -730,7 +1071,9 @@ impl Store {
         } else {
             return;
         };
-        let Some(from) = order.iter().position(|id| *id == app_id) else { return };
+        let Some(from) = order.iter().position(|id| *id == app_id) else {
+            return;
+        };
         let to = to.min(order.len().saturating_sub(1));
         if from == to {
             return;
@@ -752,7 +1095,13 @@ impl Store {
             return;
         };
         if lines.is_empty() {
-            w::empty(ui, t, icons::CART, t!("Your cart is empty"), t!("Add games from the store; it's the same cart as on Steam's website."));
+            w::empty(
+                ui,
+                t,
+                icons::CART,
+                t!("Your cart is empty"),
+                t!("Add games from the store; it's the same cart as on Steam's website."),
+            );
             return;
         }
         let pkgs: Vec<u32> = lines.iter().map(|l| l.package_id).collect();
@@ -761,12 +1110,25 @@ impl Store {
             let slot = self.fetch(async move { api.packages(&p2).await });
             self.cart_names = Some((pkgs.clone(), slot));
         }
-        let names = self.cart_names.as_ref().and_then(|(_, s)| snapshot(s)).and_then(|r| r.ok()).unwrap_or_default();
+        let names = self
+            .cart_names
+            .as_ref()
+            .and_then(|(_, s)| snapshot(s))
+            .and_then(|r| r.ok())
+            .unwrap_or_default();
         let mut acts = Vec::new();
         for l in &lines {
-            let (name, art, app) = names.iter().find(|n| n.0 == l.package_id).map(|n| (n.1.clone(), n.2.clone(), n.3)).unwrap_or_else(|| (String::new(), String::new(), 0));
+            let (name, art, app) = names
+                .iter()
+                .find(|n| n.0 == l.package_id)
+                .map(|n| (n.1.clone(), n.2.clone(), n.3))
+                .unwrap_or_else(|| (String::new(), String::new(), 0));
             let owned = app != 0 && self.owned.contains(&app);
-            let same: Vec<model::CartLine> = lines.iter().filter(|x| x.package_id == l.package_id).cloned().collect();
+            let same: Vec<model::CartLine> = lines
+                .iter()
+                .filter(|x| x.package_id == l.package_id)
+                .cloned()
+                .collect();
             if let Some(a) = cart_row(ui, t, ctx, l, &same, &name, &art, None, owned) {
                 acts.push((a, app, l.package_id, name.clone()));
             }
@@ -777,12 +1139,25 @@ impl Store {
         }
         ui.add_space(10.0);
         ui.horizontal(|ui| {
-            let r = w::button(ui, t, Some(icons::CART), t!("Continue to checkout"), w::Kind::Primary, w::Size::Lg)
-                .on_hover_text(t!("Steam only takes payment on its website, so checkout opens in your browser."));
+            let r = w::button(
+                ui,
+                t,
+                Some(icons::CART),
+                t!("Continue to checkout"),
+                w::Kind::Primary,
+                w::Size::Lg,
+            )
+            .on_hover_text(t!(
+                "Steam only takes payment on its website, so checkout opens in your browser."
+            ));
             if r.clicked() {
                 crate::links::open_http("https://store.steampowered.com/cart");
             }
-            ui.label(w::text(t!("Payment happens on Steam's checkout page. Your cart is already there."), 12.5, t.text_faint));
+            ui.label(w::text(
+                t!("Payment happens on Steam's checkout page. Your cart is already there."),
+                12.5,
+                t.text_faint,
+            ));
         });
     }
 
@@ -791,15 +1166,47 @@ impl Store {
     /// The buy box's buttons, like Steam's: a wishlist heart and one
     /// "Add to Cart" (or "In Cart") button. Gifts are chosen in the cart.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn purchase_actions(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx, id: AppId, package: Option<u32>, name: &str, price: Option<(String, Option<String>, u8)>, owned: bool, compact: bool) {
+    pub(super) fn purchase_actions(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        ctx: &mut Ctx,
+        id: AppId,
+        package: Option<u32>,
+        name: &str,
+        price: Option<(String, Option<String>, u8)>,
+        owned: bool,
+        compact: bool,
+    ) {
         ui.spacing_mut().item_spacing.x = 8.0;
         let wished = self.is_wishlisted(ctx, id);
-        if !owned && w::heart_button_sized(ui, t, wished, if wished { t!("On wishlist") } else { t!("Add to wishlist") }, 44.0).clicked() {
+        if !owned
+            && w::heart_button_sized(
+                ui,
+                t,
+                wished,
+                if wished {
+                    t!("On wishlist")
+                } else {
+                    t!("Add to wishlist")
+                },
+                44.0,
+            )
+            .clicked()
+        {
             self.toggle_wishlist(ctx, id, wished);
         }
         let Some(pkg) = package else { return };
-        let copies = ctx.state.cart.as_ref().map(|c| c.iter().filter(|l| l.package_id == pkg).count()).unwrap_or(0);
-        let inline_price = price.as_ref().filter(|(lbl, _, disc)| *disc == 0 && !lbl.is_empty()).map(|(lbl, _, _)| lbl.as_str());
+        let copies = ctx
+            .state
+            .cart
+            .as_ref()
+            .map(|c| c.iter().filter(|l| l.package_id == pkg).count())
+            .unwrap_or(0);
+        let inline_price = price
+            .as_ref()
+            .filter(|(lbl, _, disc)| *disc == 0 && !lbl.is_empty())
+            .map(|(lbl, _, _)| lbl.as_str());
         if copies > 0 {
             let label = if copies > 1 {
                 t!("In cart · ×{n}", n = copies).to_string()
@@ -808,8 +1215,18 @@ impl Store {
             } else {
                 t!("In cart").to_string()
             };
-            if w::button(ui, t, Some(icons::CART), &label, w::Kind::Play, w::Size::Lg).on_hover_text(t!("Add another copy, or make one a gift")).clicked() {
-                self.cart_popup = Some(CartPopup { app: id, package: pkg, name: name.to_string(), price, owned, waiting: false });
+            if w::button(ui, t, Some(icons::CART), &label, w::Kind::Play, w::Size::Lg)
+                .on_hover_text(t!("Add another copy, or make one a gift"))
+                .clicked()
+            {
+                self.cart_popup = Some(CartPopup {
+                    app: id,
+                    package: pkg,
+                    name: name.to_string(),
+                    price,
+                    owned,
+                    waiting: false,
+                });
             }
         } else if compact {
             let label = inline_price.unwrap_or("");
@@ -817,7 +1234,17 @@ impl Store {
                 Some(p) => format!("{} · {p}", t!("Add to cart")),
                 None => t!("Add to cart").to_string(),
             };
-            if w::button(ui, t, Some(icons::CART), label, w::Kind::Primary, w::Size::Lg).on_hover_text(tip).clicked() {
+            if w::button(
+                ui,
+                t,
+                Some(icons::CART),
+                label,
+                w::Kind::Primary,
+                w::Size::Lg,
+            )
+            .on_hover_text(tip)
+            .clicked()
+            {
                 self.add_to_cart(ctx, id, pkg, name, price, owned);
             }
         } else {
@@ -825,7 +1252,16 @@ impl Store {
                 Some(p) => format!("{}  ·  {p}", t!("Add to cart")),
                 None => t!("Add to cart").to_string(),
             };
-            if w::button(ui, t, Some(icons::CART), &label, w::Kind::Primary, w::Size::Lg).clicked() {
+            if w::button(
+                ui,
+                t,
+                Some(icons::CART),
+                &label,
+                w::Kind::Primary,
+                w::Size::Lg,
+            )
+            .clicked()
+            {
                 self.add_to_cart(ctx, id, pkg, name, price, owned);
             }
         }
@@ -833,18 +1269,47 @@ impl Store {
 
     /// Add a copy like Steam does: for this account when it can be, else as
     /// a gift (already owned, or a copy for the account is in the cart).
-    pub(super) fn add_to_cart(&mut self, ctx: &mut Ctx, app: AppId, package: u32, name: &str, price: Option<(String, Option<String>, u8)>, owned: bool) {
-        let mine_in_cart = ctx.state.cart.as_ref().is_some_and(|c| c.iter().any(|l| l.package_id == package && !l.is_gift));
-        ctx.send(Command::CartAdd { package_id: package, gift: owned || mine_in_cart, gift_to: None });
-        self.cart_popup = Some(CartPopup { app, package, name: name.to_string(), price, owned, waiting: true });
+    pub(super) fn add_to_cart(
+        &mut self,
+        ctx: &mut Ctx,
+        app: AppId,
+        package: u32,
+        name: &str,
+        price: Option<(String, Option<String>, u8)>,
+        owned: bool,
+    ) {
+        let mine_in_cart = ctx
+            .state
+            .cart
+            .as_ref()
+            .is_some_and(|c| c.iter().any(|l| l.package_id == package && !l.is_gift));
+        ctx.send(Command::CartAdd {
+            package_id: package,
+            gift: owned || mine_in_cart,
+            gift_to: None,
+        });
+        self.cart_popup = Some(CartPopup {
+            app,
+            package,
+            name: name.to_string(),
+            price,
+            owned,
+            waiting: true,
+        });
     }
 
     /// Steam's "Added to your cart!" window: every copy of this game in the
     /// cart, each for the account or a gift, with Add and Remove.
     pub(super) fn cart_popup_ui(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx) {
-        let Some(pop) = self.cart_popup.clone() else { return };
+        let Some(pop) = self.cart_popup.clone() else {
+            return;
+        };
         let all = ctx.state.cart.clone().unwrap_or_default();
-        let lines: Vec<model::CartLine> = all.iter().filter(|l| l.package_id == pop.package).cloned().collect();
+        let lines: Vec<model::CartLine> = all
+            .iter()
+            .filter(|l| l.package_id == pop.package)
+            .cloned()
+            .collect();
         // Every copy removed: nothing left to show.
         if lines.is_empty() && !pop.waiting {
             self.cart_popup = None;
@@ -871,22 +1336,53 @@ impl Store {
             if lines.is_empty() {
                 w::loading(ui, t, t!("Adding…"));
             }
-            egui::ScrollArea::vertical().max_height(340.0).auto_shrink([false, true]).show(ui, |ui| {
-                for l in &lines {
-                    let art = model::art::header(pop.app);
-                    if let Some(a) = cart_row(ui, t, ctx, l, &lines, &pop.name, &art, pop.price.as_ref(), pop.owned) {
-                        acts.push(a);
+            egui::ScrollArea::vertical()
+                .max_height(340.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    for l in &lines {
+                        let art = model::art::header(pop.app);
+                        if let Some(a) = cart_row(
+                            ui,
+                            t,
+                            ctx,
+                            l,
+                            &lines,
+                            &pop.name,
+                            &art,
+                            pop.price.as_ref(),
+                            pop.owned,
+                        ) {
+                            acts.push(a);
+                        }
+                        ui.add_space(6.0);
                     }
-                    ui.add_space(6.0);
-                }
-            });
+                });
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                if w::button(ui, t, None, t!("Continue shopping"), w::Kind::Secondary, w::Size::Md).clicked() {
+                if w::button(
+                    ui,
+                    t,
+                    None,
+                    t!("Continue shopping"),
+                    w::Kind::Secondary,
+                    w::Size::Md,
+                )
+                .clicked()
+                {
                     close = true;
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if w::button(ui, t, Some(icons::CART), &t!("View my cart · {n}", n = all.len()), w::Kind::Primary, w::Size::Md).clicked() {
+                    if w::button(
+                        ui,
+                        t,
+                        Some(icons::CART),
+                        &t!("View my cart · {n}", n = all.len()),
+                        w::Kind::Primary,
+                        w::Size::Md,
+                    )
+                    .clicked()
+                    {
                         close = true;
                         self.open(View::Cart);
                     }
@@ -902,21 +1398,47 @@ impl Store {
     }
 
     /// Carry out what a cart row asked for.
-    pub(super) fn cart_act(&mut self, ctx: &mut Ctx, act: CartAct, app: AppId, package: u32, name: &str) {
+    pub(super) fn cart_act(
+        &mut self,
+        ctx: &mut Ctx,
+        act: CartAct,
+        app: AppId,
+        package: u32,
+        name: &str,
+    ) {
         match act {
-            CartAct::SetGift(line, gift) => ctx.send(Command::CartModify { line_item_id: line, gift, gift_to: None }),
+            CartAct::SetGift(line, gift) => ctx.send(Command::CartModify {
+                line_item_id: line,
+                gift,
+                gift_to: None,
+            }),
             // Another copy: always a gift (one copy per account).
-            CartAct::AddCopy => ctx.send(Command::CartAdd { package_id: package, gift: true, gift_to: None }),
+            CartAct::AddCopy => ctx.send(Command::CartAdd {
+                package_id: package,
+                gift: true,
+                gift_to: None,
+            }),
             CartAct::Remove(line) => ctx.send(Command::CartRemove { line_item_id: line }),
             CartAct::ChooseFriend(line, to) => {
-                self.gift = Some(Gift { app, package, name: name.to_string(), to, line: Some(line), search: String::new(), checks: Default::default() });
+                self.gift = Some(Gift {
+                    app,
+                    package,
+                    name: name.to_string(),
+                    to,
+                    line: Some(line),
+                    search: String::new(),
+                    checks: Default::default(),
+                });
             }
         }
     }
 
     pub(super) fn gift_dialog(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx) {
         // Start the region check for the picked friend (once per friend).
-        let pending = self.gift.as_ref().and_then(|g| g.to.filter(|to| !g.checks.contains_key(to)).map(|to| (g.app, to)));
+        let pending = self.gift.as_ref().and_then(|g| {
+            g.to.filter(|to| !g.checks.contains_key(to))
+                .map(|to| (g.app, to))
+        });
         if let Some((app, to)) = pending {
             let (api, cc) = (self.api.clone(), self.locale.0.clone());
             let slot = self.fetch(async move { api.gift_check(app, &cc, to).await });
@@ -995,8 +1517,16 @@ impl Store {
         });
         if let Some((package, to)) = send {
             match self.gift.as_ref().and_then(|g| g.line) {
-                Some(line) => ctx.send(Command::CartModify { line_item_id: line, gift: true, gift_to: Some(to) }),
-                None => ctx.send(Command::CartAdd { package_id: package, gift: true, gift_to: Some(to) }),
+                Some(line) => ctx.send(Command::CartModify {
+                    line_item_id: line,
+                    gift: true,
+                    gift_to: Some(to),
+                }),
+                None => ctx.send(Command::CartAdd {
+                    package_id: package,
+                    gift: true,
+                    gift_to: Some(to),
+                }),
             }
             close = true;
         }
@@ -1009,7 +1539,10 @@ impl Store {
 
     /// Remember the prices we see, so there's a history even without IsThereAnyDeal.
     pub(super) fn log_price(&mut self, id: AppId, cents: u64) {
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
         let entry = self.price_log.entry(id).or_default();
         if entry.last().is_none_or(|(_, c)| *c != cents) {
             entry.push((now, cents));
@@ -1072,14 +1605,27 @@ fn chart(ui: &mut Ui, t: &Theme, pts: &[(u64, f64)], currency: &str) {
     let p = ui.painter();
     p.rect_filled(rect, t.corner_small(), t.raised);
     let area = rect.shrink2(vec2(44.0, 16.0));
-    let (t0, t1) = (pts.first().unwrap().0, std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0).max(pts.last().unwrap().0 + 1));
+    let (t0, t1) = (
+        pts.first().unwrap().0,
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0)
+            .max(pts.last().unwrap().0 + 1),
+    );
     let max = pts.iter().map(|x| x.1).fold(0.0, f64::max).max(0.01) * 1.1;
     let x = |time: u64| area.left() + area.width() * ((time - t0) as f32 / (t1 - t0) as f32);
     let y = |v: f64| area.bottom() - area.height() * (v / max) as f32;
     for i in 0..=3 {
         let v = max * i as f64 / 3.0;
         p.hline(area.x_range(), y(v), Stroke::new(1.0, t.border));
-        p.text(pos2(rect.left() + 6.0, y(v)), Align2::LEFT_CENTER, format!("{v:.0}"), w::font(10.5), t.text_faint);
+        p.text(
+            pos2(rect.left() + 6.0, y(v)),
+            Align2::LEFT_CENTER,
+            format!("{v:.0}"),
+            w::font(10.5),
+            t.text_faint,
+        );
     }
     let mut line: Vec<Pos2> = Vec::new();
     for (i, (time, v)) in pts.iter().enumerate() {
@@ -1092,27 +1638,81 @@ fn chart(ui: &mut Ui, t: &Theme, pts: &[(u64, f64)], currency: &str) {
         let time = t0 + ((hover.x - area.left()) / area.width() * (t1 - t0) as f32).max(0.0) as u64;
         if let Some((_, v)) = pts.iter().rev().find(|(pt, _)| *pt <= time) {
             p.vline(hover.x, area.y_range(), Stroke::new(1.0, t.text_faint));
-            p.text(pos2(hover.x + 6.0, area.top()), Align2::LEFT_TOP, format!("{v:.2} {currency}  ·  {}", ui::date(time)), w::font_semibold(12.0), t.text);
+            p.text(
+                pos2(hover.x + 6.0, area.top()),
+                Align2::LEFT_TOP,
+                format!("{v:.2} {currency}  ·  {}", ui::date(time)),
+                w::font_semibold(12.0),
+                t.text,
+            );
         }
     }
     let _ = Color32::TRANSPARENT;
 }
 
 /// The region check, in words: (icon, text, color).
-fn gift_line(t: &Theme, c: &store::gift::GiftCheck, name: &str) -> (&'static str, String, egui::Color32) {
+fn gift_line(
+    t: &Theme,
+    c: &store::gift::GiftCheck,
+    name: &str,
+) -> (&'static str, String, egui::Color32) {
     use store::gift::Verdict;
-    let price = |p: &Option<(u64, String)>| p.as_ref().map(|(cents, cur)| store::Price::format(*cents, cur)).unwrap_or_default();
+    let price = |p: &Option<(u64, String)>| {
+        p.as_ref()
+            .map(|(cents, cur)| store::Price::format(*cents, cur))
+            .unwrap_or_default()
+    };
     match &c.verdict {
         Verdict::Ok => {
-            let diff = c.difference.map(|d| format!("{d:+.0}%")).unwrap_or_default();
-            (icons::CHECK, t!("{name} can receive it: {theirs} there vs {yours} for you ({diff}).", name = name, theirs = price(&c.theirs), yours = price(&c.yours), diff = diff), t.play)
+            let diff = c
+                .difference
+                .map(|d| format!("{d:+.0}%"))
+                .unwrap_or_default();
+            (
+                icons::CHECK,
+                t!(
+                    "{name} can receive it: {theirs} there vs {yours} for you ({diff}).",
+                    name = name,
+                    theirs = price(&c.theirs),
+                    yours = price(&c.yours),
+                    diff = diff
+                ),
+                t.play,
+            )
         }
         Verdict::Blocked => {
-            let diff = c.difference.map(|d| format!("{:.0}%", -d)).unwrap_or_default();
-            (icons::WARNING, t!("Steam will most likely refuse: it's {diff} cheaper in {name}'s region ({theirs} vs {yours}). A Steam gift card works instead.", diff = diff, name = name, theirs = price(&c.theirs), yours = price(&c.yours)), t.danger)
+            let diff = c
+                .difference
+                .map(|d| format!("{:.0}%", -d))
+                .unwrap_or_default();
+            (
+                icons::WARNING,
+                t!(
+                    "Steam will most likely refuse: it's {diff} cheaper in {name}'s region ({theirs} vs {yours}). A Steam gift card works instead.",
+                    diff = diff,
+                    name = name,
+                    theirs = price(&c.theirs),
+                    yours = price(&c.yours)
+                ),
+                t.danger,
+            )
         }
-        Verdict::Unknown(why) if why == "no country" => (icons::INFO, t!("{name} hasn't set a country on their profile, so the region can't be checked.", name = name), t.text_dim),
-        Verdict::Unknown(_) => (icons::INFO, t!("Can't compare prices for {name}'s region. Steam decides at checkout.", name = name), t.text_dim),
+        Verdict::Unknown(why) if why == "no country" => (
+            icons::INFO,
+            t!(
+                "{name} hasn't set a country on their profile, so the region can't be checked.",
+                name = name
+            ),
+            t.text_dim,
+        ),
+        Verdict::Unknown(_) => (
+            icons::INFO,
+            t!(
+                "Can't compare prices for {name}'s region. Steam decides at checkout.",
+                name = name
+            ),
+            t.text_dim,
+        ),
     }
 }
 
@@ -1143,11 +1743,23 @@ pub enum CartAct {
 /// One cart line like Steam's: art, name, "For my account" / "This is a
 /// gift", price, and Add | Remove. `same` = every line of this package.
 #[allow(clippy::too_many_arguments)]
-fn cart_row(ui: &mut Ui, t: &Theme, ctx: &Ctx, l: &model::CartLine, same: &[model::CartLine], name: &str, art: &str, price: Option<&(String, Option<String>, u8)>, owned: bool) -> Option<CartAct> {
+fn cart_row(
+    ui: &mut Ui,
+    t: &Theme,
+    ctx: &Ctx,
+    l: &model::CartLine,
+    same: &[model::CartLine],
+    name: &str,
+    art: &str,
+    price: Option<&(String, Option<String>, u8)>,
+    owned: bool,
+) -> Option<CartAct> {
     let mut act = None;
     // One copy per account: "For my account" only while no other copy is
     // for the account, and not for a game already owned.
-    let mine_elsewhere = same.iter().any(|x| x.line_item_id != l.line_item_id && !x.is_gift);
+    let mine_elsewhere = same
+        .iter()
+        .any(|x| x.line_item_id != l.line_item_id && !x.is_gift);
     let can_be_mine = !owned && !mine_elsewhere;
     w::card(t).show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -1163,17 +1775,42 @@ fn cart_row(ui: &mut Ui, t: &Theme, ctx: &Ctx, l: &model::CartLine, same: &[mode
                     ui.add(egui::Label::new(w::text_semibold(name, 15.0, t.text)).truncate());
                 }
                 ui.add_space(4.0);
-                let current = if l.is_gift { t!("This is a gift") } else { t!("For my account") };
+                let current = if l.is_gift {
+                    t!("This is a gift")
+                } else {
+                    t!("For my account")
+                };
                 w::dropdown(ui, t, current, Some(170.0), |ui| {
-                    let mine = ui.add_enabled_ui(can_be_mine || !l.is_gift, |ui| {
-                        w::menu_row(ui, t, if !l.is_gift { icons::CHECK } else { "" }, t!("For my account"), !l.is_gift)
-                    }).inner;
-                    let mine = if owned { mine.on_disabled_hover_text(t!("You already own this game")) } else { mine.on_disabled_hover_text(t!("Another copy is already for your account")) };
+                    let mine = ui
+                        .add_enabled_ui(can_be_mine || !l.is_gift, |ui| {
+                            w::menu_row(
+                                ui,
+                                t,
+                                if !l.is_gift { icons::CHECK } else { "" },
+                                t!("For my account"),
+                                !l.is_gift,
+                            )
+                        })
+                        .inner;
+                    let mine = if owned {
+                        mine.on_disabled_hover_text(t!("You already own this game"))
+                    } else {
+                        mine.on_disabled_hover_text(t!("Another copy is already for your account"))
+                    };
                     if mine.clicked() && l.is_gift {
                         act = Some(CartAct::SetGift(l.line_item_id, false));
                         ui.close();
                     }
-                    if w::menu_row(ui, t, if l.is_gift { icons::CHECK } else { "" }, t!("This is a gift"), l.is_gift).clicked() && !l.is_gift {
+                    if w::menu_row(
+                        ui,
+                        t,
+                        if l.is_gift { icons::CHECK } else { "" },
+                        t!("This is a gift"),
+                        l.is_gift,
+                    )
+                    .clicked()
+                        && !l.is_gift
+                    {
                         act = Some(CartAct::SetGift(l.line_item_id, true));
                         ui.close();
                     }
@@ -1181,18 +1818,32 @@ fn cart_row(ui: &mut Ui, t: &Theme, ctx: &Ctx, l: &model::CartLine, same: &[mode
                 if l.is_gift {
                     let base = ctx.state.steam_id & 0xFFFF_FFFF_0000_0000;
                     let to = l.gift_to.map(|acc| base | acc as u64);
-                    ui.horizontal(|ui| {
-                        match to {
-                            Some(id) => {
-                                ui.label(w::text(format!("{}  {}", icons::USER, t!("For {name}", name = ctx.state.persona(id).name)), 12.5, t.accent_text()));
-                                if ui.link(w::text(t!("Change"), 12.5, t.text_dim)).clicked() {
-                                    act = Some(CartAct::ChooseFriend(l.line_item_id, to));
-                                }
+                    ui.horizontal(|ui| match to {
+                        Some(id) => {
+                            ui.label(w::text(
+                                format!(
+                                    "{}  {}",
+                                    icons::USER,
+                                    t!("For {name}", name = ctx.state.persona(id).name)
+                                ),
+                                12.5,
+                                t.accent_text(),
+                            ));
+                            if ui.link(w::text(t!("Change"), 12.5, t.text_dim)).clicked() {
+                                act = Some(CartAct::ChooseFriend(l.line_item_id, to));
                             }
-                            None => {
-                                if ui.link(w::text(format!("{}  {}", icons::USER, t!("Choose a friend…")), 12.5, t.accent_text())).on_hover_text(t!("Or pick who gets it on Steam's checkout page")).clicked() {
-                                    act = Some(CartAct::ChooseFriend(l.line_item_id, None));
-                                }
+                        }
+                        None => {
+                            if ui
+                                .link(w::text(
+                                    format!("{}  {}", icons::USER, t!("Choose a friend…")),
+                                    12.5,
+                                    t.accent_text(),
+                                ))
+                                .on_hover_text(t!("Or pick who gets it on Steam's checkout page"))
+                                .clicked()
+                            {
+                                act = Some(CartAct::ChooseFriend(l.line_item_id, None));
                             }
                         }
                     });
@@ -1201,7 +1852,9 @@ fn cart_row(ui: &mut Ui, t: &Theme, ctx: &Ctx, l: &model::CartLine, same: &[mode
             ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                 ui.vertical(|ui| {
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| match price {
-                        Some((label, original, discount)) => w::price_tag(ui, t, label, original.as_deref(), *discount),
+                        Some((label, original, discount)) => {
+                            w::price_tag(ui, t, label, original.as_deref(), *discount)
+                        }
                         None => {
                             ui.label(w::text_semibold(&l.price, 15.0, t.text));
                         }
@@ -1212,7 +1865,11 @@ fn cart_row(ui: &mut Ui, t: &Theme, ctx: &Ctx, l: &model::CartLine, same: &[mode
                             act = Some(CartAct::Remove(l.line_item_id));
                         }
                         ui.label(w::text("|", 12.5, t.text_faint));
-                        if ui.link(w::text(t!("Add"), 12.5, t.text_dim)).on_hover_text(t!("Another copy, as a gift")).clicked() {
+                        if ui
+                            .link(w::text(t!("Add"), 12.5, t.text_dim))
+                            .on_hover_text(t!("Another copy, as a gift"))
+                            .clicked()
+                        {
                             act = Some(CartAct::AddCopy);
                         }
                     });
@@ -1231,9 +1888,15 @@ fn filter_column(ui: &mut Ui, t: &Theme, active: usize, add: impl FnOnce(&mut Ui
         ui.horizontal(|ui| {
             ui.label(w::caption_text(t, &t!("Filters").to_uppercase()));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let label = if active > 0 { t!("Clear · {n}", n = active) } else { t!("Clear").to_string() };
+                let label = if active > 0 {
+                    t!("Clear · {n}", n = active)
+                } else {
+                    t!("Clear").to_string()
+                };
                 let r = ui
-                    .add_enabled_ui(active > 0, |ui| w::button(ui, t, Some(icons::X), &label, w::Kind::Ghost, w::Size::Sm))
+                    .add_enabled_ui(active > 0, |ui| {
+                        w::button(ui, t, Some(icons::X), &label, w::Kind::Ghost, w::Size::Sm)
+                    })
                     .inner
                     .on_hover_text(t!("Turn every filter off"))
                     .on_disabled_hover_text(t!("No filters are on"));
@@ -1252,15 +1915,24 @@ fn browse_filter_count(f: &store::query::Filters, hide_owned: bool) -> usize {
         + usize::from(f.only_discounted)
         + usize::from(f.coming_soon)
         + usize::from(f.min_review_score.is_some())
-        + [(f.games, true), (f.dlc, false), (f.software, false), (f.demos, false), (f.soundtracks, false)]
-            .iter()
-            .filter(|(on, d)| on != d)
-            .count()
+        + [
+            (f.games, true),
+            (f.dlc, false),
+            (f.software, false),
+            (f.demos, false),
+            (f.soundtracks, false),
+        ]
+        .iter()
+        .filter(|(on, d)| on != d)
+        .count()
         + usize::from(hide_owned)
 }
 
 fn wishlist_filter_count(v: &WishView) -> usize {
-    usize::from(v.platform != 0) + usize::from(v.max_price.is_some()) + usize::from(v.on_sale) + usize::from(!v.query.trim().is_empty())
+    usize::from(v.platform != 0)
+        + usize::from(v.max_price.is_some())
+        + usize::from(v.on_sale)
+        + usize::from(!v.query.trim().is_empty())
 }
 
 /// Compact clickable tag pill for Browse / Wishlist rows.
@@ -1270,7 +1942,10 @@ fn small_tag(ui: &mut Ui, t: &Theme, text: &str) -> egui::Response {
 
 fn small_tag_clamped(ui: &mut Ui, t: &Theme, text: &str, max_w: Option<f32>) -> egui::Response {
     let galley = if let Some(max_w) = max_w {
-        let mut job = egui::text::LayoutJob::single_section(text.to_string(), egui::TextFormat::simple(w::font_semibold(11.0), t.text_dim));
+        let mut job = egui::text::LayoutJob::single_section(
+            text.to_string(),
+            egui::TextFormat::simple(w::font_semibold(11.0), t.text_dim),
+        );
         job.wrap = egui::text::TextWrapping {
             max_width: (max_w - 14.0).max(20.0),
             max_rows: 1,
@@ -1279,20 +1954,34 @@ fn small_tag_clamped(ui: &mut Ui, t: &Theme, text: &str, max_w: Option<f32>) -> 
         };
         ui.painter().layout_job(job)
     } else {
-        ui.painter().layout_no_wrap(text.to_string(), w::font_semibold(11.0), t.text_dim)
+        ui.painter()
+            .layout_no_wrap(text.to_string(), w::font_semibold(11.0), t.text_dim)
     };
     let (r, resp) = ui.allocate_exact_size(galley.size() + vec2(14.0, 6.0), Sense::click());
-    let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
-    ui.painter().rect_filled(r, egui::CornerRadius::same(4), w::mix(t.raised, t.accent.gamma_multiply(0.35), hover));
+    let hover = ui
+        .ctx()
+        .animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+    ui.painter().rect_filled(
+        r,
+        egui::CornerRadius::same(4),
+        w::mix(t.raised, t.accent.gamma_multiply(0.35), hover),
+    );
     let color = w::mix(t.text_dim, t.text, hover);
-    ui.painter().galley(r.center() - galley.size() / 2.0, galley, color);
+    ui.painter()
+        .galley(r.center() - galley.size() / 2.0, galley, color);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// Compact positive/negative split bar + review total for list rows.
 fn rating_bar(ui: &mut Ui, t: &Theme, positive: u32, count: u64, width: f32) {
     let positive = positive.min(100);
-    let color = if positive >= 70 { t.accent } else if positive >= 40 { t.away } else { t.danger };
+    let color = if positive >= 70 {
+        t.accent
+    } else if positive >= 40 {
+        t.away
+    } else {
+        t.danger
+    };
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         let bar_w = width.clamp(56.0, 88.0);
@@ -1303,12 +1992,19 @@ fn rating_bar(ui: &mut Ui, t: &Theme, positive: u32, count: u64, width: f32) {
             p.rect_filled(rect, r, t.raised);
             if positive > 0 {
                 let fill_w = (rect.width() * positive as f32 / 100.0).max(4.0);
-                p.rect_filled(Rect::from_min_size(rect.min, vec2(fill_w, rect.height())), r, color);
+                p.rect_filled(
+                    Rect::from_min_size(rect.min, vec2(fill_w, rect.height())),
+                    r,
+                    color,
+                );
             }
         }
         ui.add(
             egui::Label::new(w::text(
-                format!("{positive}% · {}", t!("{count} user reviews", count = super::thousands(count))),
+                format!(
+                    "{positive}% · {}",
+                    t!("{count} user reviews", count = super::thousands(count))
+                ),
                 11.5,
                 t.text_dim,
             ))
@@ -1320,7 +2016,10 @@ fn rating_bar(ui: &mut Ui, t: &Theme, positive: u32, count: u64, width: f32) {
 
 /// Text telling when a sale ends (hours under 48h, short date beyond).
 pub(super) fn discount_ends_text(ends: u64) -> Option<String> {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
     discount_ends_at(ends, now)
 }
 

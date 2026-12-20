@@ -82,7 +82,11 @@ impl Menu {
     }
 
     pub(super) fn back_label(&self) -> &'static str {
-        if self.view == View::Main { t!("Close") } else { t!("Back") }
+        if self.view == View::Main {
+            t!("Close")
+        } else {
+            t!("Back")
+        }
     }
 
     pub fn input(&mut self, presses: &[(Press, bool)], now: f64) -> Outcome {
@@ -121,7 +125,10 @@ pub fn show(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, screen: Rect) {
         return;
     };
     let (t, s, now) = (f.t.clone(), f.s, f.now);
-    if menu.closing.is_some_and(|at| now - at >= f64::from(OPEN_SECS)) {
+    if menu
+        .closing
+        .is_some_and(|at| now - at >= f64::from(OPEN_SECS))
+    {
         ui.ctx().request_repaint();
         return;
     }
@@ -143,7 +150,11 @@ pub fn show(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, screen: Rect) {
     let pad = (28.0 * s).min(width * 0.12);
     let header_height = (106.0 * s).min(panel.height() * 0.4);
     let header = Rect::from_min_max(panel.min, pos2(panel.right(), panel.top() + header_height));
-    ui.painter().hline(header.x_range(), header.bottom(), Stroke::new(1.0, t.surface_hover));
+    ui.painter().hline(
+        header.x_range(),
+        header.bottom(),
+        Stroke::new(1.0, t.surface_hover),
+    );
 
     let footer = menu_footer(panel, s, menu.view);
     let viewport = Rect::from_min_max(pos2(panel.left(), header.bottom()), footer.right_top());
@@ -153,9 +164,18 @@ pub fn show(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, screen: Rect) {
     let top = viewport.top() - menu.scroll.pos;
     let dir = menu.dir.take().filter(|_| active);
     let press = std::mem::take(&mut menu.press) && active;
-    menu.focus.begin_drawer(ui, dir, press, |_| false, menu.view == View::Main);
+    menu.focus
+        .begin_drawer(ui, dir, press, |_| false, menu.view == View::Main);
     let span = Rangef::new(panel.left() + pad, panel.right() - pad);
-    let header_clicked = user_header(bp, &mut menu.focus, ui, f, header.shrink2(vec2(pad, 0.0)), header.intersect(screen), active);
+    let header_clicked = user_header(
+        bp,
+        &mut menu.focus,
+        ui,
+        f,
+        header.shrink2(vec2(pad, 0.0)),
+        header.intersect(screen),
+        active,
+    );
     let mut rows = DrawerRows {
         ui: &body_ui,
         theme: &t,
@@ -180,10 +200,22 @@ pub fn show(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, screen: Rect) {
     if menu.view == View::Main && footer.is_positive() {
         let clip = footer.intersect(screen);
         let footer_ui = clipped_child(ui, footer, clip);
-        footer_ui.painter().hline(footer.x_range(), footer.top(), Stroke::new(1.0, t.surface_hover));
+        footer_ui.painter().hline(
+            footer.x_range(),
+            footer.top(),
+            Stroke::new(1.0, t.surface_hover),
+        );
         let mut footer_rows = DrawerRows {
-            ui: &footer_ui, theme: &t, focus: &mut menu.focus, clip, span,
-            y: footer.top() + 12.0 * s, s, active, place: Place::Bar, open_style: false,
+            ui: &footer_ui,
+            theme: &t,
+            focus: &mut menu.focus,
+            clip,
+            span,
+            y: footer.top() + 12.0 * s,
+            s,
+            active,
+            place: Place::Bar,
+            open_style: false,
         };
         if footer_exit(&mut footer_rows) {
             action = Some(MenuAction::Leave);
@@ -289,23 +321,37 @@ fn main_rows(rows: &mut DrawerRows<'_>, f: &Frame<'_>) -> Option<MenuAction> {
             .state
             .download_queue
             .iter()
-            .filter(|id| !f.app.state.downloads.get(id).is_some_and(is_active_download))
+            .filter(|id| {
+                !f.app
+                    .state
+                    .downloads
+                    .get(id)
+                    .is_some_and(is_active_download)
+            })
             .count();
     let state = &f.app.state;
     let online = state
         .friends
         .iter()
         .filter(|(id, relation)| {
-            **relation == model::Relationship::Friend && state.personas.get(id).is_some_and(friend_is_online)
+            **relation == model::Relationship::Friend
+                && state.personas.get(id).is_some_and(friend_is_online)
         })
         .count();
-    let downloads = (downloads > 0).then(|| downloads.to_string()).unwrap_or_default();
+    let downloads = (downloads > 0)
+        .then(|| downloads.to_string())
+        .unwrap_or_default();
     let online = t!("{n} online", n = online);
     for (key, icon, tab, value) in [
         ("home", icons::HOUSE, Tab::Home, ""),
         ("library", icons::BOOKS, Tab::Library, ""),
         ("store", icons::STORE, Tab::Store, ""),
-        ("downloads", icons::DOWNLOAD, Tab::Downloads, downloads.as_str()),
+        (
+            "downloads",
+            icons::DOWNLOAD,
+            Tab::Downloads,
+            downloads.as_str(),
+        ),
         ("friends", icons::USERS, Tab::Friends, online.as_str()),
     ] {
         if rows.button(menu_id(key), icon, tab.label(), value, false) {
@@ -313,30 +359,58 @@ fn main_rows(rows: &mut DrawerRows<'_>, f: &Frame<'_>) -> Option<MenuAction> {
         }
     }
     if f.app.state.steam_id != 0
-        && rows.button(menu_id("profile"), icons::USER_CIRCLE, t!("Profile"), "", false)
+        && rows.button(
+            menu_id("profile"),
+            icons::USER_CIRCLE,
+            t!("Profile"),
+            "",
+            false,
+        )
     {
         action = Some(MenuAction::Page(Page::Profile(f.app.state.steam_id)));
     }
-    if rows.button(menu_id("quick-access"), icons::SLIDERS, t!("Quick Access"), "", false) {
+    if rows.button(
+        menu_id("quick-access"),
+        icons::SLIDERS,
+        t!("Quick Access"),
+        "",
+        false,
+    ) {
         action = Some(MenuAction::QuickAccess);
     }
     if rows.button(menu_id("settings"), icons::GEAR, t!("Settings"), "", false) {
         action = Some(MenuAction::Page(Page::Settings));
     }
     rows.separator();
-    if rows.button(menu_id("power"), icons::POWER, t!("Power"), icons::CARET_RIGHT, false) {
+    if rows.button(
+        menu_id("power"),
+        icons::POWER,
+        t!("Power"),
+        icons::CARET_RIGHT,
+        false,
+    ) {
         action = Some(MenuAction::View(View::Power));
     }
     action
 }
 
 fn menu_footer(panel: Rect, s: f32, view: View) -> Rect {
-    let height = if view == View::Main { (74.0 * s).min(panel.height() * 0.5) } else { 0.0 };
+    let height = if view == View::Main {
+        (74.0 * s).min(panel.height() * 0.5)
+    } else {
+        0.0
+    };
     Rect::from_min_max(pos2(panel.left(), panel.bottom() - height), panel.max)
 }
 
 fn footer_exit(rows: &mut DrawerRows<'_>) -> bool {
-    rows.button(menu_id("leave"), icons::DESKTOP, t!("Exit Big Picture"), "", false)
+    rows.button(
+        menu_id("leave"),
+        icons::DESKTOP,
+        t!("Exit Big Picture"),
+        "",
+        false,
+    )
 }
 
 fn power_rows(rows: &mut DrawerRows<'_>, windowed: bool) -> Option<MenuAction> {
@@ -344,11 +418,41 @@ fn power_rows(rows: &mut DrawerRows<'_>, windowed: bool) -> Option<MenuAction> {
     let mut action = None;
     let fullscreen = if windowed { t!("Off") } else { t!("On") };
     for (key, icon, label, danger, result) in [
-        ("leave", icons::DESKTOP, t!("Exit Big Picture"), false, MenuAction::Leave),
-        ("fullscreen", icons::MONITOR, t!("Fullscreen"), false, MenuAction::Fullscreen),
-        ("signout", icons::SIGN_OUT, t!("Sign out of account"), true, MenuAction::View(View::ConfirmSignOut)),
-        ("quit", icons::POWER, t!("Quit Aurora"), true, MenuAction::Quit),
-        ("back", icons::BACK, t!("Back"), false, MenuAction::View(View::Main)),
+        (
+            "leave",
+            icons::DESKTOP,
+            t!("Exit Big Picture"),
+            false,
+            MenuAction::Leave,
+        ),
+        (
+            "fullscreen",
+            icons::MONITOR,
+            t!("Fullscreen"),
+            false,
+            MenuAction::Fullscreen,
+        ),
+        (
+            "signout",
+            icons::SIGN_OUT,
+            t!("Sign out of account"),
+            true,
+            MenuAction::View(View::ConfirmSignOut),
+        ),
+        (
+            "quit",
+            icons::POWER,
+            t!("Quit Aurora"),
+            true,
+            MenuAction::Quit,
+        ),
+        (
+            "back",
+            icons::BACK,
+            t!("Back"),
+            false,
+            MenuAction::View(View::Main),
+        ),
     ] {
         let value = if key == "fullscreen" { fullscreen } else { "" };
         if rows.button(menu_id(key), icon, label, value, danger) {
@@ -360,9 +464,24 @@ fn power_rows(rows: &mut DrawerRows<'_>, windowed: bool) -> Option<MenuAction> {
 
 fn confirm_rows(rows: &mut DrawerRows<'_>, f: &Frame<'_>, view: View) -> Option<MenuAction> {
     let (title, label, icon, action) = match view {
-        View::ConfirmQuit => (t!("A download is in progress"), t!("Exit anyway"), icons::POWER, MenuAction::Quit),
-        View::ConfirmStop(id) => (t!("Stop game"), t!("Stop game"), icons::STOP, MenuAction::Stop(id)),
-        View::ConfirmSignOut => (t!("Sign out of account"), t!("Sign out"), icons::SIGN_OUT, MenuAction::SignOut),
+        View::ConfirmQuit => (
+            t!("A download is in progress"),
+            t!("Exit anyway"),
+            icons::POWER,
+            MenuAction::Quit,
+        ),
+        View::ConfirmStop(id) => (
+            t!("Stop game"),
+            t!("Stop game"),
+            icons::STOP,
+            MenuAction::Stop(id),
+        ),
+        View::ConfirmSignOut => (
+            t!("Sign out of account"),
+            t!("Sign out"),
+            icons::SIGN_OUT,
+            MenuAction::SignOut,
+        ),
         _ => unreachable!(),
     };
     rows.heading(title);
@@ -384,27 +503,59 @@ fn confirm_rows(rows: &mut DrawerRows<'_>, f: &Frame<'_>, view: View) -> Option<
     }
     let cancel = rows.button(menu_id("cancel"), icons::BACK, t!("Cancel"), "", false);
     let confirm = rows.button(menu_id("confirm"), icon, label, "", true);
-    if cancel { view.parent().map(MenuAction::View) } else { confirm.then_some(action) }
+    if cancel {
+        view.parent().map(MenuAction::View)
+    } else {
+        confirm.then_some(action)
+    }
 }
 
-fn user_header(bp: &BigPicture, focus: &mut Focus, ui: &Ui, f: &Frame<'_>, rect: Rect, clip: Rect, active: bool) -> bool {
+fn user_header(
+    bp: &BigPicture,
+    focus: &mut Focus,
+    ui: &Ui,
+    f: &Frame<'_>,
+    rect: Rect,
+    clip: Rect,
+    active: bool,
+) -> bool {
     let s = f.s;
     let me = f.app.state.me();
     let color = me.map_or(f.t.text_dim, |p| crate::shell::status_color(&f.t, p));
     let bounds = rect.shrink2(vec2(0.0, (10.0 * s).min(rect.height() * 0.2)));
     let hit = (f.app.state.steam_id != 0).then(|| {
-        focus.item(ui, menu_id("user-header"), bounds, if active { clip } else { Rect::NOTHING }, Place::Bar)
+        focus.item(
+            ui,
+            menu_id("user-header"),
+            bounds,
+            if active { clip } else { Rect::NOTHING },
+            Place::Bar,
+        )
     });
     if let Some(hit) = &hit {
         if hit.glow > 0.0 {
-            ui.painter().rect_filled(bounds, paint::radius(12.0 * s), f.t.surface_hover.gamma_multiply(hit.glow));
+            ui.painter().rect_filled(
+                bounds,
+                paint::radius(12.0 * s),
+                f.t.surface_hover.gamma_multiply(hit.glow),
+            );
         }
         if hit.focused {
             focus.ring_around_clipped(bounds, 12.0 * s, clip);
         }
     }
-    let av = Rect::from_center_size(pos2(rect.left() + 32.0 * s, rect.center().y), vec2(58.0 * s, 58.0 * s));
-    avatar(ui, &f.t, av, me.and_then(|p| p.avatar_hash.as_deref()), color, s);
+    let av = Rect::from_center_size(
+        pos2(rect.left() + 32.0 * s, rect.center().y),
+        vec2(58.0 * s, 58.0 * s),
+    );
+    avatar(
+        ui,
+        &f.t,
+        av,
+        me.and_then(|p| p.avatar_hash.as_deref()),
+        color,
+        s,
+    );
     let p = ui.painter();
     let x = av.right() + 16.0 * s;
     let width = (rect.right() - 116.0 * s - x).max(0.0);
@@ -429,8 +580,18 @@ fn user_header(bp: &BigPicture, focus: &mut Focus, ui: &Ui, f: &Frame<'_>, rect:
             width,
         );
     }
-    let align = if bp.sys_status.battery_percent.is_some() { Align2::RIGHT_BOTTOM } else { Align2::RIGHT_CENTER };
-    p.text(pos2(rect.right(), av.center().y), align, &bp.sys_status.clock, w::font_semibold(20.0 * s), f.t.text);
+    let align = if bp.sys_status.battery_percent.is_some() {
+        Align2::RIGHT_BOTTOM
+    } else {
+        Align2::RIGHT_CENTER
+    };
+    p.text(
+        pos2(rect.right(), av.center().y),
+        align,
+        &bp.sys_status.clock,
+        w::font_semibold(20.0 * s),
+        f.t.text,
+    );
     if let Some(battery) = bp.sys_status.battery_percent {
         let battery = if bp.sys_status.battery_charging {
             format!("{} {battery}%", icons::LIGHTNING)
@@ -470,16 +631,31 @@ pub(super) fn friend_unread(state: &client::State, id: SteamId) -> usize {
 }
 
 pub(super) fn game_name(state: &client::State, id: AppId) -> String {
-    state.app_name(id).map(str::to_owned).unwrap_or_else(|| id.to_string())
+    state
+        .app_name(id)
+        .map(str::to_owned)
+        .unwrap_or_else(|| id.to_string())
 }
 
 pub(super) fn avatar(ui: &Ui, t: &Theme, rect: Rect, hash: Option<&str>, color: Color32, s: f32) {
     let radius = rect.width() / 2.0;
-    if !w::paint_cover(ui, rect, &model::art::avatar_full(hash), paint::radius(radius)) {
+    if !w::paint_cover(
+        ui,
+        rect,
+        &model::art::avatar_full(hash),
+        paint::radius(radius),
+    ) {
         ui.painter().circle_filled(rect.center(), radius, t.raised);
-        ui.painter().text(rect.center(), Align2::CENTER_CENTER, icons::USER, w::font(0.9 * radius), t.text_faint);
+        ui.painter().text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            icons::USER,
+            w::font(0.9 * radius),
+            t.text_faint,
+        );
     }
-    ui.painter().circle_stroke(rect.center(), radius + s, Stroke::new(2.0 * s, color));
+    ui.painter()
+        .circle_stroke(rect.center(), radius + s, Stroke::new(2.0 * s, color));
 }
 
 pub(super) fn running_game(rows: &mut DrawerRows<'_>, f: &Frame<'_>, id: AppId) {
@@ -513,8 +689,19 @@ pub(super) fn drawer_extent(now: f64, opened: f64, closing: Option<f64>, secs: f
     open * closing.map_or(1.0, |at| 1.0 - ease((now - at) as f32 / secs))
 }
 
-pub(super) fn drawer_panel(ui: &Ui, t: &Theme, screen: Rect, width: f32, s: f32, e: f32, key: &str) -> (Rect, bool) {
-    let panel = Rect::from_min_size(pos2(screen.right() - width * e, screen.top()), vec2(width, screen.height()));
+pub(super) fn drawer_panel(
+    ui: &Ui,
+    t: &Theme,
+    screen: Rect,
+    width: f32,
+    s: f32,
+    e: f32,
+    key: &str,
+) -> (Rect, bool) {
+    let panel = Rect::from_min_size(
+        pos2(screen.right() - width * e, screen.top()),
+        vec2(width, screen.height()),
+    );
     let outside = Rect::from_min_max(screen.min, pos2(panel.left(), screen.bottom()));
     let p = ui.painter().with_clip_rect(screen);
     p.rect_filled(screen, 0.0, Color32::from_black_alpha((150.0 * e) as u8));
@@ -526,7 +713,9 @@ pub(super) fn drawer_panel(ui: &Ui, t: &Theme, screen: Rect, width: f32, s: f32,
     if visible.is_positive() {
         ui.interact(visible, Id::unique((key, "panel")), Sense::click());
     }
-    let clicked = ui.interact(outside, Id::unique((key, "outside")), Sense::click()).clicked();
+    let clicked = ui
+        .interact(outside, Id::unique((key, "outside")), Sense::click())
+        .clicked();
     (panel, clicked)
 }
 
@@ -566,8 +755,12 @@ pub(super) fn scroll_body(
     if view > 0.0 && height > view {
         let thumb = (view * view / height).clamp(view.min(24.0), view);
         let offset = (pos / (height - view)).clamp(0.0, 1.0) * (view - thumb);
-        let rect = Rect::from_min_size(pos2(viewport.right() - 8.0, viewport.top() + offset), vec2(3.0, thumb));
-        ui.painter().rect_filled(rect, 2.0, Color32::from_white_alpha(76));
+        let rect = Rect::from_min_size(
+            pos2(viewport.right() - 8.0, viewport.top() + offset),
+            vec2(3.0, thumb),
+        );
+        ui.painter()
+            .rect_filled(rect, 2.0, Color32::from_white_alpha(76));
     }
 }
 
@@ -588,7 +781,10 @@ pub(super) struct DrawerRows<'a> {
 impl DrawerRows<'_> {
     pub fn next_rect(&mut self, height: f32) -> Rect {
         let gap = if self.open_style { 10.0 } else { 8.0 };
-        let rect = Rect::from_min_size(pos2(self.span.min, self.y), vec2(self.span.span(), height * self.s));
+        let rect = Rect::from_min_size(
+            pos2(self.span.min, self.y),
+            vec2(self.span.span(), height * self.s),
+        );
         self.y = rect.bottom() + gap * self.s;
         rect
     }
@@ -599,7 +795,10 @@ impl DrawerRows<'_> {
 
     pub fn caption(&mut self, label: &str) {
         self.y += 6.0 * self.s;
-        let rect = Rect::from_min_size(pos2(self.span.min + 4.0 * self.s, self.y), vec2(self.span.span() - 8.0 * self.s, 26.0 * self.s));
+        let rect = Rect::from_min_size(
+            pos2(self.span.min + 4.0 * self.s, self.y),
+            vec2(self.span.span() - 8.0 * self.s, 26.0 * self.s),
+        );
         paint::line(
             self.ui.painter(),
             rect.left_center(),
@@ -613,20 +812,36 @@ impl DrawerRows<'_> {
     }
 
     pub fn tile(&mut self, id: Id, rect: Rect) -> Hit {
-        let clip = if self.active { self.clip } else { Rect::NOTHING };
+        let clip = if self.active {
+            self.clip
+        } else {
+            Rect::NOTHING
+        };
         let hit = self.focus.item(self.ui, id, rect, clip, self.place);
-        let radius = if self.open_style { 12.0 * self.s } else { 10.0 * self.s };
+        let radius = if self.open_style {
+            12.0 * self.s
+        } else {
+            10.0 * self.s
+        };
         let idle = if self.open_style {
             Color32::from_white_alpha(9)
         } else {
             self.theme.surface
         };
         let active_bg = if self.open_style {
-            w::mix(self.theme.raised, self.theme.accent.gamma_multiply(0.22), 0.25)
+            w::mix(
+                self.theme.raised,
+                self.theme.accent.gamma_multiply(0.22),
+                0.25,
+            )
         } else {
             self.theme.surface_hover
         };
-        self.ui.painter().rect_filled(rect, paint::radius(radius), w::mix(idle, active_bg, hit.glow));
+        self.ui.painter().rect_filled(
+            rect,
+            paint::radius(radius),
+            w::mix(idle, active_bg, hit.glow),
+        );
         if hit.focused {
             self.focus.ring_around_clipped(rect, radius, self.clip);
         }
@@ -637,7 +852,11 @@ impl DrawerRows<'_> {
         let h = if self.open_style { 56.0 } else { 50.0 };
         let r = self.next_rect(h);
         let hit = self.tile(id, r);
-        let color = if danger { self.theme.danger } else { self.theme.text };
+        let color = if danger {
+            self.theme.danger
+        } else {
+            self.theme.text
+        };
         self.button_text(r, icon, label, value, color);
         hit.activated
     }
@@ -646,8 +865,15 @@ impl DrawerRows<'_> {
         let s = self.s;
         let p = self.ui.painter();
         let pad_x = if self.open_style { 18.0 * s } else { 16.0 * s };
-        p.text(pos2(r.left() + pad_x, r.center().y), Align2::LEFT_CENTER, icon, w::font(23.0 * s), color);
-        let value_width = paint::text_width(p, value, w::font_medium(18.0 * s)).min(r.width() * 0.36);
+        p.text(
+            pos2(r.left() + pad_x, r.center().y),
+            Align2::LEFT_CENTER,
+            icon,
+            w::font(23.0 * s),
+            color,
+        );
+        let value_width =
+            paint::text_width(p, value, w::font_medium(18.0 * s)).min(r.width() * 0.36);
         let x = r.left() + pad_x + 36.0 * s;
         paint::line(
             p,
@@ -700,7 +926,11 @@ impl DrawerRows<'_> {
     pub fn separator(&mut self) {
         let h = if self.open_style { 22.0 } else { 12.0 };
         let r = self.next_rect(h);
-        self.ui.painter().hline(r.x_range().shrink(4.0 * self.s), r.center().y, Stroke::new(1.0, Color32::from_white_alpha(20)));
+        self.ui.painter().hline(
+            r.x_range().shrink(4.0 * self.s),
+            r.center().y,
+            Stroke::new(1.0, Color32::from_white_alpha(20)),
+        );
     }
 }
 
@@ -719,9 +949,11 @@ mod tests {
 
     #[test]
     fn guide_cancels_each_confirmation_without_exiting() {
-        for (view, parent) in
-            [(View::ConfirmQuit, View::Power), (View::ConfirmSignOut, View::Power), (View::ConfirmStop(42), View::Main)]
-        {
+        for (view, parent) in [
+            (View::ConfirmQuit, View::Power),
+            (View::ConfirmSignOut, View::Power),
+            (View::ConfirmStop(42), View::Main),
+        ] {
             let mut menu = Menu::new(0.0);
             menu.set_view(view);
             assert!(menu.input(&[(Press::Guide, false), (Press::A, false)], 1.0) == Outcome::None);
@@ -751,26 +983,45 @@ fn main_menu_footer_keeps_exit_visible_and_selectable() {
     let mut focus = Focus::default();
     focus.current = Some(menu_id("user-header"));
     for (dir, press) in [(None, false), (Some(Dir::Up), true)] {
-        let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(panel), ..Default::default() }, |ui| {
-            focus.begin_drawer(ui, dir, press, |_| false, true);
-            focus.item(ui, menu_id("user-header"), Rect::from_min_size(panel.min, vec2(550.0, 88.0)), panel, Place::Bar);
-            let power = Rect::from_min_size(pos2(0.0, 1100.0), vec2(550.0, 50.0));
-            focus.item(ui, menu_id("power"), power, panel, Place::Page);
-            let footer = menu_footer(panel, 1.25, View::Main);
-            assert!(panel.contains_rect(footer) && footer.height() > 50.0);
-            let mut rows = DrawerRows {
-                ui, theme: &Theme::default(), focus: &mut focus, clip: footer,
-                span: footer.x_range().shrink(28.0), y: footer.top() + 12.0 * 1.25,
-                s: 1.25, active: true, place: Place::Bar, open_style: false,
-            };
-            assert_eq!(footer_exit(&mut rows), press);
-            if press {
-                assert_eq!(focus.current, Some(menu_id("leave")));
-                let (rect, place) = focus.focused().unwrap();
-                assert_eq!(place, Place::Bar);
-                assert!(footer.contains_rect(rect));
-            }
-        });
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(panel),
+                ..Default::default()
+            },
+            |ui| {
+                focus.begin_drawer(ui, dir, press, |_| false, true);
+                focus.item(
+                    ui,
+                    menu_id("user-header"),
+                    Rect::from_min_size(panel.min, vec2(550.0, 88.0)),
+                    panel,
+                    Place::Bar,
+                );
+                let power = Rect::from_min_size(pos2(0.0, 1100.0), vec2(550.0, 50.0));
+                focus.item(ui, menu_id("power"), power, panel, Place::Page);
+                let footer = menu_footer(panel, 1.25, View::Main);
+                assert!(panel.contains_rect(footer) && footer.height() > 50.0);
+                let mut rows = DrawerRows {
+                    ui,
+                    theme: &Theme::default(),
+                    focus: &mut focus,
+                    clip: footer,
+                    span: footer.x_range().shrink(28.0),
+                    y: footer.top() + 12.0 * 1.25,
+                    s: 1.25,
+                    active: true,
+                    place: Place::Bar,
+                    open_style: false,
+                };
+                assert_eq!(footer_exit(&mut rows), press);
+                if press {
+                    assert_eq!(focus.current, Some(menu_id("leave")));
+                    let (rect, place) = focus.focused().unwrap();
+                    assert_eq!(place, Place::Bar);
+                    assert!(footer.contains_rect(rect));
+                }
+            },
+        );
         output.textures_delta.clear();
     }
 }

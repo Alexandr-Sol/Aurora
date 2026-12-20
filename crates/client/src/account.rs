@@ -5,7 +5,10 @@
 //! Family management actions run through `FamilyGroups`.
 
 use crate::market::Web;
-use model::{AccountSecurity, Family, FamilyInvite, FamilyMember, FamilyRole, FamilyStatus, GuardDevice, License, Purchase, PurchasePage, SharedApp, SharedDlc, SteamId};
+use model::{
+    AccountSecurity, Family, FamilyInvite, FamilyMember, FamilyRole, FamilyStatus, GuardDevice,
+    License, Purchase, PurchasePage, SharedApp, SharedDlc, SteamId,
+};
 use net::Connection;
 use proto::webui::*;
 use proto::*;
@@ -14,10 +17,20 @@ const STORE: &str = "https://store.steampowered.com";
 
 /// Steam Guard, the mobile authenticator, phone and credential change dates.
 pub async fn security(conn: &Connection) -> Result<AccountSecurity, String> {
-    let guard: CCredentialsGetSteamGuardDetailsResponse =
-        conn.call("Credentials.GetSteamGuardDetails#1", &CCredentialsGetSteamGuardDetailsRequest::default()).await.map_err(|e| e.to_string())?;
+    let guard: CCredentialsGetSteamGuardDetailsResponse = conn
+        .call(
+            "Credentials.GetSteamGuardDetails#1",
+            &CCredentialsGetSteamGuardDetailsRequest::default(),
+        )
+        .await
+        .map_err(|e| e.to_string())?;
     let changes: Option<CCredentialsLastCredentialChangeTimeResponse> = conn
-        .call("Credentials.GetCredentialChangeTimeDetails#1", &CCredentialsLastCredentialChangeTimeRequest { user_changes_only: Some(false) })
+        .call(
+            "Credentials.GetCredentialChangeTimeDetails#1",
+            &CCredentialsLastCredentialChangeTimeRequest {
+                user_changes_only: Some(false),
+            },
+        )
         .await
         .map_err(|e| tracing::debug!("credential changes: {e}"))
         .ok();
@@ -28,9 +41,15 @@ pub async fn security(conn: &Connection) -> Result<AccountSecurity, String> {
         authenticator: guard.is_twofactor_enabled(),
         authenticator_since: time(guard.timestamp_twofactor_enabled),
         phone_verified: guard.is_phone_verified(),
-        password_changed: changes.as_ref().and_then(|c| time(c.timestamp_last_password_change)),
-        email_changed: changes.as_ref().and_then(|c| time(c.timestamp_last_email_change)),
-        password_reset: changes.as_ref().and_then(|c| time(c.timestamp_last_password_reset)),
+        password_changed: changes
+            .as_ref()
+            .and_then(|c| time(c.timestamp_last_password_change)),
+        email_changed: changes
+            .as_ref()
+            .and_then(|c| time(c.timestamp_last_email_change)),
+        password_reset: changes
+            .as_ref()
+            .and_then(|c| time(c.timestamp_last_password_reset)),
         devices: guard
             .session_data
             .iter()
@@ -44,9 +63,19 @@ pub async fn security(conn: &Connection) -> Result<AccountSecurity, String> {
 }
 
 /// Your Steam Family, its members and the games shared in it.
-pub async fn family(conn: &Connection, me: SteamId, language: &str) -> Result<FamilyStatus, String> {
+pub async fn family(
+    conn: &Connection,
+    me: SteamId,
+    language: &str,
+) -> Result<FamilyStatus, String> {
     let r: CFamilyGroupsGetFamilyGroupForUserResponse = conn
-        .call("FamilyGroups.GetFamilyGroupForUser#1", &CFamilyGroupsGetFamilyGroupForUserRequest { steamid: Some(me), include_family_group_response: Some(true) })
+        .call(
+            "FamilyGroups.GetFamilyGroupForUser#1",
+            &CFamilyGroupsGetFamilyGroupForUserRequest {
+                steamid: Some(me),
+                include_family_group_response: Some(true),
+            },
+        )
         .await
         .map_err(|e| e.to_string())?;
     let mut status = FamilyStatus {
@@ -71,7 +100,13 @@ pub async fn family(conn: &Connection, me: SteamId, language: &str) -> Result<Fa
     let g = match r.family_group {
         Some(g) => g,
         None => conn
-            .call::<_, CFamilyGroupsGetFamilyGroupResponse>("FamilyGroups.GetFamilyGroup#1", &CFamilyGroupsGetFamilyGroupRequest { family_groupid: Some(id), send_running_apps: Some(false) })
+            .call::<_, CFamilyGroupsGetFamilyGroupResponse>(
+                "FamilyGroups.GetFamilyGroup#1",
+                &CFamilyGroupsGetFamilyGroupRequest {
+                    family_groupid: Some(id),
+                    send_running_apps: Some(false),
+                },
+            )
             .await
             .map_err(|e| e.to_string())?,
     };
@@ -96,10 +131,17 @@ pub async fn family(conn: &Connection, me: SteamId, language: &str) -> Result<Fa
             (Vec::new(), false)
         }
     };
-    let (dlc, games): (Vec<_>, Vec<_>) = shared.into_iter().partition(|a| a.app_type() == APP_TYPE_DLC);
+    let (dlc, games): (Vec<_>, Vec<_>) = shared
+        .into_iter()
+        .partition(|a| a.app_type() == APP_TYPE_DLC);
     let mut shared: Vec<SharedApp> = games
         .into_iter()
-        .map(|a| SharedApp { app_id: a.appid(), name: a.name().to_string(), owners: a.owner_steamids.clone(), excluded: a.exclude_reason() != 0 })
+        .map(|a| SharedApp {
+            app_id: a.appid(),
+            name: a.name().to_string(),
+            owners: a.owner_steamids.clone(),
+            excluded: a.exclude_reason() != 0,
+        })
         .collect();
     shared.sort_by_key(|a| a.name.to_lowercase());
     let (shared_dlc, shared_dlc_complete) = if shared_available {
@@ -114,9 +156,18 @@ pub async fn family(conn: &Connection, me: SteamId, language: &str) -> Result<Fa
         members: g
             .members
             .iter()
-            .map(|m| FamilyMember { steam_id: m.steamid(), role: FamilyRole::from_steam(m.role()), joined: m.time_joined().into(), cooldown: m.cooldown_seconds_remaining() })
+            .map(|m| FamilyMember {
+                steam_id: m.steamid(),
+                role: FamilyRole::from_steam(m.role()),
+                joined: m.time_joined().into(),
+                cooldown: m.cooldown_seconds_remaining(),
+            })
             .collect(),
-        invites: g.pending_invites.iter().map(|i| (i.steamid(), FamilyRole::from_steam(i.role()))).collect(),
+        invites: g
+            .pending_invites
+            .iter()
+            .map(|i| (i.steamid(), FamilyRole::from_steam(i.role())))
+            .collect(),
         free_spots: g.free_spots(),
         country: g.country().to_string(),
         slot_cooldown: g.slot_cooldown_remaining_seconds(),
@@ -156,15 +207,26 @@ async fn shared_dlc(
             return (Vec::new(), false);
         }
     };
-    let parents: std::collections::HashMap<_, _> =
-        parents.into_iter().map(|(id, parent, name)| (id, (parent, name))).collect();
+    let parents: std::collections::HashMap<_, _> = parents
+        .into_iter()
+        .map(|(id, parent, name)| (id, (parent, name)))
+        .collect();
     let expected = dlc.len();
     let entries: Vec<_> = dlc
         .into_iter()
         .filter_map(|d| {
             let (parent, pics_name) = parents.get(&d.appid())?;
-            let name = if d.name().is_empty() { pics_name.clone() } else { d.name().to_string() };
-            Some(SharedDlc { app_id: d.appid(), parent: *parent, name, owners: d.owner_steamids })
+            let name = if d.name().is_empty() {
+                pics_name.clone()
+            } else {
+                d.name().to_string()
+            };
+            Some(SharedDlc {
+                app_id: d.appid(),
+                parent: *parent,
+                name,
+                owners: d.owner_steamids,
+            })
         })
         .collect();
     let complete = entries.len() == expected;
@@ -174,10 +236,19 @@ async fn shared_dlc(
 /// Your preferred copy per game, as `(app, lender)`.
 async fn preferred_lenders(conn: &Connection, family_id: u64) -> Vec<(u32, SteamId)> {
     match conn
-        .call::<_, CFamilyGroupsGetPreferredLendersResponse>("FamilyGroups.GetPreferredLenders#1", &CFamilyGroupsGetPreferredLendersRequest { family_groupid: Some(family_id) })
+        .call::<_, CFamilyGroupsGetPreferredLendersResponse>(
+            "FamilyGroups.GetPreferredLenders#1",
+            &CFamilyGroupsGetPreferredLendersRequest {
+                family_groupid: Some(family_id),
+            },
+        )
         .await
     {
-        Ok(r) => r.members.iter().flat_map(|m| m.preferred_appids.iter().map(move |a| (*a, m.steamid()))).collect(),
+        Ok(r) => r
+            .members
+            .iter()
+            .flat_map(|m| m.preferred_appids.iter().map(move |a| (*a, m.steamid())))
+            .collect(),
         Err(e) => {
             tracing::warn!("preferred lenders: {e}");
             Vec::new()
@@ -186,11 +257,20 @@ async fn preferred_lenders(conn: &Connection, family_id: u64) -> Vec<(u32, Steam
 }
 
 /// Choose whose copy of `app_id` you play (Steam's "Change Preferred Copy").
-pub async fn set_preferred_lender(conn: &Connection, family_id: u64, app_id: u32, lender: SteamId) -> Result<(), String> {
+pub async fn set_preferred_lender(
+    conn: &Connection,
+    family_id: u64,
+    app_id: u32,
+    lender: SteamId,
+) -> Result<(), String> {
     let _: CFamilyGroupsSetPreferredLenderResponse = conn
         .call(
             "FamilyGroups.SetPreferredLender#1",
-            &CFamilyGroupsSetPreferredLenderRequest { family_groupid: Some(family_id), appid: Some(app_id), lender_steamid: Some(lender) },
+            &CFamilyGroupsSetPreferredLenderRequest {
+                family_groupid: Some(family_id),
+                appid: Some(app_id),
+                lender_steamid: Some(lender),
+            },
         )
         .await
         .map_err(|e| e.to_string())?;
@@ -215,7 +295,10 @@ pub async fn create_family(conn: &Connection, me: SteamId, name: &str) -> Result
     let r: CFamilyGroupsCreateFamilyGroupResponse = conn
         .call(
             "FamilyGroups.CreateFamilyGroup#1",
-            &CFamilyGroupsCreateFamilyGroupRequest { name: Some(name), steamid: Some(me) },
+            &CFamilyGroupsCreateFamilyGroupRequest {
+                name: Some(name),
+                steamid: Some(me),
+            },
         )
         .await
         .map_err(|e| e.to_string())?;
@@ -228,7 +311,10 @@ pub async fn rename_family(conn: &Connection, family_id: u64, name: &str) -> Res
     let _: CFamilyGroupsModifyFamilyGroupDetailsResponse = conn
         .call(
             "FamilyGroups.ModifyFamilyGroupDetails#1",
-            &CFamilyGroupsModifyFamilyGroupDetailsRequest { family_groupid: Some(family_id), name: Some(name) },
+            &CFamilyGroupsModifyFamilyGroupDetailsRequest {
+                family_groupid: Some(family_id),
+                name: Some(name),
+            },
         )
         .await
         .map_err(|e| e.to_string())?;
@@ -237,7 +323,12 @@ pub async fn rename_family(conn: &Connection, family_id: u64, name: &str) -> Res
 
 /// Invite a Steam user to the family with the given role.
 /// Returns `Ok(true)` if Steam requires 2FA / mobile confirmation.
-pub async fn invite_to_family(conn: &Connection, family_id: u64, receiver: SteamId, role: FamilyRole) -> Result<bool, String> {
+pub async fn invite_to_family(
+    conn: &Connection,
+    family_id: u64,
+    receiver: SteamId,
+    role: FamilyRole,
+) -> Result<bool, String> {
     if receiver == 0 {
         return Err("Invalid Steam ID".into());
     }
@@ -260,11 +351,18 @@ pub async fn invite_to_family(conn: &Connection, family_id: u64, receiver: Steam
 }
 
 /// Cancel a pending outgoing invite (as an adult) or decline an incoming invite (with `steam_id == me`).
-pub async fn cancel_family_invite(conn: &Connection, family_id: u64, steam_id: SteamId) -> Result<(), String> {
+pub async fn cancel_family_invite(
+    conn: &Connection,
+    family_id: u64,
+    steam_id: SteamId,
+) -> Result<(), String> {
     let _: CFamilyGroupsCancelFamilyGroupInviteResponse = conn
         .call(
             "FamilyGroups.CancelFamilyGroupInvite#1",
-            &CFamilyGroupsCancelFamilyGroupInviteRequest { family_groupid: Some(family_id), steamid_to_cancel: Some(steam_id) },
+            &CFamilyGroupsCancelFamilyGroupInviteRequest {
+                family_groupid: Some(family_id),
+                steamid_to_cancel: Some(steam_id),
+            },
         )
         .await
         .map_err(|e| e.to_string())?;
@@ -272,11 +370,18 @@ pub async fn cancel_family_invite(conn: &Connection, family_id: u64, steam_id: S
 }
 
 /// Resend an existing pending invitation to a Steam user.
-pub async fn resend_family_invite(conn: &Connection, family_id: u64, steam_id: SteamId) -> Result<(), String> {
+pub async fn resend_family_invite(
+    conn: &Connection,
+    family_id: u64,
+    steam_id: SteamId,
+) -> Result<(), String> {
     let _: CFamilyGroupsResendInvitationToFamilyGroupResponse = conn
         .call(
             "FamilyGroups.ResendInvitationToFamilyGroup#1",
-            &CFamilyGroupsResendInvitationToFamilyGroupRequest { family_groupid: Some(family_id), steamid: Some(steam_id) },
+            &CFamilyGroupsResendInvitationToFamilyGroupRequest {
+                family_groupid: Some(family_id),
+                steamid: Some(steam_id),
+            },
         )
         .await
         .map_err(|e| e.to_string())?;
@@ -289,7 +394,10 @@ pub async fn join_family(conn: &Connection, family_id: u64) -> Result<bool, Stri
     let r: CFamilyGroupsJoinFamilyGroupResponse = conn
         .call(
             "FamilyGroups.JoinFamilyGroup#1",
-            &CFamilyGroupsJoinFamilyGroupRequest { family_groupid: Some(family_id), nonce: None },
+            &CFamilyGroupsJoinFamilyGroupRequest {
+                family_groupid: Some(family_id),
+                nonce: None,
+            },
         )
         .await
         .map_err(|e| e.to_string())?;
@@ -297,11 +405,18 @@ pub async fn join_family(conn: &Connection, family_id: u64) -> Result<bool, Stri
 }
 
 /// Remove a member from the family (or leave the family when `steam_id == me`).
-pub async fn remove_from_family(conn: &Connection, family_id: u64, steam_id: SteamId) -> Result<(), String> {
+pub async fn remove_from_family(
+    conn: &Connection,
+    family_id: u64,
+    steam_id: SteamId,
+) -> Result<(), String> {
     let _: CFamilyGroupsRemoveFromFamilyGroupResponse = conn
         .call(
             "FamilyGroups.RemoveFromFamilyGroup#1",
-            &CFamilyGroupsRemoveFromFamilyGroupRequest { family_groupid: Some(family_id), steamid_to_remove: Some(steam_id) },
+            &CFamilyGroupsRemoveFromFamilyGroupRequest {
+                family_groupid: Some(family_id),
+                steamid_to_remove: Some(steam_id),
+            },
         )
         .await
         .map_err(|e| e.to_string())?;
@@ -313,7 +428,9 @@ pub async fn delete_family(conn: &Connection, family_id: u64) -> Result<(), Stri
     let _: CFamilyGroupsDeleteFamilyGroupResponse = conn
         .call(
             "FamilyGroups.DeleteFamilyGroup#1",
-            &CFamilyGroupsDeleteFamilyGroupRequest { family_groupid: Some(family_id) },
+            &CFamilyGroupsDeleteFamilyGroupRequest {
+                family_groupid: Some(family_id),
+            },
         )
         .await
         .map_err(|e| e.to_string())?;
@@ -337,12 +454,18 @@ fn store_page_url(path: &str, query: &str) -> Result<String, String> {
     if !query.is_empty() && (!query.starts_with('?') || query.contains('#')) {
         return Err("invalid Steam store query".into());
     }
-    let parsed = crate::market::validate_steam_url(&format!("{STORE}{path}{query}"), "store.steampowered.com")?;
+    let parsed = crate::market::validate_steam_url(
+        &format!("{STORE}{path}{query}"),
+        "store.steampowered.com",
+    )?;
     Ok(parsed.into())
 }
 
 fn history_more_url(language: &str) -> String {
-    format!("{STORE}/account/AjaxLoadMoreHistory/?l={}", crate::market::encode(language))
+    format!(
+        "{STORE}/account/AjaxLoadMoreHistory/?l={}",
+        crate::market::encode(language)
+    )
 }
 
 /// The inside of the first `<td>` whose class starts with `class`.
@@ -355,7 +478,10 @@ fn cell<'a>(row: &'a str, class: &str) -> Option<&'a str> {
 
 /// Visible text: tags removed, entities decoded (™, ®, numeric ones too).
 fn text(html: &str) -> String {
-    let s = crate::support::clean(html).replace("&trade;", "™").replace("&reg;", "®").replace("&copy;", "©");
+    let s = crate::support::clean(html)
+        .replace("&trade;", "™")
+        .replace("&reg;", "®")
+        .replace("&copy;", "©");
     if !s.contains("&#") {
         return s;
     }
@@ -365,7 +491,13 @@ fn text(html: &str) -> String {
         out.push_str(&rest[..i]);
         let after = &rest[i + 2..];
         let end = after.find(';').filter(|e| *e <= 7);
-        let code = end.and_then(|e| if let Some(h) = after[..e].strip_prefix(['x', 'X']) { u32::from_str_radix(h, 16).ok() } else { after[..e].parse().ok() });
+        let code = end.and_then(|e| {
+            if let Some(h) = after[..e].strip_prefix(['x', 'X']) {
+                u32::from_str_radix(h, 16).ok()
+            } else {
+                after[..e].parse().ok()
+            }
+        });
         match (end, code.and_then(char::from_u32)) {
             (Some(e), Some(c)) => {
                 out.push(c);
@@ -405,14 +537,25 @@ pub fn parse_purchases(html: &str) -> Vec<Purchase> {
             // Items are divs, or plain text (Market, conversions, wallet credit).
             let items = match cell(row, "wht_items") {
                 Some(c) if c.contains("<div") => div_texts(c).into_iter().map(|(_, t)| t).collect(),
-                Some(c) => Some(text(c)).filter(|t| !t.is_empty()).into_iter().collect(),
+                Some(c) => Some(text(c))
+                    .filter(|t| !t.is_empty())
+                    .into_iter()
+                    .collect(),
                 None => Vec::new(),
             };
             Purchase {
                 date: field("wht_date"),
                 items,
-                kind: kind.iter().find(|(p, _)| !p).map(|(_, t)| t.clone()).unwrap_or_default(),
-                payment: kind.iter().find(|(p, _)| *p).map(|(_, t)| t.clone()).unwrap_or_default(),
+                kind: kind
+                    .iter()
+                    .find(|(p, _)| !p)
+                    .map(|(_, t)| t.clone())
+                    .unwrap_or_default(),
+                payment: kind
+                    .iter()
+                    .find(|(p, _)| *p)
+                    .map(|(_, t)| t.clone())
+                    .unwrap_or_default(),
                 total: field("wht_total"),
                 wallet_change: field("wht_wallet_change"),
                 wallet_balance: field("wht_wallet_balance"),
@@ -425,23 +568,41 @@ pub fn parse_purchases(html: &str) -> Vec<Purchase> {
 /// `var g_historyCursor = {...};` from the history page (None when it ends).
 fn history_cursor(body: &str) -> Option<String> {
     let start = body.find("var g_historyCursor = ")? + "var g_historyCursor = ".len();
-    let end = body[start..].find(";\n").or_else(|| body[start..].find(';'))? + start;
+    let end = body[start..]
+        .find(";\n")
+        .or_else(|| body[start..].find(';'))?
+        + start;
     let json = body[start..end].trim();
     (json.starts_with('{')).then(|| json.to_string())
 }
 
 /// The first page of your purchase history, or the next one after `cursor`
 /// (what Steam's "Load more transactions" button asks for).
-pub async fn purchases(web: &Web, language: &str, cursor: Option<String>) -> Result<PurchasePage, String> {
+pub async fn purchases(
+    web: &Web,
+    language: &str,
+    cursor: Option<String>,
+) -> Result<PurchasePage, String> {
     let Some(cursor) = cursor else {
         let query = format!("?l={}", crate::market::encode(language));
         let body = store_page(web, "/account/history/", &query).await?;
-        return Ok(PurchasePage { rows: parse_purchases(&body), more: history_cursor(&body) });
+        return Ok(PurchasePage {
+            rows: parse_purchases(&body),
+            more: history_cursor(&body),
+        });
     };
-    let fields: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&cursor).map_err(|e| e.to_string())?;
+    let fields: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(&cursor).map_err(|e| e.to_string())?;
     let mut form: Vec<(String, String)> = fields
         .iter()
-        .map(|(k, v)| (format!("cursor[{k}]"), v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string())))
+        .map(|(k, v)| {
+            (
+                format!("cursor[{k}]"),
+                v.as_str()
+                    .map(str::to_string)
+                    .unwrap_or_else(|| v.to_string()),
+            )
+        })
         .collect();
     form.push(("sessionid".into(), web.session_id.clone()));
     let r: serde_json::Value = web
@@ -455,7 +616,10 @@ pub async fn purchases(web: &Web, language: &str, cursor: Option<String>) -> Res
         .await
         .map_err(|e| e.to_string())?;
     let rows = parse_purchases(r["html"].as_str().unwrap_or_default());
-    let more = r.get("cursor").filter(|c| c.is_object()).map(|c| c.to_string());
+    let more = r
+        .get("cursor")
+        .filter(|c| c.is_object())
+        .map(|c| c.to_string());
     Ok(PurchasePage { rows, more })
 }
 
@@ -473,9 +637,18 @@ pub fn parse_licenses(body: &str) -> (Vec<License>, Option<String>) {
             });
             let (date, item, method) = (cells.next()?, cells.next()?, cells.next()?);
             // A "Remove" link (free licenses) sits before the name.
-            let package_id = item.split("RemoveFreeLicense(").nth(1).and_then(|s| s.split(',').next()).and_then(|s| s.trim().parse().ok());
+            let package_id = item
+                .split("RemoveFreeLicense(")
+                .nth(1)
+                .and_then(|s| s.split(',').next())
+                .and_then(|s| s.trim().parse().ok());
             let name = item.rsplit("</div>").next().unwrap_or(item);
-            Some(License { date: text(date), name: text(name), method: text(method), package_id })
+            Some(License {
+                date: text(date),
+                name: text(name),
+                method: text(method),
+                package_id,
+            })
         })
         .collect();
     let next = body
@@ -531,15 +704,32 @@ mod tests {
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].date, "14 Oct, 2026");
         assert_eq!(rows[0].items, vec!["PlateUp!"]);
-        assert_eq!((rows[0].kind.as_str(), rows[0].payment.as_str()), ("Purchase", "Wallet"));
-        assert_eq!((rows[0].total.as_str(), rows[0].wallet_change.as_str(), rows[0].wallet_balance.as_str()), ("520₸", "-520₸", "522,58₸"));
+        assert_eq!(
+            (rows[0].kind.as_str(), rows[0].payment.as_str()),
+            ("Purchase", "Wallet")
+        );
+        assert_eq!(
+            (
+                rows[0].total.as_str(),
+                rows[0].wallet_change.as_str(),
+                rows[0].wallet_balance.as_str()
+            ),
+            ("520₸", "-520₸", "522,58₸")
+        );
         assert!(!rows[0].refunded && rows[1].refunded);
         assert_eq!(rows[1].items, vec!["Dota 2", "2 Trove of Terror"]);
-        let market = parse_purchases(r#"<tr class="wallet_table_row "><td class="wht_items "">
-            Steam Community Market  </td><td class="wht_type "><div>Market Transaction</div></td></tr>"#);
+        let market = parse_purchases(
+            r#"<tr class="wallet_table_row "><td class="wht_items "">
+            Steam Community Market  </td><td class="wht_type "><div>Market Transaction</div></td></tr>"#,
+        );
         assert_eq!(market[0].items, vec!["Steam Community Market"]);
         assert_eq!(text("NieR&trade; &#8212; &#x41;"), "NieR™ — A");
-        assert_eq!(history_cursor(html).as_deref(), Some(r#"{"wallet_txnid":"764","timestamp_newest":1718964004,"balance":"29178","currency":37}"#));
+        assert_eq!(
+            history_cursor(html).as_deref(),
+            Some(
+                r#"{"wallet_txnid":"764","timestamp_newest":1718964004,"balance":"29178","currency":37}"#
+            )
+        );
     }
 
     #[test]
@@ -553,8 +743,18 @@ mod tests {
 			My Auto Clicker</td><td class="license_acquisition_col">Complimentary</td></tr></table>"#;
         let (rows, next) = parse_licenses(html);
         assert_eq!(rows.len(), 2);
-        assert_eq!((rows[0].name.as_str(), rows[0].method.as_str(), rows[0].package_id), ("PlateUp!", "Steam Store", None));
-        assert_eq!((rows[1].name.as_str(), rows[1].package_id), ("My Auto Clicker", Some(1335331)));
+        assert_eq!(
+            (
+                rows[0].name.as_str(),
+                rows[0].method.as_str(),
+                rows[0].package_id
+            ),
+            ("PlateUp!", "Steam Store", None)
+        );
+        assert_eq!(
+            (rows[1].name.as_str(), rows[1].package_id),
+            ("My Auto Clicker", Some(1335331))
+        );
         assert_eq!(next.as_deref(), Some("?continuationToken=17:37&offset=100"));
     }
 
@@ -563,7 +763,10 @@ mod tests {
         assert!(store_page_url("/account/%2e%2e/admin/", "?l=english").is_err());
         assert!(store_page_url(".evil.tld/account/", "?l=english").is_err());
         let hist = history_more_url("english&evil=1");
-        assert!(!hist.contains("&evil=1"), "language must be percent-encoded: {hist}");
+        assert!(
+            !hist.contains("&evil=1"),
+            "language must be percent-encoded: {hist}"
+        );
     }
 
     #[test]
@@ -574,8 +777,14 @@ mod tests {
         assert!(validate_family_name(&"a".repeat(65)).is_err());
         assert_eq!(validate_family_name(&"a".repeat(64)).unwrap().len(), 64);
 
-        assert_eq!(FamilyRole::from_steam(FamilyRole::Adult.to_steam()), FamilyRole::Adult);
-        assert_eq!(FamilyRole::from_steam(FamilyRole::Child.to_steam()), FamilyRole::Child);
+        assert_eq!(
+            FamilyRole::from_steam(FamilyRole::Adult.to_steam()),
+            FamilyRole::Adult
+        );
+        assert_eq!(
+            FamilyRole::from_steam(FamilyRole::Child.to_steam()),
+            FamilyRole::Child
+        );
         assert_eq!(FamilyRole::Unknown.to_steam(), 0);
     }
 }

@@ -71,15 +71,21 @@ pub const BUNDLED_THEMES: &[BundledTheme] = &[
             },
             BundledFile {
                 path: "assets/fonts/AdwaitaSans-Regular.ttf",
-                bytes: include_bytes!("../../../docs/examples/adwaita/assets/fonts/AdwaitaSans-Regular.ttf"),
+                bytes: include_bytes!(
+                    "../../../docs/examples/adwaita/assets/fonts/AdwaitaSans-Regular.ttf"
+                ),
             },
             BundledFile {
                 path: "assets/fonts/AdwaitaSans-Bold.ttf",
-                bytes: include_bytes!("../../../docs/examples/adwaita/assets/fonts/AdwaitaSans-Bold.ttf"),
+                bytes: include_bytes!(
+                    "../../../docs/examples/adwaita/assets/fonts/AdwaitaSans-Bold.ttf"
+                ),
             },
             BundledFile {
                 path: "assets/fonts/AdwaitaIcons.ttf",
-                bytes: include_bytes!("../../../docs/examples/adwaita/assets/fonts/AdwaitaIcons.ttf"),
+                bytes: include_bytes!(
+                    "../../../docs/examples/adwaita/assets/fonts/AdwaitaIcons.ttf"
+                ),
             },
             BundledFile {
                 path: "assets/fonts/OFL.txt",
@@ -125,11 +131,15 @@ pub const BUNDLED_THEMES: &[BundledTheme] = &[
             },
             BundledFile {
                 path: "assets/fonts/Selawik-Regular.ttf",
-                bytes: include_bytes!("../../../docs/examples/metro/assets/fonts/Selawik-Regular.ttf"),
+                bytes: include_bytes!(
+                    "../../../docs/examples/metro/assets/fonts/Selawik-Regular.ttf"
+                ),
             },
             BundledFile {
                 path: "assets/fonts/Selawik-Semibold.ttf",
-                bytes: include_bytes!("../../../docs/examples/metro/assets/fonts/Selawik-Semibold.ttf"),
+                bytes: include_bytes!(
+                    "../../../docs/examples/metro/assets/fonts/Selawik-Semibold.ttf"
+                ),
             },
             BundledFile {
                 path: "assets/fonts/OFL.txt",
@@ -242,7 +252,10 @@ pub fn sync_bundled_themes(themes_dir: &Path, data_dir: &Path) -> Result<Bundled
 
 /// Re-install any missing bundled themes (clearing any prior dismissal), leaving
 /// already-installed themes untouched.
-pub fn restore_missing_bundled_themes(themes_dir: &Path, data_dir: &Path) -> Result<Vec<&'static str>, Error> {
+pub fn restore_missing_bundled_themes(
+    themes_dir: &Path,
+    data_dir: &Path,
+) -> Result<Vec<&'static str>, Error> {
     let mut state = load_state(data_dir);
     let mut restored = Vec::new();
     let mut state_dirty = false;
@@ -415,7 +428,10 @@ struct ParsedVersion {
 
 fn parse_version(s: &str) -> Option<ParsedVersion> {
     let s = s.trim();
-    let s = s.strip_prefix('v').or_else(|| s.strip_prefix('V')).unwrap_or(s);
+    let s = s
+        .strip_prefix('v')
+        .or_else(|| s.strip_prefix('V'))
+        .unwrap_or(s);
     // Drop optional +build metadata.
     let s = s.split('+').next()?;
     let (core_str, pre_str) = match s.split_once('-') {
@@ -510,7 +526,12 @@ mod tests {
             let mut embedded = BTreeMap::new();
             for f in bundled.files {
                 let prev = embedded.insert(f.path.to_string(), f.bytes.to_vec());
-                assert!(prev.is_none(), "duplicate bundled file {} in {}", f.path, bundled.id);
+                assert!(
+                    prev.is_none(),
+                    "duplicate bundled file {} in {}",
+                    f.path,
+                    bundled.id
+                );
             }
 
             let disk_keys: Vec<&String> = on_disk.keys().collect();
@@ -521,7 +542,13 @@ mod tests {
                 bundled.id, bundled.id
             );
             for (k, v) in &on_disk {
-                assert_eq!(embedded.get(k).unwrap(), v, "byte mismatch for {}/{}", bundled.id, k);
+                assert_eq!(
+                    embedded.get(k).unwrap(),
+                    v,
+                    "byte mismatch for {}/{}",
+                    bundled.id,
+                    k
+                );
             }
         }
     }
@@ -534,7 +561,10 @@ mod tests {
 
         let mut mgr = crate::ThemeManager::new(themes_dir.clone(), data_dir.clone());
         let report = mgr.sync_bundled_themes().unwrap();
-        assert_eq!(report.installed, vec!["adwaita", "steam-replica", "metro", "square"]);
+        assert_eq!(
+            report.installed,
+            vec!["adwaita", "steam-replica", "metro", "square"]
+        );
         assert!(report.updated.is_empty());
 
         mgr.scan();
@@ -570,9 +600,16 @@ mod tests {
         let palette_opt = manifest.options.get("palette").unwrap();
         for choice in &palette_opt.choices {
             let mut opts = BTreeMap::new();
-            opts.insert("palette".into(), crate::OptionValue::Text(choice.value.clone()));
+            opts.insert(
+                "palette".into(),
+                crate::OptionValue::Text(choice.value.clone()),
+            );
             let parts = manifest.resolve_tokens(&opts);
-            assert_eq!(parts.theme.radius, 0, "palette '{}' must keep radius = 0", choice.value);
+            assert_eq!(
+                parts.theme.radius, 0,
+                "palette '{}' must keep radius = 0",
+                choice.value
+            );
         }
 
         let _ = fs::remove_dir_all(&root);
@@ -618,8 +655,14 @@ mod tests {
             &fs::read_to_string(themes_dir.join("adwaita/theme.toml")).unwrap(),
         )
         .unwrap();
-        assert_eq!(updated_manifest.meta.version, BUNDLED_THEMES[0].version().unwrap());
-        assert_eq!(fs::read_to_string(data_dir.join("adwaita.json")).unwrap(), saved_opts);
+        assert_eq!(
+            updated_manifest.meta.version,
+            BUNDLED_THEMES[0].version().unwrap()
+        );
+        assert_eq!(
+            fs::read_to_string(data_dir.join("adwaita.json")).unwrap(),
+            saved_opts
+        );
 
         let _ = fs::remove_dir_all(&root);
     }

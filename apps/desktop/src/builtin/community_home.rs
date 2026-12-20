@@ -20,7 +20,9 @@ use crate::builtin::hub::{self, post};
 use client::feed::{ExploreQuery, Post, PostKind, Section};
 use client::hub::{News, Request};
 use client::{Command, Event, State};
-use egui::{Align, Align2, Color32, CornerRadius, Layout, Margin, Rect, Sense, Stroke, Ui, pos2, vec2};
+use egui::{
+    Align, Align2, Color32, CornerRadius, Layout, Margin, Rect, Sense, Stroke, Ui, pos2, vec2,
+};
 use extensions::{Ctx, Extension, Manifest, PageSpec};
 use i18n::t;
 use model::{AppId, art};
@@ -168,7 +170,10 @@ pub struct CommunityHome {
 
 enum BroadcastState {
     Loading(std::sync::Arc<std::sync::Mutex<Option<Result<BroadcastStream, String>>>>),
-    Playing { stream: BroadcastStream, player: video::live::LivePlayer },
+    Playing {
+        stream: BroadcastStream,
+        player: video::live::LivePlayer,
+    },
     Failed(String),
 }
 
@@ -189,7 +194,11 @@ struct BroadcastModal {
 /// (`https://steamcommunity.com/broadcast/watch/7656119...`).
 fn broadcast_steam_id(url: &str) -> Option<u64> {
     let parsed = reqwest::Url::parse(url.trim()).ok()?;
-    if parsed.scheme() != "https" || !parsed.host_str().is_some_and(|h| h.eq_ignore_ascii_case("steamcommunity.com")) {
+    if parsed.scheme() != "https"
+        || !parsed
+            .host_str()
+            .is_some_and(|h| h.eq_ignore_ascii_case("steamcommunity.com"))
+    {
         return None;
     }
     let rest = parsed.path().strip_prefix("/broadcast/watch/")?;
@@ -206,7 +215,9 @@ async fn fetch_broadcast_stream(steam_id: u64) -> Result<BroadcastStream, String
             .build()
             .unwrap_or_default()
     });
-    let url = format!("https://steamcommunity.com/broadcast/getbroadcastmpd/?steamid={steam_id}&broadcastid=0&viewertoken=0&sessionid=");
+    let url = format!(
+        "https://steamcommunity.com/broadcast/getbroadcastmpd/?steamid={steam_id}&broadcastid=0&viewertoken=0&sessionid="
+    );
     let v: serde_json::Value = HTTP
         .get(&url)
         .send()
@@ -222,7 +233,10 @@ async fn fetch_broadcast_stream(steam_id: u64) -> Result<BroadcastStream, String
         .and_then(|s| s.as_str())
         .filter(|s| !s.is_empty())
         .ok_or_else(|| {
-            let status = v.get("success").and_then(|s| s.as_str()).unwrap_or("offline");
+            let status = v
+                .get("success")
+                .and_then(|s| s.as_str())
+                .unwrap_or("offline");
             format!("Broadcast stream unavailable ({status})")
         })?;
     let hls = video::live::validate_live_hls_url(hls)?;
@@ -231,13 +245,25 @@ async fn fetch_broadcast_stream(steam_id: u64) -> Result<BroadcastStream, String
         .and_then(|s| s.as_str())
         .unwrap_or("")
         .to_string();
-    let title = v.get("title").and_then(|s| s.as_str()).unwrap_or("").to_string();
+    let title = v
+        .get("title")
+        .and_then(|s| s.as_str())
+        .unwrap_or("")
+        .to_string();
     let viewers = v
         .get("num_viewers")
         .or_else(|| v.get("num_view"))
-        .and_then(|n| n.as_u64().or_else(|| n.as_str().and_then(|s| s.parse().ok())))
+        .and_then(|n| {
+            n.as_u64()
+                .or_else(|| n.as_str().and_then(|s| s.parse().ok()))
+        })
         .unwrap_or(0);
-    Ok(BroadcastStream { hls_url: hls, auth_params, title, viewers })
+    Ok(BroadcastStream {
+        hls_url: hls,
+        auth_params,
+        title,
+        viewers,
+    })
 }
 
 /// The "post a status" box at the top of your friends' activity, like
@@ -260,7 +286,11 @@ struct StatusBox {
 
 impl CommunityHome {
     pub fn new(rt: tokio::runtime::Handle, egui: egui::Context) -> Self {
-        Self { rt: Some(rt), egui: Some(egui), ..Default::default() }
+        Self {
+            rt: Some(rt),
+            egui: Some(egui),
+            ..Default::default()
+        }
     }
 
     fn open_broadcast(&mut self, steam_id: u64, page_url: String) {
@@ -278,12 +308,20 @@ impl CommunityHome {
                 c.request_repaint();
             }
         });
-        self.broadcast = Some(BroadcastModal { steam_id, page_url, state: BroadcastState::Loading(slot) });
+        self.broadcast = Some(BroadcastModal {
+            steam_id,
+            page_url,
+            state: BroadcastState::Loading(slot),
+        });
     }
 
     fn send(&mut self, ctx: &mut Ctx, key: String, cmd: impl FnOnce() -> Command) {
         let retry = std::time::Duration::from_secs(15);
-        if self.asked.get(&key).is_none_or(|sent| sent.elapsed() >= retry) {
+        if self
+            .asked
+            .get(&key)
+            .is_none_or(|sent| sent.elapsed() >= retry)
+        {
             self.asked.retain(|_, sent| sent.elapsed() < retry);
             self.asked.insert(key, std::time::Instant::now());
             ctx.send(cmd());
@@ -328,7 +366,11 @@ impl Extension for CommunityHome {
     }
 
     fn pages(&self) -> Vec<PageSpec> {
-        vec![PageSpec::new(PAGE, "Community", icons::USERS_THREE).main().order(30)]
+        vec![
+            PageSpec::new(PAGE, "Community", icons::USERS_THREE)
+                .main()
+                .order(30),
+        ]
     }
 
     fn on_navigate(&mut self, _page: &str, arg: Option<&str>) {
@@ -357,7 +399,10 @@ impl Extension for CommunityHome {
                     ctx.toast(t!("Status posted"));
                 }
             }
-            Event::Hub(client::hub::Response::Activity { start: 0, result: Ok(_) }) if self.status.refreshing => {
+            Event::Hub(client::hub::Response::Activity {
+                start: 0,
+                result: Ok(_),
+            }) if self.status.refreshing => {
                 self.status.refreshing = false;
                 self.status.posted.clear();
             }
@@ -378,7 +423,9 @@ impl Extension for CommunityHome {
             (View::Home, Part::Explore, Section::Broadcasts) => BarTab::Broadcasts,
             _ => BarTab::Home,
         };
-        let mut scroll = egui::ScrollArea::vertical().id_salt(("community-home", self.view as u8)).auto_shrink([false, false]);
+        let mut scroll = egui::ScrollArea::vertical()
+            .id_salt(("community-home", self.view as u8))
+            .auto_shrink([false, false]);
         if std::mem::take(&mut self.to_top) {
             scroll = scroll.vertical_scroll_offset(0.0);
         }
@@ -400,7 +447,9 @@ impl Extension for CommunityHome {
 
 impl CommunityHome {
     fn broadcast_modal(&mut self, ui: &mut Ui, t: &Theme) {
-        let Some(modal) = self.broadcast.as_mut() else { return };
+        let Some(modal) = self.broadcast.as_mut() else {
+            return;
+        };
         if let BroadcastState::Loading(slot) = &modal.state {
             let ready = slot.lock().unwrap().take();
             if let Some(res) = ready {
@@ -423,14 +472,17 @@ impl CommunityHome {
         let screen = ui.ctx().content_rect();
         let wdt = (screen.width() - 80.0).clamp(480.0, 960.0);
         let hgt = (wdt * 9.0 / 16.0 + 116.0).min(screen.height() - 80.0);
-        w::modal(ui.ctx(), egui::Id::unique("community-broadcast-modal"))
-            .show(ui.ctx(), |ui| {
-                egui::Frame::new()
-                    .fill(t.chrome)
-                    .stroke(if t.widget_style == ui::WidgetStyle::Adwaita { Stroke::NONE } else { Stroke::new(1.0, t.border) })
-                    .corner_radius(t.corner())
-                    .inner_margin(Margin::same(16))
-                    .show(ui, |ui| {
+        w::modal(ui.ctx(), egui::Id::unique("community-broadcast-modal")).show(ui.ctx(), |ui| {
+            egui::Frame::new()
+                .fill(t.chrome)
+                .stroke(if t.widget_style == ui::WidgetStyle::Adwaita {
+                    Stroke::NONE
+                } else {
+                    Stroke::new(1.0, t.border)
+                })
+                .corner_radius(t.corner())
+                .inner_margin(Margin::same(16))
+                .show(ui, |ui| {
                     ui.set_width(wdt);
                     ui.set_min_height(hgt);
                     ui.horizontal(|ui| {
@@ -441,26 +493,47 @@ impl CommunityHome {
                         let pill_bg = if is_live { t.danger_fill() } else { t.surface };
                         let pill_fg = if is_live { Color32::WHITE } else { t.text_dim };
                         let pill_label = match &modal.state {
-                            BroadcastState::Playing { player, .. } if player.is_paused() => t!("Paused").to_string(),
-                            BroadcastState::Playing { player, .. } if !player.is_live() => format!("-{}s", player.behind_secs().round() as u32),
+                            BroadcastState::Playing { player, .. } if player.is_paused() => {
+                                t!("Paused").to_string()
+                            }
+                            BroadcastState::Playing { player, .. } if !player.is_live() => {
+                                format!("-{}s", player.behind_secs().round() as u32)
+                            }
                             _ => t!("LIVE").to_string(),
                         };
                         w::pill(ui, &pill_label, pill_fg, pill_bg);
                         let heading = match &modal.state {
-                            BroadcastState::Playing { stream, .. } if !stream.title.is_empty() => stream.title.as_str(),
+                            BroadcastState::Playing { stream, .. } if !stream.title.is_empty() => {
+                                stream.title.as_str()
+                            }
                             _ => t!("Steam Broadcast"),
                         };
-                        ui.add(egui::Label::new(w::text_semibold(heading, 15.0, t.text)).truncate());
+                        ui.add(
+                            egui::Label::new(w::text_semibold(heading, 15.0, t.text)).truncate(),
+                        );
                         if let BroadcastState::Playing { stream, .. } = &modal.state
                             && stream.viewers > 0
                         {
-                            ui.label(w::text(t!("{n} watching", n = stream.viewers), 12.5, t.text_dim));
+                            ui.label(w::text(
+                                t!("{n} watching", n = stream.viewers),
+                                12.5,
+                                t.text_dim,
+                            ));
                         }
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             if w::icon_button(ui, t, icons::X, t!("Close"), false, 0).clicked() {
                                 close = true;
                             }
-                            if w::button(ui, t, Some(icons::EXTERNAL), t!("Open on Steam"), w::Kind::Ghost, w::Size::Sm).clicked() {
+                            if w::button(
+                                ui,
+                                t,
+                                Some(icons::EXTERNAL),
+                                t!("Open on Steam"),
+                                w::Kind::Ghost,
+                                w::Size::Sm,
+                            )
+                            .clicked()
+                            {
                                 crate::links::open_http(&modal.page_url);
                             }
                         });
@@ -480,22 +553,42 @@ impl CommunityHome {
                                 ui.allocate_ui(vec2(wdt, vid_h), |ui| {
                                     ui.vertical_centered(|ui| {
                                         ui.add_space(40.0);
-                                        w::empty(ui, t, icons::WARNING, t!("Couldn't play broadcast"), &err);
+                                        w::empty(
+                                            ui,
+                                            t,
+                                            icons::WARNING,
+                                            t!("Couldn't play broadcast"),
+                                            &err,
+                                        );
                                     });
                                 });
                             } else if let Some(tex) = player.texture(ui.ctx()) {
-                                let (rect, resp) = ui.allocate_exact_size(vec2(wdt, vid_h), Sense::click());
-                                ui.painter().rect_filled(rect, t.corner_small(), Color32::BLACK);
+                                let (rect, resp) =
+                                    ui.allocate_exact_size(vec2(wdt, vid_h), Sense::click());
+                                ui.painter()
+                                    .rect_filled(rect, t.corner_small(), Color32::BLACK);
                                 let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
                                 ui.painter().image(tex, rect, uv, Color32::WHITE);
-                                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+                                if resp
+                                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                    .clicked()
                                     || ui.input(|i| i.key_pressed(egui::Key::Space))
                                 {
                                     player.toggle_pause();
                                 }
                                 if player.is_paused() {
-                                    ui.painter().circle_filled(rect.center(), 30.0, Color32::from_black_alpha(160));
-                                    ui.painter().text(rect.center(), Align2::CENTER_CENTER, icons::PLAY, w::font(26.0), Color32::WHITE);
+                                    ui.painter().circle_filled(
+                                        rect.center(),
+                                        30.0,
+                                        Color32::from_black_alpha(160),
+                                    );
+                                    ui.painter().text(
+                                        rect.center(),
+                                        Align2::CENTER_CENTER,
+                                        icons::PLAY,
+                                        w::font(26.0),
+                                        Color32::WHITE,
+                                    );
                                 }
                             } else {
                                 ui.allocate_ui(vec2(wdt, vid_h), |ui| {
@@ -518,7 +611,14 @@ impl CommunityHome {
                                 let behind = player.behind_secs();
                                 if ui
                                     .add_enabled_ui(buffered >= 1.0, |ui| {
-                                        w::icon_button(ui, t, icons::ARROW_LEFT, t!("Rewind 10s"), false, 0)
+                                        w::icon_button(
+                                            ui,
+                                            t,
+                                            icons::ARROW_LEFT,
+                                            t!("Rewind 10s"),
+                                            false,
+                                            0,
+                                        )
                                     })
                                     .inner
                                     .clicked()
@@ -527,7 +627,14 @@ impl CommunityHome {
                                 }
                                 if ui
                                     .add_enabled_ui(behind > 0.15, |ui| {
-                                        w::icon_button(ui, t, icons::ARROW_RIGHT, t!("Forward 10s"), false, 0)
+                                        w::icon_button(
+                                            ui,
+                                            t,
+                                            icons::ARROW_RIGHT,
+                                            t!("Forward 10s"),
+                                            false,
+                                            0,
+                                        )
                                     })
                                     .inner
                                     .clicked()
@@ -547,19 +654,41 @@ impl CommunityHome {
                                 if w::icon_button(ui, t, vol_icon, vol_tip, muted, 0).clicked() {
                                     player.toggle_mute();
                                 }
-                                if w::slider_ex(ui, t, &mut vol, 0.0..=1.0, 84.0, None, false).changed() {
+                                if w::slider_ex(ui, t, &mut vol, 0.0..=1.0, 84.0, None, false)
+                                    .changed()
+                                {
                                     player.set_volume(vol);
                                 }
                                 // DVR timeline scrubber fills remaining space before Back to Live button.
                                 let max_buf = buffered.max(1.0);
                                 let mut pos = (max_buf - behind).clamp(0.0, max_buf);
                                 let scrub_w = (ui.available_width() - 120.0).max(80.0);
-                                if ui.add_enabled_ui(buffered >= 1.0, |ui| w::slider_ex(ui, t, &mut pos, 0.0..=max_buf, scrub_w, None, false)).inner.changed() {
+                                if ui
+                                    .add_enabled_ui(buffered >= 1.0, |ui| {
+                                        w::slider_ex(
+                                            ui,
+                                            t,
+                                            &mut pos,
+                                            0.0..=max_buf,
+                                            scrub_w,
+                                            None,
+                                            false,
+                                        )
+                                    })
+                                    .inner
+                                    .changed()
+                                {
                                     player.seek_behind((max_buf - pos).max(0.0));
                                 }
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    let kind = if player.is_live() { w::Kind::Ghost } else { w::Kind::Primary };
-                                    if w::button(ui, t, None, t!("Back to live"), kind, w::Size::Sm).clicked() {
+                                    let kind = if player.is_live() {
+                                        w::Kind::Ghost
+                                    } else {
+                                        w::Kind::Primary
+                                    };
+                                    if w::button(ui, t, None, t!("Back to live"), kind, w::Size::Sm)
+                                        .clicked()
+                                    {
                                         player.jump_to_live();
                                     }
                                 });
@@ -569,9 +698,24 @@ impl CommunityHome {
                             ui.allocate_ui(vec2(wdt, vid_h), |ui| {
                                 ui.vertical_centered(|ui| {
                                     ui.add_space(40.0);
-                                    w::empty(ui, t, icons::WARNING, t!("Couldn't play broadcast"), err);
+                                    w::empty(
+                                        ui,
+                                        t,
+                                        icons::WARNING,
+                                        t!("Couldn't play broadcast"),
+                                        err,
+                                    );
                                     ui.add_space(10.0);
-                                    if w::button(ui, t, Some(icons::EXTERNAL), t!("Open on Steam"), w::Kind::Primary, w::Size::Md).clicked() {
+                                    if w::button(
+                                        ui,
+                                        t,
+                                        Some(icons::EXTERNAL),
+                                        t!("Open on Steam"),
+                                        w::Kind::Primary,
+                                        w::Size::Md,
+                                    )
+                                    .clicked()
+                                    {
                                         crate::links::open_http(&modal.page_url);
                                     }
                                 });
@@ -580,7 +724,7 @@ impl CommunityHome {
                     }
                     let _ = modal.steam_id;
                 });
-            });
+        });
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             close = true;
         }
@@ -591,56 +735,103 @@ impl CommunityHome {
 }
 
 /// Top sub-navigation bar for Community Home: merged seamlessly into the page.
-fn page_bar(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, current: BarTab, search: &mut String) -> Option<String> {
+fn page_bar(
+    ui: &mut Ui,
+    t: &Theme,
+    ctx: &mut Ctx,
+    current: BarTab,
+    search: &mut String,
+) -> Option<String> {
     let mut out = None;
-    egui::Frame::new().inner_margin(Margin::symmetric(20, 8)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
-            let tabs = [
-                (BarTab::Home, t!("Home"), PAGE, None),
-                (BarTab::Discussions, t!("Discussions"), PAGE, Some("discussions")),
-                (BarTab::Workshop, t!("Workshop"), "workshop", None),
-                (BarTab::Market, t!("Market"), "inventory", Some("listings")),
-                (BarTab::Broadcasts, t!("Broadcasts"), PAGE, Some("broadcasts")),
-                (BarTab::FriendsChat, t!("Friends & Chat"), "community", None),
-            ];
-            for (tab, label, page, arg) in tabs {
-                if w::chip(ui, t, label, current == tab).clicked() {
-                    ctx.navigate(page, arg.map(String::from));
+    egui::Frame::new()
+        .inner_margin(Margin::symmetric(20, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
+                let tabs = [
+                    (BarTab::Home, t!("Home"), PAGE, None),
+                    (
+                        BarTab::Discussions,
+                        t!("Discussions"),
+                        PAGE,
+                        Some("discussions"),
+                    ),
+                    (BarTab::Workshop, t!("Workshop"), "workshop", None),
+                    (BarTab::Market, t!("Market"), "inventory", Some("listings")),
+                    (
+                        BarTab::Broadcasts,
+                        t!("Broadcasts"),
+                        PAGE,
+                        Some("broadcasts"),
+                    ),
+                    (BarTab::FriendsChat, t!("Friends & Chat"), "community", None),
+                ];
+                for (tab, label, page, arg) in tabs {
+                    if w::chip(ui, t, label, current == tab).clicked() {
+                        ctx.navigate(page, arg.map(String::from));
+                    }
                 }
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let width = ui.available_width().clamp(160.0, 320.0);
-                let r = w::search_sized(ui, t, search, t!("Search for a game's community…"), width, 30.0);
-                if !search.trim().is_empty() {
-                    let matches = game_matches(ctx.state, search, 8);
-                    if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                        if let Some((app, _)) = matches.first() {
-                            ctx.navigate("hub", Some(app.to_string()));
-                            search.clear();
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let width = ui.available_width().clamp(160.0, 320.0);
+                    let r = w::search_sized(
+                        ui,
+                        t,
+                        search,
+                        t!("Search for a game's community…"),
+                        width,
+                        30.0,
+                    );
+                    if !search.trim().is_empty() {
+                        let matches = game_matches(ctx.state, search, 8);
+                        if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                            if let Some((app, _)) = matches.first() {
+                                ctx.navigate("hub", Some(app.to_string()));
+                                search.clear();
+                            }
                         }
+                        if r.has_focus() {
+                            out = Some(search.clone());
+                        }
+                        let id = egui::Id::unique("community-bar-search");
+                        egui::Area::new(id)
+                            .order(egui::Order::Foreground)
+                            .fixed_pos(r.rect.left_bottom() + vec2(0.0, 4.0))
+                            .show(ui.ctx(), |ui| {
+                                search_menu(
+                                    ui,
+                                    t,
+                                    ctx,
+                                    search,
+                                    r.rect.width().max(220.0),
+                                    &matches,
+                                );
+                            });
                     }
-                    if r.has_focus() {
-                        out = Some(search.clone());
-                    }
-                    let id = egui::Id::unique("community-bar-search");
-                    egui::Area::new(id).order(egui::Order::Foreground).fixed_pos(r.rect.left_bottom() + vec2(0.0, 4.0)).show(ui.ctx(), |ui| {
-                        search_menu(ui, t, ctx, search, r.rect.width().max(220.0), &matches);
-                    });
-                }
+                });
             });
         });
-    });
     out
 }
 
-fn search_menu(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, search: &mut String, width: f32, matches: &[(AppId, &str)]) {
+fn search_menu(
+    ui: &mut Ui,
+    t: &Theme,
+    ctx: &mut Ctx,
+    search: &mut String,
+    width: f32,
+    matches: &[(AppId, &str)],
+) {
     egui::Frame::new()
         .fill(t.chrome)
         .stroke(Stroke::new(1.0, t.border))
         .corner_radius(t.corner_small())
-        .shadow(egui::Shadow { offset: [0, 8], blur: 24, spread: 0, color: Color32::from_black_alpha(120) })
+        .shadow(egui::Shadow {
+            offset: [0, 8],
+            blur: 24,
+            spread: 0,
+            color: Color32::from_black_alpha(120),
+        })
         .inner_margin(Margin::same(6))
         .show(ui, |ui| {
             ui.set_width((width - 12.0).max(160.0));
@@ -665,18 +856,26 @@ fn game_matches<'a>(state: &'a State, query: &str, max: usize) -> Vec<(AppId, &'
         return Vec::new();
     }
     let mut seen = std::collections::HashSet::new();
-    let mut out: Vec<_> = my_games(state).into_iter()
+    let mut out: Vec<_> = my_games(state)
+        .into_iter()
         .filter(|(app, name)| model::contains_ignore_case(name, &q) && seen.insert(*app))
         .take(max)
         .collect();
-    if out.len() < max && let Some(apps) = &state.apps {
-        let mut rest: Vec<_> = apps.values()
+    if out.len() < max
+        && let Some(apps) = &state.apps
+    {
+        let mut rest: Vec<_> = apps
+            .values()
             .filter(|a| !a.is_dlc() && model::contains_ignore_case(&a.name, &q))
             .map(|a| (a.app_id, a.name.as_str()))
             .collect();
         rest.sort_by_key(|(_, name)| *name);
         let remaining = max - out.len();
-        out.extend(rest.into_iter().filter(|(app, _)| seen.insert(*app)).take(remaining));
+        out.extend(
+            rest.into_iter()
+                .filter(|(app, _)| seen.insert(*app))
+                .take(remaining),
+        );
     }
     out
 }
@@ -684,13 +883,32 @@ fn game_matches<'a>(state: &'a State, query: &str, max: usize) -> Vec<(AppId, &'
 /// Your games, most played recently first: Steam's list when it came,
 /// else your library.
 fn my_games(state: &State) -> Vec<(AppId, &str)> {
-    if let Some(Ok(list)) = state.player_games.get(&state.steam_id) && !list.is_empty() {
+    if let Some(Ok(list)) = state.player_games.get(&state.steam_id)
+        && !list.is_empty()
+    {
         let mut list: Vec<_> = list.iter().collect();
-        list.sort_by_key(|g| (std::cmp::Reverse(g.playtime_2weeks), std::cmp::Reverse(g.last_played.unwrap_or(0)), std::cmp::Reverse(g.playtime_minutes)));
-        return list.into_iter().map(|g| (g.app_id, g.name.as_str())).collect();
+        list.sort_by_key(|g| {
+            (
+                std::cmp::Reverse(g.playtime_2weeks),
+                std::cmp::Reverse(g.last_played.unwrap_or(0)),
+                std::cmp::Reverse(g.playtime_minutes),
+            )
+        });
+        return list
+            .into_iter()
+            .map(|g| (g.app_id, g.name.as_str()))
+            .collect();
     }
-    let mut apps: Vec<_> = state.apps.as_ref().map(|a| a.values().filter(|a| !a.is_dlc() && a.kind == "game")
-        .map(|a| (a.app_id, a.name.as_str())).collect()).unwrap_or_default();
+    let mut apps: Vec<_> = state
+        .apps
+        .as_ref()
+        .map(|a| {
+            a.values()
+                .filter(|a| !a.is_dlc() && a.kind == "game")
+                .map(|a| (a.app_id, a.name.as_str()))
+                .collect()
+        })
+        .unwrap_or_default();
     apps.sort_by_key(|(_, name)| *name);
     apps
 }
@@ -704,7 +922,11 @@ impl CommunityHome {
             ui.spacing_mut().item_spacing.y = 16.0;
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                for (part, label) in [(Part::Friends, t!("Friends activity")), (Part::Explore, t!("Explore")), (Part::Developers, t!("Developers"))] {
+                for (part, label) in [
+                    (Part::Friends, t!("Friends activity")),
+                    (Part::Explore, t!("Explore")),
+                    (Part::Developers, t!("Developers")),
+                ] {
                     if w::nav_tab(ui, t, label, self.part == part, 34.0).clicked() {
                         self.part = part;
                     }
@@ -724,12 +946,25 @@ impl CommunityHome {
     fn paint_hero_bg(&self, ui: &mut Ui, t: &Theme, ctx: &Ctx) {
         let full = ui.available_width();
         let rect = Rect::from_min_size(ui.cursor().min, vec2(full, 296.0));
-        let games: Vec<AppId> = my_games(ctx.state).into_iter().map(|g| g.0).take(4).collect();
-        let pieces = [(0.0, 0.0, 0.37, 0.9), (0.34, 0.0, 0.36, 0.8), (0.57, 0.0, 0.28, 0.96), (0.83, 0.0, 0.2, 0.87)];
+        let games: Vec<AppId> = my_games(ctx.state)
+            .into_iter()
+            .map(|g| g.0)
+            .take(4)
+            .collect();
+        let pieces = [
+            (0.0, 0.0, 0.37, 0.9),
+            (0.34, 0.0, 0.36, 0.8),
+            (0.57, 0.0, 0.28, 0.96),
+            (0.83, 0.0, 0.2, 0.87),
+        ];
         let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
         for (i, app) in games.iter().enumerate() {
             let (x, y, wf, hf) = pieces[i];
-            let r = Rect::from_min_size(rect.min + vec2(rect.width() * x, rect.height() * y), vec2(rect.width() * wf, rect.height() * hf)).intersect(rect);
+            let r = Rect::from_min_size(
+                rect.min + vec2(rect.width() * x, rect.height() * y),
+                vec2(rect.width() * wf, rect.height() * hf),
+            )
+            .intersect(rect);
             w::paint_cover(ui, r, &art::hero(*app), CornerRadius::ZERO);
         }
         painter.rect_filled(rect, CornerRadius::ZERO, t.bg.gamma_multiply(0.76));
@@ -742,10 +977,23 @@ impl CommunityHome {
         let (rect, _) = ui.allocate_exact_size(vec2(full, 224.0), Sense::hover());
         let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
         let title = t!("Welcome to the Community. Search for a game to get started.");
-        painter.text(pos2(rect.center().x, rect.top() + 68.0), Align2::CENTER_CENTER, title, w::font_bold(22.0), t.text);
+        painter.text(
+            pos2(rect.center().x, rect.top() + 68.0),
+            Align2::CENTER_CENTER,
+            title,
+            w::font_bold(22.0),
+            t.text,
+        );
         let sw = 514.0f32.min(full - 40.0).max(120.0);
-        let sr = Rect::from_min_size(pos2(rect.center().x - sw / 2.0, rect.top() + 112.0), vec2(sw, 44.0));
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(sr).layout(Layout::left_to_right(Align::Center)));
+        let sr = Rect::from_min_size(
+            pos2(rect.center().x - sw / 2.0, rect.top() + 112.0),
+            vec2(sw, 44.0),
+        );
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(sr)
+                .layout(Layout::left_to_right(Align::Center)),
+        );
         let r = w::search_sized(&mut child, t, &mut self.search, t!("Search…"), sw, 44.0);
         if !self.search.trim().is_empty() {
             let matches = game_matches(ctx.state, &self.search, 6);
@@ -756,28 +1004,41 @@ impl CommunityHome {
                 }
             }
             let id = egui::Id::unique("community-hero-search");
-            egui::Area::new(id).order(egui::Order::Foreground).fixed_pos(r.rect.left_bottom() + vec2(0.0, 4.0)).show(ui.ctx(), |ui| {
-                search_menu(ui, t, ctx, &mut self.search, sw, &matches);
-            });
+            egui::Area::new(id)
+                .order(egui::Order::Foreground)
+                .fixed_pos(r.rect.left_bottom() + vec2(0.0, 4.0))
+                .show(ui.ctx(), |ui| {
+                    search_menu(ui, t, ctx, &mut self.search, sw, &matches);
+                });
         }
     }
 
     /// A row of filter chips in a bar, and optionally a "Viewing" sort on the right.
-    fn filter_row<T: PartialEq + Copy>(ui: &mut Ui, t: &Theme, value: &mut T, options: &[(T, String)], right: impl FnOnce(&mut Ui)) -> bool {
+    fn filter_row<T: PartialEq + Copy>(
+        ui: &mut Ui,
+        t: &Theme,
+        value: &mut T,
+        options: &[(T, String)],
+        right: impl FnOnce(&mut Ui),
+    ) -> bool {
         let mut changed = false;
-        egui::Frame::new().fill(t.surface).corner_radius(t.corner_small()).inner_margin(Margin::same(10)).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                for (opt, label) in options {
-                    if w::chip(ui, t, label, *value == *opt).clicked() && *value != *opt {
-                        *value = *opt;
-                        changed = true;
+        egui::Frame::new()
+            .fill(t.surface)
+            .corner_radius(t.corner_small())
+            .inner_margin(Margin::same(10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                    for (opt, label) in options {
+                        if w::chip(ui, t, label, *value == *opt).clicked() && *value != *opt {
+                            *value = *opt;
+                            changed = true;
+                        }
                     }
-                }
-                ui.with_layout(Layout::right_to_left(Align::Center), right);
+                    ui.with_layout(Layout::right_to_left(Align::Center), right);
+                });
             });
-        });
         changed
     }
 
@@ -787,14 +1048,28 @@ impl CommunityHome {
         if ctx.state.steam_id != 0 {
             self.status_box(ui, t, ctx);
         }
-        let options: Vec<(FriendFilter, String)> = FriendFilter::ALL.iter().map(|f| (*f, f.label())).collect();
+        let options: Vec<(FriendFilter, String)> =
+            FriendFilter::ALL.iter().map(|f| (*f, f.label())).collect();
         Self::filter_row(ui, t, &mut self.friend_filter, &options, |_| {});
         if ctx.state.steam_id == 0 {
-            w::empty(ui, t, icons::USERS, t!("Sign in to see your friends"), t!("Your friends' screenshots, reviews and achievements show here."));
+            w::empty(
+                ui,
+                t,
+                icons::USERS,
+                t!("Sign in to see your friends"),
+                t!("Your friends' screenshots, reviews and achievements show here."),
+            );
             return;
         }
         // What you just posted, on top until Steam's feed has it.
-        let mine: Vec<Post> = self.status.posted.iter().rev().filter(|p| self.friend_filter.keeps(p)).cloned().collect();
+        let mine: Vec<Post> = self
+            .status
+            .posted
+            .iter()
+            .rev()
+            .filter(|p| self.friend_filter.keeps(p))
+            .cloned()
+            .collect();
         // Day pages, newest first, until we have the days asked for.
         let lang = i18n::language().steam_name().to_string();
         let mut posts: Vec<&Post> = mine.iter().collect();
@@ -809,7 +1084,9 @@ impl CommunityHome {
             match state.hub.activity.get(&start) {
                 None => {
                     let l = lang.clone();
-                    self.send(ctx, format!("activity:{start}"), || Command::Hub(Request::Activity { start, language: l }));
+                    self.send(ctx, format!("activity:{start}"), || {
+                        Command::Hub(Request::Activity { start, language: l })
+                    });
                     loading = true;
                     break;
                 }
@@ -834,7 +1111,13 @@ impl CommunityHome {
             }
         }
         // A quiet week: keep reading back a little further on its own.
-        if !loading && failed.is_none() && more && posts.len() < 6 && self.days < 30 && shown_days >= self.days {
+        if !loading
+            && failed.is_none()
+            && more
+            && posts.len() < 6
+            && self.days < 30
+            && shown_days >= self.days
+        {
             self.days += FIRST_DAYS;
             ui.ctx().request_repaint();
         }
@@ -846,7 +1129,15 @@ impl CommunityHome {
             } else if loading {
                 skeletons(ui, t);
             } else {
-                w::empty(ui, t, icons::USERS, t!("Nothing new from your friends"), t!("When your friends share screenshots, write reviews or unlock achievements, it shows here."));
+                w::empty(
+                    ui,
+                    t,
+                    icons::USERS,
+                    t!("Nothing new from your friends"),
+                    t!(
+                        "When your friends share screenshots, write reviews or unlock achievements, it shows here."
+                    ),
+                );
             }
             return;
         }
@@ -861,7 +1152,16 @@ impl CommunityHome {
             }
         } else if more {
             ui.vertical_centered(|ui| {
-                if w::button(ui, t, Some(icons::CARET_DOWN), t!("Show older activity"), w::Kind::Secondary, w::Size::Md).clicked() {
+                if w::button(
+                    ui,
+                    t,
+                    Some(icons::CARET_DOWN),
+                    t!("Show older activity"),
+                    w::Kind::Secondary,
+                    w::Size::Md,
+                )
+                .clicked()
+                {
                     self.days += FIRST_DAYS;
                 }
             });
@@ -888,10 +1188,18 @@ impl CommunityHome {
                         ui.spacing_mut().item_spacing.y = 8.0;
                         let id = egui::Id::unique("community-status-text");
                         let focused = ui.memory(|m| m.has_focus(id));
-                        if focused && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter)) {
+                        if focused
+                            && ui.input_mut(|i| {
+                                i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter)
+                            })
+                        {
                             submit = true;
                         }
-                        let border = if focused { t.accent.gamma_multiply(0.6) } else { t.border };
+                        let border = if focused {
+                            t.accent.gamma_multiply(0.6)
+                        } else {
+                            t.border
+                        };
                         egui::Frame::new()
                             .fill(t.raised)
                             .stroke(Stroke::new(1.0, border))
@@ -902,7 +1210,11 @@ impl CommunityHome {
                                     !sending,
                                     egui::TextEdit::multiline(&mut self.status.text)
                                         .id(id)
-                                        .hint_text(w::text(t!("Post a status for your friends…"), 13.5, t.text_dim))
+                                        .hint_text(w::text(
+                                            t!("Post a status for your friends…"),
+                                            13.5,
+                                            t.text_dim,
+                                        ))
                                         .font(w::font(13.5))
                                         .text_color(t.text)
                                         .frame(egui::Frame::NONE)
@@ -915,11 +1227,31 @@ impl CommunityHome {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;
                             self.game_menu(ui, t, ctx.state);
-                            ui.label(w::text(t!("Your friends see what you post here."), 12.0, t.text_faint));
+                            ui.label(w::text(
+                                t!("Your friends see what you post here."),
+                                12.0,
+                                t.text_faint,
+                            ));
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 let ready = !self.status.text.trim().is_empty() && !sending;
-                                let label = if sending { t!("Posting…") } else { t!("Post") };
-                                let posted = ui.add_enabled_ui(ready, |ui| w::button(ui, t, Some(icons::SEND), label, w::Kind::Primary, w::Size::Md).clicked()).inner;
+                                let label = if sending {
+                                    t!("Posting…")
+                                } else {
+                                    t!("Post")
+                                };
+                                let posted = ui
+                                    .add_enabled_ui(ready, |ui| {
+                                        w::button(
+                                            ui,
+                                            t,
+                                            Some(icons::SEND),
+                                            label,
+                                            w::Kind::Primary,
+                                            w::Size::Md,
+                                        )
+                                        .clicked()
+                                    })
+                                    .inner;
                                 submit |= posted;
                             });
                         });
@@ -940,26 +1272,48 @@ impl CommunityHome {
             Some((_, name)) => name.clone(),
             None => t!("Tag with game").to_string(),
         };
-        let r = w::button(ui, t, Some(icons::CONTROLLER), &format!("{label}  {}", icons::CARET_DOWN), w::Kind::Secondary, w::Size::Sm);
-        egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).width(280.0).show(|ui| {
-            let width = ui.available_width();
-            w::search(ui, t, &mut self.status.game_search, t!("Find a game"), width);
-            ui.add_space(4.0);
-            w::menu_spacing(ui);
-            if w::menu_item(ui, t, icons::X, t!("No game")).clicked() {
-                self.status.game = None;
-                ui.close();
-            }
-            let q = self.status.game_search.trim().to_lowercase();
-            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                for (app, name) in my_games(state).into_iter().filter(|(_, n)| q.is_empty() || n.to_lowercase().contains(&q)).take(40) {
-                    if w::menu_item(ui, t, icons::CONTROLLER, &name).clicked() {
-                        self.status.game = Some((app, name.to_owned()));
-                        ui.close();
-                    }
+        let r = w::button(
+            ui,
+            t,
+            Some(icons::CONTROLLER),
+            &format!("{label}  {}", icons::CARET_DOWN),
+            w::Kind::Secondary,
+            w::Size::Sm,
+        );
+        egui::Popup::menu(&r)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .width(280.0)
+            .show(|ui| {
+                let width = ui.available_width();
+                w::search(
+                    ui,
+                    t,
+                    &mut self.status.game_search,
+                    t!("Find a game"),
+                    width,
+                );
+                ui.add_space(4.0);
+                w::menu_spacing(ui);
+                if w::menu_item(ui, t, icons::X, t!("No game")).clicked() {
+                    self.status.game = None;
+                    ui.close();
                 }
+                let q = self.status.game_search.trim().to_lowercase();
+                egui::ScrollArea::vertical()
+                    .max_height(320.0)
+                    .show(ui, |ui| {
+                        for (app, name) in my_games(state)
+                            .into_iter()
+                            .filter(|(_, n)| q.is_empty() || n.to_lowercase().contains(&q))
+                            .take(40)
+                        {
+                            if w::menu_item(ui, t, icons::CONTROLLER, &name).clicked() {
+                                self.status.game = Some((app, name.to_owned()));
+                                ui.close();
+                            }
+                        }
+                    });
             });
-        });
     }
 
     /// Send the status (in `--demo`, it's only added here).
@@ -979,7 +1333,10 @@ impl CommunityHome {
         }
         let me = state.persona(state.steam_id);
         let (app_id, game) = self.status.game.clone().unwrap_or_default();
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
         let post = Post {
             kind: PostKind::Status,
             author: state.steam_id,
@@ -987,7 +1344,11 @@ impl CommunityHome {
             avatar: Some(art::avatar(me.avatar_hash.as_deref())),
             app_id,
             game: game.clone(),
-            action: if app_id != 0 { t!("posted a status about {game}", game = game) } else { String::new() },
+            action: if app_id != 0 {
+                t!("posted a status about {game}", game = game)
+            } else {
+                String::new()
+            },
             text: text.clone(),
             when: t!("Today").to_string(),
             time: now,
@@ -1019,7 +1380,10 @@ impl CommunityHome {
                 true
             }
             Err(e) => {
-                self.status.error = Some(t!("Couldn't post your status: {error}", error = i18n::tr_dyn(e)));
+                self.status.error = Some(t!(
+                    "Couldn't post your status: {error}",
+                    error = i18n::tr_dyn(e)
+                ));
                 false
             }
         }
@@ -1028,7 +1392,10 @@ impl CommunityHome {
     // ----- explore -----
 
     fn explore(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx) {
-        let options: Vec<(Section, String)> = Section::ALL.iter().map(|s| (*s, section_label(*s))).collect();
+        let options: Vec<(Section, String)> = Section::ALL
+            .iter()
+            .map(|s| (*s, section_label(*s)))
+            .collect();
         let mut recent = self.explore_recent;
         let changed = Self::filter_row(ui, t, &mut self.explore_section, &options, |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
@@ -1053,10 +1420,18 @@ impl CommunityHome {
         let mut failed = None;
         let mut last_full = false;
         for page in 1..=self.explore_pages {
-            let q = ExploreQuery { section: self.explore_section, recent: self.explore_recent, page, language: lang.clone(), ..Default::default() };
+            let q = ExploreQuery {
+                section: self.explore_section,
+                recent: self.explore_recent,
+                page,
+                language: lang.clone(),
+                ..Default::default()
+            };
             match state.hub.explore.get(&q.key()) {
                 None => {
-                    self.send(ctx, format!("explore:{}", q.key()), || Command::Hub(Request::Explore(q)));
+                    self.send(ctx, format!("explore:{}", q.key()), || {
+                        Command::Hub(Request::Explore(q))
+                    });
                     loading = true;
                     break;
                 }
@@ -1068,7 +1443,10 @@ impl CommunityHome {
                     last_full = !feed.posts.is_empty();
                     // The same post can come back on the next page.
                     for p in &feed.posts {
-                        if !posts.iter().any(|x| x.url == p.url && x.file_id == p.file_id) {
+                        if !posts
+                            .iter()
+                            .any(|x| x.url == p.url && x.file_id == p.file_id)
+                        {
                             posts.push(p);
                         }
                     }
@@ -1083,9 +1461,21 @@ impl CommunityHome {
             } else if loading {
                 skeletons(ui, t);
             } else if self.explore_section == Section::Broadcasts {
-                w::empty(ui, t, icons::MONITOR, t!("No one is broadcasting right now"), t!("Check back later."));
+                w::empty(
+                    ui,
+                    t,
+                    icons::MONITOR,
+                    t!("No one is broadcasting right now"),
+                    t!("Check back later."),
+                );
             } else {
-                w::empty(ui, t, icons::USERS_THREE, t!("Nothing here yet"), t!("Check back later."));
+                w::empty(
+                    ui,
+                    t,
+                    icons::USERS_THREE,
+                    t!("Nothing here yet"),
+                    t!("Check back later."),
+                );
             }
             return;
         }
@@ -1096,7 +1486,16 @@ impl CommunityHome {
             w::loading(ui, t, t!("Loading…"));
         } else if failed.is_none() && last_full && self.explore_pages < 10 {
             ui.vertical_centered(|ui| {
-                if w::button(ui, t, Some(icons::CARET_DOWN), t!("See more"), w::Kind::Secondary, w::Size::Md).clicked() {
+                if w::button(
+                    ui,
+                    t,
+                    Some(icons::CARET_DOWN),
+                    t!("See more"),
+                    w::Kind::Secondary,
+                    w::Size::Md,
+                )
+                .clicked()
+                {
                     self.explore_pages += 1;
                 }
             });
@@ -1114,12 +1513,21 @@ impl CommunityHome {
         Self::filter_row(ui, t, &mut self.dev_filter, &options, |_| {});
         let state = ctx.state;
         if state.steam_id == 0 {
-            w::empty(ui, t, hub::NEWSPAPER, t!("Sign in to see news"), t!("News from the developers of your games shows here."));
+            w::empty(
+                ui,
+                t,
+                hub::NEWSPAPER,
+                t!("Sign in to see news"),
+                t!("News from the developers of your games shows here."),
+            );
             return;
         }
         if !state.player_games.contains_key(&state.steam_id) {
             let (me, lang) = (state.steam_id, i18n::language().steam_name().to_string());
-            self.send(ctx, "player-games".into(), || Command::LoadPlayerGames { steam_id: me, language: lang });
+            self.send(ctx, "player-games".into(), || Command::LoadPlayerGames {
+                steam_id: me,
+                language: lang,
+            });
         }
         let mut news: Vec<Post> = Vec::new();
         let mut loading = false;
@@ -1127,7 +1535,12 @@ impl CommunityHome {
             for (app, name) in my_games(state).into_iter().take(NEWS_GAMES) {
                 match state.hub.news.get(&app) {
                     None => {
-                        self.send(ctx, format!("news:{app}"), || Command::Hub(Request::News { app_id: app, count: 3 }));
+                        self.send(ctx, format!("news:{app}"), || {
+                            Command::Hub(Request::News {
+                                app_id: app,
+                                count: 3,
+                            })
+                        });
                         loading = true;
                     }
                     Some(Ok(list)) => news.extend(list.iter().map(|n| news_post(app, &name, n))),
@@ -1140,12 +1553,21 @@ impl CommunityHome {
             let lang = i18n::language().steam_name().to_string();
             match state.hub.activity.get(&0) {
                 None => {
-                    self.send(ctx, "activity:0".into(), || Command::Hub(Request::Activity { start: 0, language: lang }));
+                    self.send(ctx, "activity:0".into(), || {
+                        Command::Hub(Request::Activity {
+                            start: 0,
+                            language: lang,
+                        })
+                    });
                     loading = true;
                 }
                 Some(Ok(_)) => {
                     for feed in state.hub.activity.values().flatten() {
-                        for p in feed.posts.iter().filter(|p| p.kind == PostKind::Announcement) {
+                        for p in feed
+                            .posts
+                            .iter()
+                            .filter(|p| p.kind == PostKind::Announcement)
+                        {
                             if !news.iter().any(|n| n.url == p.url) {
                                 news.push(p.clone());
                             }
@@ -1160,7 +1582,13 @@ impl CommunityHome {
             if loading {
                 skeletons(ui, t);
             } else {
-                w::empty(ui, t, hub::NEWSPAPER, t!("No news yet"), t!("News from the developers of your games shows here."));
+                w::empty(
+                    ui,
+                    t,
+                    hub::NEWSPAPER,
+                    t!("No news yet"),
+                    t!("News from the developers of your games shows here."),
+                );
             }
             return;
         }
@@ -1181,24 +1609,39 @@ impl CommunityHome {
         ui.vertical_centered(|ui| {
             ui.label(w::text_bold(t!("Welcome to the discussions"), 24.0, t.text));
             ui.add_space(8.0);
-            ui.label(w::text(t!("Pick a forum to start the conversation."), 15.0, t.text_dim));
+            ui.label(w::text(
+                t!("Pick a forum to start the conversation."),
+                15.0,
+                t.text_dim,
+            ));
         });
         ui.add_space(32.0);
         let state = ctx.state;
         if state.steam_id != 0 && !state.player_games.contains_key(&state.steam_id) {
             let (me, lang) = (state.steam_id, i18n::language().steam_name().to_string());
-            self.send(ctx, "player-games".into(), || Command::LoadPlayerGames { steam_id: me, language: lang });
+            self.send(ctx, "player-games".into(), || Command::LoadPlayerGames {
+                steam_id: me,
+                language: lang,
+            });
         }
         let games = my_games(state);
         w::centered(ui, 1564.0, 20.0, |ui| {
             ui.label(w::text_bold(t!("Your game forums"), 16.0, t.text));
             ui.add_space(8.0);
             if games.is_empty() {
-                w::empty(ui, t, icons::CHATS, t!("No games yet"), t!("The forums of the games you own show here."));
+                w::empty(
+                    ui,
+                    t,
+                    icons::CHATS,
+                    t!("No games yet"),
+                    t!("The forums of the games you own show here."),
+                );
                 return;
             }
             let gap = 16.0;
-            let cols = ((ui.available_width() + gap) / (360.0 + gap)).floor().clamp(1.0, 4.0) as usize;
+            let cols = ((ui.available_width() + gap) / (360.0 + gap))
+                .floor()
+                .clamp(1.0, 4.0) as usize;
             let cw = (ui.available_width() - gap * (cols as f32 - 1.0)) / cols as f32;
             for row in games.iter().take(24).collect::<Vec<_>>().chunks(cols) {
                 ui.horizontal(|ui| {
@@ -1234,36 +1677,76 @@ impl CommunityHome {
 }
 
 /// A forum in the Discussions landing: the game's icon, name and a caret.
-fn forum_tile(ui: &mut Ui, t: &Theme, state: &State, app: AppId, name: &str, width: f32) -> egui::Response {
+fn forum_tile(
+    ui: &mut Ui,
+    t: &Theme,
+    state: &State,
+    app: AppId,
+    name: &str,
+    width: f32,
+) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(width, 72.0), Sense::click());
-    let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
-    ui.painter().rect_filled(rect, t.corner(), w::mix(t.surface, t.surface_hover, hover));
+    let hover = ui
+        .ctx()
+        .animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+    ui.painter()
+        .rect_filled(rect, t.corner(), w::mix(t.surface, t.surface_hover, hover));
     let icon = Rect::from_center_size(pos2(rect.left() + 36.0, rect.center().y), vec2(32.0, 32.0));
-    let hash = state.apps.as_ref().and_then(|a| a.get(&app)).and_then(|o| o.icon.clone());
-    let drawn = hash.is_some_and(|h| w::paint_cover(ui, icon, &art::icon(app, &h), t.corner_small()));
+    let hash = state
+        .apps
+        .as_ref()
+        .and_then(|a| a.get(&app))
+        .and_then(|o| o.icon.clone());
+    let drawn =
+        hash.is_some_and(|h| w::paint_cover(ui, icon, &art::icon(app, &h), t.corner_small()));
     if !drawn && !w::paint_cover(ui, icon, &art::capsule(app), t.corner_small()) {
         ui.painter().rect_filled(icon, t.corner_small(), t.raised);
     }
-    let text_rect = Rect::from_min_max(pos2(icon.right() + 18.0, rect.top()), pos2(rect.right() - 40.0, rect.bottom()));
+    let text_rect = Rect::from_min_max(
+        pos2(icon.right() + 18.0, rect.top()),
+        pos2(rect.right() - 40.0, rect.bottom()),
+    );
     let mut job = egui::text::LayoutJob::simple_singleline(name.to_string(), w::font(14.5), t.text);
     job.wrap.max_width = text_rect.width();
     job.wrap.max_rows = 1;
     job.wrap.overflow_character = Some('…');
     let g = ui.painter().layout_job(job);
-    ui.painter().galley(pos2(text_rect.left(), rect.center().y - g.size().y / 2.0), g, t.text);
-    ui.painter().text(pos2(rect.right() - 22.0, rect.center().y), Align2::CENTER_CENTER, icons::CARET_RIGHT, w::font(16.0), t.text_dim);
+    ui.painter().galley(
+        pos2(text_rect.left(), rect.center().y - g.size().y / 2.0),
+        g,
+        t.text,
+    );
+    ui.painter().text(
+        pos2(rect.right() - 22.0, rect.center().y),
+        Align2::CENTER_CENTER,
+        icons::CARET_RIGHT,
+        w::font(16.0),
+        t.text_dim,
+    );
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// A game's news post as a feed post. Opens in the game's hub.
 fn news_post(app: AppId, game: &str, n: &News) -> Post {
     let doc = hub::rich::parse(&n.contents);
-    let image = doc.blocks.iter().find_map(|b| if let hub::rich::Block::Image(u) = b { Some(u.clone()) } else { None });
+    let image = doc.blocks.iter().find_map(|b| {
+        if let hub::rich::Block::Image(u) = b {
+            Some(u.clone())
+        } else {
+            None
+        }
+    });
     // The words of the post's paragraphs (not its pictures' links).
     let plain: String = doc
         .blocks
         .iter()
-        .filter_map(|b| if let hub::rich::Block::Para(spans) = b { Some(spans.iter().map(|s| s.text.as_str()).collect::<String>()) } else { None })
+        .filter_map(|b| {
+            if let hub::rich::Block::Para(spans) = b {
+                Some(spans.iter().map(|s| s.text.as_str()).collect::<String>())
+            } else {
+                None
+            }
+        })
         .filter(|p| !p.trim().is_empty())
         .collect::<Vec<_>>()
         .join("\n");
@@ -1271,7 +1754,11 @@ fn news_post(app: AppId, game: &str, n: &News) -> Post {
         kind: PostKind::Announcement,
         app_id: app,
         game: game.to_string(),
-        author_name: if n.author.is_empty() { n.feed.clone() } else { n.author.clone() },
+        author_name: if n.author.is_empty() {
+            n.feed.clone()
+        } else {
+            n.author.clone()
+        },
         title: n.title.clone(),
         text: plain.chars().take(400).collect(),
         images: vec![image.unwrap_or_else(|| art::header(app))],
@@ -1301,7 +1788,15 @@ fn error(ui: &mut Ui, t: &Theme, msg: &str) -> bool {
         ui.add_space(40.0);
         ui.label(w::text(icons::WARNING, 34.0, t.text_faint));
         ui.label(w::text(i18n::tr_dyn(msg), 13.5, t.text_dim));
-        again = w::button(ui, t, Some(icons::REFRESH), t!("Try again"), w::Kind::Secondary, w::Size::Sm).clicked();
+        again = w::button(
+            ui,
+            t,
+            Some(icons::REFRESH),
+            t!("Try again"),
+            w::Kind::Secondary,
+            w::Size::Sm,
+        )
+        .clicked();
     });
     again
 }
@@ -1324,7 +1819,10 @@ mod tests {
         assert!(home.submit(&signed_in(), true).is_none());
         assert_eq!(home.status.posted.len(), 1);
         let p = &home.status.posted[0];
-        assert_eq!((p.kind, p.app_id, p.text.as_str(), p.author), (PostKind::Status, 570, "one more round?", 76561197960265729));
+        assert_eq!(
+            (p.kind, p.app_id, p.text.as_str(), p.author),
+            (PostKind::Status, 570, "one more round?", 76561197960265729)
+        );
         assert!(home.status.text.is_empty() && home.status.game.is_none());
         // Nothing to post: nothing happens.
         assert!(home.submit(&signed_in(), true).is_none());
@@ -1336,7 +1834,9 @@ mod tests {
         let mut home = CommunityHome::default();
         home.status.text = "gg".into();
         match home.submit(&signed_in(), false) {
-            Some(Request::PostStatus { text, app_id }) => assert_eq!((text.as_str(), app_id), ("gg", 0)),
+            Some(Request::PostStatus { text, app_id }) => {
+                assert_eq!((text.as_str(), app_id), ("gg", 0))
+            }
             other => panic!("expected a post, got {other:?}"),
         }
         // Sent once, kept until Steam answers.
@@ -1347,7 +1847,8 @@ mod tests {
         assert_eq!(home.status.text, "gg");
         assert!(home.status.error.is_some());
         // Then it goes through: on top of the feed, the feed read again.
-        home.asked.insert("activity:0".into(), std::time::Instant::now());
+        home.asked
+            .insert("activity:0".into(), std::time::Instant::now());
         assert!(home.submit(&signed_in(), false).is_some());
         assert!(home.status_answered(&Ok(())));
         assert_eq!(home.status.posted.len(), 1);
@@ -1357,7 +1858,10 @@ mod tests {
 
     #[test]
     fn friend_filters_sort_posts() {
-        let p = |kind| Post { kind, ..Default::default() };
+        let p = |kind| Post {
+            kind,
+            ..Default::default()
+        };
         assert!(FriendFilter::All.keeps(&p(PostKind::Review)));
         assert!(!FriendFilter::All.keeps(&p(PostKind::Announcement)));
         assert!(FriendFilter::Screenshots.keeps(&p(PostKind::Screenshot)));
@@ -1378,9 +1882,19 @@ mod tests {
             ..Default::default()
         };
         let p = news_post(620, "Portal 2", &n);
-        assert_eq!((p.kind, p.app_id, p.title.as_str(), p.time), (PostKind::Announcement, 620, "Patch", 5));
+        assert_eq!(
+            (p.kind, p.app_id, p.title.as_str(), p.time),
+            (PostKind::Announcement, 620, "Patch", 5)
+        );
         assert_eq!(p.images, ["https://x/a.png"]);
-        assert!(p.text.contains("Fixed") && p.text.contains("bugs") && !p.text.contains("[b]") && !p.text.contains("https://"), "{}", p.text);
+        assert!(
+            p.text.contains("Fixed")
+                && p.text.contains("bugs")
+                && !p.text.contains("[b]")
+                && !p.text.contains("https://"),
+            "{}",
+            p.text
+        );
         assert_eq!(p.author_name, "Announcements");
         assert_eq!(p.url, "");
     }
@@ -1391,12 +1905,28 @@ mod tests {
         for e in demo_events() {
             state.apply(&e);
         }
-        let act = state.hub.activity.get(&0).expect("demo activity loaded").as_ref().unwrap();
+        let act = state
+            .hub
+            .activity
+            .get(&0)
+            .expect("demo activity loaded")
+            .as_ref()
+            .unwrap();
         assert!(!act.posts.is_empty());
         let lang = i18n::language().steam_name().to_string();
         for section in Section::ALL {
-            let key = ExploreQuery { section, recent: false, page: 1, language: lang.clone(), ..Default::default() }.key();
-            assert!(state.hub.explore.get(&key).is_some_and(|r| r.is_ok()), "missing demo explore for {section:?}");
+            let key = ExploreQuery {
+                section,
+                recent: false,
+                page: 1,
+                language: lang.clone(),
+                ..Default::default()
+            }
+            .key();
+            assert!(
+                state.hub.explore.get(&key).is_some_and(|r| r.is_ok()),
+                "missing demo explore for {section:?}"
+            );
         }
     }
 
@@ -1404,7 +1934,9 @@ mod tests {
     fn community_tab_sits_next_to_library() {
         let rt = tokio::runtime::Runtime::new().unwrap();
         let ctx = egui::Context::default();
-        let flags = std::sync::Arc::new(std::sync::Mutex::new(crate::builtin::settings::AppFlags::default()));
+        let flags = std::sync::Arc::new(std::sync::Mutex::new(
+            crate::builtin::settings::AppFlags::default(),
+        ));
         let themes = std::sync::Arc::new(std::sync::Mutex::new(crate::app::ThemeState {
             manager: themes::ThemeManager::new(std::env::temp_dir(), std::env::temp_dir()),
             hot_reload: false,
@@ -1425,9 +1957,23 @@ mod tests {
 
     #[test]
     fn broadcast_steam_id_only_accepts_steamcommunity_https() {
-        assert_eq!(broadcast_steam_id("https://steamcommunity.com/broadcast/watch/76561198000000001"), Some(76561198000000001));
-        assert_eq!(broadcast_steam_id("http://steamcommunity.com/broadcast/watch/76561198000000001"), None);
-        assert_eq!(broadcast_steam_id("https://evil.example/broadcast/watch/76561198000000001"), None);
-        assert_eq!(broadcast_steam_id("https://steamcommunity.com.evil.example/broadcast/watch/76561198000000001"), None);
+        assert_eq!(
+            broadcast_steam_id("https://steamcommunity.com/broadcast/watch/76561198000000001"),
+            Some(76561198000000001)
+        );
+        assert_eq!(
+            broadcast_steam_id("http://steamcommunity.com/broadcast/watch/76561198000000001"),
+            None
+        );
+        assert_eq!(
+            broadcast_steam_id("https://evil.example/broadcast/watch/76561198000000001"),
+            None
+        );
+        assert_eq!(
+            broadcast_steam_id(
+                "https://steamcommunity.com.evil.example/broadcast/watch/76561198000000001"
+            ),
+            None
+        );
     }
 }

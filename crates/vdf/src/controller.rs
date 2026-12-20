@@ -47,11 +47,17 @@ impl Count {
 
 /// Steam stores binding commands in ordered activators with duplicate keys.
 pub fn commands(input: &Obj) -> impl Iterator<Item = &str> {
-    input.obj("activators").into_iter().flat_map(Obj::iter).filter_map(|(_, act)| {
-        act.as_obj()?.obj("bindings")
-    }).flat_map(Obj::iter).filter_map(|(key, value)| {
-        key.eq_ignore_ascii_case("binding").then(|| value.as_str()).flatten()
-    })
+    input
+        .obj("activators")
+        .into_iter()
+        .flat_map(Obj::iter)
+        .filter_map(|(_, act)| act.as_obj()?.obj("bindings"))
+        .flat_map(Obj::iter)
+        .filter_map(|(key, value)| {
+            key.eq_ignore_ascii_case("binding")
+                .then(|| value.as_str())
+                .flatten()
+        })
 }
 
 impl LayoutDocument {
@@ -60,7 +66,9 @@ impl LayoutDocument {
             return Err(LayoutError::Limit);
         }
         let root = crate::parse(text.strip_prefix('\u{feff}').unwrap_or(text))?;
-        let mappings = root.obj("controller_mappings").ok_or(LayoutError::MissingMappings)?;
+        let mappings = root
+            .obj("controller_mappings")
+            .ok_or(LayoutError::MissingMappings)?;
         let doc = Self(root.clone());
         doc.validate(mappings)?;
         // The canonical encoding must fit the same on-disk limit.
@@ -71,8 +79,14 @@ impl LayoutDocument {
     }
 
     pub fn automatic() -> Self {
-        Self(Obj::default().with_obj("controller_mappings", Obj::default()
-            .with("version", "3").with("controller_type", "controller_xboxone")))
+        Self(
+            Obj::default().with_obj(
+                "controller_mappings",
+                Obj::default()
+                    .with("version", "3")
+                    .with("controller_type", "controller_xboxone"),
+            ),
+        )
     }
 
     pub fn write(&self) -> String {
@@ -80,11 +94,16 @@ impl LayoutDocument {
     }
 
     pub fn mappings(&self) -> &Obj {
-        self.0.obj("controller_mappings").expect("validated layout root")
+        self.0
+            .obj("controller_mappings")
+            .expect("validated layout root")
     }
 
     pub fn title(&self) -> Option<&str> {
-        let raw = self.mappings().str("title").filter(|title| !title.is_empty())?;
+        let raw = self
+            .mappings()
+            .str("title")
+            .filter(|title| !title.is_empty())?;
         if let Some(token) = raw.strip_prefix('#') {
             if let Some(loc) = self.mappings().obj("localization") {
                 if let Some(val) = loc
@@ -119,10 +138,18 @@ impl LayoutDocument {
         else {
             unreachable!()
         };
-        let clean: String = title.chars().filter(|c| !c.is_control()).take(128).collect();
-        mappings.0.retain(|(key, _)| !key.eq_ignore_ascii_case("title"));
+        let clean: String = title
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(128)
+            .collect();
+        mappings
+            .0
+            .retain(|(key, _)| !key.eq_ignore_ascii_case("title"));
         if !clean.trim().is_empty() {
-            mappings.0.push(("title".into(), Value::Str(clean.trim().to_string())));
+            mappings
+                .0
+                .push(("title".into(), Value::Str(clean.trim().to_string())));
         }
     }
 
@@ -136,8 +163,14 @@ impl LayoutDocument {
         else {
             unreachable!()
         };
-        if let Some((_, Value::Obj(bindings))) = mappings.0.iter_mut().find(|(k, _)| k.eq_ignore_ascii_case("aurora_bindings")) {
-            bindings.0.retain(|(key, _)| !key.eq_ignore_ascii_case(input.name()));
+        if let Some((_, Value::Obj(bindings))) = mappings
+            .0
+            .iter_mut()
+            .find(|(k, _)| k.eq_ignore_ascii_case("aurora_bindings"))
+        {
+            bindings
+                .0
+                .retain(|(key, _)| !key.eq_ignore_ascii_case(input.name()));
         }
     }
 
@@ -147,7 +180,9 @@ impl LayoutDocument {
         let mut out: Vec<(String, String)> = Vec::new();
         let m = self.mappings();
         for (_, value) in m.iter().filter(|(k, _)| k.eq_ignore_ascii_case("group")) {
-            let Some(group) = value.as_obj() else { continue };
+            let Some(group) = value.as_obj() else {
+                continue;
+            };
             for (_, raw) in group.obj("inputs").into_iter().flat_map(Obj::iter) {
                 let Some(inp) = raw.as_obj() else { continue };
                 for cmd in commands(inp) {
@@ -178,20 +213,28 @@ impl LayoutDocument {
         let mut references = 0;
         let mut expanded = Count::default();
         for (_, value) in m.iter().filter(|(k, _)| k.eq_ignore_ascii_case("group")) {
-            let Some(group) = value.as_obj() else { continue };
+            let Some(group) = value.as_obj() else {
+                continue;
+            };
             let mut count = Count::default();
             for (_, input) in group.obj("inputs").into_iter().flat_map(Obj::iter) {
                 let actions = input.as_obj().map_or(0, |input| commands(input).count());
                 if actions > MAX_ACTIONS_PER_INPUT {
                     return Err(LayoutError::Limit);
                 }
-                count.add(Count { bindings: 1, actions });
+                count.add(Count {
+                    bindings: 1,
+                    actions,
+                });
             }
             if let Some(analog) = group.obj("gameactions") {
                 if analog.0.len() > MAX_ACTIONS_PER_INPUT {
                     return Err(LayoutError::Limit);
                 }
-                count.add(Count { bindings: 1, actions: analog.0.len() });
+                count.add(Count {
+                    bindings: 1,
+                    actions: analog.0.len(),
+                });
             }
             definitions.add(count);
             definitions.check(MAX_BINDINGS)?;
@@ -203,7 +246,12 @@ impl LayoutDocument {
             sets += 1;
             let mut count = Count::default();
             let mut seen = std::collections::HashSet::new();
-            for (id, source) in value.as_obj().and_then(|p| p.obj("group_source_bindings")).into_iter().flat_map(Obj::iter) {
+            for (id, source) in value
+                .as_obj()
+                .and_then(|p| p.obj("group_source_bindings"))
+                .into_iter()
+                .flat_map(Obj::iter)
+            {
                 references += 1;
                 if references > MAX_BINDINGS {
                     return Err(LayoutError::Limit);
@@ -230,7 +278,10 @@ impl LayoutDocument {
         if sets > MAX_SETS || overrides > MAX_BINDINGS_PER_SET {
             return Err(LayoutError::Limit);
         }
-        let overrides = Count { bindings: overrides, actions: overrides };
+        let overrides = Count {
+            bindings: overrides,
+            actions: overrides,
+        };
         definitions.add(overrides);
         expanded.add(overrides);
         definitions.check(MAX_BINDINGS)?;
@@ -238,24 +289,47 @@ impl LayoutDocument {
     }
 
     pub fn overrides(&self) -> impl Iterator<Item = (Control, Output)> + '_ {
-        self.mappings().obj("aurora_bindings").into_iter().flat_map(Obj::iter).filter_map(|(name, value)| {
-            Some((Control::named(name)?, Output::parse(value.as_str()?)?))
-        })
+        self.mappings()
+            .obj("aurora_bindings")
+            .into_iter()
+            .flat_map(Obj::iter)
+            .filter_map(|(name, value)| {
+                Some((Control::named(name)?, Output::parse(value.as_str()?)?))
+            })
     }
 
     pub fn set_binding(&mut self, input: Control, output: &Output) {
-        let (_, Value::Obj(mappings)) = self.0.0.iter_mut().find(|(k, v)| k.eq_ignore_ascii_case("controller_mappings") && v.as_obj().is_some()).unwrap() else {
+        let (_, Value::Obj(mappings)) = self
+            .0
+            .0
+            .iter_mut()
+            .find(|(k, v)| k.eq_ignore_ascii_case("controller_mappings") && v.as_obj().is_some())
+            .unwrap()
+        else {
             unreachable!()
         };
         if mappings.obj("aurora_bindings").is_none() {
-            mappings.0.retain(|(key, _)| !key.eq_ignore_ascii_case("aurora_bindings"));
-            mappings.0.push(("aurora_bindings".into(), Value::Obj(Obj::default())));
+            mappings
+                .0
+                .retain(|(key, _)| !key.eq_ignore_ascii_case("aurora_bindings"));
+            mappings
+                .0
+                .push(("aurora_bindings".into(), Value::Obj(Obj::default())));
         }
-        let (_, Value::Obj(bindings)) = mappings.0.iter_mut().find(|(k, _)| k.eq_ignore_ascii_case("aurora_bindings")).unwrap() else {
+        let (_, Value::Obj(bindings)) = mappings
+            .0
+            .iter_mut()
+            .find(|(k, _)| k.eq_ignore_ascii_case("aurora_bindings"))
+            .unwrap()
+        else {
             unreachable!()
         };
-        bindings.0.retain(|(key, _)| !key.eq_ignore_ascii_case(input.name()));
-        bindings.0.push((input.name().into(), Value::Str(output.encode())));
+        bindings
+            .0
+            .retain(|(key, _)| !key.eq_ignore_ascii_case(input.name()));
+        bindings
+            .0
+            .push((input.name().into(), Value::Str(output.encode())));
     }
 
     /// Compile Steam's simple legacy groups from the default preset. Aurora
@@ -263,23 +337,53 @@ impl LayoutDocument {
     pub fn legacy_map(&self) -> LegacyMap {
         let mut map = LegacyMap::default();
         let m = self.mappings();
-        let groups: HashMap<_, _> = m.iter().filter(|(k, _)| k.eq_ignore_ascii_case("group"))
-            .filter_map(|(_, v)| { let group = v.as_obj()?; Some((group.str("id")?, group)) }).collect();
-        let presets = || m.iter().filter(|(k, _)| k.eq_ignore_ascii_case("preset")).filter_map(|(_, v)| v.as_obj());
-        let preset = presets().find(|p| p.str("id") == Some("0")).or_else(|| presets().next());
-        for (id, raw) in preset.and_then(|p| p.obj("group_source_bindings")).into_iter().flat_map(Obj::iter) {
+        let groups: HashMap<_, _> = m
+            .iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case("group"))
+            .filter_map(|(_, v)| {
+                let group = v.as_obj()?;
+                Some((group.str("id")?, group))
+            })
+            .collect();
+        let presets = || {
+            m.iter()
+                .filter(|(k, _)| k.eq_ignore_ascii_case("preset"))
+                .filter_map(|(_, v)| v.as_obj())
+        };
+        let preset = presets()
+            .find(|p| p.str("id") == Some("0"))
+            .or_else(|| presets().next());
+        for (id, raw) in preset
+            .and_then(|p| p.obj("group_source_bindings"))
+            .into_iter()
+            .flat_map(Obj::iter)
+        {
             let mut words = raw.as_str().unwrap_or_default().split_whitespace();
             let Some(source) = words.next() else { continue };
             if words.next() != Some("active") {
                 continue;
             }
-            let Some(group) = groups.get(id) else { continue };
+            let Some(group) = groups.get(id) else {
+                continue;
+            };
             if let Some(control) = Control::from_steam(source, "") {
                 let output = match group.str("mode") {
-                    Some("absolute_mouse" | "relative_mouse" | "mouse_joystick") => Some(Output::MouseMove),
-                    Some("joystick_move") if Control::stick(source).is_some() && group.obj("gameactions").is_none() => {
-                        let swap = group.path(&["settings"]).and_then(|s| s.str("output_joystick")) == Some("1");
-                        Some(Output::Pad(if swap { Control::RightStick } else { Control::LeftStick }))
+                    Some("absolute_mouse" | "relative_mouse" | "mouse_joystick") => {
+                        Some(Output::MouseMove)
+                    }
+                    Some("joystick_move")
+                        if Control::stick(source).is_some()
+                            && group.obj("gameactions").is_none() =>
+                    {
+                        let swap = group
+                            .path(&["settings"])
+                            .and_then(|s| s.str("output_joystick"))
+                            == Some("1");
+                        Some(Output::Pad(if swap {
+                            Control::RightStick
+                        } else {
+                            Control::LeftStick
+                        }))
                     }
                     _ => None,
                 };
@@ -288,10 +392,14 @@ impl LayoutDocument {
                 }
             }
             for (name, raw) in group.obj("inputs").into_iter().flat_map(Obj::iter) {
-                let Some(control) = Control::from_steam(source, name) else { continue };
+                let Some(control) = Control::from_steam(source, name) else {
+                    continue;
+                };
                 let Some(input) = raw.as_obj() else { continue };
-                let outputs: Vec<_> = commands(input).filter_map(Output::parse)
-                    .filter(|o| !matches!(o, Output::Native(..))).collect();
+                let outputs: Vec<_> = commands(input)
+                    .filter_map(Output::parse)
+                    .filter(|o| !matches!(o, Output::Native(..)))
+                    .collect();
                 if !outputs.is_empty() {
                     map.0.insert(control, outputs);
                 }
@@ -362,14 +470,23 @@ controls! {
 
 impl Control {
     pub fn named(name: &str) -> Option<Self> {
-        Self::ALL.iter().copied().find(|c| c.name().eq_ignore_ascii_case(name)).or_else(|| match name.to_ascii_uppercase().as_str() {
-            "LEFT_BUMPER" => Some(Self::LB), "RIGHT_BUMPER" => Some(Self::RB),
-            "LEFT_TRIGGER" => Some(Self::LT), "RIGHT_TRIGGER" => Some(Self::RT),
-            "LEFT_STICK" => Some(Self::L3), "RIGHT_STICK" => Some(Self::R3),
-            "DPAD_UP" => Some(Self::Up), "DPAD_DOWN" => Some(Self::Down),
-            "DPAD_LEFT" => Some(Self::Left), "DPAD_RIGHT" => Some(Self::Right),
-            _ => None,
-        })
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|c| c.name().eq_ignore_ascii_case(name))
+            .or_else(|| match name.to_ascii_uppercase().as_str() {
+                "LEFT_BUMPER" => Some(Self::LB),
+                "RIGHT_BUMPER" => Some(Self::RB),
+                "LEFT_TRIGGER" => Some(Self::LT),
+                "RIGHT_TRIGGER" => Some(Self::RT),
+                "LEFT_STICK" => Some(Self::L3),
+                "RIGHT_STICK" => Some(Self::R3),
+                "DPAD_UP" => Some(Self::Up),
+                "DPAD_DOWN" => Some(Self::Down),
+                "DPAD_LEFT" => Some(Self::Left),
+                "DPAD_RIGHT" => Some(Self::Right),
+                _ => None,
+            })
     }
 
     fn stick(source: &str) -> Option<Self> {
@@ -378,15 +495,30 @@ impl Control {
 
     pub fn button(self) -> u16 {
         match self {
-            Self::A => 0x1000, Self::B => 0x2000, Self::X => 0x4000, Self::Y => 0x8000,
-            Self::LB => 0x0100, Self::RB => 0x0200, Self::L3 => 0x0040, Self::R3 => 0x0080,
-            Self::Start => 0x0010, Self::Back => 0x0020, Self::Up => 1, Self::Down => 2,
-            Self::Left => 4, Self::Right => 8, _ => 0,
+            Self::A => 0x1000,
+            Self::B => 0x2000,
+            Self::X => 0x4000,
+            Self::Y => 0x8000,
+            Self::LB => 0x0100,
+            Self::RB => 0x0200,
+            Self::L3 => 0x0040,
+            Self::R3 => 0x0080,
+            Self::Start => 0x0010,
+            Self::Back => 0x0020,
+            Self::Up => 1,
+            Self::Down => 2,
+            Self::Left => 4,
+            Self::Right => 8,
+            _ => 0,
         }
     }
 
     pub fn pad_output(self) -> bool {
-        self.button() != 0 || matches!(self, Self::LT | Self::RT | Self::LeftStick | Self::RightStick)
+        self.button() != 0
+            || matches!(
+                self,
+                Self::LT | Self::RT | Self::LeftStick | Self::RightStick
+            )
     }
 
     pub fn vector(self) -> bool {
@@ -509,18 +641,41 @@ pub fn key_code(key: &str) -> Option<u16> {
     let code = match name.as_bytes() {
         [c] if c.is_ascii_alphanumeric() => u16::from(*c),
         _ => match name {
-            "BACKSPACE" => 0x08, "TAB" => 0x09, "ENTER" | "RETURN" => 0x0d,
-            "SHIFT" | "LSHIFT" => 0x10, "CTRL" | "LCTRL" | "CONTROL" => 0x11,
-            "ALT" | "LALT" => 0x12, "ESC" | "ESCAPE" => 0x1b, "SPACE" => 0x20,
-            "PAGEUP" | "PGUP" => 0x21, "PAGEDOWN" | "PGDN" => 0x22,
-            "END" => 0x23, "HOME" => 0x24,
-            "LEFT" => 0x25, "UP" => 0x26, "RIGHT" => 0x27, "DOWN" => 0x28,
-            "INSERT" => 0x2d, "DELETE" => 0x2e,
-            "SEMICOLON" => 0xba, "EQUAL" | "EQUALS" => 0xbb, "COMMA" => 0xbc,
-            "MINUS" => 0xbd, "PERIOD" => 0xbe, "SLASH" => 0xbf, "BACKQUOTE" => 0xc0,
-            "LEFTBRACKET" => 0xdb, "BACKSLASH" => 0xdc, "RIGHTBRACKET" => 0xdd,
+            "BACKSPACE" => 0x08,
+            "TAB" => 0x09,
+            "ENTER" | "RETURN" => 0x0d,
+            "SHIFT" | "LSHIFT" => 0x10,
+            "CTRL" | "LCTRL" | "CONTROL" => 0x11,
+            "ALT" | "LALT" => 0x12,
+            "ESC" | "ESCAPE" => 0x1b,
+            "SPACE" => 0x20,
+            "PAGEUP" | "PGUP" => 0x21,
+            "PAGEDOWN" | "PGDN" => 0x22,
+            "END" => 0x23,
+            "HOME" => 0x24,
+            "LEFT" => 0x25,
+            "UP" => 0x26,
+            "RIGHT" => 0x27,
+            "DOWN" => 0x28,
+            "INSERT" => 0x2d,
+            "DELETE" => 0x2e,
+            "SEMICOLON" => 0xba,
+            "EQUAL" | "EQUALS" => 0xbb,
+            "COMMA" => 0xbc,
+            "MINUS" => 0xbd,
+            "PERIOD" => 0xbe,
+            "SLASH" => 0xbf,
+            "BACKQUOTE" => 0xc0,
+            "LEFTBRACKET" => 0xdb,
+            "BACKSLASH" => 0xdc,
+            "RIGHTBRACKET" => 0xdd,
             "APOSTROPHE" => 0xde,
-            _ if name.starts_with("F") => 0x6f + name[1..].parse::<u16>().ok().filter(|f| (1..=24).contains(f))?,
+            _ if name.starts_with("F") => {
+                0x6f + name[1..]
+                    .parse::<u16>()
+                    .ok()
+                    .filter(|f| (1..=24).contains(f))?
+            }
             _ => u16::from_str_radix(name.strip_prefix("VK_")?, 16).ok()?,
         },
     };

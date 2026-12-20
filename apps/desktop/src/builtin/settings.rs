@@ -1,9 +1,9 @@
 //! Settings: account, appearance, plugins, extensions, overlay, library folders, about.
 
-use i18n::t;
 use client::Command;
 use egui::{Align, Layout, Margin, Sense, Ui, vec2};
 use extensions::{Action, Ctx, Extension, Manifest, PageSpec};
+use i18n::t;
 use ui::{Theme, icons, widgets as w};
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -64,7 +64,13 @@ pub enum FpsCorner {
 }
 
 impl FpsCorner {
-    pub const ALL: [FpsCorner; 5] = [FpsCorner::Off, FpsCorner::TopLeft, FpsCorner::TopRight, FpsCorner::BottomLeft, FpsCorner::BottomRight];
+    pub const ALL: [FpsCorner; 5] = [
+        FpsCorner::Off,
+        FpsCorner::TopLeft,
+        FpsCorner::TopRight,
+        FpsCorner::BottomLeft,
+        FpsCorner::BottomRight,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -144,11 +150,22 @@ impl Settings {
 
 impl Extension for Settings {
     fn manifest(&self) -> Manifest {
-        Manifest { id: "settings", name: "Settings", author: "Aurora", description: "Appearance, plugins, account", core: true, ..Manifest::DEFAULT }
+        Manifest {
+            id: "settings",
+            name: "Settings",
+            author: "Aurora",
+            description: "Appearance, plugins, account",
+            core: true,
+            ..Manifest::DEFAULT
+        }
     }
 
     fn pages(&self) -> Vec<PageSpec> {
-        vec![PageSpec::new("settings", "Settings", icons::GEAR).hidden().order(1000)]
+        vec![
+            PageSpec::new("settings", "Settings", icons::GEAR)
+                .hidden()
+                .order(1000),
+        ]
     }
 
     fn on_navigate(&mut self, _page: &str, arg: Option<&str>) {
@@ -186,8 +203,16 @@ impl Extension for Settings {
             .frame(
                 egui::Frame::new()
                     .fill(if adwaita { t.bg } else { t.chrome })
-                    .corner_radius(crate::theme_renderer::panel_window_rounding(ui, themes::PanelSide::Left))
-                    .inner_margin(Margin { left: 14, right: 12, top: 24, bottom: 10 }),
+                    .corner_radius(crate::theme_renderer::panel_window_rounding(
+                        ui,
+                        themes::PanelSide::Left,
+                    ))
+                    .inner_margin(Margin {
+                        left: 14,
+                        right: 12,
+                        top: 24,
+                        bottom: 10,
+                    }),
             )
             .show(ui, |ui| {
                 ui.label(w::text_bold(t!("Settings"), 18.0, t.text));
@@ -198,25 +223,59 @@ impl Extension for Settings {
                         for entry in SECTIONS {
                             let Some((s, icon, label)) = entry else {
                                 ui.add_space(4.0);
-                                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
-                                ui.painter().hline(r.x_range(), r.center().y, egui::Stroke::new(1.0, t.border));
+                                let (r, _) = ui.allocate_exact_size(
+                                    vec2(ui.available_width(), 1.0),
+                                    Sense::hover(),
+                                );
+                                ui.painter().hline(
+                                    r.x_range(),
+                                    r.center().y,
+                                    egui::Stroke::new(1.0, t.border),
+                                );
                                 ui.add_space(4.0);
                                 continue;
                             };
                             let on = self.section == s;
-                            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
-                            let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
-                            let sel = ui.ctx().animate_bool_with_time(resp.id.with("sel"), on, 0.14);
-                            let hover_bg = if adwaita { t.text.gamma_multiply(0.05) } else { t.raised };
-                            let fill = w::mix(hover_bg.gamma_multiply(hover), w::active_fill(&t), sel);
+                            let (r, resp) = ui.allocate_exact_size(
+                                vec2(ui.available_width(), 34.0),
+                                Sense::click(),
+                            );
+                            let hover =
+                                ui.ctx()
+                                    .animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+                            let sel =
+                                ui.ctx()
+                                    .animate_bool_with_time(resp.id.with("sel"), on, 0.14);
+                            let hover_bg = if adwaita {
+                                t.text.gamma_multiply(0.05)
+                            } else {
+                                t.raised
+                            };
+                            let fill =
+                                w::mix(hover_bg.gamma_multiply(hover), w::active_fill(&t), sel);
                             if fill.a() > 0 {
                                 ui.painter().rect_filled(r, t.corner_small(), fill);
                             }
                             let sel_c = if adwaita { t.text } else { t.accent_text() };
                             let c = w::mix(w::mix(t.text_dim, t.text, hover), sel_c, sel);
-                            ui.painter().text(egui::pos2(r.left() + 18.0, r.center().y), egui::Align2::CENTER_CENTER, icon, w::font(16.0), c);
-                            ui.painter().text(egui::pos2(r.left() + 40.0, r.center().y), egui::Align2::LEFT_CENTER, i18n::tr_dyn(label), w::font_medium(13.5), c);
-                            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                            ui.painter().text(
+                                egui::pos2(r.left() + 18.0, r.center().y),
+                                egui::Align2::CENTER_CENTER,
+                                icon,
+                                w::font(16.0),
+                                c,
+                            );
+                            ui.painter().text(
+                                egui::pos2(r.left() + 40.0, r.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                i18n::tr_dyn(label),
+                                w::font_medium(13.5),
+                                c,
+                            );
+                            if resp
+                                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                .clicked()
+                            {
                                 self.section = s;
                                 self.acct.open(Default::default());
                             }
@@ -226,7 +285,11 @@ impl Extension for Settings {
             });
         if adwaita {
             let r = nav_resp.response.rect;
-            ui.painter().vline(r.right(), r.top()..=r.bottom(), egui::Stroke::new(1.0, t.border));
+            ui.painter().vline(
+                r.right(),
+                r.top()..=r.bottom(),
+                egui::Stroke::new(1.0, t.border),
+            );
         }
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(t.bg).corner_radius(crate::theme_renderer::panel_window_rounding(ui, themes::PanelSide::Center)))
@@ -304,7 +367,11 @@ pub(super) fn boxed_row<R>(ui: &mut Ui, t: &Theme, add: impl FnOnce(&mut Ui) -> 
     if let Some(n) = BOXED_ROWS.get() {
         if n > 0 {
             let (sep, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
-            ui.painter().hline(sep.x_range(), sep.center().y, egui::Stroke::new(1.0, t.border));
+            ui.painter().hline(
+                sep.x_range(),
+                sep.center().y,
+                egui::Stroke::new(1.0, t.border),
+            );
         }
         BOXED_ROWS.set(Some(n + 1));
         egui::Frame::new()
@@ -335,7 +402,13 @@ pub(super) fn boxed_row<R>(ui: &mut Ui, t: &Theme, add: impl FnOnce(&mut Ui) -> 
 }
 
 /// A row like Steam's settings: label, value, and a button on the right.
-pub(super) fn info_row(ui: &mut Ui, t: &Theme, label: &str, value: &str, button: Option<&str>) -> bool {
+pub(super) fn info_row(
+    ui: &mut Ui,
+    t: &Theme,
+    label: &str,
+    value: &str,
+    button: Option<&str>,
+) -> bool {
     boxed_row(ui, t, |ui| {
         let mut clicked = false;
         ui.horizontal(|ui| {
@@ -355,13 +428,38 @@ pub(super) fn info_row(ui: &mut Ui, t: &Theme, label: &str, value: &str, button:
 /// A big square shortcut tile (icon, title, line under it).
 fn tile(ui: &mut Ui, t: &Theme, icon: &str, title: &str, sub: &str, width: f32) -> bool {
     let (r, resp) = ui.allocate_exact_size(vec2(width, 132.0), Sense::click());
-    let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
-    ui.painter().rect_filled(r, t.corner_small(), w::mix(t.surface, t.surface_hover, hover));
-    ui.painter().text(egui::pos2(r.center().x, r.top() + 42.0), egui::Align2::CENTER_CENTER, icon, w::font(34.0), t.text);
-    ui.painter().text(egui::pos2(r.center().x, r.top() + 84.0), egui::Align2::CENTER_CENTER, title, w::font_semibold(14.5), t.text);
-    let g = ui.painter().layout(sub.to_string(), w::font(12.0), t.text_dim, width - 20.0);
-    ui.painter().galley(egui::pos2(r.center().x - g.size().x / 2.0, r.top() + 98.0), g, t.text_dim);
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+    let hover = ui
+        .ctx()
+        .animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+    ui.painter().rect_filled(
+        r,
+        t.corner_small(),
+        w::mix(t.surface, t.surface_hover, hover),
+    );
+    ui.painter().text(
+        egui::pos2(r.center().x, r.top() + 42.0),
+        egui::Align2::CENTER_CENTER,
+        icon,
+        w::font(34.0),
+        t.text,
+    );
+    ui.painter().text(
+        egui::pos2(r.center().x, r.top() + 84.0),
+        egui::Align2::CENTER_CENTER,
+        title,
+        w::font_semibold(14.5),
+        t.text,
+    );
+    let g = ui
+        .painter()
+        .layout(sub.to_string(), w::font(12.0), t.text_dim, width - 20.0);
+    ui.painter().galley(
+        egui::pos2(r.center().x - g.size().x / 2.0, r.top() + 98.0),
+        g,
+        t.text_dim,
+    );
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
 }
 
 pub(super) fn web(url: &str) {
@@ -369,36 +467,89 @@ pub(super) fn web(url: &str) {
 }
 
 /// Like Steam's Account page.
-fn account(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, pages: &mut super::settings_account::AccountPages) {
+fn account(
+    ui: &mut Ui,
+    t: &Theme,
+    ctx: &mut Ctx,
+    pages: &mut super::settings_account::AccountPages,
+) {
     use super::settings_account::AccountView;
     w::page_title(ui, t, t!("Account"), None);
     let me = ctx.state.persona(ctx.state.steam_id);
-    let name = if ctx.state.persona_name.is_empty() { me.name.clone() } else { ctx.state.persona_name.clone() };
+    let name = if ctx.state.persona_name.is_empty() {
+        me.name.clone()
+    } else {
+        ctx.state.persona_name.clone()
+    };
     ui.horizontal(|ui| {
-        w::avatar(ui, t, &model::art::avatar_full(me.avatar_hash.as_deref()), 60.0, None);
+        w::avatar(
+            ui,
+            t,
+            &model::art::avatar_full(me.avatar_hash.as_deref()),
+            60.0,
+            None,
+        );
         ui.vertical(|ui| {
             ui.add_space(8.0);
             ui.label(w::text_semibold(&name, 16.0, t.accent_text()));
-            ui.label(w::text(i18n::tr_dyn(me.state.label()), 13.0, crate::shell::status_color(t, &me)));
+            ui.label(w::text(
+                i18n::tr_dyn(me.state.label()),
+                13.0,
+                crate::shell::status_color(t, &me),
+            ));
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if w::button(ui, t, None, t!("View profile"), w::Kind::Secondary, w::Size::Md).clicked() {
+            if w::button(
+                ui,
+                t,
+                None,
+                t!("View profile"),
+                w::Kind::Secondary,
+                w::Size::Md,
+            )
+            .clicked()
+            {
                 ctx.navigate("profile", None);
             }
         });
     });
     ui.add_space(14.0);
     let width = (ui.available_width() - 16.0) / 3.0;
-    let balance = ctx.state.wallet.map(|(b, c)| model::format_money(b, c)).unwrap_or_else(|| "—".into());
+    let balance = ctx
+        .state
+        .wallet
+        .map(|(b, c)| model::format_money(b, c))
+        .unwrap_or_else(|| "—".into());
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        if tile(ui, t, icons::COINS, t!("Add funds"), &t!("Current balance: {amount}", amount = balance), width) {
+        if tile(
+            ui,
+            t,
+            icons::COINS,
+            t!("Add funds"),
+            &t!("Current balance: {amount}", amount = balance),
+            width,
+        ) {
             web("https://store.steampowered.com/steamaccount/addfunds");
         }
-        if tile(ui, t, icons::EYE_SLASH, t!("Privacy settings"), t!("Profile, games, inventory and more"), width) {
+        if tile(
+            ui,
+            t,
+            icons::EYE_SLASH,
+            t!("Privacy settings"),
+            t!("Profile, games, inventory and more"),
+            width,
+        ) {
             ctx.navigate("profile", Some("edit/privacy".into()));
         }
-        if tile(ui, t, icons::NOTE, t!("Account details"), t!("Contact, Steam Guard, password, devices"), width) {
+        if tile(
+            ui,
+            t,
+            icons::NOTE,
+            t!("Account details"),
+            t!("Contact, Steam Guard, password, devices"),
+            width,
+        ) {
             pages.open(AccountView::Details);
         }
     });
@@ -407,18 +558,53 @@ fn account(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, pages: &mut super::settings_ac
     let mut url: Option<&'static str> = None;
     let mut to_community = false;
     boxed_group(ui, t, |ui| {
-        if info_row(ui, t, t!("Purchase history"), t!("Purchases, gifts, refunds, wallet and Market"), Some(t!("View"))) {
+        if info_row(
+            ui,
+            t,
+            t!("Purchase history"),
+            t!("Purchases, gifts, refunds, wallet and Market"),
+            Some(t!("View")),
+        ) {
             nav = Some(AccountView::Purchases);
         }
-        if info_row(ui, t, t!("Licenses and product key activations"), t!("Everything on your account and how you got it"), Some(t!("View"))) {
+        if info_row(
+            ui,
+            t,
+            t!("Licenses and product key activations"),
+            t!("Everything on your account and how you got it"),
+            Some(t!("View")),
+        ) {
             nav = Some(AccountView::Licenses);
         }
         let code = (ctx.state.steam_id & 0xFFFF_FFFF).to_string();
-        if info_row(ui, t, t!("Your friend code"), &code, Some(t!("Add friends"))) {
+        if info_row(
+            ui,
+            t,
+            t!("Your friend code"),
+            &code,
+            Some(t!("Add friends")),
+        ) {
             to_community = true;
         }
-        let email = ctx.state.email.as_ref().map(|(e, ok)| if *ok { e.clone() } else { format!("{e} ({})", t!("not verified")) }).unwrap_or_else(|| "—".into());
-        if info_row(ui, t, t!("Email address"), &email, Some(t!("Change email address"))) {
+        let email = ctx
+            .state
+            .email
+            .as_ref()
+            .map(|(e, ok)| {
+                if *ok {
+                    e.clone()
+                } else {
+                    format!("{e} ({})", t!("not verified"))
+                }
+            })
+            .unwrap_or_else(|| "—".into());
+        if info_row(
+            ui,
+            t,
+            t!("Email address"),
+            &email,
+            Some(t!("Change email address")),
+        ) {
             url = Some("https://help.steampowered.com/wizard/HelpChangeEmail");
         }
         let vac = match ctx.state.profiles.get(&ctx.state.steam_id) {
@@ -441,9 +627,25 @@ fn account(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, pages: &mut super::settings_ac
     }
     ui.add_space(8.0);
     ui.horizontal(|ui| {
-        ui.label(w::text(format!("{} · {} · {}", ctx.state.account, ctx.state.steam_id, ctx.state.country), 12.0, t.text_faint));
+        ui.label(w::text(
+            format!(
+                "{} · {} · {}",
+                ctx.state.account, ctx.state.steam_id, ctx.state.country
+            ),
+            12.0,
+            t.text_faint,
+        ));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if w::button(ui, t, Some(icons::SIGN_OUT), t!("Sign out"), w::Kind::Danger, w::Size::Sm).clicked() {
+            if w::button(
+                ui,
+                t,
+                Some(icons::SIGN_OUT),
+                t!("Sign out"),
+                w::Kind::Danger,
+                w::Size::Sm,
+            )
+            .clicked()
+            {
                 ctx.send(Command::LogOut);
             }
         });
@@ -459,10 +661,22 @@ fn friends_chat(ui: &mut Ui, t: &Theme, ctx: &mut Ctx) {
         if info_row(ui, t, t!("Your friend code"), &code, Some(t!("Copy"))) {
             copy_code = true;
         }
-        if info_row(ui, t, t!("Friends"), &ctx.state.friend_count().to_string(), Some(t!("Open friends list"))) {
+        if info_row(
+            ui,
+            t,
+            t!("Friends"),
+            &ctx.state.friend_count().to_string(),
+            Some(t!("Open friends list")),
+        ) {
             nav = Some(("community", None));
         }
-        if info_row(ui, t, t!("Who can see your status and send invites"), "", Some(t!("Privacy settings"))) {
+        if info_row(
+            ui,
+            t,
+            t!("Who can see your status and send invites"),
+            "",
+            Some(t!("Privacy settings")),
+        ) {
             nav = Some(("profile", Some("edit/privacy".into())));
         }
     });
@@ -475,8 +689,12 @@ fn friends_chat(ui: &mut Ui, t: &Theme, ctx: &mut Ctx) {
     }
 }
 
-
-fn security(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, pages: &mut super::settings_account::AccountPages) {
+fn security(
+    ui: &mut Ui,
+    t: &Theme,
+    ctx: &mut Ctx,
+    pages: &mut super::settings_account::AccountPages,
+) {
     w::page_title(ui, t, t!("Security"), None);
     pages.ask_security(ctx);
     let (guard, password) = match &ctx.state.account_security {
@@ -494,19 +712,46 @@ fn security(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, pages: &mut super::settings_a
                 _ => String::new(),
             },
         ),
-        _ => (t!("Protects your account with codes from the Steam Mobile app").to_string(), String::new()),
+        _ => (
+            t!("Protects your account with codes from the Steam Mobile app").to_string(),
+            String::new(),
+        ),
     };
     boxed_group(ui, t, |ui| {
-        if info_row(ui, t, t!("Steam Guard"), &guard, Some(t!("Manage Steam Guard"))) {
+        if info_row(
+            ui,
+            t,
+            t!("Steam Guard"),
+            &guard,
+            Some(t!("Manage Steam Guard")),
+        ) {
             web("https://store.steampowered.com/twofactor/manage");
         }
-        if info_row(ui, t, t!("Authorized devices"), t!("See and remove devices signed in to your account"), Some(t!("Manage devices"))) {
+        if info_row(
+            ui,
+            t,
+            t!("Authorized devices"),
+            t!("See and remove devices signed in to your account"),
+            Some(t!("Manage devices")),
+        ) {
             web("https://store.steampowered.com/account/authorizeddevices");
         }
-        if info_row(ui, t, t!("Password"), &password, Some(t!("Change password"))) {
+        if info_row(
+            ui,
+            t,
+            t!("Password"),
+            &password,
+            Some(t!("Change password")),
+        ) {
             web("https://help.steampowered.com/wizard/HelpChangePassword");
         }
-        if info_row(ui, t, t!("This PC"), t!("Saved sign-in for this account is stored on this PC"), Some(t!("Sign out"))) {
+        if info_row(
+            ui,
+            t,
+            t!("This PC"),
+            t!("Saved sign-in for this account is stored on this PC"),
+            Some(t!("Sign out")),
+        ) {
             ctx.send(Command::LogOut);
         }
     });
@@ -532,9 +777,27 @@ fn notifications(ui: &mut Ui, t: &Theme, flags: &SharedFlags) {
     w::page_title(ui, t, t!("Notifications"), None);
     let mut f = *flags.lock().unwrap();
     boxed_group(ui, t, |ui| {
-        switch(ui, t, t!("New chat messages"), t!("Show a pop-up when a friend messages you."), &mut f.toast_messages);
-        switch(ui, t, t!("Steam notifications"), t!("Show a pop-up for gifts, items, friend requests, sales and more."), &mut f.toast_notifications);
-        switch(ui, t, t!("Friend activity"), t!("Show a pop-up when a friend starts playing a game."), &mut f.toast_friend_activity);
+        switch(
+            ui,
+            t,
+            t!("New chat messages"),
+            t!("Show a pop-up when a friend messages you."),
+            &mut f.toast_messages,
+        );
+        switch(
+            ui,
+            t,
+            t!("Steam notifications"),
+            t!("Show a pop-up for gifts, items, friend requests, sales and more."),
+            &mut f.toast_notifications,
+        );
+        switch(
+            ui,
+            t,
+            t!("Friend activity"),
+            t!("Show a pop-up when a friend starts playing a game."),
+            &mut f.toast_friend_activity,
+        );
     });
     *flags.lock().unwrap() = f;
 }
@@ -558,10 +821,22 @@ fn library(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, flags: &SharedFlags) {
     let mut add_folder = false;
     let n = ctx.local.libraries.len();
     boxed_group(ui, t, |ui| {
-        if info_row(ui, t, t!("Add a non-Steam game"), "", Some(t!("Open library"))) {
+        if info_row(
+            ui,
+            t,
+            t!("Add a non-Steam game"),
+            "",
+            Some(t!("Open library")),
+        ) {
             open_library = true;
         }
-        if info_row(ui, t, t!("Library folders"), &t!("{n} folders", n = n), Some(t!("Add library folder…"))) {
+        if info_row(
+            ui,
+            t,
+            t!("Library folders"),
+            &t!("{n} folders", n = n),
+            Some(t!("Add library folder…")),
+        ) {
             add_folder = true;
         }
     });
@@ -606,7 +881,15 @@ fn downloads(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, flags: &SharedFlags) {
     w::page_title(ui, t, t!("Downloads"), None);
     let mut f = *flags.lock().unwrap();
     boxed_group(ui, t, |ui| {
-        switch(ui, t, t!("Automatic updates"), t!("Keep installed games up to date. Turn off to update only when you choose (or when you launch a game)."), &mut f.auto_updates);
+        switch(
+            ui,
+            t,
+            t!("Automatic updates"),
+            t!(
+                "Keep installed games up to date. Turn off to update only when you choose (or when you launch a game)."
+            ),
+            &mut f.auto_updates,
+        );
     });
     *flags.lock().unwrap() = f;
     // Region, bandwidth limit, schedule… (kept by the Downloads component).
@@ -624,7 +907,9 @@ fn steam_download_settings(ui: &mut Ui, t: &Theme) {
     ui.add_space(6.0);
     let locked = client::steam_settings_locked();
     let steam_switch = |ui: &mut Ui, s: S, title: &str, body: &str| {
-        let Some(was) = client::steam_setting(s) else { return };
+        let Some(was) = client::steam_setting(s) else {
+            return;
+        };
         let mut on = was;
         ui.add_enabled_ui(locked.is_none(), |ui| switch(ui, t, title, body, &mut on));
         if on != was {
@@ -640,7 +925,9 @@ fn steam_download_settings(ui: &mut Ui, t: &Theme) {
             ui,
             t,
             t!("Allow downloads during gameplay"),
-            t!("Let Steam update other games and download shaders while you play. Off uses less memory while a game runs. Aurora sets this in Steam before every game."),
+            t!(
+                "Let Steam update other games and download shaders while you play. Off uses less memory while a game runs. Aurora sets this in Steam before every game."
+            ),
             &mut dl,
         );
     });
@@ -656,7 +943,9 @@ fn steam_download_settings(ui: &mut Ui, t: &Theme) {
             ui,
             S::ShaderPreCaching,
             t!("Enable shader pre-caching"),
-            t!("Download shaders already compiled for your GPU and driver, so games stutter less the first time you play."),
+            t!(
+                "Download shaders already compiled for your GPU and driver, so games stutter less the first time you play."
+            ),
         );
         // Linux: Aurora compiles before launch instead, and turns Steam's
         // background processing off before every game while it does.
@@ -667,7 +956,9 @@ fn steam_download_settings(ui: &mut Ui, t: &Theme) {
                 ui,
                 t,
                 t!("Compile shaders before a game starts"),
-                t!("Like Steam’s “Processing Vulkan shaders”: shaders not compiled yet are compiled when you press Play (you can skip it). While this is on, Steam's own background processing of Vulkan shaders is turned off before every game, so it doesn't do the same work while you play."),
+                t!(
+                    "Like Steam’s “Processing Vulkan shaders”: shaders not compiled yet are compiled when you press Play (you can skip it). While this is on, Steam's own background processing of Vulkan shaders is turned off before every game, so it doesn't do the same work while you play."
+                ),
                 &mut on,
             );
             if on != client::shaders::precompile() {
@@ -675,11 +966,21 @@ fn steam_download_settings(ui: &mut Ui, t: &Theme) {
                 client::apply_steam_prefs();
             }
             if !on {
-                steam_switch(ui, S::ShaderBackgroundProcessing, t!("Allow background processing of Vulkan shaders"), t!("Steam compiles downloaded shaders while it's open and idle."));
+                steam_switch(
+                    ui,
+                    S::ShaderBackgroundProcessing,
+                    t!("Allow background processing of Vulkan shaders"),
+                    t!("Steam compiles downloaded shaders while it's open and idle."),
+                );
             }
         }
         #[cfg(windows)]
-        steam_switch(ui, S::ShaderBackgroundProcessing, t!("Allow background processing of Vulkan shaders"), t!("Steam compiles downloaded shaders while it's open and idle."));
+        steam_switch(
+            ui,
+            S::ShaderBackgroundProcessing,
+            t!("Allow background processing of Vulkan shaders"),
+            t!("Steam compiles downloaded shaders while it's open and idle."),
+        );
     });
     if let Some(why) = locked {
         ui.add(egui::Label::new(w::text(i18n::tr_dyn(why), 12.5, t.text_dim)).wrap());
@@ -687,10 +988,21 @@ fn steam_download_settings(ui: &mut Ui, t: &Theme) {
 }
 
 fn cloud(ui: &mut Ui, t: &Theme, flags: &SharedFlags) {
-    w::page_title(ui, t, t!("Cloud"), Some(t!("Steam Cloud keeps your game data the same on every PC.")));
+    w::page_title(
+        ui,
+        t,
+        t!("Cloud"),
+        Some(t!("Steam Cloud keeps your game data the same on every PC.")),
+    );
     let mut f = *flags.lock().unwrap();
     boxed_group(ui, t, |ui| {
-        switch(ui, t, t!("Enable Steam Cloud for games that support it"), t!("Each game can also be turned off in its Properties."), &mut f.cloud);
+        switch(
+            ui,
+            t,
+            t!("Enable Steam Cloud for games that support it"),
+            t!("Each game can also be turned off in its Properties."),
+            &mut f.cloud,
+        );
     });
     *flags.lock().unwrap() = f;
 }
@@ -704,23 +1016,61 @@ fn accessibility(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, flags: &SharedFlags) {
                     ui.label(w::text_medium(title, 14.0, t.text));
                     ui.label(w::text(body, 12.5, t.text_dim));
                 });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| control(ui));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    control(ui)
+                });
             });
         });
     };
     let mut f = *flags.lock().unwrap();
     boxed_group(ui, t, |ui| {
-        row(ui, t!("Interface size"), t!("Makes text and everything else bigger or smaller."), &mut |ui| zoom_slider(ui, t, ctx));
-        row(ui, t!("Scroll speed"), t!("How far the mouse wheel and touchpad scroll."), &mut |ui| {
-            ui.label(w::text_medium(format!("{:.2}×", f.scroll_speed), 13.0, t.text_dim));
-            w::slider_ex(ui, t, &mut f.scroll_speed, 0.5..=5.0, 150.0, Some(0.25), false);
-        });
-        row(ui, t!("Smooth scrolling"), t!("Glide each mouse wheel step over a few frames. Off: the page jumps the whole step at once."), &mut |ui| {
-            ui.add(toggle(&mut f.smooth_scroll));
-        });
-        row(ui, t!("Limit to 60 fps"), t!("Draw the window at most 60 times a second, even on faster monitors. Uses less CPU and GPU while scrolling or animating."), &mut |ui| {
-            ui.add(toggle(&mut f.cap_fps));
-        });
+        row(
+            ui,
+            t!("Interface size"),
+            t!("Makes text and everything else bigger or smaller."),
+            &mut |ui| zoom_slider(ui, t, ctx),
+        );
+        row(
+            ui,
+            t!("Scroll speed"),
+            t!("How far the mouse wheel and touchpad scroll."),
+            &mut |ui| {
+                ui.label(w::text_medium(
+                    format!("{:.2}×", f.scroll_speed),
+                    13.0,
+                    t.text_dim,
+                ));
+                w::slider_ex(
+                    ui,
+                    t,
+                    &mut f.scroll_speed,
+                    0.5..=5.0,
+                    150.0,
+                    Some(0.25),
+                    false,
+                );
+            },
+        );
+        row(
+            ui,
+            t!("Smooth scrolling"),
+            t!(
+                "Glide each mouse wheel step over a few frames. Off: the page jumps the whole step at once."
+            ),
+            &mut |ui| {
+                ui.add(toggle(&mut f.smooth_scroll));
+            },
+        );
+        row(
+            ui,
+            t!("Limit to 60 fps"),
+            t!(
+                "Draw the window at most 60 times a second, even on faster monitors. Uses less CPU and GPU while scrolling or animating."
+            ),
+            &mut |ui| {
+                ui.add(toggle(&mut f.cap_fps));
+            },
+        );
     });
     let mut stored = flags.lock().unwrap();
     stored.scroll_speed = f.scroll_speed;
@@ -735,7 +1085,11 @@ fn accessibility(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, flags: &SharedFlags) {
 fn zoom_slider(ui: &mut Ui, t: &Theme, ctx: &mut Ctx) {
     let id = egui::Id::unique("zoom-slider-draft");
     let mut zoom: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(ctx.zoom);
-    ui.label(w::text_medium(format!("{:.0}%", zoom * 100.0), 13.0, t.text_dim));
+    ui.label(w::text_medium(
+        format!("{:.0}%", zoom * 100.0),
+        13.0,
+        t.text_dim,
+    ));
     let r = w::slider_ex(ui, t, &mut zoom, 0.8..=1.6, 150.0, Some(0.05), false);
     if r.dragged() {
         ui.data_mut(|d| d.insert_temp(id, zoom));
@@ -761,15 +1115,19 @@ fn appearance(
         ui,
         t,
         t!("Appearance"),
-        Some(t!("Install and manage declarative theme packages (.zip / .aurora-theme).")),
+        Some(t!(
+            "Install and manage declarative theme packages (.zip / .aurora-theme)."
+        )),
     );
 
     let (themes_dir, mut hot_reload, last_error, active_id, script_error, missing_bundled) = {
         let st = themes_state.lock().unwrap();
         let script_err = st.manager.resolved.as_ref().and_then(|r| {
-            r.script_error
-                .clone()
-                .or_else(|| r.script.as_ref().and_then(|s| s.error().map(str::to_string)))
+            r.script_error.clone().or_else(|| {
+                r.script
+                    .as_ref()
+                    .and_then(|s| s.error().map(str::to_string))
+            })
         });
         (
             st.manager.themes_dir.clone(),
@@ -786,7 +1144,16 @@ fn appearance(
         ui.set_width(ui.available_width());
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-            if w::button(ui, t, Some(icons::PACKAGE), t!("Install Theme…"), w::Kind::Primary, w::Size::Md).clicked() {
+            if w::button(
+                ui,
+                t,
+                Some(icons::PACKAGE),
+                t!("Install Theme…"),
+                w::Kind::Primary,
+                w::Size::Md,
+            )
+            .clicked()
+            {
                 if let Some(zip_path) = rfd::FileDialog::new()
                     .add_filter(t!("Aurora Theme"), &["zip", "aurora-theme"])
                     .pick_file()
@@ -805,16 +1172,42 @@ fn appearance(
                     }
                 }
             }
-            if w::button(ui, t, Some(icons::FOLDER), t!("Open Themes Folder"), w::Kind::Secondary, w::Size::Md).clicked() {
+            if w::button(
+                ui,
+                t,
+                Some(icons::FOLDER),
+                t!("Open Themes Folder"),
+                w::Kind::Secondary,
+                w::Size::Md,
+            )
+            .clicked()
+            {
                 let _ = std::fs::create_dir_all(&themes_dir);
                 local::open_folder(&themes_dir);
             }
-            if w::button(ui, t, Some(icons::REFRESH), t!("Reload"), w::Kind::Ghost, w::Size::Md).clicked() {
+            if w::button(
+                ui,
+                t,
+                Some(icons::REFRESH),
+                t!("Reload"),
+                w::Kind::Ghost,
+                w::Size::Md,
+            )
+            .clicked()
+            {
                 ctx.act(Action::ReloadThemes);
                 ctx.toast(t!("Themes reloaded"));
             }
             if !missing_bundled.is_empty()
-                && w::button(ui, t, Some(icons::DOWNLOAD), t!("Restore Built-in Themes"), w::Kind::Ghost, w::Size::Md).clicked()
+                && w::button(
+                    ui,
+                    t,
+                    Some(icons::DOWNLOAD),
+                    t!("Restore Built-in Themes"),
+                    w::Kind::Ghost,
+                    w::Size::Md,
+                )
+                .clicked()
             {
                 let res = {
                     let mut st = themes_state.lock().unwrap();
@@ -870,13 +1263,31 @@ fn appearance(
                     ui.horizontal(|ui| {
                         ui.label(w::text_semibold(t!("Default (Aurora)"), 15.0, t.text));
                         if default_active {
-                            ui.label(w::text_semibold(format!("{} {}", icons::CHECK, t!("Active")), 12.0, t.play));
+                            ui.label(w::text_semibold(
+                                format!("{} {}", icons::CHECK, t!("Active")),
+                                12.0,
+                                t.play,
+                            ));
                         }
                     });
-                    ui.label(w::text(t!("Aurora's built-in default interface and layout."), 12.5, t.text_dim));
+                    ui.label(w::text(
+                        t!("Aurora's built-in default interface and layout."),
+                        12.5,
+                        t.text_dim,
+                    ));
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if !default_active && w::button(ui, t, Some(icons::CHECK), t!("Activate"), w::Kind::Secondary, w::Size::Sm).clicked() {
+                    if !default_active
+                        && w::button(
+                            ui,
+                            t,
+                            Some(icons::CHECK),
+                            t!("Activate"),
+                            w::Kind::Secondary,
+                            w::Size::Sm,
+                        )
+                        .clicked()
+                    {
                         ctx.act(Action::ActivateTheme(None));
                     }
                 });
@@ -928,7 +1339,11 @@ fn appearance(
                             ui.horizontal(|ui| {
                                 ui.label(w::text_semibold(&item.manifest.meta.name, 15.0, t.text));
                                 if !item.manifest.meta.version.is_empty() {
-                                    ui.label(w::text(format!("v{}", item.manifest.meta.version), 11.5, t.text_faint));
+                                    ui.label(w::text(
+                                        format!("v{}", item.manifest.meta.version),
+                                        11.5,
+                                        t.text_faint,
+                                    ));
                                 }
                                 if themes::is_bundled_theme(id) {
                                     ui.label(w::text(t!("built-in"), 11.5, t.text_faint));
@@ -937,39 +1352,96 @@ fn appearance(
                                     ui.label(w::text(t!("layout"), 11.5, t.text_faint));
                                 }
                                 if item.has_script {
-                                    ui.label(w::text(format!("{} rhai", icons::SPARKLE), 11.5, t.accent_text()));
+                                    ui.label(w::text(
+                                        format!("{} rhai", icons::SPARKLE),
+                                        11.5,
+                                        t.accent_text(),
+                                    ));
                                 }
                                 if is_active {
-                                    ui.label(w::text_semibold(format!("{} {}", icons::CHECK, t!("Active")), 12.0, t.play));
+                                    ui.label(w::text_semibold(
+                                        format!("{} {}", icons::CHECK, t!("Active")),
+                                        12.0,
+                                        t.play,
+                                    ));
                                 }
                             });
                             if !item.manifest.meta.author.is_empty() {
-                                ui.label(w::text(t!("by {author}", author = item.manifest.meta.author), 12.0, t.text_dim));
+                                ui.label(w::text(
+                                    t!("by {author}", author = item.manifest.meta.author),
+                                    12.0,
+                                    t.text_dim,
+                                ));
                             }
                             if !item.manifest.meta.description.is_empty() {
                                 ui.add_space(3.0);
-                                ui.add(egui::Label::new(w::text(&item.manifest.meta.description, 12.5, t.text_dim)).wrap());
+                                ui.add(
+                                    egui::Label::new(w::text(
+                                        &item.manifest.meta.description,
+                                        12.5,
+                                        t.text_dim,
+                                    ))
+                                    .wrap(),
+                                );
                             }
                         });
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             ui.spacing_mut().item_spacing.x = 6.0;
                             if confirm_uninstall.as_deref() == Some(id.as_str()) {
-                                if w::button(ui, t, Some(icons::TRASH), t!("Confirm"), w::Kind::Danger, w::Size::Sm).clicked() {
+                                if w::button(
+                                    ui,
+                                    t,
+                                    Some(icons::TRASH),
+                                    t!("Confirm"),
+                                    w::Kind::Danger,
+                                    w::Size::Sm,
+                                )
+                                .clicked()
+                                {
                                     uninstall_id = Some(id.clone());
                                     *confirm_uninstall = None;
                                 }
-                                if w::button(ui, t, None, t!("Cancel"), w::Kind::Ghost, w::Size::Sm).clicked() {
+                                if w::button(ui, t, None, t!("Cancel"), w::Kind::Ghost, w::Size::Sm)
+                                    .clicked()
+                                {
                                     *confirm_uninstall = None;
                                 }
                             } else {
-                                if w::button(ui, t, Some(icons::TRASH), t!("Uninstall"), w::Kind::Ghost, w::Size::Sm).clicked() {
+                                if w::button(
+                                    ui,
+                                    t,
+                                    Some(icons::TRASH),
+                                    t!("Uninstall"),
+                                    w::Kind::Ghost,
+                                    w::Size::Sm,
+                                )
+                                .clicked()
+                                {
                                     *confirm_uninstall = Some(id.clone());
                                 }
                                 if is_active {
-                                    if w::button(ui, t, None, t!("Deactivate"), w::Kind::Secondary, w::Size::Sm).clicked() {
+                                    if w::button(
+                                        ui,
+                                        t,
+                                        None,
+                                        t!("Deactivate"),
+                                        w::Kind::Secondary,
+                                        w::Size::Sm,
+                                    )
+                                    .clicked()
+                                    {
                                         ctx.act(Action::ActivateTheme(None));
                                     }
-                                } else if w::button(ui, t, Some(icons::CHECK), t!("Activate"), w::Kind::Primary, w::Size::Sm).clicked() {
+                                } else if w::button(
+                                    ui,
+                                    t,
+                                    Some(icons::CHECK),
+                                    t!("Activate"),
+                                    w::Kind::Primary,
+                                    w::Size::Sm,
+                                )
+                                .clicked()
+                                {
                                     ctx.act(Action::ActivateTheme(Some(id.clone())));
                                 }
                             }
@@ -1008,8 +1480,17 @@ fn appearance(
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
-                    ui.label(w::text_semibold(format!("{}  {}", icons::WARNING, t!("Broken Themes")), 14.0, t.away));
-                    w::pill(ui, &broken.len().to_string(), t.away, t.away.gamma_multiply(0.15));
+                    ui.label(w::text_semibold(
+                        format!("{}  {}", icons::WARNING, t!("Broken Themes")),
+                        14.0,
+                        t.away,
+                    ));
+                    w::pill(
+                        ui,
+                        &broken.len().to_string(),
+                        t.away,
+                        t.away.gamma_multiply(0.15),
+                    );
                 });
                 ui.add_space(6.0);
                 for (path, err) in &broken {
@@ -1030,7 +1511,11 @@ fn appearance(
                 let id = m.meta.id.clone();
                 let name = m.meta.name.clone();
                 let values = st.manager.load_option_values(&id);
-                let opts: Vec<(String, themes::ThemeOption)> = m.options.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+                let opts: Vec<(String, themes::ThemeOption)> = m
+                    .options
+                    .iter()
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect();
                 Some((id, name, values, opts))
             }
         })
@@ -1039,9 +1524,22 @@ fn appearance(
     if let Some((theme_id, theme_name, values, options)) = active_options {
         ui.add_space(16.0);
         ui.horizontal(|ui| {
-            ui.label(w::text_semibold(t!("{theme} Options", theme = theme_name), 15.0, t.text));
+            ui.label(w::text_semibold(
+                t!("{theme} Options", theme = theme_name),
+                15.0,
+                t.text,
+            ));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if w::button(ui, t, Some(icons::REFRESH), t!("Reset Options"), w::Kind::Ghost, w::Size::Sm).clicked() {
+                if w::button(
+                    ui,
+                    t,
+                    Some(icons::REFRESH),
+                    t!("Reset Options"),
+                    w::Kind::Ghost,
+                    w::Size::Sm,
+                )
+                .clicked()
+                {
                     let res = {
                         let mut st = themes_state.lock().unwrap();
                         let r = st.manager.reset_options(&theme_id);
@@ -1066,8 +1564,13 @@ fn appearance(
                 if idx > 0 {
                     if t.widget_style == ui::WidgetStyle::Adwaita {
                         ui.add_space(6.0);
-                        let (sep, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
-                        ui.painter().hline(sep.x_range(), sep.center().y, egui::Stroke::new(1.0, t.border));
+                        let (sep, _) =
+                            ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+                        ui.painter().hline(
+                            sep.x_range(),
+                            sep.center().y,
+                            egui::Stroke::new(1.0, t.border),
+                        );
                         ui.add_space(6.0);
                     } else {
                         ui.add_space(10.0);
@@ -1077,13 +1580,27 @@ fn appearance(
                 if opt.kind == OptionKind::Select && opt.choices.len() > 4 {
                     ui.label(w::text_medium(i18n::tr_dyn(&opt.label), 14.0, t.text));
                     if !opt.description.is_empty() {
-                        ui.add(egui::Label::new(w::text(i18n::tr_dyn(&opt.description), 12.0, t.text_dim)).wrap());
+                        ui.add(
+                            egui::Label::new(w::text(
+                                i18n::tr_dyn(&opt.description),
+                                12.0,
+                                t.text_dim,
+                            ))
+                            .wrap(),
+                        );
                     }
                     ui.add_space(6.0);
                     let selected = current.as_str().unwrap_or("");
                     ui.horizontal_wrapped(|ui| {
                         for choice in &opt.choices {
-                            if w::chip(ui, t, &i18n::tr_dyn(&choice.label), choice.value == selected).clicked() {
+                            if w::chip(
+                                ui,
+                                t,
+                                &i18n::tr_dyn(&choice.label),
+                                choice.value == selected,
+                            )
+                            .clicked()
+                            {
                                 ctx.act(Action::SetThemeOption {
                                     theme_id: theme_id.clone(),
                                     key: key.clone(),
@@ -1098,7 +1615,14 @@ fn appearance(
                     ui.vertical(|ui| {
                         ui.label(w::text_medium(i18n::tr_dyn(&opt.label), 14.0, t.text));
                         if !opt.description.is_empty() {
-                            ui.add(egui::Label::new(w::text(i18n::tr_dyn(&opt.description), 12.0, t.text_dim)).wrap());
+                            ui.add(
+                                egui::Label::new(w::text(
+                                    i18n::tr_dyn(&opt.description),
+                                    12.0,
+                                    t.text_dim,
+                                ))
+                                .wrap(),
+                            );
                         }
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| match opt.kind {
@@ -1116,7 +1640,14 @@ fn appearance(
                             let selected = current.as_str().unwrap_or("");
                             ui.horizontal_wrapped(|ui| {
                                 for choice in opt.choices.iter().rev() {
-                                    if w::chip(ui, t, &i18n::tr_dyn(&choice.label), choice.value == selected).clicked() {
+                                    if w::chip(
+                                        ui,
+                                        t,
+                                        &i18n::tr_dyn(&choice.label),
+                                        choice.value == selected,
+                                    )
+                                    .clicked()
+                                    {
                                         ctx.act(Action::SetThemeOption {
                                             theme_id: theme_id.clone(),
                                             key: key.clone(),
@@ -1175,7 +1706,9 @@ fn appearance(
                                 format!("{}", val.round())
                             };
                             ui.label(w::text_medium(label, 13.0, t.text_dim));
-                            if w::slider_ex(ui, t, &mut val, min..=max, 140.0, step, false).changed() {
+                            if w::slider_ex(ui, t, &mut val, min..=max, 140.0, step, false)
+                                .changed()
+                            {
                                 ctx.act(Action::SetThemeOption {
                                     theme_id: theme_id.clone(),
                                     key: key.clone(),
@@ -1208,7 +1741,13 @@ fn theme_warning_banner(ui: &mut Ui, t: &Theme, title: &str, body: &str) {
         });
 }
 
-fn interface(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, flags: &SharedFlags, handler: &mut Option<bool>) {
+fn interface(
+    ui: &mut Ui,
+    t: &Theme,
+    ctx: &mut Ctx,
+    flags: &SharedFlags,
+    handler: &mut Option<bool>,
+) {
     w::page_title(ui, t, t!("Interface"), None);
     let mut f = *flags.lock().unwrap();
     w::card(t).show(ui, |ui| {
@@ -1225,8 +1764,18 @@ fn interface(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, flags: &SharedFlags, handler
             });
             ui.add_space(8.0);
         };
-        row(ui, t!("Close to tray"), t!("Keep Aurora running in the system tray when you close the window."), &mut f.close_to_tray);
-        row(ui, t!("Ask which account to use"), t!("Show the account picker at startup instead of signing in automatically."), &mut f.ask_account);
+        row(
+            ui,
+            t!("Close to tray"),
+            t!("Keep Aurora running in the system tray when you close the window."),
+            &mut f.close_to_tray,
+        );
+        row(
+            ui,
+            t!("Ask which account to use"),
+            t!("Show the account picker at startup instead of signing in automatically."),
+            &mut f.ask_account,
+        );
     });
     *flags.lock().unwrap() = f;
     ui.add_space(12.0);
@@ -1322,7 +1871,12 @@ fn add_library_folder(ctx: &mut Ctx) {
     }
 }
 
-fn folders(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, restore: &mut Option<super::storage_ui::StorageDialog>) {
+fn folders(
+    ui: &mut Ui,
+    t: &Theme,
+    ctx: &mut Ctx,
+    restore: &mut Option<super::storage_ui::StorageDialog>,
+) {
     // Saved pictures (store and library art), like Steam's web browser cache.
     w::card(t).show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -1347,20 +1901,48 @@ fn folders(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, restore: &mut Option<super::st
         });
     });
     ui.add_space(14.0);
-    w::page_title(ui, t, t!("Library folders"), Some(t!("Folders where games are installed: your Steam setup's, and any you add here.")));
+    w::page_title(
+        ui,
+        t,
+        t!("Library folders"),
+        Some(t!(
+            "Folders where games are installed: your Steam setup's, and any you add here."
+        )),
+    );
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-        if w::button(ui, t, Some(icons::FOLDER), t!("Add library folder…"), w::Kind::Secondary, w::Size::Sm).clicked() {
+        if w::button(
+            ui,
+            t,
+            Some(icons::FOLDER),
+            t!("Add library folder…"),
+            w::Kind::Secondary,
+            w::Size::Sm,
+        )
+        .clicked()
+        {
             add_library_folder(ctx);
         }
-        if w::button(ui, t, Some(icons::RESTORE), t!("Restore game backup…"), w::Kind::Secondary, w::Size::Sm).clicked() {
-            *restore = Some(super::storage_ui::StorageDialog::Restore(super::storage_ui::RestoreDialog::new(ctx)));
+        if w::button(
+            ui,
+            t,
+            Some(icons::RESTORE),
+            t!("Restore game backup…"),
+            w::Kind::Secondary,
+            w::Size::Sm,
+        )
+        .clicked()
+        {
+            *restore = Some(super::storage_ui::StorageDialog::Restore(
+                super::storage_ui::RestoreDialog::new(ctx),
+            ));
         }
     });
     if let Some(r) = &ctx.state.restoring {
         ui.add_space(8.0);
         super::storage_ui::restore_progress_card(ui, t, ctx, r);
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(100));
     }
     if let Some(mut dlg) = restore.take()
         && dlg.show(ui, t, ctx, "settings")
@@ -1369,10 +1951,21 @@ fn folders(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, restore: &mut Option<super::st
     }
     ui.add_space(8.0);
     if ctx.local.libraries.is_empty() {
-        w::empty(ui, t, icons::DRIVES, t!("No library folders found"), t!("Add a folder to install games into."));
+        w::empty(
+            ui,
+            t,
+            icons::DRIVES,
+            t!("No library folders found"),
+            t!("Add a folder to install games into."),
+        );
     }
     for lib in &ctx.local.libraries {
-        let games: Vec<_> = ctx.local.games.iter().filter(|g| &g.library == lib).collect();
+        let games: Vec<_> = ctx
+            .local
+            .games
+            .iter()
+            .filter(|g| &g.library == lib)
+            .collect();
         let size: u64 = games.iter().map(|g| g.size_on_disk).sum();
         w::card(t).show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -1380,10 +1973,27 @@ fn folders(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, restore: &mut Option<super::st
                 ui.label(w::text(icons::DRIVES, 24.0, t.accent));
                 ui.vertical(|ui| {
                     ui.label(w::text_semibold(lib.display().to_string(), 14.5, t.text));
-                    ui.label(w::text(t!("{n} games · {size}", n = games.len(), size = ui::bytes(size)), 13.0, t.text_dim));
+                    ui.label(w::text(
+                        t!(
+                            "{n} games · {size}",
+                            n = games.len(),
+                            size = ui::bytes(size)
+                        ),
+                        13.0,
+                        t.text_dim,
+                    ));
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if w::button(ui, t, Some(icons::FOLDER), t!("Open"), w::Kind::Secondary, w::Size::Sm).clicked() {
+                    if w::button(
+                        ui,
+                        t,
+                        Some(icons::FOLDER),
+                        t!("Open"),
+                        w::Kind::Secondary,
+                        w::Size::Sm,
+                    )
+                    .clicked()
+                    {
                         local::open_folder(lib);
                     }
                 });
@@ -1435,14 +2045,24 @@ pub fn toggle(on: &mut bool) -> impl egui::Widget + '_ {
         let accent = v.text_cursor.stroke.color;
         let off = w::mix(
             v.panel_fill,
-            if v.dark_mode { egui::Color32::WHITE } else { egui::Color32::BLACK },
+            if v.dark_mode {
+                egui::Color32::WHITE
+            } else {
+                egui::Color32::BLACK
+            },
             if v.dark_mode { 0.18 } else { 0.22 },
         );
         let fill = w::mix(off, accent, k);
-        let fill = if ui.is_enabled() { fill } else { fill.gamma_multiply(0.5) };
-        ui.painter().rect_filled(rect, egui::CornerRadius::same(13), fill);
+        let fill = if ui.is_enabled() {
+            fill
+        } else {
+            fill.gamma_multiply(0.5)
+        };
+        ui.painter()
+            .rect_filled(rect, egui::CornerRadius::same(13), fill);
         let x = egui::lerp(rect.left() + 13.0..=rect.right() - 13.0, k);
-        ui.painter().circle_filled(egui::pos2(x, rect.center().y), 10.0, egui::Color32::WHITE);
+        ui.painter()
+            .circle_filled(egui::pos2(x, rect.center().y), 10.0, egui::Color32::WHITE);
         if !v.dark_mode {
             ui.painter().circle_stroke(
                 egui::pos2(x, rect.center().y),
@@ -1466,7 +2086,10 @@ mod tests {
         let mut c = true;
         let mut out = ctx.run_ui(
             egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(480.0, 320.0))),
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    vec2(480.0, 320.0),
+                )),
                 ..Default::default()
             },
             |ui| {

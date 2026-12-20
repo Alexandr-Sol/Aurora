@@ -576,7 +576,10 @@ fn focus_command(addr: &str, syntax: DispatchSyntax) -> Result<String, String> {
     Ok(match syntax {
         DispatchSyntax::Legacy => format!("dispatch focuswindow {address}"),
         DispatchSyntax::Lua => {
-            format!("dispatch hl.dsp.focus({{ window = {} }})", lua_string(&address))
+            format!(
+                "dispatch hl.dsp.focus({{ window = {} }})",
+                lua_string(&address)
+            )
         }
     })
 }

@@ -17,13 +17,21 @@ pub enum TaskbarState {
     None,
     Indeterminate,
     /// Quantized progress (`completed` in `0..=total`, `total == SCALE`).
-    Normal { completed: u64, total: u64 },
+    Normal {
+        completed: u64,
+        total: u64,
+    },
     /// Quantized paused progress (`completed` in `0..=total`, `total == SCALE`).
-    Paused { completed: u64, total: u64 },
+    Paused {
+        completed: u64,
+        total: u64,
+    },
 }
 
 /// Map the current set of downloads to the desired taskbar progress state.
-pub fn state_for_downloads<'a>(downloads: impl IntoIterator<Item = &'a DownloadStatus>) -> TaskbarState {
+pub fn state_for_downloads<'a>(
+    downloads: impl IntoIterator<Item = &'a DownloadStatus>,
+) -> TaskbarState {
     let mut active: Option<&DownloadStatus> = None;
     for d in downloads {
         if matches!(d.phase, DownloadPhase::Done | DownloadPhase::Failed) {
@@ -41,11 +49,21 @@ pub fn state_for_downloads<'a>(downloads: impl IntoIterator<Item = &'a DownloadS
     };
     let (done, total) = d.shown();
     if d.paused {
-        let completed = if total > 0 { ((done.min(total) as u128 * SCALE as u128) / total as u128) as u64 } else { 0 };
-        TaskbarState::Paused { completed, total: SCALE }
+        let completed = if total > 0 {
+            ((done.min(total) as u128 * SCALE as u128) / total as u128) as u64
+        } else {
+            0
+        };
+        TaskbarState::Paused {
+            completed,
+            total: SCALE,
+        }
     } else if total > 0 {
         let completed = ((done.min(total) as u128 * SCALE as u128) / total as u128) as u64;
-        TaskbarState::Normal { completed, total: SCALE }
+        TaskbarState::Normal {
+            completed,
+            total: SCALE,
+        }
     } else {
         TaskbarState::Indeterminate
     }
@@ -59,8 +77,13 @@ mod imp {
     use std::collections::HashMap;
     use std::ffi::c_void;
     use windows::Win32::Foundation::HWND;
-    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize};
-    use windows::Win32::UI::Shell::{ITaskbarList3, TBPF_INDETERMINATE, TBPF_NOPROGRESS, TBPF_NORMAL, TBPF_PAUSED, TaskbarList};
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+        CoUninitialize,
+    };
+    use windows::Win32::UI::Shell::{
+        ITaskbarList3, TBPF_INDETERMINATE, TBPF_NOPROGRESS, TBPF_NORMAL, TBPF_PAUSED, TaskbarList,
+    };
     use windows::core::IUnknown;
 
     pub struct Taskbar {
@@ -72,26 +95,34 @@ mod imp {
 
     impl Taskbar {
         pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
-            let hwnd = cc
-                .window_handle()
-                .ok()
-                .and_then(|h| match h.as_raw() {
-                    RawWindowHandle::Win32(w) => Some(HWND(w.hwnd.get() as *mut c_void)),
-                    _ => None,
-                });
+            let hwnd = cc.window_handle().ok().and_then(|h| match h.as_raw() {
+                RawWindowHandle::Win32(w) => Some(HWND(w.hwnd.get() as *mut c_void)),
+                _ => None,
+            });
             let Some(hwnd) = hwnd else {
-                return Self { hwnd: HWND(std::ptr::null_mut()), bar: None, com_inited: false, last: TaskbarState::None };
+                return Self {
+                    hwnd: HWND(std::ptr::null_mut()),
+                    bar: None,
+                    com_inited: false,
+                    last: TaskbarState::None,
+                };
             };
             // SAFETY: COM initialization and ITaskbarList3 creation on the UI thread.
             let com_inited = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
-            let bar: Option<ITaskbarList3> = unsafe { CoCreateInstance(&TaskbarList, None::<&IUnknown>, CLSCTX_INPROC_SERVER) }
-                .and_then(|b: ITaskbarList3| {
-                    unsafe { b.HrInit() }?;
-                    Ok(b)
-                })
-                .map_err(|e| tracing::debug!("Windows taskbar progress unavailable: {e}"))
-                .ok();
-            Self { hwnd, bar, com_inited, last: TaskbarState::None }
+            let bar: Option<ITaskbarList3> =
+                unsafe { CoCreateInstance(&TaskbarList, None::<&IUnknown>, CLSCTX_INPROC_SERVER) }
+                    .and_then(|b: ITaskbarList3| {
+                        unsafe { b.HrInit() }?;
+                        Ok(b)
+                    })
+                    .map_err(|e| tracing::debug!("Windows taskbar progress unavailable: {e}"))
+                    .ok();
+            Self {
+                hwnd,
+                bar,
+                com_inited,
+                last: TaskbarState::None,
+            }
         }
 
         pub fn update(&mut self, downloads: &HashMap<AppId, DownloadStatus>) {
@@ -167,10 +198,19 @@ pub fn unity_properties(state: TaskbarState) -> UnityProgress {
         }
     };
     match state {
-        TaskbarState::None => UnityProgress { progress: 0.0, progress_visible: false },
-        TaskbarState::Indeterminate => UnityProgress { progress: 0.0, progress_visible: true },
+        TaskbarState::None => UnityProgress {
+            progress: 0.0,
+            progress_visible: false,
+        },
+        TaskbarState::Indeterminate => UnityProgress {
+            progress: 0.0,
+            progress_visible: true,
+        },
         TaskbarState::Normal { completed, total } | TaskbarState::Paused { completed, total } => {
-            UnityProgress { progress: fraction(completed, total), progress_visible: true }
+            UnityProgress {
+                progress: fraction(completed, total),
+                progress_visible: true,
+            }
         }
     }
 }
@@ -188,7 +228,9 @@ mod imp {
     use tokio::sync::{oneshot, watch};
     use zbus::zvariant::Value;
 
-    pub(super) fn signal_body(p: UnityProgress) -> (&'static str, HashMap<&'static str, Value<'static>>) {
+    pub(super) fn signal_body(
+        p: UnityProgress,
+    ) -> (&'static str, HashMap<&'static str, Value<'static>>) {
         let mut props = HashMap::with_capacity(2);
         props.insert("progress", Value::F64(p.progress));
         props.insert("progress-visible", Value::Bool(p.progress_visible));
@@ -197,7 +239,14 @@ mod imp {
 
     async fn emit(conn: &zbus::Connection, state: TaskbarState) -> zbus::Result<()> {
         let body = signal_body(unity_properties(state));
-        conn.emit_signal(None::<&str>, LAUNCHER_ENTRY_PATH, LAUNCHER_ENTRY_IFACE, LAUNCHER_ENTRY_SIGNAL, &body).await
+        conn.emit_signal(
+            None::<&str>,
+            LAUNCHER_ENTRY_PATH,
+            LAUNCHER_ENTRY_IFACE,
+            LAUNCHER_ENTRY_SIGNAL,
+            &body,
+        )
+        .await
     }
 
     pub struct Taskbar {
@@ -261,8 +310,15 @@ mod imp {
         }
     }
 
-    fn run_worker(mut rx: watch::Receiver<TaskbarState>, shutdown: oneshot::Receiver<()>, address: Option<String>) {
-        let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
+    fn run_worker(
+        mut rx: watch::Receiver<TaskbarState>,
+        shutdown: oneshot::Receiver<()>,
+        address: Option<String>,
+    ) {
+        let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        else {
             return;
         };
         rt.block_on(async move {
@@ -297,7 +353,11 @@ mod imp {
                 }
             }
             if emitted != TaskbarState::None {
-                let _ = tokio::time::timeout(Duration::from_millis(250), emit(&conn, TaskbarState::None)).await;
+                let _ = tokio::time::timeout(
+                    Duration::from_millis(250),
+                    emit(&conn, TaskbarState::None),
+                )
+                .await;
             }
         });
     }
@@ -327,7 +387,13 @@ mod tests {
     use model::AppId;
     use std::collections::HashMap;
 
-    fn status(app_id: AppId, phase: DownloadPhase, downloaded: u64, total: u64, paused: bool) -> DownloadStatus {
+    fn status(
+        app_id: AppId,
+        phase: DownloadPhase,
+        downloaded: u64,
+        total: u64,
+        paused: bool,
+    ) -> DownloadStatus {
         DownloadStatus {
             app_id,
             phase,
@@ -359,48 +425,99 @@ mod tests {
         assert_eq!(state_for_downloads([&prep]), TaskbarState::Indeterminate);
 
         let dl = status(10, DownloadPhase::Downloading, 250, 1000, false);
-        assert_eq!(state_for_downloads([&dl]), TaskbarState::Normal { completed: 250, total: SCALE });
+        assert_eq!(
+            state_for_downloads([&dl]),
+            TaskbarState::Normal {
+                completed: 250,
+                total: SCALE
+            }
+        );
 
         let paused = status(10, DownloadPhase::Downloading, 500, 1000, true);
-        assert_eq!(state_for_downloads([&paused]), TaskbarState::Paused { completed: 500, total: SCALE });
+        assert_eq!(
+            state_for_downloads([&paused]),
+            TaskbarState::Paused {
+                completed: 500,
+                total: SCALE
+            }
+        );
 
         // Active unpaused download takes precedence over a paused one.
-        assert_eq!(state_for_downloads([&paused, &dl]), TaskbarState::Normal { completed: 250, total: SCALE });
+        assert_eq!(
+            state_for_downloads([&paused, &dl]),
+            TaskbarState::Normal {
+                completed: 250,
+                total: SCALE
+            }
+        );
     }
 
     #[test]
     fn unity_properties_maps_all_states() {
         assert_eq!(
             unity_properties(TaskbarState::None),
-            UnityProgress { progress: 0.0, progress_visible: false }
+            UnityProgress {
+                progress: 0.0,
+                progress_visible: false
+            }
         );
         assert_eq!(
             unity_properties(TaskbarState::Indeterminate),
-            UnityProgress { progress: 0.0, progress_visible: true }
+            UnityProgress {
+                progress: 0.0,
+                progress_visible: true
+            }
         );
         assert_eq!(
-            unity_properties(TaskbarState::Normal { completed: 250, total: 1000 }),
-            UnityProgress { progress: 0.25, progress_visible: true }
+            unity_properties(TaskbarState::Normal {
+                completed: 250,
+                total: 1000
+            }),
+            UnityProgress {
+                progress: 0.25,
+                progress_visible: true
+            }
         );
         assert_eq!(
-            unity_properties(TaskbarState::Paused { completed: 500, total: 1000 }),
-            UnityProgress { progress: 0.5, progress_visible: true }
+            unity_properties(TaskbarState::Paused {
+                completed: 500,
+                total: 1000
+            }),
+            UnityProgress {
+                progress: 0.5,
+                progress_visible: true
+            }
         );
         // Zero total or completed > total clamps safely to 0.0..=1.0.
         assert_eq!(
-            unity_properties(TaskbarState::Normal { completed: 10, total: 0 }),
-            UnityProgress { progress: 0.0, progress_visible: true }
+            unity_properties(TaskbarState::Normal {
+                completed: 10,
+                total: 0
+            }),
+            UnityProgress {
+                progress: 0.0,
+                progress_visible: true
+            }
         );
         assert_eq!(
-            unity_properties(TaskbarState::Normal { completed: 1500, total: 1000 }),
-            UnityProgress { progress: 1.0, progress_visible: true }
+            unity_properties(TaskbarState::Normal {
+                completed: 1500,
+                total: 1000
+            }),
+            UnityProgress {
+                progress: 1.0,
+                progress_visible: true
+            }
         );
     }
 
     #[cfg(target_os = "linux")]
     #[test]
     fn linux_dbus_signal_payload_matches_unity_spec() {
-        let body = imp::signal_body(unity_properties(TaskbarState::Normal { completed: 400, total: 1000 }));
+        let body = imp::signal_body(unity_properties(TaskbarState::Normal {
+            completed: 400,
+            total: 1000,
+        }));
         let msg = zbus::message::Message::signal(
             LAUNCHER_ENTRY_PATH,
             LAUNCHER_ENTRY_IFACE,
@@ -411,11 +528,18 @@ mod tests {
         .unwrap();
 
         let header = msg.header();
-        assert_eq!(header.path().unwrap().as_str(), "/com/canonical/unity/launcherentry/aurora");
-        assert_eq!(header.interface().unwrap().as_str(), "com.canonical.Unity.LauncherEntry");
+        assert_eq!(
+            header.path().unwrap().as_str(),
+            "/com/canonical/unity/launcherentry/aurora"
+        );
+        assert_eq!(
+            header.interface().unwrap().as_str(),
+            "com.canonical.Unity.LauncherEntry"
+        );
         assert_eq!(header.member().unwrap().as_str(), "Update");
 
-        let (uri, props): (String, HashMap<String, zbus::zvariant::OwnedValue>) = msg.body().deserialize().unwrap();
+        let (uri, props): (String, HashMap<String, zbus::zvariant::OwnedValue>) =
+            msg.body().deserialize().unwrap();
         assert_eq!(uri, "application://aurora.desktop");
         assert_eq!(f64::try_from(props["progress"].clone()).unwrap(), 0.4);
         assert!(bool::try_from(props["progress-visible"].clone()).unwrap());
@@ -424,9 +548,14 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn linux_taskbar_noops_gracefully_without_dbus() {
-        let mut bar = imp::Taskbar::start_with_address(Some("unix:path=/nonexistent/aurora-no-dbus.sock".into()));
+        let mut bar = imp::Taskbar::start_with_address(Some(
+            "unix:path=/nonexistent/aurora-no-dbus.sock".into(),
+        ));
         let mut downloads = HashMap::new();
-        downloads.insert(440, status(440, DownloadPhase::Downloading, 300, 1000, false));
+        downloads.insert(
+            440,
+            status(440, DownloadPhase::Downloading, 300, 1000, false),
+        );
         bar.update(&downloads);
         downloads.insert(440, status(440, DownloadPhase::Done, 1000, 1000, false));
         bar.update(&downloads);

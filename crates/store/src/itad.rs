@@ -28,7 +28,12 @@ pub struct PriceHistory {
     pub url: Option<String>,
 }
 
-pub async fn history(http: &reqwest::Client, key: &str, app: AppId, country: &str) -> Result<PriceHistory> {
+pub async fn history(
+    http: &reqwest::Client,
+    key: &str,
+    app: AppId,
+    country: &str,
+) -> Result<PriceHistory> {
     let lookup: Lookup = http
         .get(format!("{API}/games/lookup/v1"))
         .query(&[("key", key), ("appid", &app.to_string())])
@@ -37,12 +42,21 @@ pub async fn history(http: &reqwest::Client, key: &str, app: AppId, country: &st
         .error_for_status()?
         .json()
         .await?;
-    let game = lookup.game.filter(|_| lookup.found).ok_or(Error::NotFound(app))?;
+    let game = lookup
+        .game
+        .filter(|_| lookup.found)
+        .ok_or(Error::NotFound(app))?;
     let since = "2015-01-01T00:00:00Z";
     let country = country.to_uppercase();
     let raw: Vec<RawLog> = http
         .get(format!("{API}/games/history/v2"))
-        .query(&[("key", key), ("id", &game.id), ("country", &country), ("shops", &STEAM_SHOP.to_string()), ("since", since)])
+        .query(&[
+            ("key", key),
+            ("id", &game.id),
+            ("country", &country),
+            ("shops", &STEAM_SHOP.to_string()),
+            ("since", since),
+        ])
         .send()
         .await?
         .error_for_status()?
@@ -50,7 +64,11 @@ pub async fn history(http: &reqwest::Client, key: &str, app: AppId, country: &st
         .await?;
     let lows: Vec<RawLow> = http
         .post(format!("{API}/games/storelow/v2"))
-        .query(&[("key", key), ("country", &country), ("shops", &STEAM_SHOP.to_string())])
+        .query(&[
+            ("key", key),
+            ("country", &country),
+            ("shops", &STEAM_SHOP.to_string()),
+        ])
         .json(&[&game.id])
         .send()
         .await?
@@ -63,12 +81,26 @@ pub async fn history(http: &reqwest::Client, key: &str, app: AppId, country: &st
         .filter_map(|r| {
             let deal = r.deal?;
             currency = deal.price.currency.clone();
-            Some(PricePoint { time: parse_time(&r.timestamp)?, price: deal.price.amount, regular: deal.regular.amount, cut: deal.cut })
+            Some(PricePoint {
+                time: parse_time(&r.timestamp)?,
+                price: deal.price.amount,
+                regular: deal.regular.amount,
+                cut: deal.cut,
+            })
         })
         .collect();
     points.sort_by_key(|p| p.time);
-    let low = lows.into_iter().flat_map(|l| l.lows).find(|l| l.shop.id == STEAM_SHOP).map(|l| (l.price.amount, parse_time(&l.timestamp).unwrap_or(0)));
-    Ok(PriceHistory { points, currency, low, url: game.urls.map(|u| u.game) })
+    let low = lows
+        .into_iter()
+        .flat_map(|l| l.lows)
+        .find(|l| l.shop.id == STEAM_SHOP)
+        .map(|l| (l.price.amount, parse_time(&l.timestamp).unwrap_or(0)));
+    Ok(PriceHistory {
+        points,
+        currency,
+        low,
+        url: game.urls.map(|u| u.game),
+    })
 }
 
 /// "2022-12-27T11:21:08+01:00" -> unix seconds (UTC).
@@ -150,6 +182,9 @@ mod tests {
     #[test]
     fn parses_iso_times() {
         assert_eq!(super::parse_time("1970-01-01T00:00:00+00:00"), Some(0));
-        assert_eq!(super::parse_time("2022-12-27T11:21:08+01:00"), Some(1_672_136_468));
+        assert_eq!(
+            super::parse_time("2022-12-27T11:21:08+01:00"),
+            Some(1_672_136_468)
+        );
     }
 }

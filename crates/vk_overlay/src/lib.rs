@@ -76,20 +76,34 @@ mod layer {
         since: Instant,
     }
 
-    static INSTANCES: LazyLock<Mutex<HashMap<usize, InstanceDispatch>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
-    static DEVICES: LazyLock<Mutex<HashMap<usize, DeviceState>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
-    static QUEUES: LazyLock<Mutex<HashMap<usize, QueueInfo>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
-    static SURFACES: LazyLock<Mutex<HashMap<VkSurfaceKHR, SurfaceTarget>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
-    static SWAPCHAINS: LazyLock<Mutex<HashMap<VkSwapchainKHR, (usize, Arc<Mutex<SwapchainState>>)>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+    static INSTANCES: LazyLock<Mutex<HashMap<usize, InstanceDispatch>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+    static DEVICES: LazyLock<Mutex<HashMap<usize, DeviceState>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+    static QUEUES: LazyLock<Mutex<HashMap<usize, QueueInfo>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+    static SURFACES: LazyLock<Mutex<HashMap<VkSurfaceKHR, SurfaceTarget>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+    static SWAPCHAINS: LazyLock<
+        Mutex<HashMap<VkSwapchainKHR, (usize, Arc<Mutex<SwapchainState>>)>>,
+    > = LazyLock::new(|| Mutex::new(HashMap::new()));
     static FPS: LazyLock<Mutex<Option<FpsTracker>>> = LazyLock::new(|| Mutex::new(None));
     static LAST_FPS: AtomicU32 = AtomicU32::new(0);
 
-    unsafe fn load_inst_fn<T>(gipa: PFN_vkGetInstanceProcAddr, inst: VkInstance, name: &CStr) -> Option<T> {
+    unsafe fn load_inst_fn<T>(
+        gipa: PFN_vkGetInstanceProcAddr,
+        inst: VkInstance,
+        name: &CStr,
+    ) -> Option<T> {
         let p = unsafe { gipa(inst, name.as_ptr()) }?;
         Some(unsafe { std::mem::transmute_copy(&p) })
     }
 
-    unsafe fn load_dev_fn<T>(gdpa: PFN_vkGetDeviceProcAddr, dev: VkDevice, name: &CStr) -> Option<T> {
+    unsafe fn load_dev_fn<T>(
+        gdpa: PFN_vkGetDeviceProcAddr,
+        dev: VkDevice,
+        name: &CStr,
+    ) -> Option<T> {
         let p = unsafe { gdpa(dev, name.as_ptr()) }?;
         Some(unsafe { std::mem::transmute_copy(&p) })
     }
@@ -110,7 +124,9 @@ mod layer {
         ptr::null_mut()
     }
 
-    fn find_layer_dev_link(p_create_info: *const VkDeviceCreateInfo) -> *mut VkLayerDeviceCreateInfo {
+    fn find_layer_dev_link(
+        p_create_info: *const VkDeviceCreateInfo,
+    ) -> *mut VkLayerDeviceCreateInfo {
         let mut cur = p_create_info as *const VkBaseInStructure;
         while !cur.is_null() {
             unsafe {
@@ -144,7 +160,9 @@ mod layer {
         let next_gipa = unsafe { (*link).pfnNextGetInstanceProcAddr };
         unsafe { (*link_ci).pLayerInfo = (*link).pNext };
 
-        let Some(next_create): Option<PFN_vkCreateInstance> = (unsafe { load_inst_fn(next_gipa, ptr::null_mut(), c"vkCreateInstance") }) else {
+        let Some(next_create): Option<PFN_vkCreateInstance> =
+            (unsafe { load_inst_fn(next_gipa, ptr::null_mut(), c"vkCreateInstance") })
+        else {
             return -3;
         };
         let res = unsafe { next_create(p_create_info, p_allocator, p_instance) };
@@ -153,19 +171,40 @@ mod layer {
         }
         let inst = unsafe { *p_instance };
         let key = unsafe { dispatch_key(inst) };
-        if let Some(destroy_instance) = unsafe { load_inst_fn::<PFN_vkDestroyInstance>(next_gipa, inst, c"vkDestroyInstance") } {
+        if let Some(destroy_instance) =
+            unsafe { load_inst_fn::<PFN_vkDestroyInstance>(next_gipa, inst, c"vkDestroyInstance") }
+        {
             let id = InstanceDispatch {
                 get_instance_proc_addr: next_gipa,
                 destroy_instance,
-                create_xlib_surface: unsafe { load_inst_fn(next_gipa, inst, c"vkCreateXlibSurfaceKHR") },
-                create_xcb_surface: unsafe { load_inst_fn(next_gipa, inst, c"vkCreateXcbSurfaceKHR") },
-                create_wayland_surface: unsafe { load_inst_fn(next_gipa, inst, c"vkCreateWaylandSurfaceKHR") },
+                create_xlib_surface: unsafe {
+                    load_inst_fn(next_gipa, inst, c"vkCreateXlibSurfaceKHR")
+                },
+                create_xcb_surface: unsafe {
+                    load_inst_fn(next_gipa, inst, c"vkCreateXcbSurfaceKHR")
+                },
+                create_wayland_surface: unsafe {
+                    load_inst_fn(next_gipa, inst, c"vkCreateWaylandSurfaceKHR")
+                },
                 destroy_surface: unsafe { load_inst_fn(next_gipa, inst, c"vkDestroySurfaceKHR") },
-                queue_family_properties: unsafe { load_inst_fn(next_gipa, inst, c"vkGetPhysicalDeviceQueueFamilyProperties") },
-                get_physical_device_memory_properties: unsafe { load_inst_fn(next_gipa, inst, c"vkGetPhysicalDeviceMemoryProperties") },
-                get_physical_device_surface_capabilities: unsafe { load_inst_fn(next_gipa, inst, c"vkGetPhysicalDeviceSurfaceCapabilitiesKHR") },
+                queue_family_properties: unsafe {
+                    load_inst_fn(next_gipa, inst, c"vkGetPhysicalDeviceQueueFamilyProperties")
+                },
+                get_physical_device_memory_properties: unsafe {
+                    load_inst_fn(next_gipa, inst, c"vkGetPhysicalDeviceMemoryProperties")
+                },
+                get_physical_device_surface_capabilities: unsafe {
+                    load_inst_fn(
+                        next_gipa,
+                        inst,
+                        c"vkGetPhysicalDeviceSurfaceCapabilitiesKHR",
+                    )
+                },
             };
-            INSTANCES.lock().unwrap_or_else(|e| e.into_inner()).insert(key, id);
+            INSTANCES
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(key, id);
             net::shared().revive();
         }
         res
@@ -192,13 +231,20 @@ mod layer {
         p_surface: *mut VkSurfaceKHR,
     ) -> VkResult {
         let key = unsafe { dispatch_key(instance) };
-        let f = INSTANCES.lock().unwrap_or_else(|e| e.into_inner()).get(&key).and_then(|d| d.create_xlib_surface);
+        let f = INSTANCES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+            .and_then(|d| d.create_xlib_surface);
         let Some(f) = f else { return -3 };
         let res = unsafe { f(instance, p_create_info, p_allocator, p_surface) };
         if res == VK_SUCCESS && !p_create_info.is_null() && !p_surface.is_null() {
             let win = unsafe { (*p_create_info).window as u64 };
             let surf = unsafe { *p_surface };
-            SURFACES.lock().unwrap_or_else(|e| e.into_inner()).insert(surf, SurfaceTarget::X11(win));
+            SURFACES
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(surf, SurfaceTarget::X11(win));
         }
         res
     }
@@ -210,13 +256,20 @@ mod layer {
         p_surface: *mut VkSurfaceKHR,
     ) -> VkResult {
         let key = unsafe { dispatch_key(instance) };
-        let f = INSTANCES.lock().unwrap_or_else(|e| e.into_inner()).get(&key).and_then(|d| d.create_xcb_surface);
+        let f = INSTANCES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+            .and_then(|d| d.create_xcb_surface);
         let Some(f) = f else { return -3 };
         let res = unsafe { f(instance, p_create_info, p_allocator, p_surface) };
         if res == VK_SUCCESS && !p_create_info.is_null() && !p_surface.is_null() {
             let win = unsafe { (*p_create_info).window as u64 };
             let surf = unsafe { *p_surface };
-            SURFACES.lock().unwrap_or_else(|e| e.into_inner()).insert(surf, SurfaceTarget::X11(win));
+            SURFACES
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(surf, SurfaceTarget::X11(win));
         }
         res
     }
@@ -228,12 +281,19 @@ mod layer {
         p_surface: *mut VkSurfaceKHR,
     ) -> VkResult {
         let key = unsafe { dispatch_key(instance) };
-        let f = INSTANCES.lock().unwrap_or_else(|e| e.into_inner()).get(&key).and_then(|d| d.create_wayland_surface);
+        let f = INSTANCES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+            .and_then(|d| d.create_wayland_surface);
         let Some(f) = f else { return -3 };
         let res = unsafe { f(instance, p_create_info, p_allocator, p_surface) };
         if res == VK_SUCCESS && !p_surface.is_null() {
             let surf = unsafe { *p_surface };
-            SURFACES.lock().unwrap_or_else(|e| e.into_inner()).insert(surf, SurfaceTarget::Wayland);
+            SURFACES
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(surf, SurfaceTarget::Wayland);
         }
         res
     }
@@ -243,9 +303,16 @@ mod layer {
         surface: VkSurfaceKHR,
         p_allocator: *const c_void,
     ) {
-        SURFACES.lock().unwrap_or_else(|e| e.into_inner()).remove(&surface);
+        SURFACES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&surface);
         let key = unsafe { dispatch_key(instance) };
-        let f = INSTANCES.lock().unwrap_or_else(|e| e.into_inner()).get(&key).and_then(|d| d.destroy_surface);
+        let f = INSTANCES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+            .and_then(|d| d.destroy_surface);
         if let Some(f) = f {
             unsafe { f(instance, surface, p_allocator) };
         }
@@ -269,7 +336,9 @@ mod layer {
         let next_gdpa = unsafe { (*link).pfnNextGetDeviceProcAddr };
         unsafe { (*link_ci).pLayerInfo = (*link).pNext };
 
-        let Some(next_create): Option<PFN_vkCreateDevice> = (unsafe { load_inst_fn(next_gipa, ptr::null_mut(), c"vkCreateDevice") }) else {
+        let Some(next_create): Option<PFN_vkCreateDevice> =
+            (unsafe { load_inst_fn(next_gipa, ptr::null_mut(), c"vkCreateDevice") })
+        else {
             return -3;
         };
         let res = unsafe { next_create(physical_device, p_create_info, p_allocator, p_device) };
@@ -292,12 +361,22 @@ mod layer {
         }
 
         let mut graphics_families = Vec::new();
-        if let Some(query) = INSTANCES.lock().unwrap_or_else(|e| e.into_inner()).get(&inst_key).and_then(|d| d.queue_family_properties) {
+        if let Some(query) = INSTANCES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&inst_key)
+            .and_then(|d| d.queue_family_properties)
+        {
             let mut count = 0;
             unsafe { query(physical_device, &mut count, ptr::null_mut()) };
             let mut props = vec![VkQueueFamilyProperties::default(); count as usize];
             unsafe { query(physical_device, &mut count, props.as_mut_ptr()) };
-            graphics_families.extend(props.iter().take(count as usize).map(|p| p.queueFlags & 1 != 0));
+            graphics_families.extend(
+                props
+                    .iter()
+                    .take(count as usize)
+                    .map(|p| p.queueFlags & 1 != 0),
+            );
         }
 
         if let Some(dd) = unsafe { load_device_dispatch(next_gdpa, dev) } {
@@ -315,7 +394,10 @@ mod layer {
         res
     }
 
-    unsafe fn load_device_dispatch(gdpa: PFN_vkGetDeviceProcAddr, dev: VkDevice) -> Option<DeviceDispatch> {
+    unsafe fn load_device_dispatch(
+        gdpa: PFN_vkGetDeviceProcAddr,
+        dev: VkDevice,
+    ) -> Option<DeviceDispatch> {
         unsafe {
             Some(DeviceDispatch {
                 get_device_proc_addr: gdpa,
@@ -345,14 +427,22 @@ mod layer {
 
                 create_image: load_dev_fn(gdpa, dev, c"vkCreateImage")?,
                 destroy_image: load_dev_fn(gdpa, dev, c"vkDestroyImage")?,
-                get_image_memory_requirements: load_dev_fn(gdpa, dev, c"vkGetImageMemoryRequirements")?,
+                get_image_memory_requirements: load_dev_fn(
+                    gdpa,
+                    dev,
+                    c"vkGetImageMemoryRequirements",
+                )?,
                 bind_image_memory: load_dev_fn(gdpa, dev, c"vkBindImageMemory")?,
                 create_image_view: load_dev_fn(gdpa, dev, c"vkCreateImageView")?,
                 destroy_image_view: load_dev_fn(gdpa, dev, c"vkDestroyImageView")?,
 
                 create_buffer: load_dev_fn(gdpa, dev, c"vkCreateBuffer")?,
                 destroy_buffer: load_dev_fn(gdpa, dev, c"vkDestroyBuffer")?,
-                get_buffer_memory_requirements: load_dev_fn(gdpa, dev, c"vkGetBufferMemoryRequirements")?,
+                get_buffer_memory_requirements: load_dev_fn(
+                    gdpa,
+                    dev,
+                    c"vkGetBufferMemoryRequirements",
+                )?,
                 bind_buffer_memory: load_dev_fn(gdpa, dev, c"vkBindBufferMemory")?,
                 allocate_memory: load_dev_fn(gdpa, dev, c"vkAllocateMemory")?,
                 free_memory: load_dev_fn(gdpa, dev, c"vkFreeMemory")?,
@@ -365,8 +455,16 @@ mod layer {
                 destroy_render_pass: load_dev_fn(gdpa, dev, c"vkDestroyRenderPass")?,
                 create_framebuffer: load_dev_fn(gdpa, dev, c"vkCreateFramebuffer")?,
                 destroy_framebuffer: load_dev_fn(gdpa, dev, c"vkDestroyFramebuffer")?,
-                create_descriptor_set_layout: load_dev_fn(gdpa, dev, c"vkCreateDescriptorSetLayout")?,
-                destroy_descriptor_set_layout: load_dev_fn(gdpa, dev, c"vkDestroyDescriptorSetLayout")?,
+                create_descriptor_set_layout: load_dev_fn(
+                    gdpa,
+                    dev,
+                    c"vkCreateDescriptorSetLayout",
+                )?,
+                destroy_descriptor_set_layout: load_dev_fn(
+                    gdpa,
+                    dev,
+                    c"vkDestroyDescriptorSetLayout",
+                )?,
                 create_descriptor_pool: load_dev_fn(gdpa, dev, c"vkCreateDescriptorPool")?,
                 destroy_descriptor_pool: load_dev_fn(gdpa, dev, c"vkDestroyDescriptorPool")?,
                 allocate_descriptor_sets: load_dev_fn(gdpa, dev, c"vkAllocateDescriptorSets")?,
@@ -405,7 +503,9 @@ mod layer {
                 .iter()
                 .filter_map(|(&k, (dev_key, _))| (*dev_key == key).then_some(k))
                 .collect();
-            keys.into_iter().filter_map(|k| sws.remove(&k).map(|(_, entry)| entry)).collect()
+            keys.into_iter()
+                .filter_map(|k| sws.remove(&k).map(|(_, entry)| entry))
+                .collect()
         };
         for entry in removed {
             let mut s = entry.lock().unwrap_or_else(|e| e.into_inner());
@@ -413,8 +513,14 @@ mod layer {
                 r.destroy();
             }
         }
-        QUEUES.lock().unwrap_or_else(|e| e.into_inner()).retain(|_, info| info.device_key != key);
-        let state = DEVICES.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
+        QUEUES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|_, info| info.device_key != key);
+        let state = DEVICES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&key);
         if let Some(state) = state {
             unsafe { (state.dd.destroy_device)(device, p_allocator) };
         }
@@ -427,12 +533,22 @@ mod layer {
         p_queue: *mut VkQueue,
     ) {
         let key = unsafe { dispatch_key(device) };
-        let f = DEVICES.lock().unwrap_or_else(|e| e.into_inner()).get(&key).map(|s| s.dd.get_device_queue);
+        let f = DEVICES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+            .map(|s| s.dd.get_device_queue);
         if let Some(f) = f {
             unsafe { f(device, queue_family_index, queue_index, p_queue) };
             if !p_queue.is_null() {
                 let q = unsafe { *p_queue } as usize;
-                QUEUES.lock().unwrap_or_else(|e| e.into_inner()).insert(q, QueueInfo { family: queue_family_index, device_key: key });
+                QUEUES.lock().unwrap_or_else(|e| e.into_inner()).insert(
+                    q,
+                    QueueInfo {
+                        family: queue_family_index,
+                        device_key: key,
+                    },
+                );
             }
         }
     }
@@ -443,13 +559,23 @@ mod layer {
         p_queue: *mut VkQueue,
     ) {
         let key = unsafe { dispatch_key(device) };
-        let f = DEVICES.lock().unwrap_or_else(|e| e.into_inner()).get(&key).and_then(|s| s.dd.get_device_queue2);
+        let f = DEVICES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+            .and_then(|s| s.dd.get_device_queue2);
         if let Some(f) = f {
             unsafe { f(device, p_queue_info, p_queue) };
             if !p_queue.is_null() && !p_queue_info.is_null() {
                 let q = unsafe { *p_queue } as usize;
                 let fam = unsafe { (*p_queue_info).queueFamilyIndex };
-                QUEUES.lock().unwrap_or_else(|e| e.into_inner()).insert(q, QueueInfo { family: fam, device_key: key });
+                QUEUES.lock().unwrap_or_else(|e| e.into_inner()).insert(
+                    q,
+                    QueueInfo {
+                        family: fam,
+                        device_key: key,
+                    },
+                );
             }
         }
     }
@@ -466,7 +592,9 @@ mod layer {
             let Some(st) = g.get(&dev_key) else { return -3 };
             (st.dd.create_swapchain, st.phys, st.inst_key)
         };
-        let Some(create_fn) = create_fn else { return -3 };
+        let Some(create_fn) = create_fn else {
+            return -3;
+        };
         if p_create_info.is_null() {
             return unsafe { create_fn(device, p_create_info, p_allocator, p_swapchain) };
         }
@@ -518,7 +646,10 @@ mod layer {
         swapchain: VkSwapchainKHR,
         p_allocator: *const c_void,
     ) {
-        let removed = SWAPCHAINS.lock().unwrap_or_else(|e| e.into_inner()).remove(&swapchain);
+        let removed = SWAPCHAINS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&swapchain);
         if let Some((_, entry)) = removed {
             let mut s = entry.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(mut r) = s.renderer.take() {
@@ -526,7 +657,11 @@ mod layer {
             }
         }
         let dev_key = unsafe { dispatch_key(device) };
-        let f = DEVICES.lock().unwrap_or_else(|e| e.into_inner()).get(&dev_key).and_then(|s| s.dd.destroy_swapchain);
+        let f = DEVICES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&dev_key)
+            .and_then(|s| s.dd.destroy_swapchain);
         if let Some(f) = f {
             unsafe { f(device, swapchain, p_allocator) };
         }
@@ -537,8 +672,14 @@ mod layer {
         p_present_info: *const VkPresentInfoKHR,
     ) -> VkResult {
         let dev_key = unsafe { dispatch_key(queue) };
-        let present_fn = DEVICES.lock().unwrap_or_else(|e| e.into_inner()).get(&dev_key).and_then(|s| s.dd.queue_present);
-        let Some(present_fn) = present_fn else { return -3 };
+        let present_fn = DEVICES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&dev_key)
+            .and_then(|s| s.dd.queue_present);
+        let Some(present_fn) = present_fn else {
+            return -3;
+        };
 
         if !net::is_enabled() || p_present_info.is_null() {
             return unsafe { present_fn(queue, p_present_info) };
@@ -552,11 +693,12 @@ mod layer {
             let sw_handle = *pi.pSwapchains;
             let img_idx = *pi.pImageIndices;
 
-            let wait_sems: &[VkSemaphore] = if pi.waitSemaphoreCount > 0 && !pi.pWaitSemaphores.is_null() {
-                std::slice::from_raw_parts(pi.pWaitSemaphores, pi.waitSemaphoreCount as usize)
-            } else {
-                &[]
-            };
+            let wait_sems: &[VkSemaphore] =
+                if pi.waitSemaphoreCount > 0 && !pi.pWaitSemaphores.is_null() {
+                    std::slice::from_raw_parts(pi.pWaitSemaphores, pi.waitSemaphoreCount as usize)
+                } else {
+                    &[]
+                };
 
             let queue_family = QUEUES
                 .lock()
@@ -572,17 +714,33 @@ mod layer {
                 .map(|(_, entry)| entry.clone())?;
             let mut sw = sw_entry.lock().unwrap_or_else(|e| e.into_inner());
 
-            if sw.device_key != dev_key || sw.renderer.as_ref().is_some_and(|r| r.queue_family != queue_family)
-                || !DEVICES.lock().unwrap_or_else(|e| e.into_inner()).get(&dev_key)?
-                    .graphics_families.get(queue_family as usize).copied().unwrap_or(false)
-            { return None; }
+            if sw.device_key != dev_key
+                || sw
+                    .renderer
+                    .as_ref()
+                    .is_some_and(|r| r.queue_family != queue_family)
+                || !DEVICES
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get(&dev_key)?
+                    .graphics_families
+                    .get(queue_family as usize)
+                    .copied()
+                    .unwrap_or(false)
+            {
+                return None;
+            }
 
             // Ignore tiny helper/dummy swapchains (e.g. launcher splash windows).
             if sw.width < 128 || sw.height < 128 {
                 return None;
             }
 
-            if let Some(&target) = SURFACES.lock().unwrap_or_else(|e| e.into_inner()).get(&sw.surface) {
+            if let Some(&target) = SURFACES
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(&sw.surface)
+            {
                 input::set_surface(match target {
                     SurfaceTarget::X11(win) => SurfaceKind::X11(win),
                     SurfaceTarget::Wayland => SurfaceKind::Wayland,
@@ -594,7 +752,10 @@ mod layer {
 
             // Emit FPS once a second for Aurora's FPS counter overlay.
             if let Ok(mut g) = FPS.lock() {
-                let st = g.get_or_insert_with(|| FpsTracker { frames: 0, since: Instant::now() });
+                let st = g.get_or_insert_with(|| FpsTracker {
+                    frames: 0,
+                    since: Instant::now(),
+                });
                 st.frames += 1;
                 let elapsed = st.since.elapsed().as_secs_f32();
                 if elapsed >= 1.0 {
@@ -619,7 +780,17 @@ mod layer {
                     g.get(&sw.device_key).map(|d| (d.dd.clone(), d.mem_props))
                 };
                 if let Some((dd, mem_props)) = dev_info {
-                    sw.renderer = OverlayRenderer::new(sw.device, dd, mem_props, queue_family, sw_handle, sw.format, sw.can_copy_src, sw.width, sw.height);
+                    sw.renderer = OverlayRenderer::new(
+                        sw.device,
+                        dd,
+                        mem_props,
+                        queue_family,
+                        sw_handle,
+                        sw.format,
+                        sw.can_copy_src,
+                        sw.width,
+                        sw.height,
+                    );
                     if sw.renderer.is_some() {
                         // Seed the freshly created swapchain renderer with every live
                         // texture (especially egui's font atlas id=0) before applying deltas.
@@ -638,7 +809,14 @@ mod layer {
                 }
                 return None;
             };
-            let (done_sem, shot_res) = renderer.process_present(queue, img_idx, wait_sems, frame.as_ref(), tex_ops, take_shot);
+            let (done_sem, shot_res) = renderer.process_present(
+                queue,
+                img_idx,
+                wait_sems,
+                frame.as_ref(),
+                tex_ops,
+                take_shot,
+            );
             match shot_res {
                 Some(Ok((w, h, rgb))) => net::shared().send_screenshot_rgb(w, h, rgb),
                 Some(Err(())) => net::shared().send(FromGame::Screenshot(false)),
@@ -694,7 +872,11 @@ mod layer {
             return None;
         }
         let key = unsafe { dispatch_key(instance) };
-        let next = INSTANCES.lock().unwrap_or_else(|e| e.into_inner()).get(&key).map(|d| d.get_instance_proc_addr);
+        let next = INSTANCES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+            .map(|d| d.get_instance_proc_addr);
         next.and_then(|f| unsafe { f(instance, p_name) })
     }
 
@@ -724,7 +906,11 @@ mod layer {
             return None;
         }
         let key = unsafe { dispatch_key(device) };
-        let next = DEVICES.lock().unwrap_or_else(|e| e.into_inner()).get(&key).map(|s| s.dd.get_device_proc_addr);
+        let next = DEVICES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+            .map(|s| s.dd.get_device_proc_addr);
         next.and_then(|f| unsafe { f(device, p_name) })
     }
 
@@ -766,7 +952,17 @@ mod tests {
         assert_eq!(input::keysym_to_vk(0xff0d), Some(0x0D)); // Enter
         assert_eq!(input::keysym_to_vk(b'a' as u64), Some(b'A' as u32));
         assert_eq!(input::keysym_to_vk(b'5' as u64), Some(b'5' as u32));
-        for vk in [0x09, 0x1B, 0x20, 0x70, 0x7B, b'A' as u32, b'Z' as u32, b'0' as u32, 0xC0] {
+        for vk in [
+            0x09,
+            0x1B,
+            0x20,
+            0x70,
+            0x7B,
+            b'A' as u32,
+            b'Z' as u32,
+            b'0' as u32,
+            0xC0,
+        ] {
             let sym = input::vk_to_keysym(vk).expect("vk_to_keysym");
             assert_eq!(input::keysym_to_vk(sym), Some(vk));
         }
@@ -775,17 +971,62 @@ mod tests {
     #[test]
     fn converts_vulkan_swapchain_pixels_to_rgb() {
         use renderer::{PixelKind, vk_pixel_kind, vk_pixels_to_rgb};
-        assert_eq!(vk_pixel_kind(vk_abi::VK_FORMAT_B8G8R8A8_SRGB), Some(PixelKind::Bgra8));
-        assert_eq!(vk_pixel_kind(vk_abi::VK_FORMAT_R8G8B8A8_UNORM), Some(PixelKind::Rgba8));
-        assert_eq!(vk_pixel_kind(vk_abi::VK_FORMAT_A2B10G10R10_UNORM_PACK32), Some(PixelKind::Rgb10a2));
-        assert_eq!(vk_pixel_kind(vk_abi::VK_FORMAT_A2R10G10B10_UNORM_PACK32), Some(PixelKind::Bgr10a2));
-        assert_eq!(vk_pixel_kind(vk_abi::VK_FORMAT_R16G16B16A16_SFLOAT), Some(PixelKind::Half));
+        assert_eq!(
+            vk_pixel_kind(vk_abi::VK_FORMAT_B8G8R8A8_SRGB),
+            Some(PixelKind::Bgra8)
+        );
+        assert_eq!(
+            vk_pixel_kind(vk_abi::VK_FORMAT_R8G8B8A8_UNORM),
+            Some(PixelKind::Rgba8)
+        );
+        assert_eq!(
+            vk_pixel_kind(vk_abi::VK_FORMAT_A2B10G10R10_UNORM_PACK32),
+            Some(PixelKind::Rgb10a2)
+        );
+        assert_eq!(
+            vk_pixel_kind(vk_abi::VK_FORMAT_A2R10G10B10_UNORM_PACK32),
+            Some(PixelKind::Bgr10a2)
+        );
+        assert_eq!(
+            vk_pixel_kind(vk_abi::VK_FORMAT_R16G16B16A16_SFLOAT),
+            Some(PixelKind::Half)
+        );
 
-        assert_eq!(vk_pixels_to_rgb(PixelKind::Rgba8, &[10, 20, 30, 255], 1, 1), vec![10, 20, 30]);
-        assert_eq!(vk_pixels_to_rgb(PixelKind::Bgra8, &[10, 20, 30, 255], 1, 1), vec![30, 20, 10]);
-        assert_eq!(vk_pixels_to_rgb(PixelKind::Rgb10a2, &(1023u32 | (512 << 20)).to_le_bytes(), 1, 1), vec![255, 0, 128]);
-        assert_eq!(vk_pixels_to_rgb(PixelKind::Bgr10a2, &(1023u32 | (512 << 20)).to_le_bytes(), 1, 1), vec![128, 0, 255]);
-        assert_eq!(vk_pixels_to_rgb(PixelKind::Half, &[0x00, 0x3C, 0x00, 0x00, 0x00, 0x38, 0x00, 0x3C], 1, 1), vec![255, 0, 188]);
+        assert_eq!(
+            vk_pixels_to_rgb(PixelKind::Rgba8, &[10, 20, 30, 255], 1, 1),
+            vec![10, 20, 30]
+        );
+        assert_eq!(
+            vk_pixels_to_rgb(PixelKind::Bgra8, &[10, 20, 30, 255], 1, 1),
+            vec![30, 20, 10]
+        );
+        assert_eq!(
+            vk_pixels_to_rgb(
+                PixelKind::Rgb10a2,
+                &(1023u32 | (512 << 20)).to_le_bytes(),
+                1,
+                1
+            ),
+            vec![255, 0, 128]
+        );
+        assert_eq!(
+            vk_pixels_to_rgb(
+                PixelKind::Bgr10a2,
+                &(1023u32 | (512 << 20)).to_le_bytes(),
+                1,
+                1
+            ),
+            vec![128, 0, 255]
+        );
+        assert_eq!(
+            vk_pixels_to_rgb(
+                PixelKind::Half,
+                &[0x00, 0x3C, 0x00, 0x00, 0x00, 0x38, 0x00, 0x3C],
+                1,
+                1
+            ),
+            vec![255, 0, 188]
+        );
     }
 
     #[test]
@@ -795,10 +1036,28 @@ mod tests {
         assert_eq!(net::parse_hotkey_env(Some("1:0"), (1, 9)), (1, 9));
 
         unsafe {
-            assert!(layer::vkGetInstanceProcAddr(std::ptr::null_mut(), c"vkQueuePresentKHR".as_ptr()).is_some());
-            assert!(layer::vkGetInstanceProcAddr(std::ptr::null_mut(), c"vkCreateSwapchainKHR".as_ptr()).is_some());
-            assert!(layer::vkGetInstanceProcAddr(std::ptr::null_mut(), c"vkCreateWaylandSurfaceKHR".as_ptr()).is_some());
-            assert!(layer::vkGetDeviceProcAddr(std::ptr::null_mut(), c"vkQueuePresentKHR".as_ptr()).is_some());
+            assert!(
+                layer::vkGetInstanceProcAddr(std::ptr::null_mut(), c"vkQueuePresentKHR".as_ptr())
+                    .is_some()
+            );
+            assert!(
+                layer::vkGetInstanceProcAddr(
+                    std::ptr::null_mut(),
+                    c"vkCreateSwapchainKHR".as_ptr()
+                )
+                .is_some()
+            );
+            assert!(
+                layer::vkGetInstanceProcAddr(
+                    std::ptr::null_mut(),
+                    c"vkCreateWaylandSurfaceKHR".as_ptr()
+                )
+                .is_some()
+            );
+            assert!(
+                layer::vkGetDeviceProcAddr(std::ptr::null_mut(), c"vkQueuePresentKHR".as_ptr())
+                    .is_some()
+            );
         }
     }
 
@@ -814,7 +1073,10 @@ mod tests {
             pfnGetDeviceProcAddr: None,
             pfnGetPhysicalDeviceProcAddr: std::ptr::null(),
         };
-        assert_eq!(unsafe { layer::vkNegotiateLoaderLayerInterfaceVersion(&mut uninit) }, -1);
+        assert_eq!(
+            unsafe { layer::vkNegotiateLoaderLayerInterfaceVersion(&mut uninit) },
+            -1
+        );
 
         let mut info = vk_abi::VkNegotiateLayerInterface {
             sType: vk_abi::LAYER_NEGOTIATE_INTERFACE_STRUCT,

@@ -9,7 +9,10 @@ pub mod steam_text;
 pub mod theme;
 pub mod widgets;
 
-pub use theme::{CustomFonts, Theme, WeightPreset, WidgetStyle, install_fonts, install_fonts_for_theme, install_fonts_with};
+pub use theme::{
+    CustomFonts, Theme, WeightPreset, WidgetStyle, install_fonts, install_fonts_for_theme,
+    install_fonts_with,
+};
 
 use i18n::t;
 
@@ -31,7 +34,11 @@ pub fn bytes(n: u64) -> String {
         v /= 1024.0;
         i += 1;
     }
-    if i == 0 { format!("{n} {}", units[0]) } else { format!("{v:.1} {}", units[i]) }
+    if i == 0 {
+        format!("{n} {}", units[0])
+    } else {
+        format!("{v:.1} {}", units[i])
+    }
 }
 
 /// "3 days ago" style relative time from a unix timestamp.
@@ -57,7 +64,11 @@ pub fn date_time(unix: u64) -> String {
     let s = unix % 86_400;
     let (h, m) = (s / 3600, (s / 60) % 60);
     let time = if i18n::language().code() == "en" {
-        format!("{}:{m:02} {}", if h % 12 == 0 { 12 } else { h % 12 }, if h < 12 { "AM" } else { "PM" })
+        format!(
+            "{}:{m:02} {}",
+            if h % 12 == 0 { 12 } else { h % 12 },
+            if h < 12 { "AM" } else { "PM" }
+        )
     } else {
         format!("{h:02}:{m:02}")
     };
@@ -83,7 +94,20 @@ pub fn calendar_date(unix: u64) -> (i64, u32, u32) {
 /// A unix time as a short date, e.g. "7 Oct 2026" (UTC, month names translated).
 pub fn date(unix: u64) -> String {
     let (y, m, d) = calendar_date(unix);
-    let months = [t!("Jan"), t!("Feb"), t!("Mar"), t!("Apr"), t!("May"), t!("Jun"), t!("Jul"), t!("Aug"), t!("Sep"), t!("Oct"), t!("Nov"), t!("Dec")];
+    let months = [
+        t!("Jan"),
+        t!("Feb"),
+        t!("Mar"),
+        t!("Apr"),
+        t!("May"),
+        t!("Jun"),
+        t!("Jul"),
+        t!("Aug"),
+        t!("Sep"),
+        t!("Oct"),
+        t!("Nov"),
+        t!("Dec"),
+    ];
     format!("{d} {} {y}", months[(m - 1) as usize])
 }
 

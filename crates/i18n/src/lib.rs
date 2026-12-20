@@ -54,11 +54,15 @@ impl Lang {
         }
     }
     pub fn from_code(code: &str) -> Option<Lang> {
-        Lang::ALL.into_iter().find(|l| code.to_lowercase().starts_with(l.code()))
+        Lang::ALL
+            .into_iter()
+            .find(|l| code.to_lowercase().starts_with(l.code()))
     }
     /// The system language if we have it, otherwise English.
     pub fn detect() -> Lang {
-        sys_locale::get_locale().and_then(|l| Lang::from_code(&l)).unwrap_or(Lang::English)
+        sys_locale::get_locale()
+            .and_then(|l| Lang::from_code(&l))
+            .unwrap_or(Lang::English)
     }
 }
 
@@ -116,7 +120,9 @@ fn rebrand(s: &'static str) -> &'static str {
     }
     static CACHE: OnceLock<std::sync::Mutex<HashMap<&'static str, &'static str>>> = OnceLock::new();
     let mut cache = CACHE.get_or_init(Default::default).lock().unwrap();
-    cache.entry(s).or_insert_with(|| Box::leak(s.replace("SteamInRust", BRAND).into_boxed_str()))
+    cache
+        .entry(s)
+        .or_insert_with(|| Box::leak(s.replace("SteamInRust", BRAND).into_boxed_str()))
 }
 
 fn strip_context(s: &str) -> &str {
@@ -200,7 +206,12 @@ mod tests {
     fn app_strings() -> Vec<String> {
         let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let mut keys: Vec<String> = Vec::new();
-        let mut stack = vec![base.join("../../apps/desktop/src"), base.join("../../apps/installer/src"), base.join("../ui/src"), base.join("../video/src")];
+        let mut stack = vec![
+            base.join("../../apps/desktop/src"),
+            base.join("../../apps/installer/src"),
+            base.join("../ui/src"),
+            base.join("../video/src"),
+        ];
         while let Some(dir) = stack.pop() {
             for e in std::fs::read_dir(&dir).unwrap().flatten() {
                 let p = e.path();
@@ -212,7 +223,11 @@ mod tests {
                 let parts: Vec<&str> = src.split("t!(\"").collect();
                 for (i, part) in parts.iter().enumerate().skip(1) {
                     // Skip `format!(`, `print!(` and similar.
-                    if parts[i - 1].chars().last().is_some_and(|c| c.is_alphanumeric() || c == '_') {
+                    if parts[i - 1]
+                        .chars()
+                        .last()
+                        .is_some_and(|c| c.is_alphanumeric() || c == '_')
+                    {
                         continue;
                     }
                     let Some(end) = part.find('"') else { continue };
@@ -232,8 +247,19 @@ mod tests {
         let keys = app_strings();
         for lang in Lang::ALL.into_iter().filter(|l| *l != Lang::English) {
             let table = table(lang).unwrap();
-            let missing: Vec<&String> = keys.iter().filter(|k| !table.contains_key(k.as_str())).collect();
-            assert!(missing.is_empty(), "missing {lang:?} strings:\n{}", missing.iter().map(|m| format!("\"{m}\" = \"\"")).collect::<Vec<_>>().join("\n"));
+            let missing: Vec<&String> = keys
+                .iter()
+                .filter(|k| !table.contains_key(k.as_str()))
+                .collect();
+            assert!(
+                missing.is_empty(),
+                "missing {lang:?} strings:\n{}",
+                missing
+                    .iter()
+                    .map(|m| format!("\"{m}\" = \"\""))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            );
         }
     }
 
@@ -242,7 +268,11 @@ mod tests {
     #[test]
     fn translations_keep_placeholders() {
         fn names(s: &str) -> Vec<&str> {
-            let mut v: Vec<&str> = s.split('{').skip(1).filter_map(|p| p.split_once('}').map(|(n, _)| n)).collect();
+            let mut v: Vec<&str> = s
+                .split('{')
+                .skip(1)
+                .filter_map(|p| p.split_once('}').map(|(n, _)| n))
+                .collect();
             v.sort();
             v
         }
@@ -255,6 +285,10 @@ mod tests {
             }
         }
         wrong.sort();
-        assert!(wrong.is_empty(), "placeholders differ:\n{}", wrong.join("\n"));
+        assert!(
+            wrong.is_empty(),
+            "placeholders differ:\n{}",
+            wrong.join("\n")
+        );
     }
 }

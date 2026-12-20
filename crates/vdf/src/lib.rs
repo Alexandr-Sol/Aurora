@@ -154,7 +154,11 @@ impl Obj {
 /// Parse a whole document. The result is the top-level object, which usually
 /// holds a single root key such as `"libraryfolders"` or `"AppState"`.
 pub fn parse(input: &str) -> Result<Obj, Error> {
-    let mut p = Parser { text: input, src: input.as_bytes(), pos: 0 };
+    let mut p = Parser {
+        text: input,
+        src: input.as_bytes(),
+        pos: 0,
+    };
     p.object(true, 0)
 }
 
@@ -323,10 +327,18 @@ mod tests {
 
     #[test]
     fn write_roundtrip() {
-        let o = Obj::default().with_obj("AppState", Obj::default().with("appid", "440").with("installdir", "Team \"F\" 2"));
+        let o = Obj::default().with_obj(
+            "AppState",
+            Obj::default()
+                .with("appid", "440")
+                .with("installdir", "Team \"F\" 2"),
+        );
         let text = write(&o);
         let back = parse(&text).unwrap();
-        assert_eq!(back.path(&["AppState"]).unwrap().str("installdir"), Some("Team \"F\" 2"));
+        assert_eq!(
+            back.path(&["AppState"]).unwrap().str("installdir"),
+            Some("Team \"F\" 2")
+        );
     }
 
     #[test]
@@ -344,14 +356,20 @@ mod tests {
         for _ in 0..65 {
             deep.push_str(" }");
         }
-        assert!(parse(&deep).is_err(), "text VDF deeper than MAX_DEPTH must fail");
+        assert!(
+            parse(&deep).is_err(),
+            "text VDF deeper than MAX_DEPTH must fail"
+        );
 
         let mut obj = Obj::default().with("k", "v");
         for _ in 0..70 {
             obj = Obj::default().with_obj("a", obj);
         }
         let written = write(&obj);
-        assert!(written.matches('{').count() <= 64, "write must cap nesting depth");
+        assert!(
+            written.matches('{').count() <= 64,
+            "write must cap nesting depth"
+        );
     }
 }
 

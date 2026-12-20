@@ -9,7 +9,13 @@
 use std::path::Path;
 
 const STEAM: &[&str] = &["InstallConfigStore", "Software", "Valve", "Steam"];
-const SHADERS: &[&str] = &["InstallConfigStore", "Software", "Valve", "Steam", "ShaderCacheManager"];
+const SHADERS: &[&str] = &[
+    "InstallConfigStore",
+    "Software",
+    "Valve",
+    "Steam",
+    "ShaderCacheManager",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Setting {
@@ -76,11 +82,19 @@ pub(crate) fn write_vdf_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()>
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static SEQ: AtomicU64 = AtomicU64::new(0);
-    let dir = path.parent().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "missing parent directory"))?;
+    let dir = path.parent().ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "missing parent directory")
+    })?;
     if std::fs::symlink_metadata(dir)?.file_type().is_symlink() {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "parent directory is a symlink"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "parent directory is a symlink",
+        ));
     }
-    let base_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("config.vdf");
+    let base_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("config.vdf");
     let pid = std::process::id();
 
     let (mut f, tmp) = 'open: {
@@ -90,7 +104,9 @@ pub(crate) fn write_vdf_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()>
             h.write_u32(pid);
             h.write_u64(seq);
             let tag = h.finish();
-            let candidate = dir.join(format!(".{base_name}.{pid}-{seq}-{tag:016x}.steaminrust-tmp"));
+            let candidate = dir.join(format!(
+                ".{base_name}.{pid}-{seq}-{tag:016x}.steaminrust-tmp"
+            ));
             let mut opts = std::fs::OpenOptions::new();
             opts.write(true).create_new(true);
             #[cfg(unix)]
@@ -104,7 +120,10 @@ pub(crate) fn write_vdf_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()>
                 Err(e) => return Err(e),
             }
         }
-        return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "could not create unique temporary file"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "could not create unique temporary file",
+        ));
     };
 
     let write_res = (|| -> std::io::Result<()> {
@@ -130,26 +149,44 @@ pub(crate) fn write_vdf_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()>
 }
 
 fn value(text: &str, section: &[&str], key: &str) -> Option<String> {
-    vdf::parse(text).ok()?.path(section)?.str(key).map(String::from)
+    vdf::parse(text)
+        .ok()?
+        .path(section)?
+        .str(key)
+        .map(String::from)
 }
 
 /// The file with `section/key` set to `val`, or an error if it doesn't have
 /// the shape we know how to edit safely.
 fn with_value(text: &str, section: &[&str], key: &str, val: &str) -> Result<String, String> {
-    vdf::parse(text).map_err(|e| format!("config.vdf: {e}"))?.path(section).ok_or_else(|| format!("config.vdf: no {} section", section.last().unwrap()))?;
+    vdf::parse(text)
+        .map_err(|e| format!("config.vdf: {e}"))?
+        .path(section)
+        .ok_or_else(|| format!("config.vdf: no {} section", section.last().unwrap()))?;
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
     let depth = section.len() - 1;
     let tabs = |n: usize| "\t".repeat(n);
     // The section's own lines: from its "{" to the matching "}" at its depth.
     let name = format!("{}\"{}\"", tabs(depth), section[depth]);
-    let opens: Vec<usize> = (0..lines.len()).filter(|&i| lines[i].trim_end() == name).collect();
-    let [open] = opens[..] else { return Err(format!("config.vdf: can't find the {} section", section[depth])) };
+    let opens: Vec<usize> = (0..lines.len())
+        .filter(|&i| lines[i].trim_end() == name)
+        .collect();
+    let [open] = opens[..] else {
+        return Err(format!(
+            "config.vdf: can't find the {} section",
+            section[depth]
+        ));
+    };
     if lines.get(open + 1).map(|l| l.trim_end()) != Some(&format!("{}{{", tabs(depth))) {
         return Err("config.vdf: unexpected layout".into());
     }
-    let close = (open + 2..lines.len()).find(|&i| lines[i].trim_end() == format!("{}}}", tabs(depth))).ok_or("config.vdf: unexpected layout")?;
+    let close = (open + 2..lines.len())
+        .find(|&i| lines[i].trim_end() == format!("{}}}", tabs(depth)))
+        .ok_or("config.vdf: unexpected layout")?;
     let quoted = format!("{}\"{key}\"", tabs(depth + 1));
-    let keyed: Vec<usize> = (open + 2..close).filter(|&i| lines[i].starts_with(&quoted)).collect();
+    let keyed: Vec<usize> = (open + 2..close)
+        .filter(|&i| lines[i].starts_with(&quoted))
+        .collect();
     let line = |eol: &str| format!("{quoted}\t\t\"{val}\"{eol}");
     let mut out: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
     match keyed[..] {
@@ -166,7 +203,13 @@ fn with_value(text: &str, section: &[&str], key: &str, val: &str) -> Result<Stri
 }
 
 fn eol(line: &str) -> &'static str {
-    if line.ends_with("\r\n") { "\r\n" } else if line.ends_with('\n') { "\n" } else { "" }
+    if line.ends_with("\r\n") {
+        "\r\n"
+    } else if line.ends_with('\n') {
+        "\n"
+    } else {
+        ""
+    }
 }
 
 #[cfg(test)]
@@ -179,7 +222,10 @@ mod tests {
     #[test]
     fn changes_one_line_in_place() {
         let new = with_value(FILE, STEAM, KEY, "0").unwrap();
-        assert_eq!(new, FILE.replace("Gameplay\"\t\t\"1\"", "Gameplay\"\t\t\"0\""));
+        assert_eq!(
+            new,
+            FILE.replace("Gameplay\"\t\t\"1\"", "Gameplay\"\t\t\"0\"")
+        );
     }
 
     #[test]
@@ -190,26 +236,38 @@ mod tests {
         assert_eq!(new.lines().count(), absent.lines().count() + 1);
         assert_eq!(value(&new, STEAM, "CurrentCellID").as_deref(), Some("14"));
         let shaders = with_value(FILE, SHADERS, "EnableShaderManagement", "0").unwrap();
-        assert_eq!(value(&shaders, SHADERS, "EnableShaderManagement").as_deref(), Some("0"));
+        assert_eq!(
+            value(&shaders, SHADERS, "EnableShaderManagement").as_deref(),
+            Some("0")
+        );
     }
 
     #[test]
     fn edits_the_direct_child_not_a_nested_one() {
         let new = with_value(FILE, SHADERS, "EnableShaderBackgroundProcessing", "0").unwrap();
         assert!(new.contains("\t\t\t\t\t\t\"EnableShaderBackgroundProcessing\"\t\t\"7\""));
-        assert_eq!(value(&new, SHADERS, "EnableShaderBackgroundProcessing").as_deref(), Some("0"));
+        assert_eq!(
+            value(&new, SHADERS, "EnableShaderBackgroundProcessing").as_deref(),
+            Some("0")
+        );
     }
 
     #[test]
     fn keeps_crlf() {
         let crlf = FILE.replace('\n', "\r\n");
         let new = with_value(&crlf, STEAM, KEY, "0").unwrap();
-        assert_eq!(new, crlf.replace("Gameplay\"\t\t\"1\"", "Gameplay\"\t\t\"0\""));
+        assert_eq!(
+            new,
+            crlf.replace("Gameplay\"\t\t\"1\"", "Gameplay\"\t\t\"0\"")
+        );
     }
 
     #[test]
     fn refuses_odd_files() {
-        let twice = FILE.replace("\t\t\t\t\"CurrentCellID\"", "\t\t\t\t\"AllowDownloadsDuringGameplay\"\t\t\"1\"\n\t\t\t\t\"CurrentCellID\"");
+        let twice = FILE.replace(
+            "\t\t\t\t\"CurrentCellID\"",
+            "\t\t\t\t\"AllowDownloadsDuringGameplay\"\t\t\"1\"\n\t\t\t\t\"CurrentCellID\"",
+        );
         assert!(with_value(&twice, STEAM, KEY, "0").is_err());
         assert!(with_value("\"x\"\n{\n}\n", STEAM, KEY, "0").is_err());
     }
@@ -232,7 +290,11 @@ mod tests {
 
         assert_eq!(set(&dir, Setting::DownloadsDuringGameplay, false), Ok(true));
         assert_eq!(get(&dir, Setting::DownloadsDuringGameplay), Some(false));
-        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep-me", "planted temp symlink was followed!");
+        assert_eq!(
+            std::fs::read_to_string(&victim).unwrap(),
+            "keep-me",
+            "planted temp symlink was followed!"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

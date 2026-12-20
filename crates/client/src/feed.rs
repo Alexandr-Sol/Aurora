@@ -99,7 +99,16 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Section; 8] = [Section::All, Section::Screenshots, Section::Artwork, Section::Broadcasts, Section::Videos, Section::Workshop, Section::Guides, Section::Reviews];
+    pub const ALL: [Section; 8] = [
+        Section::All,
+        Section::Screenshots,
+        Section::Artwork,
+        Section::Broadcasts,
+        Section::Videos,
+        Section::Workshop,
+        Section::Guides,
+        Section::Reviews,
+    ];
 
     /// Steam's `appHubSubSection` number (a game's hub calls "all" 1).
     fn number(self, app: bool) -> u32 {
@@ -136,12 +145,13 @@ impl ExploreQuery {
     }
 }
 
-
 /// A page of your friends' activity.
 pub async fn activity(web: &Web, me: SteamId, start: u64, language: &str) -> Result<Feed, String> {
-    let mut url = reqwest::Url::parse(&format!("{COMMUNITY}/profiles/{me}/ajaxgetusernews/")).map_err(|e| e.to_string())?;
+    let mut url = reqwest::Url::parse(&format!("{COMMUNITY}/profiles/{me}/ajaxgetusernews/"))
+        .map_err(|e| e.to_string())?;
     if start > 0 {
-        url.query_pairs_mut().append_pair("start", &start.to_string());
+        url.query_pairs_mut()
+            .append_pair("start", &start.to_string());
     }
     url.query_pairs_mut().append_pair("l", language);
     let body = crate::market::page(web, url.as_str()).await?;
@@ -152,33 +162,66 @@ pub async fn activity(web: &Web, me: SteamId, start: u64, language: &str) -> Res
 pub async fn explore(web: &Web, q: &ExploreQuery) -> Result<Feed, String> {
     let page = q.page.max(1).to_string();
     let mut url = if q.app != 0 {
-        reqwest::Url::parse(&format!("{COMMUNITY}/app/{}/homecontent/", q.app)).map_err(|e| e.to_string())?
+        reqwest::Url::parse(&format!("{COMMUNITY}/app/{}/homecontent/", q.app))
+            .map_err(|e| e.to_string())?
     } else {
-        reqwest::Url::parse(&format!("{COMMUNITY}/apps/allcontenthome")).map_err(|e| e.to_string())?
+        reqwest::Url::parse(&format!("{COMMUNITY}/apps/allcontenthome"))
+            .map_err(|e| e.to_string())?
     };
     url.query_pairs_mut()
         .append_pair("l", &q.language)
-        .append_pair("browsefilter", if q.recent { "mostrecent" } else { "trend" })
-        .append_pair("appHubSubSection", &q.section.number(q.app != 0).to_string())
+        .append_pair(
+            "browsefilter",
+            if q.recent { "mostrecent" } else { "trend" },
+        )
+        .append_pair(
+            "appHubSubSection",
+            &q.section.number(q.app != 0).to_string(),
+        )
         .append_pair("forceanon", "1")
         .append_pair("p", &page);
     if q.app != 0 {
         // A game's hub pages each kind of content on its own counter.
-        url.query_pairs_mut().append_pair("numperpage", "10").append_pair("filterLanguage", "default").append_pair("searchText", q.search.trim());
-        for counter in ["screenshotspage", "videospage", "artpage", "allguidepage", "webguidepage", "integratedguidepage", "discussionspage", "workshopitemspage", "readytouseitemspage", "mtxitemspage", "itemspage"] {
+        url.query_pairs_mut()
+            .append_pair("numperpage", "10")
+            .append_pair("filterLanguage", "default")
+            .append_pair("searchText", q.search.trim());
+        for counter in [
+            "screenshotspage",
+            "videospage",
+            "artpage",
+            "allguidepage",
+            "webguidepage",
+            "integratedguidepage",
+            "discussionspage",
+            "workshopitemspage",
+            "readytouseitemspage",
+            "mtxitemspage",
+            "itemspage",
+        ] {
             url.query_pairs_mut().append_pair(counter, &page);
         }
-        url.query_pairs_mut().append_pair("userreviewsoffset", &((q.page.max(1) - 1) * 3).to_string());
+        url.query_pairs_mut()
+            .append_pair("userreviewsoffset", &((q.page.max(1) - 1) * 3).to_string());
     }
     let body = crate::market::page(web, url.as_str()).await?;
-    Ok(Feed { posts: parse_explore(&body), next: 0 })
+    Ok(Feed {
+        posts: parse_explore(&body),
+        next: 0,
+    })
 }
 
 /// Fill in a shared file's post from Steam's details of it: the author
 /// and title when the page left them out, when it was made, and what it
 /// is (Steam's `EWorkshopFileType`; the page only says it in words, in the
 /// reader's language).
-pub fn fill_from_details(p: &mut Post, creator: SteamId, file_type: u32, title: &str, created: u64) {
+pub fn fill_from_details(
+    p: &mut Post,
+    creator: SteamId,
+    file_type: u32,
+    title: &str,
+    created: u64,
+) {
     if p.author == 0 {
         p.author = creator;
     }
@@ -197,7 +240,16 @@ pub fn fill_from_details(p: &mut Post, creator: SteamId, file_type: u32, title: 
         _ => None,
     };
     // A guide card keeps its own layout; pictures get their true kind.
-    if let Some(k) = kind.filter(|_| matches!(p.kind, PostKind::Screenshot | PostKind::Artwork | PostKind::Workshop | PostKind::Video | PostKind::Other)) {
+    if let Some(k) = kind.filter(|_| {
+        matches!(
+            p.kind,
+            PostKind::Screenshot
+                | PostKind::Artwork
+                | PostKind::Workshop
+                | PostKind::Video
+                | PostKind::Other
+        )
+    }) {
         p.kind = k;
     }
 }
@@ -205,7 +257,12 @@ pub fn fill_from_details(p: &mut Post, creator: SteamId, file_type: u32, title: 
 /// What [`post_status`] sends: Steam's activity page posts this form to
 /// `/profiles/<you>/ajaxpostuserstatus/` (`Blotter_PostStatus`). `app` 0 =
 /// not tagged with a game.
-pub fn status_request(me: SteamId, session_id: &str, text: &str, app: model::AppId) -> Result<(String, Vec<(&'static str, String)>), String> {
+pub fn status_request(
+    me: SteamId,
+    session_id: &str,
+    text: &str,
+    app: model::AppId,
+) -> Result<(String, Vec<(&'static str, String)>), String> {
     let text = text.trim();
     if text.is_empty() {
         return Err("The status is empty".into());
@@ -214,22 +271,39 @@ pub fn status_request(me: SteamId, session_id: &str, text: &str, app: model::App
         return Err("Sign in to post a status".into());
     }
     let url = format!("{COMMUNITY}/profiles/{me}/ajaxpostuserstatus/");
-    Ok((url, vec![("sessionid", session_id.to_string()), ("status_text", text.to_string()), ("appid", app.to_string())]))
+    Ok((
+        url,
+        vec![
+            ("sessionid", session_id.to_string()),
+            ("status_text", text.to_string()),
+            ("appid", app.to_string()),
+        ],
+    ))
 }
 
 /// Steam's answer to a posted status: `{"success":true,"blotter_html":…}`,
 /// or `{"success":false,"message":"…"}`.
 pub fn status_answer(body: &str) -> Result<(), String> {
-    let v: serde_json::Value = serde_json::from_str(body).map_err(|_| "Posting status updates is unavailable right now".to_string())?;
+    let v: serde_json::Value = serde_json::from_str(body)
+        .map_err(|_| "Posting status updates is unavailable right now".to_string())?;
     if v.get("success").and_then(|s| s.as_bool()) == Some(true) {
         return Ok(());
     }
-    let message = v.get("message").and_then(|m| m.as_str()).map(crate::hub::strip_tags).filter(|m| !m.is_empty());
+    let message = v
+        .get("message")
+        .and_then(|m| m.as_str())
+        .map(crate::hub::strip_tags)
+        .filter(|m| !m.is_empty());
     Err(message.unwrap_or_else(|| "Posting status updates is unavailable right now".into()))
 }
 
 /// Post a status for your friends (public to them, under your name).
-pub async fn post_status(web: &Web, me: SteamId, text: &str, app: model::AppId) -> Result<(), String> {
+pub async fn post_status(
+    web: &Web,
+    me: SteamId,
+    text: &str,
+    app: model::AppId,
+) -> Result<(), String> {
     let (url, form) = status_request(me, &web.session_id, text, app)?;
     let r = web
         .http
@@ -253,9 +327,20 @@ mod status_tests {
 
     #[test]
     fn builds_the_status_post() {
-        let (url, form) = status_request(76561197960265729, "abc123", "  gg, one more?  ", 570).unwrap();
-        assert_eq!(url, "https://steamcommunity.com/profiles/76561197960265729/ajaxpostuserstatus/");
-        assert_eq!(form, vec![("sessionid", "abc123".to_string()), ("status_text", "gg, one more?".to_string()), ("appid", "570".to_string())]);
+        let (url, form) =
+            status_request(76561197960265729, "abc123", "  gg, one more?  ", 570).unwrap();
+        assert_eq!(
+            url,
+            "https://steamcommunity.com/profiles/76561197960265729/ajaxpostuserstatus/"
+        );
+        assert_eq!(
+            form,
+            vec![
+                ("sessionid", "abc123".to_string()),
+                ("status_text", "gg, one more?".to_string()),
+                ("appid", "570".to_string())
+            ]
+        );
         // Not tagged with a game: appid 0, like Steam's page.
         let (_, form) = status_request(76561197960265729, "s", "hi", 0).unwrap();
         assert_eq!(form[2], ("appid", "0".to_string()));
@@ -265,8 +350,14 @@ mod status_tests {
 
     #[test]
     fn reads_the_answer() {
-        assert_eq!(status_answer(r#"{"success":true,"timestart":1,"blotter_html":"<div></div>"}"#), Ok(()));
-        assert_eq!(status_answer(r#"{"success":false,"message":"You've been posting too frequently"}"#), Err("You've been posting too frequently".into()));
+        assert_eq!(
+            status_answer(r#"{"success":true,"timestart":1,"blotter_html":"<div></div>"}"#),
+            Ok(())
+        );
+        assert_eq!(
+            status_answer(r#"{"success":false,"message":"You've been posting too frequently"}"#),
+            Err("You've been posting too frequently".into())
+        );
         assert!(status_answer("<html>sign in</html>").is_err());
     }
 }

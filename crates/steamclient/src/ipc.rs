@@ -103,9 +103,16 @@ pub fn request(req: Request) -> Option<Reply> {
     // The server makes a new pipe instance after each connection; a busy
     // pipe just means another request is being accepted right now.
     let file = loop {
-        match std::fs::OpenOptions::new().read(true).write(true).open(&pipe) {
+        match std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&pipe)
+        {
             Ok(f) => break f,
-            Err(e) if started.elapsed() < Duration::from_secs(3) && matches!(e.raw_os_error(), Some(231) | Some(2)) => {
+            Err(e)
+                if started.elapsed() < Duration::from_secs(3)
+                    && matches!(e.raw_os_error(), Some(231) | Some(2)) =>
+            {
                 std::thread::sleep(Duration::from_millis(30));
             }
             Err(e) => {
@@ -124,7 +131,11 @@ fn exchange<S>(conn: S, token: String, req: Request, what: &str, started: Instan
 where
     S: Read + Write + Copy,
 {
-    let env = Envelope { token, pid: std::process::id(), req };
+    let env = Envelope {
+        token,
+        pid: std::process::id(),
+        req,
+    };
     let mut line = serde_json::to_string(&env).ok()?;
     line.push('\n');
     let mut w = conn;
@@ -142,7 +153,12 @@ where
         return None;
     }
     let parsed = serde_json::from_str::<Reply>(reply.trim());
-    crate::log!("ipc: {what} ({} request bytes) -> {} bytes in {} ms", line.len(), reply.len(), started.elapsed().as_millis());
+    crate::log!(
+        "ipc: {what} ({} request bytes) -> {} bytes in {} ms",
+        line.len(),
+        reply.len(),
+        started.elapsed().as_millis()
+    );
     parsed.ok()
 }
 
@@ -180,10 +196,16 @@ mod tests {
 
     #[test]
     fn exchange_bounds_reply_at_64_mib() {
-        let pipe = FloodPipe { read_bytes: AtomicUsize::new(0), limit: 68 << 20 };
+        let pipe = FloodPipe {
+            read_bytes: AtomicUsize::new(0),
+            limit: 68 << 20,
+        };
         let got = exchange(&pipe, "tok".into(), Request::Poll, "Poll", Instant::now());
         assert!(got.is_none());
         let read = pipe.read_bytes.load(Ordering::Relaxed);
-        assert!(read <= (64 << 20) + 16 * 1024, "read_line was not bounded at 64 MiB: read {read} bytes");
+        assert!(
+            read <= (64 << 20) + 16 * 1024,
+            "read_line was not bounded at 64 MiB: read {read} bytes"
+        );
     }
 }

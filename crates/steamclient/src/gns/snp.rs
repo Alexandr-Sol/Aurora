@@ -130,8 +130,16 @@ pub fn nearest(low: u64, bits: u32, reference: u64) -> u64 {
     let span = 1u64 << bits;
     let mask = span - 1;
     let base = reference & !mask;
-    let cands = [base.wrapping_sub(span) | low, base | low, (base + span) | low];
-    *cands.iter().filter(|&&c| c < u64::MAX / 2).min_by_key(|&&c| c.abs_diff(reference)).unwrap_or(&(base | low))
+    let cands = [
+        base.wrapping_sub(span) | low,
+        base | low,
+        (base + span) | low,
+    ];
+    *cands
+        .iter()
+        .filter(|&&c| c < u64::MAX / 2)
+        .min_by_key(|&&c| c.abs_diff(reference))
+        .unwrap_or(&(base | low))
 }
 
 /// "Size of data" bits and byte for a segment.
@@ -148,7 +156,12 @@ impl Default for Snp {
 }
 
 impl Snp {
-    pub fn for_peer(peer: u64) -> Self { Self { peer, ..Self::new() } }
+    pub fn for_peer(peer: u64) -> Self {
+        Self {
+            peer,
+            ..Self::new()
+        }
+    }
     pub fn enqueue(&mut self, message: Msg) -> bool {
         self.inbox.push(self.peer, message.data.capacity(), message)
     }
@@ -195,7 +208,11 @@ impl Snp {
             let jump = num != self.last_rel_msg + 1;
             let len = data.len();
             let mut lead = if jump { 0x40 } else { 0 };
-            lead |= if len < 32 { len as u8 } else { 0x20 | (len & 0x1f) as u8 };
+            lead |= if len < 32 {
+                len as u8
+            } else {
+                0x20 | (len & 0x1f) as u8
+            };
             hdr.push(lead);
             if jump {
                 put_varint(&mut hdr, (num - self.last_rel_msg) as u64);
@@ -214,7 +231,10 @@ impl Snp {
 
     /// Something to send right now (data, a retry, or an ack we owe).
     pub fn wants_send(&self, now: Instant) -> bool {
-        !self.unsent.is_empty() || !self.unreliable.is_empty() || self.segs.values().any(|s| s.retry && !s.acked) || self.ack_due.is_some_and(|t| t <= now)
+        !self.unsent.is_empty()
+            || !self.unreliable.is_empty()
+            || self.segs.values().any(|s| s.retry && !s.acked)
+            || self.ack_due.is_some_and(|t| t <= now)
     }
 
     pub fn has_unacked(&self) -> bool {
@@ -263,7 +283,10 @@ impl Snp {
                 }
             }
         }
-        let delay = self.max_recv_at.map(|t| (now.saturating_duration_since(t).as_micros() >> 5).min(0xfffe) as u16).unwrap_or(0xffff);
+        let delay = self
+            .max_recv_at
+            .map(|t| (now.saturating_duration_since(t).as_micros() >> 5).min(0xfffe) as u16)
+            .unwrap_or(0xffff);
         let n = blocks.len();
         out.push(0x98 | if n >= 7 { 7 } else { n as u8 });
         out.extend_from_slice(&(latest as u16).to_le_bytes());
@@ -273,7 +296,11 @@ impl Snp {
         }
         for (a, k) in blocks {
             let mut b = 0u8;
-            b |= if a < 8 { (a as u8) << 4 } else { 0x80 | ((a & 7) as u8) << 4 };
+            b |= if a < 8 {
+                (a as u8) << 4
+            } else {
+                0x80 | ((a & 7) as u8) << 4
+            };
             b |= if k < 8 { k as u8 } else { 0x08 | (k & 7) as u8 };
             out.push(b);
             if a >= 8 {
@@ -288,7 +315,9 @@ impl Snp {
     /// Build the next packet's plaintext: (packet number, frames). `force`:
     /// send even if empty (keepalive / ping).
     pub fn build(&mut self, now: Instant, force: bool) -> Option<(u64, Vec<u8>)> {
-        let has_data = !self.unsent.is_empty() || !self.unreliable.is_empty() || self.segs.values().any(|s| s.retry && !s.acked);
+        let has_data = !self.unsent.is_empty()
+            || !self.unreliable.is_empty()
+            || self.segs.values().any(|s| s.retry && !s.acked);
         let owe_ack = self.ack_due.is_some();
         if !has_data && !owe_ack && !force {
             return None;
@@ -298,7 +327,13 @@ impl Snp {
         let mut out = Vec::with_capacity(MAX_PLAINTEXT);
 
         // Stop waiting: packets below min_waiting are settled.
-        let stop = self.in_flight.iter().find(|(_, f)| !f.nacked).map(|(n, _)| *n).unwrap_or(pkt).min(pkt - 1);
+        let stop = self
+            .in_flight
+            .iter()
+            .find(|(_, f)| !f.nacked)
+            .map(|(n, _)| *n)
+            .unwrap_or(pkt)
+            .min(pkt - 1);
         if stop > self.stop_waiting_sent && stop > 2 {
             let off = pkt - stop - 1;
             if off < 0x100 {
@@ -321,7 +356,12 @@ impl Snp {
         let mut last_rel_end: Option<u64> = None;
 
         // Retries first, then new reliable bytes.
-        let retry: Vec<u64> = self.segs.iter().filter(|(_, s)| s.retry && !s.acked).map(|(b, _)| *b).collect();
+        let retry: Vec<u64> = self
+            .segs
+            .iter()
+            .filter(|(_, s)| s.retry && !s.acked)
+            .map(|(b, _)| *b)
+            .collect();
         for b in retry {
             let len = self.segs[&b].data.len();
             if out.len() + len + 8 > MAX_PLAINTEXT {
@@ -348,7 +388,15 @@ impl Snp {
             if cur_unrel > 0 {
                 cur_unrel += 1;
             }
-            self.segs.insert(b, Seg { end: b + n as u64, data, acked: false, retry: false });
+            self.segs.insert(
+                b,
+                Seg {
+                    end: b + n as u64,
+                    data,
+                    acked: false,
+                    retry: false,
+                },
+            );
             segs_in_pkt.push(b);
         }
         // Unreliable messages (split when big).
@@ -384,7 +432,14 @@ impl Snp {
             }
         }
         if !segs_in_pkt.is_empty() || has_data || force {
-            self.in_flight.insert(pkt, InFlight { sent: now, segs: segs_in_pkt, nacked: false });
+            self.in_flight.insert(
+                pkt,
+                InFlight {
+                    sent: now,
+                    segs: segs_in_pkt,
+                    nacked: false,
+                },
+            );
         }
         Some((pkt, out))
     }
@@ -424,21 +479,40 @@ impl Snp {
 
     /// Loss detection: packets not acked in time count as lost.
     pub fn tick(&mut self, now: Instant) {
-        let rto = self.rtt.map(|r| r * 2 + Duration::from_millis(50)).unwrap_or(Duration::from_millis(300)).clamp(Duration::from_millis(100), Duration::from_secs(2));
-        let late: Vec<u64> = self.in_flight.iter().filter(|(_, f)| !f.nacked && now.duration_since(f.sent) > rto).map(|(n, _)| *n).collect();
+        let rto = self
+            .rtt
+            .map(|r| r * 2 + Duration::from_millis(50))
+            .unwrap_or(Duration::from_millis(300))
+            .clamp(Duration::from_millis(100), Duration::from_secs(2));
+        let late: Vec<u64> = self
+            .in_flight
+            .iter()
+            .filter(|(_, f)| !f.nacked && now.duration_since(f.sent) > rto)
+            .map(|(n, _)| *n)
+            .collect();
         for n in late {
             self.nack(n);
         }
         // Forget very old records.
-        let old: Vec<u64> = self.in_flight.iter().filter(|(_, f)| f.nacked && now.duration_since(f.sent) > Duration::from_secs(5)).map(|(n, _)| *n).collect();
+        let old: Vec<u64> = self
+            .in_flight
+            .iter()
+            .filter(|(_, f)| f.nacked && now.duration_since(f.sent) > Duration::from_secs(5))
+            .map(|(n, _)| *n)
+            .collect();
         for n in old {
             self.in_flight.remove(&n);
         }
-        self.partials.retain(|_, p| p.since.is_some_and(|s| now.duration_since(s) < Duration::from_secs(5)));
+        self.partials.retain(|_, p| {
+            p.since
+                .is_some_and(|s| now.duration_since(s) < Duration::from_secs(5))
+        });
     }
 
     fn nack(&mut self, pkt: u64) {
-        let Some(f) = self.in_flight.get_mut(&pkt) else { return };
+        let Some(f) = self.in_flight.get_mut(&pkt) else {
+            return;
+        };
         if f.nacked {
             return;
         }
@@ -453,9 +527,13 @@ impl Snp {
     }
 
     fn acked(&mut self, pkt: u64, now: Instant, latest: bool, delay_us: Option<u64>) {
-        let Some(f) = self.in_flight.remove(&pkt) else { return };
+        let Some(f) = self.in_flight.remove(&pkt) else {
+            return;
+        };
         if latest && let Some(d) = delay_us {
-            let rtt = now.duration_since(f.sent).saturating_sub(Duration::from_micros(d));
+            let rtt = now
+                .duration_since(f.sent)
+                .saturating_sub(Duration::from_micros(d));
             self.rtt = Some(match self.rtt {
                 Some(r) => (r * 7 + rtt) / 8,
                 None => rtt,
@@ -516,11 +594,19 @@ impl Snp {
             if lead & 0xc0 == 0 {
                 // Unreliable segment
                 if cur_unrel == 0 {
-                    let (low, bits) = if lead & 0x10 != 0 { (take(d, &mut at, 4).map(le), 32) } else { (take(d, &mut at, 2).map(le), 16) };
-                    let Some(low) = low else { return bad("unreliable msgnum") };
+                    let (low, bits) = if lead & 0x10 != 0 {
+                        (take(d, &mut at, 4).map(le), 32)
+                    } else {
+                        (take(d, &mut at, 2).map(le), 16)
+                    };
+                    let Some(low) = low else {
+                        return bad("unreliable msgnum");
+                    };
                     cur_unrel = nearest(low, bits, self.highest_msg.max(0) as u64) as i64;
                 } else if lead & 0x10 != 0 {
-                    let Some(o) = get_varint(d, &mut at) else { return bad("unreliable offset") };
+                    let Some(o) = get_varint(d, &mut at) else {
+                        return bad("unreliable offset");
+                    };
                     cur_unrel += o as i64;
                 } else {
                     cur_unrel += 1;
@@ -534,7 +620,9 @@ impl Snp {
                 } else {
                     0
                 };
-                let Some(n) = size(&mut at) else { return bad("unreliable size") };
+                let Some(n) = size(&mut at) else {
+                    return bad("unreliable size");
+                };
                 let data = &d[at..at + n];
                 at += n;
                 self.unreliable_segment(cur_unrel, offset, data, lead & 0x20 != 0, lane, now);
@@ -547,7 +635,9 @@ impl Snp {
                         2 => (48, 6),
                         _ => return bad("reliable pos size"),
                     };
-                    let Some(low) = take(d, &mut at, n).map(le) else { return bad("reliable pos") };
+                    let Some(low) = take(d, &mut at, n).map(le) else {
+                        return bad("reliable pos");
+                    };
                     let expect = self.recv_pos + self.recv_buf.len() as u64;
                     rel_pos = nearest(low, bits, expect);
                 } else {
@@ -557,10 +647,14 @@ impl Snp {
                         2 => take(d, &mut at, 2).map(le),
                         _ => take(d, &mut at, 4).map(le),
                     };
-                    let Some(off) = off else { return bad("reliable offset") };
+                    let Some(off) = off else {
+                        return bad("reliable offset");
+                    };
                     rel_pos += off;
                 }
-                let Some(n) = size(&mut at) else { return bad("reliable size") };
+                let Some(n) = size(&mut at) else {
+                    return bad("reliable size");
+                };
                 let data = d[at..at + n].to_vec();
                 at += n;
                 self.reliable_segment(rel_pos, &data, lane)?;
@@ -577,8 +671,12 @@ impl Snp {
                     2 => take(d, &mut at, 3).map(le),
                     _ => take(d, &mut at, 8).map(le),
                 };
-                let Some(off) = off else { return bad("stop waiting") };
-                let min = pkt.checked_sub(off + 1).ok_or("SNP stop_waiting underflow")?;
+                let Some(off) = off else {
+                    return bad("stop waiting");
+                };
+                let min = pkt
+                    .checked_sub(off + 1)
+                    .ok_or("SNP stop_waiting underflow")?;
                 let min = min.min(self.max_recv);
                 if min > self.ack_floor {
                     self.ack_floor = min;
@@ -587,13 +685,23 @@ impl Snp {
             } else if lead & 0xf0 == 0x90 {
                 // Ack
                 let wide = lead & 0x08 == 0;
-                let low = if wide { take(d, &mut at, 4).map(le) } else { take(d, &mut at, 2).map(le) };
-                let Some(low) = low else { return bad("ack latest") };
+                let low = if wide {
+                    take(d, &mut at, 4).map(le)
+                } else {
+                    take(d, &mut at, 2).map(le)
+                };
+                let Some(low) = low else {
+                    return bad("ack latest");
+                };
                 let latest = nearest(low, if wide { 32 } else { 16 }, self.next_pkt);
-                let Some(delay) = take(d, &mut at, 2).map(le) else { return bad("ack delay") };
+                let Some(delay) = take(d, &mut at, 2).map(le) else {
+                    return bad("ack delay");
+                };
                 let mut blocks = (lead & 7) as u64;
                 if blocks == 7 {
-                    let Some(b) = take(d, &mut at, 1).map(le) else { return bad("ack blocks") };
+                    let Some(b) = take(d, &mut at, 1).map(le) else {
+                        return bad("ack blocks");
+                    };
                     blocks = b;
                 }
                 if latest >= self.next_pkt {
@@ -602,15 +710,21 @@ impl Snp {
                 }
                 let mut parsed = Vec::new();
                 for _ in 0..blocks {
-                    let Some(h) = take(d, &mut at, 1).map(le) else { return bad("ack block") };
+                    let Some(h) = take(d, &mut at, 1).map(le) else {
+                        return bad("ack block");
+                    };
                     let mut a = h >> 4 & 7;
                     if h & 0x80 != 0 {
-                        let Some(u) = get_varint(d, &mut at) else { return bad("ack count") };
+                        let Some(u) = get_varint(d, &mut at) else {
+                            return bad("ack count");
+                        };
                         a |= u << 3;
                     }
                     let mut k = h & 7;
                     if h & 0x08 != 0 {
-                        let Some(u) = get_varint(d, &mut at) else { return bad("nack count") };
+                        let Some(u) = get_varint(d, &mut at) else {
+                            return bad("nack count");
+                        };
                         k |= u << 3;
                     }
                     parsed.push((a, k));
@@ -648,7 +762,12 @@ impl Snp {
             self.max_recv_at = Some(now);
         }
         self.last_recv = Some(now);
-        let soon = now + if had_reliable { Duration::from_millis(5) } else { Duration::from_millis(80) };
+        let soon = now
+            + if had_reliable {
+                Duration::from_millis(5)
+            } else {
+                Duration::from_millis(80)
+            };
         self.ack_due = Some(self.ack_due.map_or(soon, |t| t.min(soon)));
         Ok(())
     }
@@ -662,7 +781,13 @@ impl Snp {
         self.ack_due
     }
 
-    fn apply_ack(&mut self, latest: u64, blocks: &[(u64, u64)], delay_us: Option<u64>, now: Instant) {
+    fn apply_ack(
+        &mut self,
+        latest: u64,
+        blocks: &[(u64, u64)],
+        delay_us: Option<u64>,
+        now: Instant,
+    ) {
         let mut end = latest + 1;
         let mut i = 0;
         loop {
@@ -676,11 +801,19 @@ impl Snp {
                 }
                 (self.min_waiting, self.min_waiting)
             };
-            let acked: Vec<u64> = self.in_flight.range(ack_begin..end).map(|(n, _)| *n).collect();
+            let acked: Vec<u64> = self
+                .in_flight
+                .range(ack_begin..end)
+                .map(|(n, _)| *n)
+                .collect();
             for n in acked {
                 self.acked(n, now, n == latest, delay_us);
             }
-            let nacked: Vec<u64> = self.in_flight.range(nack_begin..ack_begin).map(|(n, _)| *n).collect();
+            let nacked: Vec<u64> = self
+                .in_flight
+                .range(nack_begin..ack_begin)
+                .map(|(n, _)| *n)
+                .collect();
             for n in nacked {
                 self.nack(n);
             }
@@ -694,24 +827,45 @@ impl Snp {
             self.min_waiting = latest;
         }
         // Records below the settle point are no longer needed once nacked.
-        let settled: Vec<u64> = self.in_flight.range(..self.min_waiting).filter(|(_, f)| f.nacked).map(|(n, _)| *n).collect();
+        let settled: Vec<u64> = self
+            .in_flight
+            .range(..self.min_waiting)
+            .filter(|(_, f)| f.nacked)
+            .map(|(n, _)| *n)
+            .collect();
         for n in settled {
             self.in_flight.remove(&n);
         }
     }
 
-    fn unreliable_segment(&mut self, num: i64, offset: u32, data: &[u8], last: bool, lane: u32, now: Instant) {
+    fn unreliable_segment(
+        &mut self,
+        num: i64,
+        offset: u32,
+        data: &[u8],
+        last: bool,
+        lane: u32,
+        now: Instant,
+    ) {
         let Ok(seg_len) = u32::try_from(data.len()) else {
             return;
         };
         let Some(seg_end) = offset.checked_add(seg_len) else {
             return;
         };
-        if (offset as usize).checked_add(data.len()).is_none_or(|end| end > MAX_MESSAGE) {
+        if (offset as usize)
+            .checked_add(data.len())
+            .is_none_or(|end| end > MAX_MESSAGE)
+        {
             return;
         }
         if offset == 0 && last && !self.partials.contains_key(&num) {
-            self.enqueue(Msg { data: data.to_vec(), num, reliable: false, lane });
+            self.enqueue(Msg {
+                data: data.to_vec(),
+                num,
+                reliable: false,
+                lane,
+            });
             return;
         }
         if data.is_empty() && !last {
@@ -749,10 +903,18 @@ impl Snp {
                     .parts
                     .range(..offset)
                     .next_back()
-                    .is_some_and(|(&po, pv)| u32::try_from(pv.len()).ok().and_then(|l| po.checked_add(l)).is_none_or(|pe| pe > offset));
+                    .is_some_and(|(&po, pv)| {
+                        u32::try_from(pv.len())
+                            .ok()
+                            .and_then(|l| po.checked_add(l))
+                            .is_none_or(|pe| pe > offset)
+                    });
                 let next_overlaps = p
                     .parts
-                    .range((std::ops::Bound::Excluded(offset), std::ops::Bound::Unbounded))
+                    .range((
+                        std::ops::Bound::Excluded(offset),
+                        std::ops::Bound::Unbounded,
+                    ))
                     .next()
                     .is_some_and(|(&no, _)| seg_end > no);
                 if prev_overlaps || next_overlaps {
@@ -776,7 +938,10 @@ impl Snp {
             let mut has_gap = false;
             let mut bad = false;
             for (&o, part) in &p.parts {
-                let Some(end) = u32::try_from(part.len()).ok().and_then(|l| o.checked_add(l)) else {
+                let Some(end) = u32::try_from(part.len())
+                    .ok()
+                    .and_then(|l| o.checked_add(l))
+                else {
                     bad = true;
                     break;
                 };
@@ -812,7 +977,12 @@ impl Snp {
             };
             dst.copy_from_slice(&part);
         }
-        self.enqueue(Msg { data: msg, num, reliable: false, lane });
+        self.enqueue(Msg {
+            data: msg,
+            num,
+            reliable: false,
+            lane,
+        });
     }
 
     fn reliable_segment(&mut self, begin: u64, data: &[u8], lane: u32) -> Result<(), String> {
@@ -830,9 +1000,18 @@ impl Snp {
             }
             self.recv_buf.resize((end - self.recv_pos) as usize, 0);
         }
-        let (b, skip) = if begin < self.recv_pos { (self.recv_pos, (self.recv_pos - begin) as usize) } else { (begin, 0) };
+        let (b, skip) = if begin < self.recv_pos {
+            (self.recv_pos, (self.recv_pos - begin) as usize)
+        } else {
+            (begin, 0)
+        };
         // Fill gaps this segment covers.
-        let gaps: Vec<(u64, u64)> = self.recv_gaps.iter().filter(|(gb, ge)| **gb < end && **ge > b).map(|(x, y)| (*x, *y)).collect();
+        let gaps: Vec<(u64, u64)> = self
+            .recv_gaps
+            .iter()
+            .filter(|(gb, ge)| **gb < end && **ge > b)
+            .map(|(x, y)| (*x, *y))
+            .collect();
         for (gb, ge) in gaps {
             self.recv_gaps.remove(&gb);
             if gb < b {
@@ -861,14 +1040,18 @@ impl Snp {
             let mut at = 1;
             let mut num = self.last_recv_rel_msg;
             if lead & 0x40 != 0 {
-                let Some(o) = get_varint(buf, &mut at) else { break };
+                let Some(o) = get_varint(buf, &mut at) else {
+                    break;
+                };
                 num += o as i64;
             } else {
                 num += 1;
             }
             let mut len = (lead & 0x1f) as usize;
             if lead & 0x20 != 0 {
-                let Some(u) = get_varint(buf, &mut at) else { break };
+                let Some(u) = get_varint(buf, &mut at) else {
+                    break;
+                };
                 len += (u as usize) << 5;
                 if len > MAX_MESSAGE {
                     return Err("reliable message too large".into());
@@ -880,7 +1063,14 @@ impl Snp {
             let data = buf[at..at + len].to_vec();
             self.highest_msg = self.highest_msg.max(num);
             self.last_recv_rel_msg = num;
-            if !self.enqueue(Msg { data, num, reliable: true, lane }) { return Err("receive queue full".into()); }
+            if !self.enqueue(Msg {
+                data,
+                num,
+                reliable: true,
+                lane,
+            }) {
+                return Err("receive queue full".into());
+            }
             let used = at + len;
             self.recv_buf.drain(..used);
             self.recv_pos += used as u64;
@@ -903,14 +1093,22 @@ mod ack_perf_tests {
         let started = Instant::now();
         let mut out = Vec::new();
         s.ack_frame(t, &mut out);
-        assert!(started.elapsed() < Duration::from_millis(50), "ack_frame took {:?} on huge gap", started.elapsed());
+        assert!(
+            started.elapsed() < Duration::from_millis(50),
+            "ack_frame took {:?} on huge gap",
+            started.elapsed()
+        );
         assert!(!out.is_empty());
 
         let mut flooded = Snp::new();
         for pkt in 2..=5000u64 {
             flooded.receive(pkt, &[], t).unwrap();
         }
-        assert!(flooded.received.len() <= 4096, "received len was {}", flooded.received.len());
+        assert!(
+            flooded.received.len() <= 4096,
+            "received len was {}",
+            flooded.received.len()
+        );
         assert!(flooded.received.contains(&5000));
 
         let mut gappy = Snp::new();
@@ -987,7 +1185,11 @@ mod tests {
         a.queue(b"three", true);
         // Lose the second packet.
         deliver(&mut a, &mut b, t, |p| p == 3);
-        let got: Vec<(bool, usize)> = b.inbox.drain(..).map(|m| (m.reliable, m.data.len())).collect();
+        let got: Vec<(bool, usize)> = b
+            .inbox
+            .drain(..)
+            .map(|m| (m.reliable, m.data.len()))
+            .collect();
         assert_eq!(got[0], (true, 3));
         assert!(got.contains(&(false, 16)));
         // The big reliable one waits for the lost segment.
@@ -996,7 +1198,13 @@ mod tests {
         deliver(&mut b, &mut a, t, |_| false);
         deliver(&mut a, &mut b, t, |_| false);
         let got: Vec<Msg> = b.inbox.drain(..).collect();
-        assert_eq!(got.iter().filter(|m| m.reliable).map(|m| m.data.len()).collect::<Vec<_>>(), vec![5000, 5]);
+        assert_eq!(
+            got.iter()
+                .filter(|m| m.reliable)
+                .map(|m| m.data.len())
+                .collect::<Vec<_>>(),
+            vec![5000, 5]
+        );
         assert_eq!(got.iter().find(|m| m.data.len() == 5000).unwrap().data, big);
         assert_eq!(got.iter().find(|m| m.data.len() == 5).unwrap().num, 5);
         // All acked eventually.
@@ -1044,28 +1252,43 @@ mod tests {
         rx.receive(2, &f1, t).unwrap();
         rx.receive(3, &f2, t).unwrap();
         rx.receive(4, &f3, t).unwrap();
-        assert!(rx.inbox.is_empty(), "malformed partial exceeding total must be dropped");
+        assert!(
+            rx.inbox.is_empty(),
+            "malformed partial exceeding total must be dropped"
+        );
 
         // 2. Conflicting last=true totals for msg 2 must drop the partial.
-        rx.receive(5, &unreliable_frame(2, 40, &[1; 20], true), t).unwrap();
-        rx.receive(6, &unreliable_frame(2, 40, &[1; 30], true), t).unwrap();
-        rx.receive(7, &unreliable_frame(2, 0, &[1; 40], false), t).unwrap();
+        rx.receive(5, &unreliable_frame(2, 40, &[1; 20], true), t)
+            .unwrap();
+        rx.receive(6, &unreliable_frame(2, 40, &[1; 30], true), t)
+            .unwrap();
+        rx.receive(7, &unreliable_frame(2, 0, &[1; 40], false), t)
+            .unwrap();
         assert!(rx.inbox.is_empty(), "conflicting totals must be dropped");
 
         // 3. Inconsistent overlapping fragments for msg 3 must drop the partial.
-        rx.receive(8, &unreliable_frame(3, 0, &[0x11; 60], false), t).unwrap();
-        rx.receive(9, &unreliable_frame(3, 40, &[0x22; 40], true), t).unwrap();
+        rx.receive(8, &unreliable_frame(3, 0, &[0x11; 60], false), t)
+            .unwrap();
+        rx.receive(9, &unreliable_frame(3, 40, &[0x22; 40], true), t)
+            .unwrap();
         assert!(rx.inbox.is_empty(), "overlapping fragments must be dropped");
 
         // 4. u32 / 32-bit usize overflow on offset + data.len() must not wrap into MAX_MESSAGE.
         rx.unreliable_segment(4, u32::MAX - 8, &[0x55; 16], true, 0, t);
-        let _ = rx.receive(10, &unreliable_frame(5, (u32::MAX as u64) + 1, &[0x66; 8], true), t);
+        let _ = rx.receive(
+            10,
+            &unreliable_frame(5, (u32::MAX as u64) + 1, &[0x66; 8], true),
+            t,
+        );
         assert!(rx.inbox.is_empty(), "overflowing offsets must be rejected");
 
         // 5. Valid out-of-order unreliable fragments still reassemble cleanly.
-        rx.receive(11, &unreliable_frame(6, 20, b"world!", true), t).unwrap();
-        rx.receive(12, &unreliable_frame(6, 0, b"hello-----", false), t).unwrap();
-        rx.receive(13, &unreliable_frame(6, 10, b"0123456789", false), t).unwrap();
+        rx.receive(11, &unreliable_frame(6, 20, b"world!", true), t)
+            .unwrap();
+        rx.receive(12, &unreliable_frame(6, 0, b"hello-----", false), t)
+            .unwrap();
+        rx.receive(13, &unreliable_frame(6, 10, b"0123456789", false), t)
+            .unwrap();
         let msg = rx.inbox.pop_front().expect("valid out-of-order message");
         assert_eq!(msg.data, b"hello-----0123456789world!");
         assert!(!msg.reliable);

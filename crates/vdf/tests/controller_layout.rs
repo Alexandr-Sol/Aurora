@@ -4,7 +4,13 @@ use vdf::controller::{LayoutDocument, MAX_ACTIONS_PER_INPUT};
 fn preserves_unknown_fields_and_ordered_duplicates() {
     let doc = LayoutDocument::parse(r#""controller_mappings" { "unknown" "a" "unknown" "b" "group" { "id" "1" } "group" { "id" "2" } }"#).unwrap();
     assert_eq!(LayoutDocument::parse(&doc.write()).unwrap(), doc);
-    assert_eq!(doc.mappings().iter().filter(|(key, _)| *key == "unknown").count(), 2);
+    assert_eq!(
+        doc.mappings()
+            .iter()
+            .filter(|(key, _)| *key == "unknown")
+            .count(),
+        2
+    );
 }
 
 #[test]
