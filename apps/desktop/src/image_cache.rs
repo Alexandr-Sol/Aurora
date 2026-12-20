@@ -61,7 +61,11 @@ enum Entry {
     Ready(Bytes, Option<String>, std::time::Instant),
     /// `disk_cached`: true for persistent 403/404/410 `.missing` markers; false
     /// for transient failures that should auto-retry after `FAILED_TTL`.
-    Failed { err: String, at: std::time::Instant, disk_cached: bool },
+    Failed {
+        err: String,
+        at: std::time::Instant,
+        disk_cached: bool,
+    },
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -82,12 +86,21 @@ pub struct ImageCache {
 
 /// Where pictures are kept: `<cache dir>/images`.
 pub fn dir() -> PathBuf {
-    directories::ProjectDirs::from("dev", "SteamInRust", "SteamInRust").map(|d| d.cache_dir().join("images")).unwrap_or_else(|| PathBuf::from("cache/images"))
+    directories::ProjectDirs::from("dev", "SteamInRust", "SteamInRust")
+        .map(|d| d.cache_dir().join("images"))
+        .unwrap_or_else(|| PathBuf::from("cache/images"))
 }
 
 /// Total size of the saved pictures.
 pub fn size() -> u64 {
-    std::fs::read_dir(dir()).map(|r| r.flatten().filter_map(|e| e.metadata().ok()).map(|m| m.len()).sum()).unwrap_or(0)
+    std::fs::read_dir(dir())
+        .map(|r| {
+            r.flatten()
+                .filter_map(|e| e.metadata().ok())
+                .map(|m| m.len())
+                .sum()
+        })
+        .unwrap_or(0)
 }
 
 /// Delete every saved picture (Settings → Storage).
@@ -102,8 +115,10 @@ impl ImageCache {
     pub fn install(ctx: &egui::Context, rt: tokio::runtime::Handle) {
         let dir = dir();
         let _ = std::fs::create_dir_all(&dir);
-        static HTTP: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(build_http_client);
-        static TRUSTED_HTTP: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(build_trusted_https_client);
+        static HTTP: std::sync::LazyLock<reqwest::Client> =
+            std::sync::LazyLock::new(build_http_client);
+        static TRUSTED_HTTP: std::sync::LazyLock<reqwest::Client> =
+            std::sync::LazyLock::new(build_trusted_https_client);
         static TRIMMED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
         let http = HTTP.clone();
         let trusted_http = TRUSTED_HTTP.clone();
@@ -142,11 +157,17 @@ impl ImageCache {
 }
 
 fn read_meta(path: &PathBuf) -> Meta {
-    std::fs::read_to_string(path.with_extension("json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    std::fs::read_to_string(path.with_extension("json"))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
 }
 
 fn age(path: &PathBuf) -> Option<Duration> {
-    std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| SystemTime::now().duration_since(t).ok())
+    std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| SystemTime::now().duration_since(t).ok())
 }
 
 impl BytesLoader for ImageCache {
@@ -163,13 +184,25 @@ impl BytesLoader for ImageCache {
             if let Some(e) = map.get(uri) {
                 match e {
                     Entry::Pending => return Ok(BytesPoll::Pending { size: None }),
-                    Entry::Ready(bytes, mime, _) => return Ok(BytesPoll::Ready { size: None, bytes: bytes.clone(), mime: mime.clone() }),
-                    Entry::Failed { err, at, disk_cached } => {
+                    Entry::Ready(bytes, mime, _) => {
+                        return Ok(BytesPoll::Ready {
+                            size: None,
+                            bytes: bytes.clone(),
+                            mime: mime.clone(),
+                        });
+                    }
+                    Entry::Failed {
+                        err,
+                        at,
+                        disk_cached,
+                    } => {
                         let ttl = if *disk_cached { FRESH_FOR } else { FAILED_TTL };
                         let elapsed = at.elapsed();
                         if elapsed < ttl {
                             if !*disk_cached {
-                                ctx.request_repaint_after(ttl.saturating_sub(elapsed).max(Duration::from_millis(100)));
+                                ctx.request_repaint_after(
+                                    ttl.saturating_sub(elapsed).max(Duration::from_millis(100)),
+                                );
                             }
                             return Err(LoadError::Loading(err.clone()));
                         }
@@ -181,7 +214,14 @@ impl BytesLoader for ImageCache {
                 Ok(u) => u,
                 Err(err) => {
                     tracing::warn!("image_cache: blocked image URL {uri}: {err}");
-                    map.insert(uri.to_string(), Entry::Failed { err: err.clone(), at: std::time::Instant::now(), disk_cached: false });
+                    map.insert(
+                        uri.to_string(),
+                        Entry::Failed {
+                            err: err.clone(),
+                            at: std::time::Instant::now(),
+                            disk_cached: false,
+                        },
+                    );
                     return Err(LoadError::Loading(err));
                 }
             };
@@ -191,8 +231,13 @@ impl BytesLoader for ImageCache {
         let (uri, ctx) = (uri.to_string(), ctx.clone());
         let cache_dir = self.dir.clone();
         let path = self.dir.join(Self::key(&uri));
-        let http = if trusted_cdn { self.trusted_http.clone() } else { self.http.clone() };
-        let (slots, entries, rt_handle) = (self.slots.clone(), self.entries.clone(), self.rt.clone());
+        let http = if trusted_cdn {
+            self.trusted_http.clone()
+        } else {
+            self.http.clone()
+        };
+        let (slots, entries, rt_handle) =
+            (self.slots.clone(), self.entries.clone(), self.rt.clone());
         self.rt.spawn(async move {
             let done = |e: Entry| {
                 let mut map = entries.lock().unwrap();
@@ -396,7 +441,18 @@ impl BytesLoader for ImageCache {
     }
 
     fn byte_size(&self) -> usize {
-        self.entries.lock().unwrap().values().map(|e| if let Entry::Ready(b, _, _) = e { b.len() } else { 0 }).sum()
+        self.entries
+            .lock()
+            .unwrap()
+            .values()
+            .map(|e| {
+                if let Entry::Ready(b, _, _) = e {
+                    b.len()
+                } else {
+                    0
+                }
+            })
+            .sum()
     }
 }
 
@@ -415,7 +471,13 @@ impl egui::load::TextureLoader for UnloadUnused {
         egui::generate_loader_id!(UnloadUnused)
     }
 
-    fn load(&self, ctx: &egui::Context, uri: &str, texture_options: egui::TextureOptions, size_hint: egui::SizeHint) -> egui::load::TextureLoadResult {
+    fn load(
+        &self,
+        ctx: &egui::Context,
+        uri: &str,
+        texture_options: egui::TextureOptions,
+        size_hint: egui::SizeHint,
+    ) -> egui::load::TextureLoadResult {
         let result = self.inner.load(ctx, uri, texture_options, size_hint);
         if matches!(result, Ok(egui::load::TexturePoll::Ready { .. })) {
             let now = std::time::Instant::now();
@@ -452,7 +514,11 @@ impl egui::load::TextureLoader for UnloadUnused {
         }
         let stale: Vec<String> = {
             let mut used = self.used.lock().unwrap();
-            let stale: Vec<String> = used.iter().filter(|(_, t)| now.duration_since(**t) > UNUSED_FOR).map(|(uri, _)| uri.clone()).collect();
+            let stale: Vec<String> = used
+                .iter()
+                .filter(|(_, t)| now.duration_since(**t) > UNUSED_FOR)
+                .map(|(uri, _)| uri.clone())
+                .collect();
             for uri in &stale {
                 used.remove(uri);
             }
@@ -464,7 +530,8 @@ impl egui::load::TextureLoader for UnloadUnused {
         if self.inner.byte_size() > MAX_TEXTURE_BYTES {
             let mut used = self.used.lock().unwrap();
             // Keep textures used in the current pass. Evict older ones first.
-            let mut candidates: Vec<_> = used.iter()
+            let mut candidates: Vec<_> = used
+                .iter()
                 .filter(|(_, t)| now.duration_since(**t) > Duration::from_millis(200))
                 .map(|(uri, t)| (*t, uri.clone()))
                 .collect();
@@ -487,7 +554,9 @@ impl egui::load::TextureLoader for UnloadUnused {
 /// Delete expired `.missing` markers and the oldest pictures until the folder
 /// is under 80% of the limit.
 fn trim(dir: &PathBuf) {
-    let Ok(read) = std::fs::read_dir(dir) else { return };
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return;
+    };
     let mut files: Vec<(SystemTime, u64, PathBuf)> = Vec::new();
     for e in read.flatten() {
         let path = e.path();
@@ -598,7 +667,10 @@ fn validate_parsed_image_url(url: &reqwest::Url) -> Result<(), String> {
         return Err("image URL missing host".into());
     };
     let clean = host.trim_end_matches('.');
-    let unbracketed = clean.strip_prefix('[').and_then(|s| s.strip_suffix(']')).unwrap_or(clean);
+    let unbracketed = clean
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .unwrap_or(clean);
     if let Ok(ip) = unbracketed.parse::<std::net::IpAddr>() {
         if !is_public_ip(ip) {
             return Err("blocked non-public IP address".into());
@@ -622,7 +694,10 @@ fn resolve_public_addrs(host: &str) -> Result<Vec<std::net::SocketAddr>, String>
     let mut out = Vec::new();
     for addr in (host, 0).to_socket_addrs().map_err(|e| e.to_string())? {
         if !is_public_ip(addr.ip()) {
-            tracing::warn!("image_cache: blocked non-public DNS resolution for {host} -> {}", addr.ip());
+            tracing::warn!(
+                "image_cache: blocked non-public DNS resolution for {host} -> {}",
+                addr.ip()
+            );
             return Err("blocked non-public DNS resolution".into());
         }
         out.push(addr);
@@ -645,7 +720,10 @@ fn resolve_trusted_cdn_addrs(host: &str) -> Result<Vec<std::net::SocketAddr>, St
     let mut out = Vec::new();
     for addr in (host, 0).to_socket_addrs().map_err(|e| e.to_string())? {
         if !is_allowed_trusted_cdn_ip(addr.ip()) {
-            tracing::warn!("image_cache: blocked disallowed DNS resolution for trusted CDN {host} -> {}", addr.ip());
+            tracing::warn!(
+                "image_cache: blocked disallowed DNS resolution for trusted CDN {host} -> {}",
+                addr.ip()
+            );
             return Err("blocked disallowed DNS resolution".into());
         }
         out.push(addr);
@@ -665,7 +743,10 @@ impl reqwest::dns::Resolve for PublicDnsResolver {
             let addrs = tokio::task::spawn_blocking(move || resolve_public_addrs(&host))
                 .await
                 .map_err(|e| Box::new(e) as Box<dyn std::error::Error + Send + Sync>)?
-                .map_err(|e| Box::new(std::io::Error::new(std::io::ErrorKind::PermissionDenied, e)) as Box<dyn std::error::Error + Send + Sync>)?;
+                .map_err(|e| {
+                    Box::new(std::io::Error::new(std::io::ErrorKind::PermissionDenied, e))
+                        as Box<dyn std::error::Error + Send + Sync>
+                })?;
             let iter: reqwest::dns::Addrs = Box::new(addrs.into_iter());
             Ok(iter)
         })
@@ -681,7 +762,10 @@ impl reqwest::dns::Resolve for TrustedSteamCdnDnsResolver {
             let addrs = tokio::task::spawn_blocking(move || resolve_trusted_cdn_addrs(&host))
                 .await
                 .map_err(|e| Box::new(e) as Box<dyn std::error::Error + Send + Sync>)?
-                .map_err(|e| Box::new(std::io::Error::new(std::io::ErrorKind::PermissionDenied, e)) as Box<dyn std::error::Error + Send + Sync>)?;
+                .map_err(|e| {
+                    Box::new(std::io::Error::new(std::io::ErrorKind::PermissionDenied, e))
+                        as Box<dyn std::error::Error + Send + Sync>
+                })?;
             let iter: reqwest::dns::Addrs = Box::new(addrs.into_iter());
             Ok(iter)
         })
@@ -716,7 +800,10 @@ fn is_trusted_https_steam_cdn_url(url: &reqwest::Url) -> bool {
 fn build_http_client() -> reqwest::Client {
     let redirect = reqwest::redirect::Policy::custom(|attempt| {
         if attempt.previous().len() >= 5 {
-            tracing::warn!("image_cache: blocked redirect (too many redirects) to {}", attempt.url());
+            tracing::warn!(
+                "image_cache: blocked redirect (too many redirects) to {}",
+                attempt.url()
+            );
             return attempt.error("too many redirects");
         }
         if let Err(err) = validate_parsed_image_url(attempt.url()) {
@@ -725,13 +812,22 @@ fn build_http_client() -> reqwest::Client {
         }
         if let Some(origin) = attempt.previous().first() {
             if origin.scheme() == "https" && attempt.url().scheme() != "https" {
-                tracing::warn!("image_cache: blocked HTTPS-to-HTTP redirect from {origin} to {}", attempt.url());
+                tracing::warn!(
+                    "image_cache: blocked HTTPS-to-HTTP redirect from {origin} to {}",
+                    attempt.url()
+                );
                 return attempt.error("refusing HTTPS-to-HTTP image redirect");
             }
             if origin.host_str().is_some_and(is_trusted_steam_cdn_host)
-                && !attempt.url().host_str().is_some_and(is_trusted_steam_cdn_host)
+                && !attempt
+                    .url()
+                    .host_str()
+                    .is_some_and(is_trusted_steam_cdn_host)
             {
-                tracing::warn!("image_cache: blocked redirect off Steam CDN from {origin} to {}", attempt.url());
+                tracing::warn!(
+                    "image_cache: blocked redirect off Steam CDN from {origin} to {}",
+                    attempt.url()
+                );
                 return attempt.error("refusing redirect off Steam CDN");
             }
         }
@@ -751,15 +847,24 @@ fn build_http_client() -> reqwest::Client {
 fn build_trusted_https_client() -> reqwest::Client {
     let redirect = reqwest::redirect::Policy::custom(|attempt| {
         if attempt.previous().len() >= 5 {
-            tracing::warn!("image_cache: blocked Steam CDN redirect (too many redirects) to {}", attempt.url());
+            tracing::warn!(
+                "image_cache: blocked Steam CDN redirect (too many redirects) to {}",
+                attempt.url()
+            );
             return attempt.error("too many redirects");
         }
         if let Err(err) = validate_parsed_image_url(attempt.url()) {
-            tracing::warn!("image_cache: blocked Steam CDN redirect to {}: {err}", attempt.url());
+            tracing::warn!(
+                "image_cache: blocked Steam CDN redirect to {}: {err}",
+                attempt.url()
+            );
             return attempt.error(err);
         }
         if !is_trusted_https_steam_cdn_url(attempt.url()) {
-            tracing::warn!("image_cache: blocked redirect off trusted HTTPS Steam CDN to {}", attempt.url());
+            tracing::warn!(
+                "image_cache: blocked redirect off trusted HTTPS Steam CDN to {}",
+                attempt.url()
+            );
             return attempt.error("refusing redirect off trusted HTTPS Steam CDN");
         }
         attempt.follow()
@@ -786,10 +891,16 @@ fn validate_image_url(uri: &str) -> Result<reqwest::Url, String> {
 }
 
 async fn read_image_bytes(mut resp: reqwest::Response) -> Result<Vec<u8>, String> {
-    if resp.content_length().is_some_and(|len| len > MAX_IMAGE_BYTES as u64) {
+    if resp
+        .content_length()
+        .is_some_and(|len| len > MAX_IMAGE_BYTES as u64)
+    {
         return Err("image exceeds 16 MiB limit".into());
     }
-    let cap = resp.content_length().map(|n| (n as usize).min(MAX_IMAGE_BYTES)).unwrap_or(0);
+    let cap = resp
+        .content_length()
+        .map(|n| (n as usize).min(MAX_IMAGE_BYTES))
+        .unwrap_or(0);
     let mut buf = Vec::with_capacity(cap);
     while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
         if buf.len().saturating_add(chunk.len()) > MAX_IMAGE_BYTES {
@@ -824,9 +935,17 @@ mod tests {
             "http://[fd12:3456::1]/a.png",
             "http://0.0.0.0/a.png",
         ] {
-            assert!(validate_image_url(bad).is_err(), "must reject SSRF url {bad}");
+            assert!(
+                validate_image_url(bad).is_err(),
+                "must reject SSRF url {bad}"
+            );
         }
-        assert!(validate_image_url("https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/440/header.jpg").is_ok());
+        assert!(
+            validate_image_url(
+                "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/440/header.jpg"
+            )
+            .is_ok()
+        );
     }
 
     #[tokio::test]
@@ -838,7 +957,9 @@ mod tests {
             let mut req = [0u8; 1024];
             let _ = sock.read(&mut req);
             let too_large = MAX_IMAGE_BYTES + 1024 * 1024;
-            let header = format!("HTTP/1.1 200 OK\r\nContent-Length: {too_large}\r\nConnection: close\r\n\r\n");
+            let header = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {too_large}\r\nConnection: close\r\n\r\n"
+            );
             let _ = sock.write_all(header.as_bytes());
             let block = vec![0u8; 1024 * 1024];
             for _ in 0..(MAX_IMAGE_BYTES / block.len() + 1) {
@@ -848,9 +969,18 @@ mod tests {
             }
         });
         let raw_client = reqwest::Client::new();
-        let resp = raw_client.get(format!("http://{addr}/bomb.png")).send().await.unwrap();
-        assert!(read_image_bytes(resp).await.is_err(), "image > 64 MiB must be rejected");
-        tokio::task::spawn_blocking(move || srv.join().unwrap()).await.unwrap();
+        let resp = raw_client
+            .get(format!("http://{addr}/bomb.png"))
+            .send()
+            .await
+            .unwrap();
+        assert!(
+            read_image_bytes(resp).await.is_err(),
+            "image > 64 MiB must be rejected"
+        );
+        tokio::task::spawn_blocking(move || srv.join().unwrap())
+            .await
+            .unwrap();
 
         // Also test a chunked body without Content-Length exceeding 64 MiB.
         let chunked = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -859,7 +989,9 @@ mod tests {
             let (mut sock, _) = chunked.accept().unwrap();
             let mut req = [0u8; 1024];
             let _ = sock.read(&mut req);
-            let _ = sock.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n");
+            let _ = sock.write_all(
+                b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
+            );
             let chunk_hdr = format!("{:x}\r\n", 1024 * 1024);
             let block = vec![b'a'; 1024 * 1024];
             for _ in 0..(MAX_IMAGE_BYTES / block.len() + 1) {
@@ -872,10 +1004,19 @@ mod tests {
             }
             let _ = sock.write_all(b"0\r\n\r\n");
         });
-        let resp = raw_client.get(format!("http://{caddr}/chunked.png")).send().await.unwrap();
-        assert!(read_image_bytes(resp).await.is_err(), "chunked image > 64 MiB must be rejected");
+        let resp = raw_client
+            .get(format!("http://{caddr}/chunked.png"))
+            .send()
+            .await
+            .unwrap();
+        assert!(
+            read_image_bytes(resp).await.is_err(),
+            "chunked image > 64 MiB must be rejected"
+        );
         drop(raw_client);
-        tokio::task::spawn_blocking(move || csrv.join().unwrap()).await.unwrap();
+        tokio::task::spawn_blocking(move || csrv.join().unwrap())
+            .await
+            .unwrap();
 
         // ImageCache HTTP client redirect policy must reject loopback/private redirects.
         let redir = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -887,9 +1028,18 @@ mod tests {
             let _ = sock.write_all(b"HTTP/1.1 302 Found\r\nLocation: http://169.254.169.254/latest\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         });
         let cache_http = build_http_client();
-        let err = cache_http.get(format!("http://{raddr}/redir")).send().await.unwrap_err();
-        assert!(err.is_redirect(), "redirect to link-local IP must be blocked, got {err}");
-        tokio::task::spawn_blocking(move || rsrv.join().unwrap()).await.unwrap();
+        let err = cache_http
+            .get(format!("http://{raddr}/redir"))
+            .send()
+            .await
+            .unwrap_err();
+        assert!(
+            err.is_redirect(),
+            "redirect to link-local IP must be blocked, got {err}"
+        );
+        tokio::task::spawn_blocking(move || rsrv.join().unwrap())
+            .await
+            .unwrap();
 
         assert!(validate_image_url("http://2130706433/a.png").is_err());
         assert!(validate_image_url("http://0177.0.0.1/a.png").is_err());
@@ -913,7 +1063,10 @@ mod tests {
             "https://video.akamai.steamstatic.com/store_trailers/1/hls_master.m3u8",
         ] {
             let url = reqwest::Url::parse(trusted).unwrap();
-            assert!(is_trusted_https_steam_cdn_url(&url), "expected trusted HTTPS Steam CDN: {trusted}");
+            assert!(
+                is_trusted_https_steam_cdn_url(&url),
+                "expected trusted HTTPS Steam CDN: {trusted}"
+            );
         }
         for untrusted in [
             "http://shared.fastly.steamstatic.com/header.jpg",
@@ -925,19 +1078,46 @@ mod tests {
             "https://127.0.0.1/header.jpg",
         ] {
             let url = reqwest::Url::parse(untrusted).unwrap();
-            assert!(!is_trusted_https_steam_cdn_url(&url), "must not treat as trusted HTTPS Steam CDN: {untrusted}");
+            assert!(
+                !is_trusted_https_steam_cdn_url(&url),
+                "must not treat as trusted HTTPS Steam CDN: {untrusted}"
+            );
         }
         assert!(!is_trusted_steam_cdn_host(".steamstatic.com"));
         assert!(!is_trusted_steam_cdn_host("foo..steamstatic.com"));
         assert!(!is_trusted_steam_cdn_host(""));
 
-        for allowed_ip in ["1.1.1.1", "198.18.0.1", "100.64.0.1", "10.0.0.1", "192.168.1.1", "fc00::1", "fd12::1"] {
+        for allowed_ip in [
+            "1.1.1.1",
+            "198.18.0.1",
+            "100.64.0.1",
+            "10.0.0.1",
+            "192.168.1.1",
+            "fc00::1",
+            "fd12::1",
+        ] {
             let ip: std::net::IpAddr = allowed_ip.parse().unwrap();
-            assert!(is_allowed_trusted_cdn_ip(ip), "expected allowed trusted CDN IP: {allowed_ip}");
+            assert!(
+                is_allowed_trusted_cdn_ip(ip),
+                "expected allowed trusted CDN IP: {allowed_ip}"
+            );
         }
-        for blocked_ip in ["127.0.0.1", "::1", "::ffff:127.0.0.1", "169.254.169.254", "fe80::1", "0.0.0.0", "::", "224.0.0.1", "255.255.255.255"] {
+        for blocked_ip in [
+            "127.0.0.1",
+            "::1",
+            "::ffff:127.0.0.1",
+            "169.254.169.254",
+            "fe80::1",
+            "0.0.0.0",
+            "::",
+            "224.0.0.1",
+            "255.255.255.255",
+        ] {
             let ip: std::net::IpAddr = blocked_ip.parse().unwrap();
-            assert!(!is_allowed_trusted_cdn_ip(ip), "must reject disallowed trusted CDN IP: {blocked_ip}");
+            assert!(
+                !is_allowed_trusted_cdn_ip(ip),
+                "must reject disallowed trusted CDN IP: {blocked_ip}"
+            );
         }
     }
 }

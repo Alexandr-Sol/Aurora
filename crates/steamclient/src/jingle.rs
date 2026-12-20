@@ -72,7 +72,12 @@ pub fn random_bytes(n: usize) -> Vec<u8> {
     let mut out = Vec::with_capacity(n + 8);
     while out.len() < n {
         let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+        h.write_u128(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0),
+        );
         h.write_u64(COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
         h.write_u32(std::process::id());
         out.extend_from_slice(&h.finish().to_le_bytes());
@@ -84,7 +89,10 @@ pub fn random_bytes(n: usize) -> Vec<u8> {
 /// libjingle's CreateRandomString: base64 characters.
 fn random_string(n: usize) -> String {
     const ABC: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    random_bytes(n).into_iter().map(|b| ABC[(b & 63) as usize] as char).collect()
+    random_bytes(n)
+        .into_iter()
+        .map(|b| ABC[(b & 63) as usize] as char)
+        .collect()
 }
 
 // ------------------------------------------------------------ candidates
@@ -145,7 +153,8 @@ impl Candidate {
         let protocol = take_str(d, &mut at)?;
         let address = take_str(d, &mut at)?;
         let port = u16::from_be_bytes(d.get(at..at + 2)?.try_into().ok()?);
-        let preference = f32::from_bits(u32::from_be_bytes(d.get(at + 2..at + 6)?.try_into().ok()?));
+        let preference =
+            f32::from_bits(u32::from_be_bytes(d.get(at + 2..at + 6)?.try_into().ok()?));
         at += 6;
         let username = take_str(d, &mut at)?;
         let password = take_str(d, &mut at)?;
@@ -157,12 +166,25 @@ impl Candidate {
         if name.is_empty() || protocol.is_empty() || username.len() < 4 || !preference.is_finite() {
             return None;
         }
-        Some(Candidate { name, protocol, address, port, preference, username, password, kind, network, generation, extra })
+        Some(Candidate {
+            name,
+            protocol,
+            address,
+            port,
+            preference,
+            username,
+            password,
+            kind,
+            network,
+            generation,
+            extra,
+        })
     }
 
     fn addr(&self) -> Option<SocketAddr> {
         let ip: Ipv4Addr = self.address.parse().ok()?;
-        (!ip.is_unspecified() && self.port != 0).then(|| SocketAddr::V4(SocketAddrV4::new(ip, self.port)))
+        (!ip.is_unspecified() && self.port != 0)
+            .then(|| SocketAddr::V4(SocketAddrV4::new(ip, self.port)))
     }
 }
 
@@ -207,14 +229,23 @@ pub fn stun_decode(d: &[u8]) -> Option<Stun> {
         return None;
     }
     let kind = u16::from_be_bytes([d[0], d[1]]);
-    if !matches!(kind, STUN_BINDING_REQUEST | STUN_BINDING_RESPONSE | STUN_BINDING_ERROR) {
+    if !matches!(
+        kind,
+        STUN_BINDING_REQUEST | STUN_BINDING_RESPONSE | STUN_BINDING_ERROR
+    ) {
         return None;
     }
     let len = u16::from_be_bytes([d[2], d[3]]) as usize;
     if len != d.len() - 20 || d[4..8] == [0x21, 0x12, 0xA4, 0x42] {
         return None;
     }
-    let mut m = Stun { kind, txid: d[4..20].try_into().unwrap(), username: None, mapped: None, error: None };
+    let mut m = Stun {
+        kind,
+        txid: d[4..20].try_into().unwrap(),
+        username: None,
+        mapped: None,
+        error: None,
+    };
     let mut at = 20;
     while at < d.len() {
         let t = u16::from_be_bytes(d.get(at..at + 2)?.try_into().ok()?);
@@ -223,7 +254,10 @@ pub fn stun_decode(d: &[u8]) -> Option<Stun> {
         match t {
             ATTR_USERNAME => m.username = Some(v.to_vec()),
             ATTR_MAPPED_ADDRESS if l == 8 => {
-                m.mapped = Some(SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::new(v[4], v[5], v[6], v[7]), u16::from_be_bytes([v[2], v[3]]))))
+                m.mapped = Some(SocketAddr::V4(SocketAddrV4::new(
+                    Ipv4Addr::new(v[4], v[5], v[6], v[7]),
+                    u16::from_be_bytes([v[2], v[3]]),
+                )))
             }
             ATTR_ERROR_CODE if l >= 4 => m.error = Some(v[2] as u16 * 100 + v[3] as u16),
             _ => {}
@@ -360,7 +394,12 @@ impl Jingle {
             generation: 0,
             extra: 0,
         };
-        let mut out: Vec<Candidate> = p.local.iter().filter(|a| a.is_ipv4() && !a.ip().is_loopback()).map(|a| mk(a, "local", 1.0)).collect();
+        let mut out: Vec<Candidate> = p
+            .local
+            .iter()
+            .filter(|a| a.is_ipv4() && !a.ip().is_loopback())
+            .map(|a| mk(a, "local", 1.0))
+            .collect();
         if let Some(public) = p.public.filter(|x| !p.local.contains(x)) {
             out.push(mk(&public, "stun", 0.9));
         }
@@ -369,10 +408,15 @@ impl Jingle {
 
     /// The public address of `id`'s socket (from STUN) is known: tell them.
     pub fn set_public(&mut self, id: u64, addr: SocketAddr) {
-        let Some(p) = self.peers.get_mut(&id).filter(|p| p.public != Some(addr)) else { return };
+        let Some(p) = self.peers.get_mut(&id).filter(|p| p.public != Some(addr)) else {
+            return;
+        };
         p.public = Some(addr);
         if p.started {
-            if let Some(c) = Self::our_candidates(p).into_iter().find(|c| c.kind == "stun") {
+            if let Some(c) = Self::our_candidates(p)
+                .into_iter()
+                .find(|c| c.kind == "stun")
+            {
                 self.out.signals.push((id, c.encode()));
             }
         }
@@ -403,10 +447,15 @@ impl Jingle {
 
     /// Start (or keep) a session with `to` (after [`ensure`](Self::ensure)): send our candidates.
     pub fn start(&mut self, to: u64) {
-        let Some(p) = self.peers.get_mut(&to).filter(|p| !p.started) else { return };
+        let Some(p) = self.peers.get_mut(&to).filter(|p| !p.started) else {
+            return;
+        };
         p.started = true;
         let cands = Self::our_candidates(p);
-        crate::log!("p2p/official: offering {} candidate(s) to {to}", cands.len());
+        crate::log!(
+            "p2p/official: offering {} candidate(s) to {to}",
+            cands.len()
+        );
         for c in cands {
             self.out.signals.push((to, c.encode()));
         }
@@ -421,7 +470,9 @@ impl Jingle {
     pub fn close(&mut self, id: u64) {
         if let Some(p) = self.peers.remove(&id) {
             if let Some(c) = best(&p.conns, Instant::now()) {
-                self.out.datagrams.push((id, p.conns[c].addr, CLOSE_MAGIC.to_be_bytes().to_vec()));
+                self.out
+                    .datagrams
+                    .push((id, p.conns[c].addr, CLOSE_MAGIC.to_be_bytes().to_vec()));
             }
         }
     }
@@ -448,14 +499,35 @@ impl Jingle {
     /// A candidate from `from` (through Steam), after [`ensure`](Self::ensure).
     pub fn on_candidate(&mut self, from: u64, c: Candidate) {
         let Some(addr) = c.addr().filter(|_| c.protocol == "udp") else {
-            crate::log!("p2p/official: {from} sent a {} {} candidate, skipped", c.protocol, c.kind);
+            crate::log!(
+                "p2p/official: {from} sent a {} {} candidate, skipped",
+                c.protocol,
+                c.kind
+            );
             return;
         };
-        crate::log!("p2p/official: candidate from {from}: {} {addr} pref {:.2} net {:?} gen {} extra {}", c.kind, c.preference, c.network, c.generation, c.extra);
-        let Some(p) = self.peers.get_mut(&from) else { return };
+        crate::log!(
+            "p2p/official: candidate from {from}: {} {addr} pref {:.2} net {:?} gen {} extra {}",
+            c.kind,
+            c.preference,
+            c.network,
+            c.generation,
+            c.extra
+        );
+        let Some(p) = self.peers.get_mut(&from) else {
+            return;
+        };
         p.heard = true;
-        if !p.remote.iter().any(|r| r.addr == addr && r.username == c.username) {
-            p.remote.push(Remote { addr, username: c.username.clone(), kind: c.kind.clone() });
+        if !p
+            .remote
+            .iter()
+            .any(|r| r.addr == addr && r.username == c.username)
+        {
+            p.remote.push(Remote {
+                addr,
+                username: c.username.clone(),
+                kind: c.kind.clone(),
+            });
         }
         if !p.conns.iter().any(|x| x.addr == addr) {
             p.conns.push(new_conn(addr, c.username, c.kind));
@@ -471,7 +543,9 @@ impl Jingle {
             self.on_stun(id, from, m, now);
             return;
         }
-        let Some(p) = self.peers.get_mut(&id) else { return };
+        let Some(p) = self.peers.get_mut(&id) else {
+            return;
+        };
         // libjingle: data only from an address that pinged us.
         if !p.conns.iter().any(|c| c.addr == from && c.readable(now)) {
             return;
@@ -528,8 +602,12 @@ impl Jingle {
     }
 
     fn on_stun(&mut self, id: u64, from: SocketAddr, m: Stun, now: Instant) {
-        let Some(user) = m.username.clone() else { return };
-        let Some(p) = self.peers.get_mut(&id) else { return };
+        let Some(user) = m.username.clone() else {
+            return;
+        };
+        let Some(p) = self.peers.get_mut(&id) else {
+            return;
+        };
         match m.kind {
             STUN_BINDING_REQUEST => {
                 // USERNAME = our fragment + theirs.
@@ -537,10 +615,24 @@ impl Jingle {
                     return;
                 }
                 let remote_user = String::from_utf8_lossy(&user[FRAG_LEN..]).into_owned();
-                let ok_resp = stun_encode(STUN_BINDING_RESPONSE, &m.txid, &[(ATTR_USERNAME, user.clone()), (ATTR_MAPPED_ADDRESS, addr_attr(from))]);
+                let ok_resp = stun_encode(
+                    STUN_BINDING_RESPONSE,
+                    &m.txid,
+                    &[
+                        (ATTR_USERNAME, user.clone()),
+                        (ATTR_MAPPED_ADDRESS, addr_attr(from)),
+                    ],
+                );
                 if let Some(c) = p.conns.iter_mut().find(|c| c.addr == from) {
                     if c.remote_user != remote_user {
-                        let e = stun_encode(STUN_BINDING_ERROR, &m.txid, &[(ATTR_USERNAME, user), (ATTR_ERROR_CODE, error_attr(400, "BAD REQUEST"))]);
+                        let e = stun_encode(
+                            STUN_BINDING_ERROR,
+                            &m.txid,
+                            &[
+                                (ATTR_USERNAME, user),
+                                (ATTR_ERROR_CODE, error_attr(400, "BAD REQUEST")),
+                            ],
+                        );
                         self.out.datagrams.push((id, from, e));
                         return;
                     }
@@ -552,8 +644,20 @@ impl Jingle {
                     return;
                 }
                 // A new address (their NAT, or their relay): fine if we know the username.
-                let Some(kind) = p.remote.iter().find(|r| r.username == remote_user).map(|r| r.kind.clone()) else {
-                    let e = stun_encode(STUN_BINDING_ERROR, &m.txid, &[(ATTR_USERNAME, user), (ATTR_ERROR_CODE, error_attr(430, "STALE CREDENTIALS"))]);
+                let Some(kind) = p
+                    .remote
+                    .iter()
+                    .find(|r| r.username == remote_user)
+                    .map(|r| r.kind.clone())
+                else {
+                    let e = stun_encode(
+                        STUN_BINDING_ERROR,
+                        &m.txid,
+                        &[
+                            (ATTR_USERNAME, user),
+                            (ATTR_ERROR_CODE, error_attr(430, "STALE CREDENTIALS")),
+                        ],
+                    );
                     self.out.datagrams.push((id, from, e));
                     return;
                 };
@@ -567,15 +671,31 @@ impl Jingle {
                 if user.len() <= FRAG_LEN || &user[user.len() - FRAG_LEN..] != p.frag.as_bytes() {
                     return;
                 }
-                let Some(c) = p.conns.iter_mut().find(|c| c.pending.iter().any(|(t, _)| *t == m.txid)) else { return };
-                let sent = c.pending.iter().find(|(t, _)| *t == m.txid).map(|(_, at)| *at).unwrap();
+                let Some(c) = p
+                    .conns
+                    .iter_mut()
+                    .find(|c| c.pending.iter().any(|(t, _)| *t == m.txid))
+                else {
+                    return;
+                };
+                let sent = c
+                    .pending
+                    .iter()
+                    .find(|(t, _)| *t == m.txid)
+                    .map(|(_, at)| *at)
+                    .unwrap();
                 if m.kind == STUN_BINDING_ERROR {
                     crate::log!("p2p/official: ping to {} refused ({:?})", c.addr, m.error);
                     c.pending.retain(|(t, _)| *t != m.txid);
                     return;
                 }
                 if c.last_resp.is_none() {
-                    crate::log!("p2p/official: can send to {id} via {} ({}), seen as {:?}", c.addr, c.kind, m.mapped);
+                    crate::log!(
+                        "p2p/official: can send to {id} via {} ({}), seen as {:?}",
+                        c.addr,
+                        c.kind,
+                        m.mapped
+                    );
                 }
                 c.pending.clear();
                 c.last_resp = Some(now);
@@ -592,7 +712,9 @@ impl Jingle {
     /// Queue a packet for `to`. False if the session isn't open.
     pub fn send(&mut self, to: u64, channel: i32, reliable: bool, data: &[u8]) -> bool {
         let now = Instant::now();
-        let Some(p) = self.peers.get_mut(&to).filter(|p| p.open) else { return false };
+        let Some(p) = self.peers.get_mut(&to).filter(|p| p.open) else {
+            return false;
+        };
         let pkt = frame_packet(channel, data);
         p.stats[1] += 1;
         p.stats[3] += data.len() as u64;
@@ -672,7 +794,11 @@ impl Jingle {
                 }
                 let mut user = c.remote_user.clone().into_bytes();
                 user.extend_from_slice(p.frag.as_bytes());
-                self.out.datagrams.push((id, c.addr, stun_encode(STUN_BINDING_REQUEST, &txid, &[(ATTR_USERNAME, user)])));
+                self.out.datagrams.push((
+                    id,
+                    c.addr,
+                    stun_encode(STUN_BINDING_REQUEST, &txid, &[(ATTR_USERNAME, user)]),
+                ));
             }
             // Writable: open the reliable stream (both sides may; libjingle's
             // PseudoTcp handles a simultaneous open).
@@ -691,14 +817,27 @@ impl Jingle {
                 continue;
             }
             Self::flush_tcp(id, p, &mut self.out, now);
-            if p.stats != p.logged && (p.logged == [0; 4] || now - p.stats_at > Duration::from_secs(30)) {
-                let link = best(&p.conns, now).map(|i| (p.conns[i].addr, p.conns[i].kind.clone(), p.conns[i].rtt));
-                crate::log!("p2p/official: {id}: {} packet(s) / {} B in, {} / {} B out, via {:?}", p.stats[0], p.stats[2], p.stats[1], p.stats[3], link);
+            if p.stats != p.logged
+                && (p.logged == [0; 4] || now - p.stats_at > Duration::from_secs(30))
+            {
+                let link = best(&p.conns, now)
+                    .map(|i| (p.conns[i].addr, p.conns[i].kind.clone(), p.conns[i].rtt));
+                crate::log!(
+                    "p2p/official: {id}: {} packet(s) / {} B in, {} / {} B out, via {:?}",
+                    p.stats[0],
+                    p.stats[2],
+                    p.stats[1],
+                    p.stats[3],
+                    link
+                );
                 p.logged = p.stats;
                 p.stats_at = now;
             }
             if !p.open && now - p.created > OPEN_TIMEOUT {
-                crate::log!("p2p/official: couldn't open a session with {id} ({} address(es) tried)", p.conns.len());
+                crate::log!(
+                    "p2p/official: couldn't open a session with {id} ({} address(es) tried)",
+                    p.conns.len()
+                );
                 dead.push(id);
             }
             // Everything quiet for long: the other side is gone.
@@ -715,7 +854,16 @@ impl Jingle {
 }
 
 fn new_conn(addr: SocketAddr, remote_user: String, kind: String) -> Conn {
-    Conn { addr, remote_user, kind, last_ping_sent: None, last_ping_recv: None, last_resp: None, pending: VecDeque::new(), rtt: None }
+    Conn {
+        addr,
+        remote_user,
+        kind,
+        last_ping_sent: None,
+        last_ping_recv: None,
+        last_resp: None,
+        pending: VecDeque::new(),
+        rtt: None,
+    }
 }
 
 /// The connection to send on: answering our pings, direct before relayed,
@@ -757,7 +905,10 @@ mod tests {
         assert_eq!(b, want);
         assert_eq!(Candidate::decode(&b), Some(c.clone()));
         // The trailing byte is optional.
-        assert_eq!(Candidate::decode(&b[..b.len() - 1]).map(|x| x.extra), Some(0));
+        assert_eq!(
+            Candidate::decode(&b[..b.len() - 1]).map(|x| x.extra),
+            Some(0)
+        );
         // Our own signals are not candidates.
         assert!(Candidate::decode(b"SIR1\0\x01\x02").is_none());
     }
@@ -765,7 +916,17 @@ mod tests {
     #[test]
     fn stun_round_trip() {
         let tx = [7u8; 16];
-        let b = stun_encode(STUN_BINDING_RESPONSE, &tx, &[(ATTR_USERNAME, b"x".repeat(32)), (ATTR_MAPPED_ADDRESS, addr_attr("198.51.100.2:5000".parse().unwrap()))]);
+        let b = stun_encode(
+            STUN_BINDING_RESPONSE,
+            &tx,
+            &[
+                (ATTR_USERNAME, b"x".repeat(32)),
+                (
+                    ATTR_MAPPED_ADDRESS,
+                    addr_attr("198.51.100.2:5000".parse().unwrap()),
+                ),
+            ],
+        );
         assert_eq!(&b[0..4], &[0x01, 0x01, 0, 4 + 32 + 4 + 8]);
         let m = stun_decode(&b).unwrap();
         assert_eq!(m.txid, tx);
@@ -846,7 +1007,10 @@ mod tests {
         }
         assert!(opened.0 && opened.1, "both sides opened");
         assert!(got_b.contains(&(a_id, 0, b"fast".to_vec())));
-        assert!(got_b.contains(&(a_id, 5, big.clone())), "big reliable message intact");
+        assert!(
+            got_b.contains(&(a_id, 5, big.clone())),
+            "big reliable message intact"
+        );
         assert_eq!(got_a, vec![(b_id, 0, b"welcome".to_vec())]);
     }
 }

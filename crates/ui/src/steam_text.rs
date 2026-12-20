@@ -140,7 +140,11 @@ impl Out {
         if s.is_empty() {
             return;
         }
-        let decoded = if self.html || self.mode == Mode::Markup { decode_entities(s) } else { s.to_string() };
+        let decoded = if self.html || self.mode == Mode::Markup {
+            decode_entities(s)
+        } else {
+            s.to_string()
+        };
         let style = st.style();
         let mut buf = String::new();
         let mut rest = decoded.as_str();
@@ -167,13 +171,17 @@ impl Out {
             if (c == ':' || c == EMOTICON_COLON) && !style.code {
                 if let Some((len, name)) = emoticon_at(rest, prev) {
                     self.flush(&mut buf, &style);
-                    self.pieces.push(Piece::Emoticon(name.to_string(), style.clone()));
+                    self.pieces
+                        .push(Piece::Emoticon(name.to_string(), style.clone()));
                     rest = &rest[len..];
                     prev = Some(':');
                     continue;
                 }
             }
-            if (c == 'h') && style.link.is_none() && prev.is_none_or(|p| p.is_whitespace() || p == '(') {
+            if (c == 'h')
+                && style.link.is_none()
+                && prev.is_none_or(|p| p.is_whitespace() || p == '(')
+            {
                 if let Some(len) = bare_url_len(rest) {
                     self.flush(&mut buf, &style);
                     let url = rest[..len].to_string();
@@ -188,7 +196,8 @@ impl Out {
             if !style.code {
                 if let Some((len, file)) = emoji_at(rest) {
                     self.flush(&mut buf, &style);
-                    self.pieces.push(Piece::Emoji(file, rest[..len].to_string(), style.clone()));
+                    self.pieces
+                        .push(Piece::Emoji(file, rest[..len].to_string(), style.clone()));
                     rest = &rest[len..];
                     prev = Some(' ');
                     continue;
@@ -215,7 +224,9 @@ impl Out {
         }
         match self.pieces.last_mut() {
             Some(Piece::Text(prev, s)) if s == style => prev.push_str(buf),
-            _ => self.pieces.push(Piece::Text(std::mem::take(buf), style.clone())),
+            _ => self
+                .pieces
+                .push(Piece::Text(std::mem::take(buf), style.clone())),
         }
         buf.clear();
     }
@@ -224,7 +235,11 @@ impl Out {
 /// Parse Steam text into pieces.
 pub fn parse(src: &str, mode: Mode) -> Vec<Piece> {
     let html = mode == Mode::Markup && looks_like_html(src);
-    let mut out = Out { pieces: Vec::new(), html, mode };
+    let mut out = Out {
+        pieces: Vec::new(),
+        html,
+        mode,
+    };
     let mut st = State::default();
     let mut text_start = 0usize;
     let mut i = 0usize;
@@ -276,8 +291,15 @@ pub fn parse(src: &str, mode: Mode) -> Vec<Piece> {
     // …and leading blank lines (Steam doesn't show them either), so a
     // summary starting with newlines doesn't open with a big gap.
     // Leading spaces on the first real line stay (profiles indent with them).
-    let blank_run = out.pieces.iter().take_while(|p| matches!(p, Piece::Break) || matches!(p, Piece::Text(s, _) if is_blank(s))).count();
-    let through_last_break = out.pieces[..blank_run].iter().rposition(|p| matches!(p, Piece::Break)).map_or(0, |i| i + 1);
+    let blank_run = out
+        .pieces
+        .iter()
+        .take_while(|p| matches!(p, Piece::Break) || matches!(p, Piece::Text(s, _) if is_blank(s)))
+        .count();
+    let through_last_break = out.pieces[..blank_run]
+        .iter()
+        .rposition(|p| matches!(p, Piece::Break))
+        .map_or(0, |i| i + 1);
     out.pieces.drain(..through_last_break);
     out.pieces
 }
@@ -286,7 +308,9 @@ pub fn parse(src: &str, mode: Mode) -> Vec<Piece> {
 /// pad with runs of U+200E). The braille blank U+2800 is visible spacing on
 /// Steam, so it isn't blank.
 pub fn is_blank(s: &str) -> bool {
-    s.chars().all(|c| c.is_whitespace() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{feff}'))
+    s.chars().all(|c| {
+        c.is_whitespace() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{feff}')
+    })
 }
 
 /// How many lines the text has at most before wrapping (its breaks + 1).
@@ -302,16 +326,44 @@ enum Consumed {
 }
 
 fn looks_like_html(s: &str) -> bool {
-    ["<br", "<a ", "<img", "<span", "<div", "<b>", "<i>", "<u>", "<blockquote", "<ul", "<p>"].iter().any(|t| s.contains(t))
+    [
+        "<br",
+        "<a ",
+        "<img",
+        "<span",
+        "<div",
+        "<b>",
+        "<i>",
+        "<u>",
+        "<blockquote",
+        "<ul",
+        "<p>",
+    ]
+    .iter()
+    .any(|t| s.contains(t))
 }
 
 #[allow(clippy::too_many_arguments)]
-fn bbcode(out: &mut Out, st: &mut State, tag: &str, src: &str, at: usize, end: usize, text_start: usize, mode: Mode) -> Option<Consumed> {
+fn bbcode(
+    out: &mut Out,
+    st: &mut State,
+    tag: &str,
+    src: &str,
+    at: usize,
+    end: usize,
+    text_start: usize,
+    mode: Mode,
+) -> Option<Consumed> {
     let closing = tag.starts_with('/');
     let body = tag.trim_start_matches('/');
-    let name_end = body.find(|c: char| c == '=' || c.is_whitespace()).unwrap_or(body.len());
+    let name_end = body
+        .find(|c: char| c == '=' || c.is_whitespace())
+        .unwrap_or(body.len());
     let name = body[..name_end].to_ascii_lowercase();
-    let value = body[name_end..].trim_start().strip_prefix('=').map(|v| v.trim().trim_matches(|c| c == '"' || c == '\'').to_string());
+    let value = body[name_end..]
+        .trim_start()
+        .strip_prefix('=')
+        .map(|v| v.trim().trim_matches(|c| c == '"' || c == '\'').to_string());
     if mode == Mode::Chat {
         // Chat keeps only stickers (and Steam's raw emoticon tags).
         return match (name.as_str(), closing) {
@@ -320,7 +372,10 @@ fn bbcode(out: &mut Out, st: &mut State, tag: &str, src: &str, at: usize, end: u
                 out.text(&src[text_start..at], st);
                 out.pieces.push(Piece::Sticker(kind));
                 let after = end + 1;
-                let skip = src[after..].strip_prefix("[/sticker]").map(|_| after + "[/sticker]".len()).unwrap_or(after);
+                let skip = src[after..]
+                    .strip_prefix("[/sticker]")
+                    .map(|_| after + "[/sticker]".len())
+                    .unwrap_or(after);
                 Some(Consumed::Through(skip))
             }
             ("emoticon", false) => {
@@ -330,7 +385,8 @@ fn bbcode(out: &mut Out, st: &mut State, tag: &str, src: &str, at: usize, end: u
                     return None;
                 }
                 out.text(&src[text_start..at], st);
-                out.pieces.push(Piece::Emoticon(name.to_string(), st.style()));
+                out.pieces
+                    .push(Piece::Emoticon(name.to_string(), st.style()));
                 Some(Consumed::Through(close + "[/emoticon]".len()))
             }
             _ => None,
@@ -338,7 +394,31 @@ fn bbcode(out: &mut Out, st: &mut State, tag: &str, src: &str, at: usize, end: u
     }
     let known = matches!(
         name.as_str(),
-        "b" | "i" | "u" | "s" | "strike" | "spoiler" | "url" | "h1" | "h2" | "h3" | "quote" | "code" | "noparse" | "list" | "olist" | "*" | "hr" | "color" | "img" | "emoticon" | "sticker" | "table" | "tr" | "td" | "th" | "previewyoutube"
+        "b" | "i"
+            | "u"
+            | "s"
+            | "strike"
+            | "spoiler"
+            | "url"
+            | "h1"
+            | "h2"
+            | "h3"
+            | "quote"
+            | "code"
+            | "noparse"
+            | "list"
+            | "olist"
+            | "*"
+            | "hr"
+            | "color"
+            | "img"
+            | "emoticon"
+            | "sticker"
+            | "table"
+            | "tr"
+            | "td"
+            | "th"
+            | "previewyoutube"
     );
     if !known {
         return None;
@@ -355,7 +435,12 @@ fn bbcode(out: &mut Out, st: &mut State, tag: &str, src: &str, at: usize, end: u
         ("s" | "strike", true) => st.strike = st.strike.saturating_sub(1),
         ("spoiler", false) => st.spoiler += 1,
         ("spoiler", true) => st.spoiler = st.spoiler.saturating_sub(1),
-        ("color", false) => st.colors.push(value.as_deref().and_then(parse_color).unwrap_or(st.colors.last().copied().unwrap_or(Color32::PLACEHOLDER))),
+        ("color", false) => st.colors.push(
+            value
+                .as_deref()
+                .and_then(parse_color)
+                .unwrap_or(st.colors.last().copied().unwrap_or(Color32::PLACEHOLDER)),
+        ),
         ("color", true) => {
             st.colors.pop();
         }
@@ -375,9 +460,16 @@ fn bbcode(out: &mut Out, st: &mut State, tag: &str, src: &str, at: usize, end: u
             }
             st.quote += 1;
             if let Some(author) = value.filter(|a| !a.is_empty()) {
-                let mut s = State { quote: 1, bold: 1, ..Default::default() };
+                let mut s = State {
+                    quote: 1,
+                    bold: 1,
+                    ..Default::default()
+                };
                 s.colors = st.colors.clone();
-                out.text(&format!("{} ", author.split(';').next().unwrap_or_default()), &s);
+                out.text(
+                    &format!("{} ", author.split(';').next().unwrap_or_default()),
+                    &s,
+                );
                 out.brk();
             }
         }
@@ -391,11 +483,16 @@ fn bbcode(out: &mut Out, st: &mut State, tag: &str, src: &str, at: usize, end: u
         ("code", true) => st.code = st.code.saturating_sub(1),
         ("noparse", false) => {
             // Literal until [/noparse].
-            let close = src[end + 1..].find("[/noparse]").map(|c| c + end + 1).unwrap_or(src.len());
+            let close = src[end + 1..]
+                .find("[/noparse]")
+                .map(|c| c + end + 1)
+                .unwrap_or(src.len());
             let literal = &src[end + 1..close];
             let style = st.style();
             out.flush(&mut literal.to_string(), &style);
-            return Some(Consumed::Through((close + "[/noparse]".len()).min(src.len())));
+            return Some(Consumed::Through(
+                (close + "[/noparse]".len()).min(src.len()),
+            ));
         }
         ("list" | "olist", _) | ("tr", true) => {
             if !matches!(out.pieces.last(), None | Some(Piece::Break)) {
@@ -438,7 +535,8 @@ fn bbcode(out: &mut Out, st: &mut State, tag: &str, src: &str, at: usize, end: u
             let close = src[end + 1..].find("[/emoticon]")? + end + 1;
             let name = &src[end + 1..close];
             if valid_media_name(name) {
-                out.pieces.push(Piece::Emoticon(name.to_string(), st.style()));
+                out.pieces
+                    .push(Piece::Emoticon(name.to_string(), st.style()));
             }
             return Some(Consumed::Through(close + "[/emoticon]".len()));
         }
@@ -461,7 +559,10 @@ fn bbcode(out: &mut Out, st: &mut State, tag: &str, src: &str, at: usize, end: u
 
 fn host_hint(out: &mut Out, st: &State, url: &str) {
     if let Some(host) = link_host(url).filter(|h| !is_steam_host(h)) {
-        let mut s = State { faint: 1, ..Default::default() };
+        let mut s = State {
+            faint: 1,
+            ..Default::default()
+        };
         s.colors = st.colors.clone();
         out.text(&format!(" [{host}]"), &s);
     }
@@ -472,7 +573,30 @@ fn html_tag(out: &mut Out, st: &mut State, tag: &str, before: &str) -> Option<Co
     let body = tag.trim_start_matches('/').trim_end_matches('/').trim();
     let name_end = body.find(|c: char| c.is_whitespace()).unwrap_or(body.len());
     let name = body[..name_end].to_ascii_lowercase();
-    let known = matches!(name.as_str(), "b" | "strong" | "i" | "em" | "u" | "a" | "br" | "p" | "div" | "span" | "img" | "blockquote" | "ul" | "ol" | "li" | "h1" | "h2" | "h3" | "hr" | "font" | "bdi" | "s");
+    let known = matches!(
+        name.as_str(),
+        "b" | "strong"
+            | "i"
+            | "em"
+            | "u"
+            | "a"
+            | "br"
+            | "p"
+            | "div"
+            | "span"
+            | "img"
+            | "blockquote"
+            | "ul"
+            | "ol"
+            | "li"
+            | "h1"
+            | "h2"
+            | "h3"
+            | "hr"
+            | "font"
+            | "bdi"
+            | "s"
+    );
     if !known {
         return None;
     }
@@ -494,7 +618,11 @@ fn html_tag(out: &mut Out, st: &mut State, tag: &str, before: &str) -> Option<Co
             }
         }
         ("hr", _) => out.pieces.push(Piece::Rule),
-        ("a", false) => st.links.push(attr(body, "href").map(|h| clean_link(&h)).unwrap_or_default()),
+        ("a", false) => st.links.push(
+            attr(body, "href")
+                .map(|h| clean_link(&h))
+                .unwrap_or_default(),
+        ),
         ("a", true) => {
             st.links.pop();
         }
@@ -508,7 +636,10 @@ fn html_tag(out: &mut Out, st: &mut State, tag: &str, before: &str) -> Option<Co
             } else if class.contains("bb_link_host") {
                 st.faint += 1;
                 Span::Host
-            } else if let Some(c) = attr(body, "style").and_then(|s| s.split_once("color:").map(|x| x.1.to_string())).and_then(|c| parse_color(c.trim().trim_end_matches(';'))) {
+            } else if let Some(c) = attr(body, "style")
+                .and_then(|s| s.split_once("color:").map(|x| x.1.to_string()))
+                .and_then(|c| parse_color(c.trim().trim_end_matches(';')))
+            {
                 st.colors.push(c);
                 Span::Color
             } else {
@@ -525,7 +656,12 @@ fn html_tag(out: &mut Out, st: &mut State, tag: &str, before: &str) -> Option<Co
             }
             _ => {}
         },
-        ("font", false) => st.colors.push(attr(body, "color").as_deref().and_then(parse_color).unwrap_or(st.colors.last().copied().unwrap_or(Color32::PLACEHOLDER))),
+        ("font", false) => st.colors.push(
+            attr(body, "color")
+                .as_deref()
+                .and_then(parse_color)
+                .unwrap_or(st.colors.last().copied().unwrap_or(Color32::PLACEHOLDER)),
+        ),
         ("font", true) => {
             st.colors.pop();
         }
@@ -590,9 +726,14 @@ fn html_tag(out: &mut Out, st: &mut State, tag: &str, before: &str) -> Option<Co
             if class.contains("emoticon") || emoticon.is_some() {
                 let name = emoticon.unwrap_or_else(|| src.rsplit('/').next().unwrap_or_default());
                 let alt = attr(body, "alt").unwrap_or_default();
-                let name = if name.is_empty() { alt.trim_matches(':') } else { name };
+                let name = if name.is_empty() {
+                    alt.trim_matches(':')
+                } else {
+                    name
+                };
                 if !src.contains(['?', '#']) && valid_media_name(name) {
-                    out.pieces.push(Piece::Emoticon(name.to_string(), st.style()));
+                    out.pieces
+                        .push(Piece::Emoticon(name.to_string(), st.style()));
                 }
             } else if let Some((_, name)) = src.split_once("/sticker/") {
                 if valid_media_name(name) {
@@ -621,7 +762,10 @@ fn attr(tag: &str, name: &str) -> Option<String> {
         let v = tag[vstart..].trim_start();
         let value = match v.chars().next()? {
             q @ ('"' | '\'') => v[1..].split(q).next().unwrap_or_default(),
-            _ => v.split(|c: char| c.is_whitespace()).next().unwrap_or_default(),
+            _ => v
+                .split(|c: char| c.is_whitespace())
+                .next()
+                .unwrap_or_default(),
         };
         return Some(decode_entities(value));
     }
@@ -631,7 +775,11 @@ fn attr(tag: &str, name: &str) -> Option<String> {
 fn parse_color(v: &str) -> Option<Color32> {
     let v = v.trim().trim_matches(|c| c == '"' || c == '\'');
     if let Some(hex) = v.strip_prefix('#') {
-        let hex = if hex.len() == 3 { hex.chars().flat_map(|c| [c, c]).collect::<String>() } else { hex.get(..6)?.to_string() };
+        let hex = if hex.len() == 3 {
+            hex.chars().flat_map(|c| [c, c]).collect::<String>()
+        } else {
+            hex.get(..6)?.to_string()
+        };
         let n = u32::from_str_radix(&hex, 16).ok()?;
         return Some(Color32::from_rgb((n >> 16) as u8, (n >> 8) as u8, n as u8));
     }
@@ -651,7 +799,10 @@ fn parse_color(v: &str) -> Option<Color32> {
 
 /// Steam media names are inserted as single segments of CDN paths.
 fn valid_media_name(name: &str) -> bool {
-    (1..=64).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+    (1..=64).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
 }
 
 fn decode_entities(s: &str) -> String {
@@ -726,7 +877,10 @@ pub fn clean_link(href: &str) -> String {
     if href.contains("steamcommunity.com/linkfilter/") {
         if let Some(q) = href.split_once('?').map(|x| x.1) {
             for pair in q.split('&') {
-                if let Some(v) = pair.strip_prefix("u=").or_else(|| pair.strip_prefix("url=")) {
+                if let Some(v) = pair
+                    .strip_prefix("u=")
+                    .or_else(|| pair.strip_prefix("url="))
+                {
                     return percent_decode(v);
                 }
             }
@@ -737,15 +891,32 @@ pub fn clean_link(href: &str) -> String {
 
 fn link_host(url: &str) -> Option<String> {
     let rest = url.split_once("://").map(|x| x.1)?;
-    let host = rest.split(['/', '?', '#']).next()?.split('@').next_back()?.split(':').next()?;
-    let host = host.strip_prefix("www.").unwrap_or(host).to_ascii_lowercase();
+    let host = rest
+        .split(['/', '?', '#'])
+        .next()?
+        .split('@')
+        .next_back()?
+        .split(':')
+        .next()?;
+    let host = host
+        .strip_prefix("www.")
+        .unwrap_or(host)
+        .to_ascii_lowercase();
     (!host.is_empty()).then_some(host)
 }
 
 fn is_steam_host(host: &str) -> bool {
-    ["steamcommunity.com", "steampowered.com", "s.team", "steamgames.com", "steamdeck.com", "steamstatic.com", "valvesoftware.com"]
-        .iter()
-        .any(|d| host == *d || host.ends_with(&format!(".{d}")))
+    [
+        "steamcommunity.com",
+        "steampowered.com",
+        "s.team",
+        "steamgames.com",
+        "steamdeck.com",
+        "steamstatic.com",
+        "valvesoftware.com",
+    ]
+    .iter()
+    .any(|d| host == *d || host.ends_with(&format!(".{d}")))
 }
 
 /// Steam writes emoticons in profile text with U+02D0 ("ːsteamhappyː"),
@@ -761,7 +932,9 @@ fn emoticon_at(s: &str, prev: Option<char>) -> Option<(usize, &str)> {
     let inner = &s[open.len_utf8()..];
     let end = inner.find(open)?;
     let name = &inner[..end];
-    let ok = (2..=40).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') && name.bytes().any(|b| b.is_ascii_alphabetic());
+    let ok = (2..=40).contains(&name.len())
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        && name.bytes().any(|b| b.is_ascii_alphabetic());
     ok.then_some((open.len_utf8() + end + open.len_utf8(), name))
 }
 
@@ -770,8 +943,15 @@ fn bare_url_len(s: &str) -> Option<usize> {
     if !(s.starts_with("https://") || s.starts_with("http://")) {
         return None;
     }
-    let mut len = s.find(|c: char| c.is_whitespace() || c == '<' || c == '"' || c == '[').unwrap_or(s.len());
-    while len > 0 && matches!(s.as_bytes()[len - 1], b'.' | b',' | b'!' | b'?' | b')' | b';' | b':' | b'\'') {
+    let mut len = s
+        .find(|c: char| c.is_whitespace() || c == '<' || c == '"' || c == '[')
+        .unwrap_or(s.len());
+    while len > 0
+        && matches!(
+            s.as_bytes()[len - 1],
+            b'.' | b',' | b'!' | b'?' | b')' | b';' | b':' | b'\''
+        )
+    {
         len -= 1;
     }
     let host_part = &s[s.find("://")? + 3..len];
@@ -815,7 +995,10 @@ pub fn emoji_at(s: &str) -> Option<(usize, String)> {
         if !(0x1F1E6..=0x1F1FF).contains(&(second as u32)) {
             return None;
         }
-        return Some((i2 + second.len_utf8(), format!("{:x}-{:x}", cp, second as u32)));
+        return Some((
+            i2 + second.len_utf8(),
+            format!("{:x}-{:x}", cp, second as u32),
+        ));
     }
     // Keycaps: 1️⃣ #️⃣.
     if first.is_ascii_digit() || first == '#' || first == '*' {
@@ -850,7 +1033,9 @@ pub fn emoji_at(s: &str) -> Option<(usize, String)> {
         }
         if u == 0x200D {
             let next = rest[c.len_utf8()..].chars().next();
-            if let Some(n) = next.filter(|n| emoji_by_default(*n as u32) || emoji_with_selector(*n as u32)) {
+            if let Some(n) =
+                next.filter(|n| emoji_by_default(*n as u32) || emoji_with_selector(*n as u32))
+            {
                 zwj = true;
                 cps.push(u);
                 cps.push(n as u32);
@@ -860,7 +1045,12 @@ pub fn emoji_at(s: &str) -> Option<(usize, String)> {
         }
         break;
     }
-    let file = cps.iter().filter(|c| zwj || **c != 0xFE0F).map(|c| format!("{c:x}")).collect::<Vec<_>>().join("-");
+    let file = cps
+        .iter()
+        .filter(|c| zwj || **c != 0xFE0F)
+        .map(|c| format!("{c:x}"))
+        .collect::<Vec<_>>()
+        .join("-");
     Some((end, file))
 }
 
@@ -879,20 +1069,37 @@ fn font_for(st: &Style, size: f32) -> FontId {
         _ if st.faint => size * 0.82,
         _ => size,
     };
-    if st.bold { w::font_semibold(size) } else { w::font(size) }
+    if st.bold {
+        w::font_semibold(size)
+    } else {
+        w::font(size)
+    }
 }
 
 /// Steam's heading blue (`div.bb_h1 { color: #5aa9d6 }`).
 const HEADING: Color32 = Color32::from_rgb(0x5a, 0xa9, 0xd6);
 
 /// Lay out Steam text. Returns the address of a link the user clicked.
-pub fn show(ui: &mut Ui, t: &Theme, src: &str, mode: Mode, size: f32, color: Color32) -> Option<String> {
+pub fn show(
+    ui: &mut Ui,
+    t: &Theme,
+    src: &str,
+    mode: Mode,
+    size: f32,
+    color: Color32,
+) -> Option<String> {
     let pieces = parse(src, mode);
     show_pieces(ui, t, &pieces, size, color)
 }
 
 /// Lay out already-parsed pieces (see [`parse`]).
-pub fn show_pieces(ui: &mut Ui, t: &Theme, pieces: &[Piece], size: f32, color: Color32) -> Option<String> {
+pub fn show_pieces(
+    ui: &mut Ui,
+    t: &Theme,
+    pieces: &[Piece],
+    size: f32,
+    color: Color32,
+) -> Option<String> {
     let mut clicked = None;
     let line_h = (size * 1.35).round();
     // A message of only emoticons/emoji shows them large, like Steam's chat.
@@ -900,9 +1107,17 @@ pub fn show_pieces(ui: &mut Ui, t: &Theme, pieces: &[Piece], size: f32, color: C
         Piece::Text(s, _) => s.trim().is_empty(),
         Piece::Emoticon(..) | Piece::Emoji(..) => true,
         _ => false,
-    }) && pieces.iter().filter(|p| matches!(p, Piece::Emoticon(..) | Piece::Emoji(..))).count() <= 3
+    }) && pieces
+        .iter()
+        .filter(|p| matches!(p, Piece::Emoticon(..) | Piece::Emoji(..)))
+        .count()
+        <= 3
         && !pieces.is_empty();
-    let pic = if only_pictures { (size * 2.6).round() } else { line_h };
+    let pic = if only_pictures {
+        (size * 2.6).round()
+    } else {
+        line_h
+    };
     let base_id = ui.next_auto_id();
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
@@ -911,8 +1126,12 @@ pub fn show_pieces(ui: &mut Ui, t: &Theme, pieces: &[Piece], size: f32, color: C
             match piece {
                 Piece::Text(s, st) => {
                     let id = base_id.with(("steam-text", i));
-                    let revealed = st.spoiler && ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
-                    let mut fg = st.color.filter(|c| *c != Color32::PLACEHOLDER).unwrap_or(if st.heading > 0 { HEADING } else { color });
+                    let revealed =
+                        st.spoiler && ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+                    let mut fg = st
+                        .color
+                        .filter(|c| *c != Color32::PLACEHOLDER)
+                        .unwrap_or(if st.heading > 0 { HEADING } else { color });
                     if st.link.is_some() {
                         fg = t.link_color();
                     } else if st.faint {
@@ -922,7 +1141,13 @@ pub fn show_pieces(ui: &mut Ui, t: &Theme, pieces: &[Piece], size: f32, color: C
                     }
                     // Centered in the row like the inline emoji and emoticons
                     // (the default sits text on the row's bottom, under them).
-                    let mut f = TextFormat { font_id: font_for(st, size), color: fg, italics: st.italic || st.quote, valign: egui::Align::Center, ..Default::default() };
+                    let mut f = TextFormat {
+                        font_id: font_for(st, size),
+                        color: fg,
+                        italics: st.italic || st.quote,
+                        valign: egui::Align::Center,
+                        ..Default::default()
+                    };
                     if st.underline {
                         f.underline = Stroke::new(1.0, fg);
                     }
@@ -935,21 +1160,34 @@ pub fn show_pieces(ui: &mut Ui, t: &Theme, pieces: &[Piece], size: f32, color: C
                     if st.spoiler {
                         let bar = Color32::from_gray(12);
                         f.background = bar;
-                        f.color = if revealed { Color32::from_gray(230) } else { bar };
+                        f.color = if revealed {
+                            Color32::from_gray(230)
+                        } else {
+                            bar
+                        };
                         f.underline = Stroke::NONE;
                         f.strikethrough = Stroke::NONE;
                     }
                     let mut job = LayoutJob::default();
                     job.append(s, 0.0, f);
-                    let sense = if st.link.is_some() || st.spoiler { Sense::click() } else { Sense::hover() };
+                    let sense = if st.link.is_some() || st.spoiler {
+                        Sense::click()
+                    } else {
+                        Sense::hover()
+                    };
                     let resp = ui.add(egui::Label::new(job).sense(sense));
                     if st.spoiler {
                         ui.ctx().data_mut(|d| d.insert_temp(id, resp.hovered()));
                     }
                     if let Some(url) = &st.link {
-                        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(url);
+                        let resp = resp
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                            .on_hover_text(url);
                         if resp.hovered() {
-                            ui.painter().line_segment([resp.rect.left_bottom(), resp.rect.right_bottom()], Stroke::new(1.0, fg));
+                            ui.painter().line_segment(
+                                [resp.rect.left_bottom(), resp.rect.right_bottom()],
+                                Stroke::new(1.0, fg),
+                            );
                         }
                         if resp.clicked() {
                             clicked = Some(url.clone());
@@ -962,7 +1200,11 @@ pub fn show_pieces(ui: &mut Ui, t: &Theme, pieces: &[Piece], size: f32, color: C
                     if let Some(resp) = picture(ui, &url, pic, &format!(":{name}:"), size, color) {
                         let resp = resp.on_hover_text(format!(":{name}:"));
                         if let Some(link) = &st.link {
-                            if resp.interact(Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                            if resp
+                                .interact(Sense::click())
+                                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                .clicked()
+                            {
                                 clicked = Some(link.clone());
                             }
                         }
@@ -970,14 +1212,32 @@ pub fn show_pieces(ui: &mut Ui, t: &Theme, pieces: &[Piece], size: f32, color: C
                     row_empty = false;
                 }
                 Piece::Emoji(file, fallback, _) => {
-                    picture(ui, &emoji_url(file), if only_pictures { pic } else { (size * 1.2).round() }, fallback, size, color);
+                    picture(
+                        ui,
+                        &emoji_url(file),
+                        if only_pictures {
+                            pic
+                        } else {
+                            (size * 1.2).round()
+                        },
+                        fallback,
+                        size,
+                        color,
+                    );
                     row_empty = false;
                 }
                 Piece::Sticker(kind) => {
                     if !row_empty {
                         ui.end_row();
                     }
-                    let shown = picture(ui, &sticker_url(kind), 128.0, &format!("[{kind}]"), size, color);
+                    let shown = picture(
+                        ui,
+                        &sticker_url(kind),
+                        128.0,
+                        &format!("[{kind}]"),
+                        size,
+                        color,
+                    );
                     if let Some(r) = shown {
                         r.on_hover_text(kind);
                     }
@@ -995,8 +1255,10 @@ pub fn show_pieces(ui: &mut Ui, t: &Theme, pieces: &[Piece], size: f32, color: C
                     if !row_empty {
                         ui.end_row();
                     }
-                    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
-                    ui.painter().hline(r.x_range(), r.center().y, Stroke::new(1.0, t.border));
+                    let (r, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
+                    ui.painter()
+                        .hline(r.x_range(), r.center().y, Stroke::new(1.0, t.border));
                     ui.end_row();
                     row_empty = true;
                 }
@@ -1007,7 +1269,14 @@ pub fn show_pieces(ui: &mut Ui, t: &Theme, pieces: &[Piece], size: f32, color: C
 }
 
 /// An inline picture, or its text while it can't be shown.
-fn picture(ui: &mut Ui, url: &str, side: f32, fallback: &str, size: f32, color: Color32) -> Option<egui::Response> {
+fn picture(
+    ui: &mut Ui,
+    url: &str,
+    side: f32,
+    fallback: &str,
+    size: f32,
+    color: Color32,
+) -> Option<egui::Response> {
     match w::image_state(ui, url) {
         w::ImageState::Missing => {
             ui.label(w::text(fallback, size, color));
@@ -1028,16 +1297,35 @@ mod tests {
     fn entity_search_preserves_utf8_at_byte_twelve() {
         for character in ["Я", "😀"] {
             let input = format!("&{}{character} &amp;", "x".repeat(10));
-            assert_eq!(super::decode_entities(&input), format!("&{}{character} &", "x".repeat(10)));
+            assert_eq!(
+                super::decode_entities(&input),
+                format!("&{}{character} &", "x".repeat(10))
+            );
         }
     }
 
     #[test]
     fn invalid_media_names_do_not_create_cdn_images() {
-        for name in ["", "../name", "name?x", "name#x", "a%2fb", "Я", &"x".repeat(65)] {
+        for name in [
+            "",
+            "../name",
+            "name?x",
+            "name#x",
+            "a%2fb",
+            "Я",
+            &"x".repeat(65),
+        ] {
             for mode in [Mode::Chat, Mode::Markup] {
-                for markup in [format!("[emoticon]{name}[/emoticon]"), format!(r#"[sticker type="{name}"][/sticker]"#)] {
-                    assert!(!parse(&markup, mode).iter().any(|p| matches!(p, Piece::Emoticon(..) | Piece::Sticker(..))), "{markup}");
+                for markup in [
+                    format!("[emoticon]{name}[/emoticon]"),
+                    format!(r#"[sticker type="{name}"][/sticker]"#),
+                ] {
+                    assert!(
+                        !parse(&markup, mode)
+                            .iter()
+                            .any(|p| matches!(p, Piece::Emoticon(..) | Piece::Sticker(..))),
+                        "{markup}"
+                    );
                 }
             }
         }
@@ -1047,7 +1335,12 @@ mod tests {
             r#"<img src="https://example.com/sticker/name#x">"#,
             r#"<img class="emoticon" alt=":../name:">"#,
         ] {
-            assert!(!parse(markup, Mode::Markup).iter().any(|p| matches!(p, Piece::Emoticon(..) | Piece::Sticker(..))), "{markup}");
+            assert!(
+                !parse(markup, Mode::Markup)
+                    .iter()
+                    .any(|p| matches!(p, Piece::Emoticon(..) | Piece::Sticker(..))),
+                "{markup}"
+            );
         }
     }
     use super::*;
@@ -1067,12 +1360,27 @@ mod tests {
 
     #[test]
     fn bbcode_summary_with_emoticons_links_and_styles() {
-        let p = parse("hi :Cursor_Z: [b]bold[/b]\n[url=https://lnk.ua/abc]OnlyFans[/url] at 10:30:45", Mode::Markup);
-        assert_eq!(texts(&p), "hi <emo Cursor_Z> bold\nOnlyFans [lnk.ua] at 10:30:45");
-        assert!(p.iter().any(|x| matches!(x, Piece::Text(s, st) if s == "bold" && st.bold)));
+        let p = parse(
+            "hi :Cursor_Z: [b]bold[/b]\n[url=https://lnk.ua/abc]OnlyFans[/url] at 10:30:45",
+            Mode::Markup,
+        );
+        assert_eq!(
+            texts(&p),
+            "hi <emo Cursor_Z> bold\nOnlyFans [lnk.ua] at 10:30:45"
+        );
+        assert!(
+            p.iter()
+                .any(|x| matches!(x, Piece::Text(s, st) if s == "bold" && st.bold))
+        );
         assert!(p.iter().any(|x| matches!(x, Piece::Text(s, st) if s == "OnlyFans" && st.link.as_deref() == Some("https://lnk.ua/abc"))));
         // Steam's own links get no host hint.
-        assert_eq!(texts(&parse("[url=https://store.steampowered.com/app/1]x[/url]", Mode::Markup)), "x");
+        assert_eq!(
+            texts(&parse(
+                "[url=https://store.steampowered.com/app/1]x[/url]",
+                Mode::Markup
+            )),
+            "x"
+        );
     }
 
     #[test]
@@ -1083,7 +1391,9 @@ mod tests {
         // saya's opens with a run of U+200E marks: no blank first line.
         let saya = "\u{200e} \u{200e} \u{200e} <div class=\"bb_h1\"> happy puppygirl! <div class=\"bb_h1\">\u{200e} \u{200e}  <a class=\"bb_link\" href=\"https://steamcommunity.com/id/liathy/\" > ❤️ Ты похож на кота... </a>  </div></div>";
         let p = parse(saya, Mode::Markup);
-        assert!(matches!(p.first(), Some(Piece::Text(s, st)) if s.trim() == "happy puppygirl!" && st.heading == 1));
+        assert!(
+            matches!(p.first(), Some(Piece::Text(s, st)) if s.trim() == "happy puppygirl!" && st.heading == 1)
+        );
         assert_eq!(line_count(&p), 2);
     }
 
@@ -1097,7 +1407,10 @@ mod tests {
     #[test]
     fn steam_triangular_colon_emoticons() {
         // How Steam stores emoticons in profile summaries (U+02D0).
-        let p = parse("[url=https://steamcommunity.com/id/x/]❤️...hi[/url]\n⠀ːCursor_Zː\n⠀⠀звезды", Mode::Markup);
+        let p = parse(
+            "[url=https://steamcommunity.com/id/x/]❤️...hi[/url]\n⠀ːCursor_Zː\n⠀⠀звезды",
+            Mode::Markup,
+        );
         assert_eq!(texts(&p), "<emoji 2764>...hi\n⠀<emo Cursor_Z>\n⠀⠀звезды");
         // Mixed delimiters don't count.
         assert_eq!(texts(&parse(":abcː", Mode::Markup)), ":abcː");
@@ -1107,18 +1420,35 @@ mod tests {
     fn steam_comment_html() {
         let html = r#"so <b>good</b> <img src="https://community.akamai.steamstatic.com/economy/emoticon/steamhappy" alt=":steamhappy:" class="emoticon"><br><a class="bb_link" href="https://steamcommunity.com/linkfilter/?u=https%3A%2F%2Fexample.com%2Fa%3Fb%3D1" target="_blank" rel="">site</a> <span class="bb_link_host">[example.com]</span> <span class="bb_spoiler"><span>secret</span></span> &lt;3"#;
         let p = parse(html, Mode::Markup);
-        assert_eq!(texts(&p), "so good <emo steamhappy>\nsite [example.com] secret <3");
+        assert_eq!(
+            texts(&p),
+            "so good <emo steamhappy>\nsite [example.com] secret <3"
+        );
         assert!(p.iter().any(|x| matches!(x, Piece::Text(s, st) if s == "site" && st.link.as_deref() == Some("https://example.com/a?b=1"))));
-        assert!(p.iter().any(|x| matches!(x, Piece::Text(s, st) if s == "secret" && st.spoiler)));
-        assert!(p.iter().any(|x| matches!(x, Piece::Text(s, st) if s == "[example.com]" && st.faint)));
+        assert!(
+            p.iter()
+                .any(|x| matches!(x, Piece::Text(s, st) if s == "secret" && st.spoiler))
+        );
+        assert!(
+            p.iter()
+                .any(|x| matches!(x, Piece::Text(s, st) if s == "[example.com]" && st.faint))
+        );
     }
 
     #[test]
     fn chat_keeps_brackets_but_draws_stickers_and_emoticons() {
-        let p = parse("[b]not bold[/b] :steamhappy: [sticker type=\"Sticker_Hearts\" limit=\"0\"][/sticker]", Mode::Chat);
-        assert_eq!(texts(&p), "[b]not bold[/b] <emo steamhappy> <sticker Sticker_Hearts>");
+        let p = parse(
+            "[b]not bold[/b] :steamhappy: [sticker type=\"Sticker_Hearts\" limit=\"0\"][/sticker]",
+            Mode::Chat,
+        );
+        assert_eq!(
+            texts(&p),
+            "[b]not bold[/b] <emo steamhappy> <sticker Sticker_Hearts>"
+        );
         let p = parse("see https://example.com/x. ok", Mode::Chat);
-        assert!(p.iter().any(|x| matches!(x, Piece::Text(s, st) if s == "https://example.com/x" && st.link.is_some())));
+        assert!(p.iter().any(
+            |x| matches!(x, Piece::Text(s, st) if s == "https://example.com/x" && st.link.is_some())
+        ));
     }
 
     #[test]
@@ -1127,7 +1457,10 @@ mod tests {
         assert_eq!(emoji_at("❤️x").map(|e| e.1), Some("2764".into()));
         assert_eq!(emoji_at("♥ plain"), None);
         assert_eq!(emoji_at("👍🏽").map(|e| e.1), Some("1f44d-1f3fd".into()));
-        assert_eq!(emoji_at("👨‍👩‍👧").map(|e| e.1), Some("1f468-200d-1f469-200d-1f467".into()));
+        assert_eq!(
+            emoji_at("👨‍👩‍👧").map(|e| e.1),
+            Some("1f468-200d-1f469-200d-1f467".into())
+        );
         assert_eq!(emoji_at("🇧🇷").map(|e| e.1), Some("1f1e7-1f1f7".into()));
         assert_eq!(emoji_at("1️⃣").map(|e| e.1), Some("31-20e3".into()));
         assert_eq!(emoji_at("1 apple"), None);
@@ -1136,7 +1469,13 @@ mod tests {
 
     #[test]
     fn literal_angle_and_square_brackets_stay() {
-        assert_eq!(texts(&parse("yanna <3 and [x] and a:b:c", Mode::Markup)), "yanna <3 and [x] and a:b:c");
-        assert_eq!(texts(&parse("[noparse][b]raw[/b][/noparse]", Mode::Markup)), "[b]raw[/b]");
+        assert_eq!(
+            texts(&parse("yanna <3 and [x] and a:b:c", Mode::Markup)),
+            "yanna <3 and [x] and a:b:c"
+        );
+        assert_eq!(
+            texts(&parse("[noparse][b]raw[/b][/noparse]", Mode::Markup)),
+            "[b]raw[/b]"
+        );
     }
 }

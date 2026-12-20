@@ -17,14 +17,21 @@ fn main() {
     let app_id: u32 = args.next().expect("app id").parse().expect("app id");
     let dir = std::path::PathBuf::from(args.next().expect("install dir"));
     let game_args = args.collect::<Vec<_>>().join(" ");
-    let account = client::store::load().into_iter().next().expect("a saved account").account_name;
+    let account = client::store::load()
+        .into_iter()
+        .next()
+        .expect("a saved account")
+        .account_name;
 
     let rt = tokio::runtime::Runtime::new().unwrap();
     let (tx, rx) = mpsc::channel();
     let tx = Mutex::new(tx);
-    let c = Client::spawn(rt.handle(), Arc::new(move |e| {
-        let _ = tx.lock().unwrap().send(e);
-    }));
+    let c = Client::spawn(
+        rt.handle(),
+        Arc::new(move |e| {
+            let _ = tx.lock().unwrap().send(e);
+        }),
+    );
     c.send(Command::LoginSaved { account });
 
     while let Ok(e) = rx.recv() {
@@ -34,32 +41,72 @@ fn main() {
             Event::Apps(apps) => {
                 match apps.iter().find(|a| a.app_id == app_id) {
                     Some(a) => {
-                        println!("{} ({app_id}) is in the library: {:?} categories {:?}", a.name, client::launch_mode(a, &dir), a.categories);
+                        println!(
+                            "{} ({app_id}) is in the library: {:?} categories {:?}",
+                            a.name,
+                            client::launch_mode(a, &dir),
+                            a.categories
+                        );
                         for o in &a.launch {
-                            println!("  launch option: {} {} [{}]", o.executable, o.arguments, o.os_list);
+                            println!(
+                                "  launch option: {} {} [{}]",
+                                o.executable, o.arguments, o.os_list
+                            );
                         }
                     }
                     None => panic!("app {app_id} isn't in this account's library"),
                 }
-                c.send(Command::Launch { app_id, install_dir: dir.clone(), args: client::LaunchArgs::user(game_args.clone()) });
+                c.send(Command::Launch {
+                    app_id,
+                    install_dir: dir.clone(),
+                    args: client::LaunchArgs::user(game_args.clone()),
+                });
             }
             Event::LaunchMode { mode, .. } => println!("launch mode: {mode:?}"),
             Event::Personas(ps) => {
-                for p in ps.iter().filter(|p| p.game_app_id.is_some() || p.game_name.is_some()) {
-                    println!("persona {} {:?}: game {:?} {:?}", p.steam_id, p.state, p.game_app_id, p.game_name);
+                for p in ps
+                    .iter()
+                    .filter(|p| p.game_app_id.is_some() || p.game_name.is_some())
+                {
+                    println!(
+                        "persona {} {:?}: game {:?} {:?}",
+                        p.steam_id, p.state, p.game_app_id, p.game_name
+                    );
                 }
             }
             Event::GameStarted { app_id } => println!("game {app_id} running"),
-            Event::CloudReport { report, held_launch } => {
+            Event::CloudReport {
+                report,
+                held_launch,
+            } => {
                 println!("cloud: {report:?}");
                 let names: Vec<String> = report.conflicts.iter().map(|c| c.name.clone()).collect();
-                match (held_launch, std::env::var("STEAMINRUST_TEST_CLOUD").as_deref()) {
+                match (
+                    held_launch,
+                    std::env::var("STEAMINRUST_TEST_CLOUD").as_deref(),
+                ) {
                     (Some(args), Ok(side @ ("local" | "cloud"))) => {
-                        println!("settling {} conflict(s): keeping the {side} copy", names.len());
-                        let (keep_local, keep_cloud) = if side == "local" { (names, vec![]) } else { (vec![], names) };
-                        c.send(Command::CloudSync { app_id, install_dir: dir.clone(), mode: client::cloud::Mode::Sync, keep_local, keep_cloud, then_launch: Some(args) });
+                        println!(
+                            "settling {} conflict(s): keeping the {side} copy",
+                            names.len()
+                        );
+                        let (keep_local, keep_cloud) = if side == "local" {
+                            (names, vec![])
+                        } else {
+                            (vec![], names)
+                        };
+                        c.send(Command::CloudSync {
+                            app_id,
+                            install_dir: dir.clone(),
+                            mode: client::cloud::Mode::Sync,
+                            keep_local,
+                            keep_cloud,
+                            then_launch: Some(args),
+                        });
                     }
-                    (Some(_), _) => println!("launch held by a cloud conflict (set STEAMINRUST_TEST_CLOUD=local or cloud)"),
+                    (Some(_), _) => println!(
+                        "launch held by a cloud conflict (set STEAMINRUST_TEST_CLOUD=local or cloud)"
+                    ),
                     _ => {}
                 }
             }

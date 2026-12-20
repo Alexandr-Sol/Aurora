@@ -5,7 +5,9 @@
 //! signed-in web session).
 
 use crate::market::Web;
-use model::{AppId, AppReview, AppReviews, ReviewFilter, ReviewKind, ReviewOrder, ReviewWindow, UserReview};
+use model::{
+    AppId, AppReview, AppReviews, ReviewFilter, ReviewKind, ReviewOrder, ReviewWindow, UserReview,
+};
 use serde_json::Value;
 
 const STORE: &str = "https://store.steampowered.com";
@@ -36,7 +38,11 @@ pub fn request_input(app_id: AppId, language: &str, cursor: &str, filter: Review
         ReviewKind::Positive => 1,
         ReviewKind::Negative => 2,
     };
-    let lang = if filter.all_languages { "all" } else { language };
+    let lang = if filter.all_languages {
+        "all"
+    } else {
+        language
+    };
     serde_json::json!({
         "appid": app_id,
         "filter": sort,
@@ -59,7 +65,12 @@ pub async fn load(app_id: AppId, language: &str, cursor: &str) -> Result<AppRevi
 }
 
 /// Filtered variant of [`load`].
-pub async fn load_filtered(app_id: AppId, language: &str, cursor: &str, filter: ReviewFilter) -> Result<AppReviews, String> {
+pub async fn load_filtered(
+    app_id: AppId,
+    language: &str,
+    cursor: &str,
+    filter: ReviewFilter,
+) -> Result<AppReviews, String> {
     let input = request_input(app_id, language, cursor, filter);
     let resp = crate::http()
         .get(format!("{API}/IUserReviewsService/GetAppReviews/v1/"))
@@ -79,7 +90,11 @@ pub async fn load_filtered(app_id: AppId, language: &str, cursor: &str, filter: 
 
 /// The summary's language: the reviews' one, English for "all".
 fn i18n_api_language(language: &str) -> &str {
-    if language == "all" { "english" } else { language }
+    if language == "all" {
+        "english"
+    } else {
+        language
+    }
 }
 
 /// The Web API's answer (`{"response": {...}}`). The summary's totals come
@@ -90,13 +105,20 @@ pub fn parse(v: &Value) -> Result<AppReviews, String> {
         return Err("Steam didn't return reviews for this game".into());
     }
     let s = &v["query_summary"];
-    let num = |x: &Value| x.as_u64().or_else(|| x.as_str().and_then(|s| s.parse().ok())).unwrap_or(0);
+    let num = |x: &Value| {
+        x.as_u64()
+            .or_else(|| x.as_str().and_then(|s| s.parse().ok()))
+            .unwrap_or(0)
+    };
     let items = v["reviews"]
         .as_array()
         .map(|a| {
             a.iter()
                 .map(|r| AppReview {
-                    id: r["recommendationid"].as_str().map(String::from).unwrap_or_else(|| r["recommendationid"].to_string()),
+                    id: r["recommendationid"]
+                        .as_str()
+                        .map(String::from)
+                        .unwrap_or_else(|| r["recommendationid"].to_string()),
                     author: num(&r["author"]["steamid"]),
                     minutes_played: num(&r["author"]["playtime_forever"]),
                     minutes_at_review: num(&r["author"]["playtime_at_review"]),
@@ -112,12 +134,18 @@ pub fn parse(v: &Value) -> Result<AppReviews, String> {
         })
         .unwrap_or_default();
     Ok(AppReviews {
-        label: s["review_score_desc"].as_str().unwrap_or_default().to_string(),
+        label: s["review_score_desc"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string(),
         positive: num(&s["total_positive"]) as u32,
         negative: num(&s["total_negative"]) as u32,
         total: num(&s["total_reviews"]) as u32,
         items,
-        cursor: v["cursor"].as_str().map(String::from).filter(|c| !c.is_empty()),
+        cursor: v["cursor"]
+            .as_str()
+            .map(String::from)
+            .filter(|c| !c.is_empty()),
     })
 }
 
@@ -158,7 +186,14 @@ pub async fn post(web: &Web, app_id: AppId, d: &Draft) -> Result<(), String> {
         ("comment", d.text.as_str()),
         ("rated_up", if d.recommended { "true" } else { "false" }),
         ("is_public", if d.public { "true" } else { "false" }),
-        ("language", if d.language.is_empty() { "english" } else { d.language.as_str() }),
+        (
+            "language",
+            if d.language.is_empty() {
+                "english"
+            } else {
+                d.language.as_str()
+            },
+        ),
         ("received_compensation", "0"),
         ("disable_comments", if d.allow_comments { "0" } else { "1" }),
     ];
@@ -181,12 +216,23 @@ pub async fn delete(web: &Web, app_id: AppId) -> Result<(), String> {
     let resp = web
         .http
         .post(format!("{COMMUNITY}/profiles/{}/recommended/", web.me))
-        .header("Referer", format!("{COMMUNITY}/profiles/{}/recommended/{app_id}/", web.me))
-        .form(&[("action", "delete"), ("sessionid", web.session_id.as_str()), ("appid", app_id.to_string().as_str())])
+        .header(
+            "Referer",
+            format!("{COMMUNITY}/profiles/{}/recommended/{app_id}/", web.me),
+        )
+        .form(&[
+            ("action", "delete"),
+            ("sessionid", web.session_id.as_str()),
+            ("appid", app_id.to_string().as_str()),
+        ])
         .send()
         .await
         .map_err(|e| e.to_string())?;
-    if resp.status().is_success() { Ok(()) } else { Err(format!("Steam said {}", resp.status())) }
+    if resp.status().is_success() {
+        Ok(())
+    } else {
+        Err(format!("Steam said {}", resp.status()))
+    }
 }
 
 /// `{"success":true}` or Steam's reason.
@@ -194,7 +240,10 @@ fn check(v: &Value) -> Result<(), String> {
     if v["success"].as_bool() == Some(true) || v["success"].as_i64() == Some(1) {
         return Ok(());
     }
-    let why = v["strError"].as_str().or_else(|| v["error"].as_str()).unwrap_or("Steam didn't accept the review");
+    let why = v["strError"]
+        .as_str()
+        .or_else(|| v["error"].as_str())
+        .unwrap_or("Steam didn't accept the review");
     Err(why.to_string())
 }
 
@@ -226,33 +275,77 @@ mod tests {
     #[test]
     #[ignore]
     fn live_review_feed() {
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         let first = rt.block_on(super::load(1145360, "english", "*")).unwrap();
-        assert!(first.total > 1000 && !first.label.is_empty() && first.items.len() == 20, "{first:?}");
+        assert!(
+            first.total > 1000 && !first.label.is_empty() && first.items.len() == 20,
+            "{first:?}"
+        );
         assert!(first.items.iter().all(|r| r.author > 0 && !r.id.is_empty()));
-        let next = rt.block_on(super::load(1145360, "english", first.cursor.as_deref().unwrap())).unwrap();
+        let next = rt
+            .block_on(super::load(
+                1145360,
+                "english",
+                first.cursor.as_deref().unwrap(),
+            ))
+            .unwrap();
         assert_eq!(next.items.len(), 20);
-        assert!(next.items.iter().all(|r| !first.items.iter().any(|f| f.id == r.id)), "second page repeats the first");
+        assert!(
+            next.items
+                .iter()
+                .all(|r| !first.items.iter().any(|f| f.id == r.id)),
+            "second page repeats the first"
+        );
     }
 
     #[test]
     fn reads_post_results() {
         assert!(super::check(&serde_json::json!({"success": true})).is_ok());
-        assert_eq!(super::check(&serde_json::json!({"success": false, "strError": "Too short"})), Err("Too short".to_string()));
+        assert_eq!(
+            super::check(&serde_json::json!({"success": false, "strError": "Too short"})),
+            Err("Too short".to_string())
+        );
     }
 
     #[test]
     fn builds_filtered_query() {
         use model::{ReviewFilter, ReviewKind, ReviewOrder, ReviewWindow};
-        let f = ReviewFilter { kind: ReviewKind::Negative, order: ReviewOrder::Helpful, window: ReviewWindow::Week, all_languages: true };
+        let f = ReviewFilter {
+            kind: ReviewKind::Negative,
+            order: ReviewOrder::Helpful,
+            window: ReviewWindow::Week,
+            all_languages: true,
+        };
         let q = super::request_input(570, "russian", "*", f);
-        assert_eq!((q["filter"].as_i64(), q["day_range"].as_i64(), q["review_type"].as_i64()), (Some(0), Some(7), Some(2)));
+        assert_eq!(
+            (
+                q["filter"].as_i64(),
+                q["day_range"].as_i64(),
+                q["review_type"].as_i64()
+            ),
+            (Some(0), Some(7), Some(2))
+        );
         assert_eq!(q["languages"], serde_json::json!(["all"]));
         assert_eq!(q["display_language"], "english");
 
-        let f2 = ReviewFilter { kind: ReviewKind::Positive, order: ReviewOrder::Funny, window: ReviewWindow::Month, all_languages: false };
+        let f2 = ReviewFilter {
+            kind: ReviewKind::Positive,
+            order: ReviewOrder::Funny,
+            window: ReviewWindow::Month,
+            all_languages: false,
+        };
         let q2 = super::request_input(570, "russian", "*", f2);
-        assert_eq!((q2["filter"].as_i64(), q2["day_range"].as_i64(), q2["review_type"].as_i64()), (Some(3), Some(0), Some(1)));
+        assert_eq!(
+            (
+                q2["filter"].as_i64(),
+                q2["day_range"].as_i64(),
+                q2["review_type"].as_i64()
+            ),
+            (Some(3), Some(0), Some(1))
+        );
         assert_eq!(q2["languages"], serde_json::json!(["russian"]));
         assert_eq!(q2["display_language"], "russian");
     }

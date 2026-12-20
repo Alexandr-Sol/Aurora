@@ -1,14 +1,20 @@
 //! Our own window frame (the Windows title bar is turned off): a drag area,
 //! minimize / maximize / close buttons, and resize handles on the edges.
 
-use egui::{Align2, Color32, CursorIcon, Id, Rect, ResizeDirection, Sense, Ui, Vec2, ViewportCommand, vec2};
+use egui::{
+    Align2, Color32, CursorIcon, Id, Rect, ResizeDirection, Sense, Ui, Vec2, ViewportCommand, vec2,
+};
 use ui::{Theme, icons, widgets as w};
 
 /// Make `rect` move the window when dragged (double-click maximizes).
 /// Call it before adding widgets on top, so they still get their clicks.
 pub fn drag_area(ui: &mut Ui, rect: Rect, can_maximize: bool) {
     // One id per drag area (a window can have several, e.g. Friends & Chat).
-    let resp = ui.interact(rect, Id::unique(("window-drag", rect.min.x as i32, rect.min.y as i32)), Sense::click_and_drag());
+    let resp = ui.interact(
+        rect,
+        Id::unique(("window-drag", rect.min.x as i32, rect.min.y as i32)),
+        Sense::click_and_drag(),
+    );
     if resp.drag_started_by(egui::PointerButton::Primary) {
         ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
     }
@@ -27,7 +33,8 @@ fn trim_after_frame_id() -> Id {
 }
 
 pub(crate) fn take_memory_trim_request(ctx: &egui::Context) -> bool {
-    ctx.data_mut(|data| data.remove_temp::<bool>(trim_after_frame_id())).unwrap_or(false)
+    ctx.data_mut(|data| data.remove_temp::<bool>(trim_after_frame_id()))
+        .unwrap_or(false)
 }
 
 /// Minimize the window and release cached images before the frame completes.
@@ -39,8 +46,9 @@ pub fn minimize(ctx: &egui::Context) {
 
 /// Outer corner radius for floating (non-maximized, non-fullscreen) windows.
 pub fn window_rounding(ctx: &egui::Context) -> egui::CornerRadius {
-    if ctx.input(|i| i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false))
-        || ctx.global_style().visuals.window_corner_radius == egui::CornerRadius::ZERO
+    if ctx.input(|i| {
+        i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false)
+    }) || ctx.global_style().visuals.window_corner_radius == egui::CornerRadius::ZERO
     {
         egui::CornerRadius::ZERO
     } else {
@@ -66,20 +74,35 @@ fn adwaita_window_buttons(ui: &mut Ui, t: &Theme, height: f32, can_maximize: boo
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         let close_btn = |ui: &mut Ui| {
-            if show_close && adwaita_circle_button(ui, t, icons::X, height).on_hover_text(i18n::tr_dyn("Close")).clicked() {
+            if show_close
+                && adwaita_circle_button(ui, t, icons::X, height)
+                    .on_hover_text(i18n::tr_dyn("Close"))
+                    .clicked()
+            {
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             }
         };
         let max_btn = |ui: &mut Ui| {
             if show_max && can_maximize {
-                let (icon, tip) = if max { (icons::WINDOW_RESTORE, "Restore") } else { (icons::SQUARE, "Maximize") };
-                if adwaita_circle_button(ui, t, icon, height).on_hover_text(i18n::tr_dyn(tip)).clicked() {
+                let (icon, tip) = if max {
+                    (icons::WINDOW_RESTORE, "Restore")
+                } else {
+                    (icons::SQUARE, "Maximize")
+                };
+                if adwaita_circle_button(ui, t, icon, height)
+                    .on_hover_text(i18n::tr_dyn(tip))
+                    .clicked()
+                {
                     toggle_maximized(&ctx);
                 }
             }
         };
         let min_btn = |ui: &mut Ui| {
-            if show_min && adwaita_circle_button(ui, t, icons::MINUS, height).on_hover_text(i18n::tr_dyn("Minimize")).clicked() {
+            if show_min
+                && adwaita_circle_button(ui, t, icons::MINUS, height)
+                    .on_hover_text(i18n::tr_dyn("Minimize"))
+                    .clicked()
+            {
                 minimize(&ctx);
             }
         };
@@ -99,10 +122,22 @@ fn adwaita_window_buttons(ui: &mut Ui, t: &Theme, height: f32, can_maximize: boo
 
 fn adwaita_circle_button(ui: &mut Ui, t: &Theme, icon: &str, height: f32) -> egui::Response {
     let (outer, resp) = ui.allocate_exact_size(vec2(26.0, height), Sense::click());
-    let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.08);
-    let bg = w::mix(t.text.gamma_multiply(0.10), t.text.gamma_multiply(0.18), hover);
+    let hover = ui
+        .ctx()
+        .animate_bool_with_time(resp.id, resp.hovered(), 0.08);
+    let bg = w::mix(
+        t.text.gamma_multiply(0.10),
+        t.text.gamma_multiply(0.18),
+        hover,
+    );
     ui.painter().circle_filled(outer.center(), 12.0, bg);
-    ui.painter().text(outer.center(), Align2::CENTER_CENTER, icon, w::font(15.0), t.text);
+    ui.painter().text(
+        outer.center(),
+        Align2::CENTER_CENTER,
+        icon,
+        w::font(15.0),
+        t.text,
+    );
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 
@@ -126,29 +161,55 @@ pub fn window_buttons_variant(
             ui.scope(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 if rtl {
-                    if button(ui, t, icons::X, height, true).on_hover_text(i18n::tr_dyn("Close")).clicked() {
+                    if button(ui, t, icons::X, height, true)
+                        .on_hover_text(i18n::tr_dyn("Close"))
+                        .clicked()
+                    {
                         ctx.send_viewport_cmd(ViewportCommand::Close);
                     }
                     if can_maximize {
-                        let (icon, tip) = if max { (icons::RESTORE, "Restore") } else { (icons::SQUARE, "Maximize") };
-                        if button(ui, t, icon, height, false).on_hover_text(i18n::tr_dyn(tip)).clicked() {
+                        let (icon, tip) = if max {
+                            (icons::RESTORE, "Restore")
+                        } else {
+                            (icons::SQUARE, "Maximize")
+                        };
+                        if button(ui, t, icon, height, false)
+                            .on_hover_text(i18n::tr_dyn(tip))
+                            .clicked()
+                        {
                             toggle_maximized(&ctx);
                         }
                     }
-                    if button(ui, t, icons::MINUS, height, false).on_hover_text(i18n::tr_dyn("Minimize")).clicked() {
+                    if button(ui, t, icons::MINUS, height, false)
+                        .on_hover_text(i18n::tr_dyn("Minimize"))
+                        .clicked()
+                    {
                         minimize(&ctx);
                     }
                 } else {
-                    if button(ui, t, icons::MINUS, height, false).on_hover_text(i18n::tr_dyn("Minimize")).clicked() {
+                    if button(ui, t, icons::MINUS, height, false)
+                        .on_hover_text(i18n::tr_dyn("Minimize"))
+                        .clicked()
+                    {
                         minimize(&ctx);
                     }
                     if can_maximize {
-                        let (icon, tip) = if max { (icons::RESTORE, "Restore") } else { (icons::SQUARE, "Maximize") };
-                        if button(ui, t, icon, height, false).on_hover_text(i18n::tr_dyn(tip)).clicked() {
+                        let (icon, tip) = if max {
+                            (icons::RESTORE, "Restore")
+                        } else {
+                            (icons::SQUARE, "Maximize")
+                        };
+                        if button(ui, t, icon, height, false)
+                            .on_hover_text(i18n::tr_dyn(tip))
+                            .clicked()
+                        {
                             toggle_maximized(&ctx);
                         }
                     }
-                    if button(ui, t, icons::X, height, true).on_hover_text(i18n::tr_dyn("Close")).clicked() {
+                    if button(ui, t, icons::X, height, true)
+                        .on_hover_text(i18n::tr_dyn("Close"))
+                        .clicked()
+                    {
                         ctx.send_viewport_cmd(ViewportCommand::Close);
                     }
                 }
@@ -162,38 +223,80 @@ pub fn window_buttons_variant(
                 ui.spacing_mut().item_spacing.x = 2.0;
                 if rtl {
                     ui.add_space(6.0);
-                    let r = traffic_light(ui, height, Color32::from_rgb(0xFF, 0x5F, 0x56), "×", show_glyphs).on_hover_text(i18n::tr_dyn("Close"));
+                    let r = traffic_light(
+                        ui,
+                        height,
+                        Color32::from_rgb(0xFF, 0x5F, 0x56),
+                        "×",
+                        show_glyphs,
+                    )
+                    .on_hover_text(i18n::tr_dyn("Close"));
                     any_hovered |= r.hovered();
                     if r.clicked() {
                         ctx.send_viewport_cmd(ViewportCommand::Close);
                     }
                     if can_maximize {
                         let tip = if max { "Restore" } else { "Maximize" };
-                        let r = traffic_light(ui, height, Color32::from_rgb(0x27, 0xC9, 0x3F), "+", show_glyphs).on_hover_text(i18n::tr_dyn(tip));
+                        let r = traffic_light(
+                            ui,
+                            height,
+                            Color32::from_rgb(0x27, 0xC9, 0x3F),
+                            "+",
+                            show_glyphs,
+                        )
+                        .on_hover_text(i18n::tr_dyn(tip));
                         any_hovered |= r.hovered();
                         if r.clicked() {
                             toggle_maximized(&ctx);
                         }
                     }
-                    let r = traffic_light(ui, height, Color32::from_rgb(0xFF, 0xBD, 0x2E), "−", show_glyphs).on_hover_text(i18n::tr_dyn("Minimize"));
+                    let r = traffic_light(
+                        ui,
+                        height,
+                        Color32::from_rgb(0xFF, 0xBD, 0x2E),
+                        "−",
+                        show_glyphs,
+                    )
+                    .on_hover_text(i18n::tr_dyn("Minimize"));
                     any_hovered |= r.hovered();
                     if r.clicked() {
                         minimize(&ctx);
                     }
                 } else {
-                    let r = traffic_light(ui, height, Color32::from_rgb(0xFF, 0x5F, 0x56), "×", show_glyphs).on_hover_text(i18n::tr_dyn("Close"));
+                    let r = traffic_light(
+                        ui,
+                        height,
+                        Color32::from_rgb(0xFF, 0x5F, 0x56),
+                        "×",
+                        show_glyphs,
+                    )
+                    .on_hover_text(i18n::tr_dyn("Close"));
                     any_hovered |= r.hovered();
                     if r.clicked() {
                         ctx.send_viewport_cmd(ViewportCommand::Close);
                     }
-                    let r = traffic_light(ui, height, Color32::from_rgb(0xFF, 0xBD, 0x2E), "−", show_glyphs).on_hover_text(i18n::tr_dyn("Minimize"));
+                    let r = traffic_light(
+                        ui,
+                        height,
+                        Color32::from_rgb(0xFF, 0xBD, 0x2E),
+                        "−",
+                        show_glyphs,
+                    )
+                    .on_hover_text(i18n::tr_dyn("Minimize"));
                     any_hovered |= r.hovered();
                     if r.clicked() {
                         minimize(&ctx);
                     }
                     if can_maximize {
                         let tip = if max { "Restore" } else { "Maximize" };
-                        let r = traffic_light(ui, height, Color32::from_rgb(0x27, 0xC9, 0x3F), "+", show_glyphs).on_hover_text(i18n::tr_dyn(tip));
+                        let r = traffic_light(
+                            ui,
+                            height,
+                            Color32::from_rgb(0x27, 0xC9, 0x3F),
+                            "+",
+                            show_glyphs,
+                        )
+                        .on_hover_text(i18n::tr_dyn(tip));
                         any_hovered |= r.hovered();
                         if r.clicked() {
                             toggle_maximized(&ctx);
@@ -208,29 +311,55 @@ pub fn window_buttons_variant(
                 ui.spacing_mut().item_spacing.x = 4.0;
                 if rtl {
                     ui.add_space(6.0);
-                    if minimal_button(ui, t, icons::X, height, true).on_hover_text(i18n::tr_dyn("Close")).clicked() {
+                    if minimal_button(ui, t, icons::X, height, true)
+                        .on_hover_text(i18n::tr_dyn("Close"))
+                        .clicked()
+                    {
                         ctx.send_viewport_cmd(ViewportCommand::Close);
                     }
                     if can_maximize {
-                        let (icon, tip) = if max { (icons::RESTORE, "Restore") } else { (icons::SQUARE, "Maximize") };
-                        if minimal_button(ui, t, icon, height, false).on_hover_text(i18n::tr_dyn(tip)).clicked() {
+                        let (icon, tip) = if max {
+                            (icons::RESTORE, "Restore")
+                        } else {
+                            (icons::SQUARE, "Maximize")
+                        };
+                        if minimal_button(ui, t, icon, height, false)
+                            .on_hover_text(i18n::tr_dyn(tip))
+                            .clicked()
+                        {
                             toggle_maximized(&ctx);
                         }
                     }
-                    if minimal_button(ui, t, icons::MINUS, height, false).on_hover_text(i18n::tr_dyn("Minimize")).clicked() {
+                    if minimal_button(ui, t, icons::MINUS, height, false)
+                        .on_hover_text(i18n::tr_dyn("Minimize"))
+                        .clicked()
+                    {
                         minimize(&ctx);
                     }
                 } else {
-                    if minimal_button(ui, t, icons::MINUS, height, false).on_hover_text(i18n::tr_dyn("Minimize")).clicked() {
+                    if minimal_button(ui, t, icons::MINUS, height, false)
+                        .on_hover_text(i18n::tr_dyn("Minimize"))
+                        .clicked()
+                    {
                         minimize(&ctx);
                     }
                     if can_maximize {
-                        let (icon, tip) = if max { (icons::RESTORE, "Restore") } else { (icons::SQUARE, "Maximize") };
-                        if minimal_button(ui, t, icon, height, false).on_hover_text(i18n::tr_dyn(tip)).clicked() {
+                        let (icon, tip) = if max {
+                            (icons::RESTORE, "Restore")
+                        } else {
+                            (icons::SQUARE, "Maximize")
+                        };
+                        if minimal_button(ui, t, icon, height, false)
+                            .on_hover_text(i18n::tr_dyn(tip))
+                            .clicked()
+                        {
                             toggle_maximized(&ctx);
                         }
                     }
-                    if minimal_button(ui, t, icons::X, height, true).on_hover_text(i18n::tr_dyn("Close")).clicked() {
+                    if minimal_button(ui, t, icons::X, height, true)
+                        .on_hover_text(i18n::tr_dyn("Close"))
+                        .clicked()
+                    {
                         ctx.send_viewport_cmd(ViewportCommand::Close);
                     }
                 }
@@ -239,14 +368,26 @@ pub fn window_buttons_variant(
     }
 }
 
-fn traffic_light(ui: &mut Ui, height: f32, color: Color32, glyph: &str, show_glyph: bool) -> egui::Response {
+fn traffic_light(
+    ui: &mut Ui,
+    height: f32,
+    color: Color32,
+    glyph: &str,
+    show_glyph: bool,
+) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(18.0, height), Sense::click());
     let center = rect.center();
     let radius = 6.0;
     let p = ui.painter();
     p.circle_filled(center, radius, color);
-    p.circle_stroke(center, radius, egui::Stroke::new(0.5, Color32::from_black_alpha(45)));
-    let hover = ui.ctx().animate_bool_with_time(resp.id, show_glyph || resp.hovered(), 0.08);
+    p.circle_stroke(
+        center,
+        radius,
+        egui::Stroke::new(0.5, Color32::from_black_alpha(45)),
+    );
+    let hover = ui
+        .ctx()
+        .animate_bool_with_time(resp.id, show_glyph || resp.hovered(), 0.08);
     if hover > 0.01 {
         p.text(
             center,
@@ -262,31 +403,62 @@ fn traffic_light(ui: &mut Ui, height: f32, color: Color32, glyph: &str, show_gly
 fn minimal_button(ui: &mut Ui, t: &Theme, icon: &str, height: f32, close: bool) -> egui::Response {
     let (outer, resp) = ui.allocate_exact_size(vec2(28.0, height), Sense::click());
     let btn = Rect::from_center_size(outer.center(), vec2(28.0, 28.0));
-    let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.08);
-    let bg = if close { Color32::from_rgb(0xC4, 0x2B, 0x1C) } else { t.surface_hover };
+    let hover = ui
+        .ctx()
+        .animate_bool_with_time(resp.id, resp.hovered(), 0.08);
+    let bg = if close {
+        Color32::from_rgb(0xC4, 0x2B, 0x1C)
+    } else {
+        t.surface_hover
+    };
     if hover > 0.0 {
-        ui.painter().rect_filled(btn, t.corner_small(), bg.gamma_multiply(hover));
+        ui.painter()
+            .rect_filled(btn, t.corner_small(), bg.gamma_multiply(hover));
     }
-    let fg = if close && hover > 0.5 { Color32::WHITE } else { w::mix(t.text_dim, t.text, hover) };
-    ui.painter().text(btn.center(), Align2::CENTER_CENTER, icon, w::font(13.0), fg);
+    let fg = if close && hover > 0.5 {
+        Color32::WHITE
+    } else {
+        w::mix(t.text_dim, t.text, hover)
+    };
+    ui.painter()
+        .text(btn.center(), Align2::CENTER_CENTER, icon, w::font(13.0), fg);
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 
 fn button(ui: &mut Ui, t: &Theme, icon: &str, height: f32, close: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(46.0, height), Sense::click());
-    let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.08);
-    let bg = if close { Color32::from_rgb(0xC4, 0x2B, 0x1C) } else { t.surface_hover };
+    let hover = ui
+        .ctx()
+        .animate_bool_with_time(resp.id, resp.hovered(), 0.08);
+    let bg = if close {
+        Color32::from_rgb(0xC4, 0x2B, 0x1C)
+    } else {
+        t.surface_hover
+    };
     if hover > 0.0 {
         let r = if close {
             let wr = window_rounding(ui.ctx());
-            egui::CornerRadius { ne: wr.ne, ..egui::CornerRadius::ZERO }
+            egui::CornerRadius {
+                ne: wr.ne,
+                ..egui::CornerRadius::ZERO
+            }
         } else {
             egui::CornerRadius::ZERO
         };
         ui.painter().rect_filled(rect, r, bg.gamma_multiply(hover));
     }
-    let fg = if close && hover > 0.5 { Color32::WHITE } else { w::mix(t.text_dim, t.text, hover) };
-    ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon, w::font(14.0), fg);
+    let fg = if close && hover > 0.5 {
+        Color32::WHITE
+    } else {
+        w::mix(t.text_dim, t.text, hover)
+    };
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        icon,
+        w::font(14.0),
+        fg,
+    );
     resp
 }
 
@@ -297,7 +469,12 @@ fn top_right_inset_id() -> Id {
 /// Width reserved in the top-right corner for window buttons before the north resize strip starts.
 pub fn top_right_inset(t: &Theme) -> f32 {
     if t.widget_style == ui::WidgetStyle::Adwaita {
-        let n = t.window_buttons.unwrap_or([true, true, true]).into_iter().filter(|&b| b).count();
+        let n = t
+            .window_buttons
+            .unwrap_or([true, true, true])
+            .into_iter()
+            .filter(|&b| b)
+            .count();
         if n == 0 {
             0.0
         } else {
@@ -315,22 +492,54 @@ pub fn set_top_right_inset(ctx: &egui::Context, inset: f32) {
 
 /// Invisible handles on the window edges for resizing (not when maximized).
 pub fn resize_handles(ctx: &egui::Context) {
-    if ctx.input(|i| i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false)) {
+    if ctx.input(|i| {
+        i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false)
+    }) {
         return;
     }
     let screen = ctx.content_rect();
     let (e, c) = (5.0, 14.0);
     let (l, r, tp, b) = (screen.left(), screen.right(), screen.top(), screen.bottom());
     // Keep clear of the minimize / maximize / close buttons in the top-right.
-    let buttons = ctx.data(|d| d.get_temp::<f32>(top_right_inset_id())).unwrap_or(3.0 * 46.0 + 8.0);
+    let buttons = ctx
+        .data(|d| d.get_temp::<f32>(top_right_inset_id()))
+        .unwrap_or(3.0 * 46.0 + 8.0);
     let handles = [
-        (Rect::from_min_max(egui::pos2(l + c, tp), egui::pos2(r - buttons, tp + e)), ResizeDirection::North, CursorIcon::ResizeVertical),
-        (Rect::from_min_max(egui::pos2(l + c, b - e), egui::pos2(r - c, b)), ResizeDirection::South, CursorIcon::ResizeVertical),
-        (Rect::from_min_max(egui::pos2(l, tp + c), egui::pos2(l + e, b - c)), ResizeDirection::West, CursorIcon::ResizeHorizontal),
-        (Rect::from_min_max(egui::pos2(r - e, tp + 64.0), egui::pos2(r, b - c)), ResizeDirection::East, CursorIcon::ResizeHorizontal),
-        (Rect::from_min_size(egui::pos2(l, tp), Vec2::splat(c)), ResizeDirection::NorthWest, CursorIcon::ResizeNwSe),
-        (Rect::from_min_size(egui::pos2(l, b - c), Vec2::splat(c)), ResizeDirection::SouthWest, CursorIcon::ResizeNeSw),
-        (Rect::from_min_size(egui::pos2(r - c, b - c), Vec2::splat(c)), ResizeDirection::SouthEast, CursorIcon::ResizeNwSe),
+        (
+            Rect::from_min_max(egui::pos2(l + c, tp), egui::pos2(r - buttons, tp + e)),
+            ResizeDirection::North,
+            CursorIcon::ResizeVertical,
+        ),
+        (
+            Rect::from_min_max(egui::pos2(l + c, b - e), egui::pos2(r - c, b)),
+            ResizeDirection::South,
+            CursorIcon::ResizeVertical,
+        ),
+        (
+            Rect::from_min_max(egui::pos2(l, tp + c), egui::pos2(l + e, b - c)),
+            ResizeDirection::West,
+            CursorIcon::ResizeHorizontal,
+        ),
+        (
+            Rect::from_min_max(egui::pos2(r - e, tp + 64.0), egui::pos2(r, b - c)),
+            ResizeDirection::East,
+            CursorIcon::ResizeHorizontal,
+        ),
+        (
+            Rect::from_min_size(egui::pos2(l, tp), Vec2::splat(c)),
+            ResizeDirection::NorthWest,
+            CursorIcon::ResizeNwSe,
+        ),
+        (
+            Rect::from_min_size(egui::pos2(l, b - c), Vec2::splat(c)),
+            ResizeDirection::SouthWest,
+            CursorIcon::ResizeNeSw,
+        ),
+        (
+            Rect::from_min_size(egui::pos2(r - c, b - c), Vec2::splat(c)),
+            ResizeDirection::SouthEast,
+            CursorIcon::ResizeNwSe,
+        ),
     ];
     for (i, (rect, dir, cursor)) in handles.into_iter().enumerate() {
         if !rect.is_positive() {
@@ -347,7 +556,8 @@ pub fn resize_handles(ctx: &egui::Context) {
                     ui.ctx().set_cursor_icon(cursor);
                 }
                 if resp.drag_started_by(egui::PointerButton::Primary) {
-                    ui.ctx().send_viewport_cmd(ViewportCommand::BeginResize(dir));
+                    ui.ctx()
+                        .send_viewport_cmd(ViewportCommand::BeginResize(dir));
                 }
             });
     }
@@ -356,12 +566,17 @@ pub fn resize_handles(ctx: &egui::Context) {
 /// Subtle bottom-right resize corner grip for floating resizable windows.
 pub fn resize_grip(ctx: &egui::Context, t: &Theme) {
     if t.widget_style == ui::WidgetStyle::Adwaita
-        || ctx.input(|i| i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false))
+        || ctx.input(|i| {
+            i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false)
+        })
     {
         return;
     }
     let rect = ctx.content_rect();
-    let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique(("window-resize-grip", ctx.viewport_id()))));
+    let p = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        Id::unique(("window-resize-grip", ctx.viewport_id())),
+    ));
     let stroke = egui::Stroke::new(1.5, t.text_faint.gamma_multiply(0.65));
     let br = rect.right_bottom();
     let offsets: &[f32] = if window_rounding(ctx) != egui::CornerRadius::ZERO {
@@ -370,7 +585,13 @@ pub fn resize_grip(ctx: &egui::Context, t: &Theme) {
         &[4.5, 8.5, 12.5]
     };
     for &offset in offsets {
-        p.line_segment([egui::pos2(br.x - offset, br.y - 2.0), egui::pos2(br.x - 2.0, br.y - offset)], stroke);
+        p.line_segment(
+            [
+                egui::pos2(br.x - offset, br.y - 2.0),
+                egui::pos2(br.x - 2.0, br.y - offset),
+            ],
+            stroke,
+        );
     }
 }
 
@@ -384,8 +605,16 @@ pub fn border(ctx: &egui::Context, t: &Theme) {
         return;
     }
     let rect = ctx.content_rect();
-    ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique(("window-border", ctx.viewport_id()))))
-        .rect_stroke(rect, rounding, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        Id::unique(("window-border", ctx.viewport_id())),
+    ))
+    .rect_stroke(
+        rect,
+        rounding,
+        egui::Stroke::new(1.0, t.border),
+        egui::StrokeKind::Inside,
+    );
 }
 
 /// Resize handles drawn into `ui` itself (for child windows such as Friends &
@@ -393,7 +622,9 @@ pub fn border(ctx: &egui::Context, t: &Theme) {
 /// thin edge strips sit on top of the window's content.
 pub fn resize_edges(ui: &mut Ui) {
     let ctx = ui.ctx().clone();
-    if ctx.input(|i| i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false)) {
+    if ctx.input(|i| {
+        i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false)
+    }) {
         return;
     }
     let screen = ctx.content_rect();
@@ -401,15 +632,43 @@ pub fn resize_edges(ui: &mut Ui) {
     let (l, r, tp, b) = (screen.left(), screen.right(), screen.top(), screen.bottom());
     let buttons = 3.0 * 46.0 + 8.0;
     let handles = [
-        (Rect::from_min_max(egui::pos2(l + c, tp), egui::pos2(r - buttons, tp + e)), ResizeDirection::North, CursorIcon::ResizeVertical),
-        (Rect::from_min_max(egui::pos2(l + c, b - e), egui::pos2(r - c, b)), ResizeDirection::South, CursorIcon::ResizeVertical),
-        (Rect::from_min_max(egui::pos2(l, tp + c), egui::pos2(l + e, b - c)), ResizeDirection::West, CursorIcon::ResizeHorizontal),
-        (Rect::from_min_max(egui::pos2(r - e, tp + 40.0), egui::pos2(r, b - c)), ResizeDirection::East, CursorIcon::ResizeHorizontal),
-        (Rect::from_min_size(egui::pos2(l, b - c), Vec2::splat(c)), ResizeDirection::SouthWest, CursorIcon::ResizeNeSw),
-        (Rect::from_min_size(egui::pos2(r - c, b - c), Vec2::splat(c)), ResizeDirection::SouthEast, CursorIcon::ResizeNwSe),
+        (
+            Rect::from_min_max(egui::pos2(l + c, tp), egui::pos2(r - buttons, tp + e)),
+            ResizeDirection::North,
+            CursorIcon::ResizeVertical,
+        ),
+        (
+            Rect::from_min_max(egui::pos2(l + c, b - e), egui::pos2(r - c, b)),
+            ResizeDirection::South,
+            CursorIcon::ResizeVertical,
+        ),
+        (
+            Rect::from_min_max(egui::pos2(l, tp + c), egui::pos2(l + e, b - c)),
+            ResizeDirection::West,
+            CursorIcon::ResizeHorizontal,
+        ),
+        (
+            Rect::from_min_max(egui::pos2(r - e, tp + 40.0), egui::pos2(r, b - c)),
+            ResizeDirection::East,
+            CursorIcon::ResizeHorizontal,
+        ),
+        (
+            Rect::from_min_size(egui::pos2(l, b - c), Vec2::splat(c)),
+            ResizeDirection::SouthWest,
+            CursorIcon::ResizeNeSw,
+        ),
+        (
+            Rect::from_min_size(egui::pos2(r - c, b - c), Vec2::splat(c)),
+            ResizeDirection::SouthEast,
+            CursorIcon::ResizeNwSe,
+        ),
     ];
     for (i, (rect, dir, cursor)) in handles.into_iter().enumerate() {
-        let resp = ui.interact(rect, Id::unique(("resize-edge", ctx.viewport_id(), i)), Sense::drag());
+        let resp = ui.interact(
+            rect,
+            Id::unique(("resize-edge", ctx.viewport_id(), i)),
+            Sense::drag(),
+        );
         if resp.hovered() || resp.dragged() {
             ctx.set_cursor_icon(cursor);
         }
@@ -482,16 +741,35 @@ mod tests {
 
         // South and East handle areas must stay within their thin edge strips,
         // not bloat to default_area_size (600x400).
-        let south = ctx.memory(|m| m.area_rect(Id::unique(("resize-handle", 1)))).expect("south handle");
-        let east = ctx.memory(|m| m.area_rect(Id::unique(("resize-handle", 3)))).expect("east handle");
-        assert!(south.height() <= 8.0, "south resize handle bloated: {south:?}");
+        let south = ctx
+            .memory(|m| m.area_rect(Id::unique(("resize-handle", 1))))
+            .expect("south handle");
+        let east = ctx
+            .memory(|m| m.area_rect(Id::unique(("resize-handle", 3))))
+            .expect("east handle");
+        assert!(
+            south.height() <= 8.0,
+            "south resize handle bloated: {south:?}"
+        );
         assert!(east.width() <= 8.0, "east resize handle bloated: {east:?}");
 
         // Buttons in the bottom-left (Settings nav), bottom-center (Appearance),
         // and right half must all receive hover and clicks.
         for pos in [pos2(100.0, 450.0), pos2(600.0, 650.0), pos2(900.0, 250.0)] {
-            let _ = run_frame(&ctx, vec2(1266.0, 758.0), false, vec![Event::PointerMoved(pos)], pos);
-            let (hov, _, _) = run_frame(&ctx, vec2(1266.0, 758.0), false, vec![Event::PointerMoved(pos)], pos);
+            let _ = run_frame(
+                &ctx,
+                vec2(1266.0, 758.0),
+                false,
+                vec![Event::PointerMoved(pos)],
+                pos,
+            );
+            let (hov, _, _) = run_frame(
+                &ctx,
+                vec2(1266.0, 758.0),
+                false,
+                vec![Event::PointerMoved(pos)],
+                pos,
+            );
             assert!(hov, "button at {pos:?} was not hovered");
 
             let _ = run_frame(
@@ -500,7 +778,12 @@ mod tests {
                 false,
                 vec![
                     Event::PointerMoved(pos),
-                    Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, modifiers: Default::default() },
+                    Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed: true,
+                        modifiers: Default::default(),
+                    },
                 ],
                 pos,
             );
@@ -510,7 +793,12 @@ mod tests {
                 false,
                 vec![
                     Event::PointerMoved(pos),
-                    Event::PointerButton { pos, button: PointerButton::Primary, pressed: false, modifiers: Default::default() },
+                    Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed: false,
+                        modifiers: Default::default(),
+                    },
                 ],
                 pos,
             );
@@ -519,8 +807,20 @@ mod tests {
 
         // Hovering the actual South edge strip still shows the vertical resize cursor.
         let edge = pos2(500.0, 756.0);
-        let _ = run_frame(&ctx, vec2(1266.0, 758.0), false, vec![Event::PointerMoved(edge)], pos2(100.0, 100.0));
-        let (_, _, cursor) = run_frame(&ctx, vec2(1266.0, 758.0), false, vec![Event::PointerMoved(edge)], pos2(100.0, 100.0));
+        let _ = run_frame(
+            &ctx,
+            vec2(1266.0, 758.0),
+            false,
+            vec![Event::PointerMoved(edge)],
+            pos2(100.0, 100.0),
+        );
+        let (_, _, cursor) = run_frame(
+            &ctx,
+            vec2(1266.0, 758.0),
+            false,
+            vec![Event::PointerMoved(edge)],
+            pos2(100.0, 100.0),
+        );
         assert_eq!(cursor, CursorIcon::ResizeVertical);
     }
 
@@ -545,7 +845,11 @@ mod tests {
         let mut clicked = false;
         let mut out = ctx.run_ui(raw, |ui| {
             egui::CentralPanel::default().show(ui, |ui| {
-                drag_area(ui, Rect::from_min_size(pos2(0.0, 0.0), vec2(size.x, 56.0)), true);
+                drag_area(
+                    ui,
+                    Rect::from_min_size(pos2(0.0, 0.0), vec2(size.x, 56.0)),
+                    true,
+                );
                 let resp = ui.interact(
                     Rect::from_center_size(btn_pos, vec2(120.0, 34.0)),
                     Id::unique("chrome-test-btn"),
@@ -591,23 +895,31 @@ mod tests {
             size,
             vec![
                 Event::PointerMoved(drag_start),
-                Event::PointerButton { pos: drag_start, button: PointerButton::Primary, pressed: true, modifiers: Default::default() },
+                Event::PointerButton {
+                    pos: drag_start,
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Default::default(),
+                },
             ],
             btn_pos,
         );
-        let (_, cmds) = run_chrome_frame(
-            &ctx,
-            size,
-            vec![Event::PointerMoved(drag_move)],
-            btn_pos,
+        let (_, cmds) = run_chrome_frame(&ctx, size, vec![Event::PointerMoved(drag_move)], btn_pos);
+        assert!(
+            cmds.contains(&ViewportCommand::StartDrag),
+            "expected StartDrag on first titlebar drag, got {cmds:?}"
         );
-        assert!(cmds.contains(&ViewportCommand::StartDrag), "expected StartDrag on first titlebar drag, got {cmds:?}");
 
         // Synthetic release (simulating eframe releasing Primary after StartDrag).
         let _ = run_chrome_frame(
             &ctx,
             size,
-            vec![Event::PointerButton { pos: drag_move, button: PointerButton::Primary, pressed: false, modifiers: Default::default() }],
+            vec![Event::PointerButton {
+                pos: drag_move,
+                button: PointerButton::Primary,
+                pressed: false,
+                modifiers: Default::default(),
+            }],
             btn_pos,
         );
 
@@ -617,7 +929,12 @@ mod tests {
             size,
             vec![
                 Event::PointerMoved(btn_pos),
-                Event::PointerButton { pos: btn_pos, button: PointerButton::Primary, pressed: true, modifiers: Default::default() },
+                Event::PointerButton {
+                    pos: btn_pos,
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Default::default(),
+                },
             ],
             btn_pos,
         );
@@ -626,11 +943,19 @@ mod tests {
             size,
             vec![
                 Event::PointerMoved(btn_pos),
-                Event::PointerButton { pos: btn_pos, button: PointerButton::Primary, pressed: false, modifiers: Default::default() },
+                Event::PointerButton {
+                    pos: btn_pos,
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Default::default(),
+                },
             ],
             btn_pos,
         );
-        assert!(clicked, "UI button was not clicked on first attempt after titlebar drag");
+        assert!(
+            clicked,
+            "UI button was not clicked on first attempt after titlebar drag"
+        );
 
         // First drag on a resize edge starts BeginResize immediately.
         let edge_start = pos2(500.0, 698.0);
@@ -640,16 +965,17 @@ mod tests {
             size,
             vec![
                 Event::PointerMoved(edge_start),
-                Event::PointerButton { pos: edge_start, button: PointerButton::Primary, pressed: true, modifiers: Default::default() },
+                Event::PointerButton {
+                    pos: edge_start,
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Default::default(),
+                },
             ],
             btn_pos,
         );
-        let (_, cmds_move) = run_chrome_frame(
-            &ctx,
-            size,
-            vec![Event::PointerMoved(edge_move)],
-            btn_pos,
-        );
+        let (_, cmds_move) =
+            run_chrome_frame(&ctx, size, vec![Event::PointerMoved(edge_move)], btn_pos);
         assert!(
             cmds_press.contains(&ViewportCommand::BeginResize(ResizeDirection::South))
                 || cmds_move.contains(&ViewportCommand::BeginResize(ResizeDirection::South)),
@@ -660,7 +986,12 @@ mod tests {
         let _ = run_chrome_frame(
             &ctx,
             size,
-            vec![Event::PointerButton { pos: edge_move, button: PointerButton::Primary, pressed: false, modifiers: Default::default() }],
+            vec![Event::PointerButton {
+                pos: edge_move,
+                button: PointerButton::Primary,
+                pressed: false,
+                modifiers: Default::default(),
+            }],
             btn_pos,
         );
         let _ = run_chrome_frame(
@@ -668,7 +999,12 @@ mod tests {
             size,
             vec![
                 Event::PointerMoved(btn_pos),
-                Event::PointerButton { pos: btn_pos, button: PointerButton::Primary, pressed: true, modifiers: Default::default() },
+                Event::PointerButton {
+                    pos: btn_pos,
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Default::default(),
+                },
             ],
             btn_pos,
         );
@@ -677,11 +1013,19 @@ mod tests {
             size,
             vec![
                 Event::PointerMoved(btn_pos),
-                Event::PointerButton { pos: btn_pos, button: PointerButton::Primary, pressed: false, modifiers: Default::default() },
+                Event::PointerButton {
+                    pos: btn_pos,
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Default::default(),
+                },
             ],
             btn_pos,
         );
-        assert!(clicked, "UI button was not clicked on first attempt after resize drag");
+        assert!(
+            clicked,
+            "UI button was not clicked on first attempt after resize drag"
+        );
     }
 
     #[test]
@@ -696,13 +1040,23 @@ mod tests {
             let _ = run_chrome_frame(
                 &ctx,
                 size,
-                vec![Event::PointerButton { pos: title_pos, button: PointerButton::Primary, pressed: true, modifiers: Default::default() }],
+                vec![Event::PointerButton {
+                    pos: title_pos,
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Default::default(),
+                }],
                 btn_pos,
             );
             let (_, cmds) = run_chrome_frame(
                 &ctx,
                 size,
-                vec![Event::PointerButton { pos: title_pos, button: PointerButton::Primary, pressed: false, modifiers: Default::default() }],
+                vec![Event::PointerButton {
+                    pos: title_pos,
+                    button: PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Default::default(),
+                }],
                 btn_pos,
             );
             if cmds.contains(&ViewportCommand::Maximized(true)) {

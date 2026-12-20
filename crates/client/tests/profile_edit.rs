@@ -15,7 +15,18 @@ fn parses_edit_page_and_locations() {
     assert!(e.hide_awards);
     assert_eq!(e.theme, "Midnight");
     assert_eq!(e.themes, vec![("Midnight".into(), "Midnight".into())]);
-    assert_eq!(e.privacy, ProfilePrivacy { profile: 3, inventory: 2, gifts: 1, games: 3, playtime: 3, friends: 3, comments: 0 });
+    assert_eq!(
+        e.privacy,
+        ProfilePrivacy {
+            profile: 3,
+            inventory: 2,
+            gifts: 1,
+            games: 3,
+            playtime: 3,
+            friends: 3,
+            comments: 0
+        }
+    );
 
     let loc_json: serde_json::Value = serde_json::from_str(
         r#"[{"countrycode":"KZ","hasstates":1,"countryname":"Kazakhstan"},{"statecode":"02","statename":"Almaty"},{"cityid":1234,"cityname":"Almaty"}]"#,
@@ -23,14 +34,22 @@ fn parses_edit_page_and_locations() {
     .unwrap();
     assert_eq!(
         client::profile_edit::parse_locations(&loc_json),
-        vec![("KZ".into(), "Kazakhstan".into()), ("02".into(), "Almaty".into()), ("1234".into(), "Almaty".into())]
+        vec![
+            ("KZ".into(), "Kazakhstan".into()),
+            ("02".into(), "Almaty".into()),
+            ("1234".into(), "Almaty".into())
+        ]
     );
 }
 
 #[test]
 fn state_tracks_profile_edit_and_locations() {
     let mut s = State::default();
-    let edit = ProfileEdit { persona_name: "Tester".into(), country: "US".into(), ..Default::default() };
+    let edit = ProfileEdit {
+        persona_name: "Tester".into(),
+        country: "US".into(),
+        ..Default::default()
+    };
     s.apply(&Event::ProfileEdit(Ok(edit.clone())));
     assert_eq!(s.profile_edit.as_ref().unwrap().as_ref().unwrap(), &edit);
 
@@ -45,6 +64,9 @@ fn state_tracks_profile_edit_and_locations() {
     );
 
     // ProfileSaved leaves cached profile_edit intact until reloaded.
-    s.apply(&Event::ProfileSaved { what: ProfileSave::Info, result: Ok(()) });
+    s.apply(&Event::ProfileSaved {
+        what: ProfileSave::Info,
+        result: Ok(()),
+    });
     assert!(s.profile_edit.is_some());
 }

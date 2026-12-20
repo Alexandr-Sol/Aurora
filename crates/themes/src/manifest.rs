@@ -362,17 +362,16 @@ impl OptionValue {
                     value: raw.to_string(),
                 }),
             },
-            OptionKind::Slider => {
-                raw.trim()
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|v| v.is_finite())
-                    .map(Self::Number)
-                    .ok_or_else(|| Error::InvalidOptionValue {
-                        expected: "finite number",
-                        value: raw.to_string(),
-                    })
-            }
+            OptionKind::Slider => raw
+                .trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|v| v.is_finite())
+                .map(Self::Number)
+                .ok_or_else(|| Error::InvalidOptionValue {
+                    expected: "finite number",
+                    value: raw.to_string(),
+                }),
             OptionKind::Color => {
                 let _ = parse_hex_color(raw)?;
                 Ok(Self::Text(raw.trim().to_string()))
@@ -606,14 +605,18 @@ fn validate_override_bundle(b: &OverrideBundle, label: &str) -> Result<(), Error
     if let Some(t) = &b.theme {
         if let Some(fs) = t.font_scale {
             if !fs.is_finite() {
-                return Err(Error::InvalidManifest(format!("{label}.theme.font_scale must be finite")));
+                return Err(Error::InvalidManifest(format!(
+                    "{label}.theme.font_scale must be finite"
+                )));
             }
         }
     }
     if let Some(bg) = &b.background {
         if let Some(op) = bg.opacity {
             if !op.is_finite() {
-                return Err(Error::InvalidManifest(format!("{label}.background.opacity must be finite")));
+                return Err(Error::InvalidManifest(format!(
+                    "{label}.background.opacity must be finite"
+                )));
             }
         }
     }
@@ -634,17 +637,23 @@ impl ThemeManifest {
             return Err(Error::InvalidManifest("meta.name must not be empty".into()));
         }
         if !manifest.background.opacity.is_finite() {
-            return Err(Error::InvalidManifest("background.opacity must be finite".into()));
+            return Err(Error::InvalidManifest(
+                "background.opacity must be finite".into(),
+            ));
         }
         if let Some(fs) = manifest.theme.font_scale {
             if !fs.is_finite() {
-                return Err(Error::InvalidManifest("theme.font_scale must be finite".into()));
+                return Err(Error::InvalidManifest(
+                    "theme.font_scale must be finite".into(),
+                ));
             }
         }
         for (key, opt) in &manifest.options {
             if let OptionValue::Number(n) = opt.default {
                 if !n.is_finite() {
-                    return Err(Error::InvalidManifest(format!("option '{key}' default must be finite")));
+                    return Err(Error::InvalidManifest(format!(
+                        "option '{key}' default must be finite"
+                    )));
                 }
             }
             if let Some(b) = &opt.on_overrides {

@@ -57,7 +57,9 @@ pub fn imp(kind: &str, name: &str) -> Option<Fp> {
         ("ISteamUser", "GetEncryptedAppTicket") => f!(u_encrypted_ticket),
 
         // ISteamUtils
-        ("ISteamUtils", "GetSecondsSinceAppActive" | "GetSecondsSinceComputerActive") => f!(ut_seconds),
+        ("ISteamUtils", "GetSecondsSinceAppActive" | "GetSecondsSinceComputerActive") => {
+            f!(ut_seconds)
+        }
         ("ISteamUtils", "GetConnectedUniverse") => f!(one),
         ("ISteamUtils", "GetServerRealTime") => f!(ut_real_time),
         ("ISteamUtils", "GetIPCountry") => f!(ut_country),
@@ -72,7 +74,9 @@ pub fn imp(kind: &str, name: &str) -> Option<Fp> {
 
         // ISteamApps
         ("ISteamApps", "BIsSubscribed") => f!(has_session),
-        ("ISteamApps", "GetCurrentGameLanguage" | "GetAvailableGameLanguages") => f!(a_game_language),
+        ("ISteamApps", "GetCurrentGameLanguage" | "GetAvailableGameLanguages") => {
+            f!(a_game_language)
+        }
         ("ISteamApps", "BIsSubscribedApp") => f!(a_owns),
         ("ISteamApps", "BIsDlcInstalled") => f!(a_has_dlc),
         ("ISteamApps", "GetDLCCount") => f!(a_dlc_count),
@@ -94,14 +98,19 @@ pub fn imp(kind: &str, name: &str) -> Option<Fp> {
         ("ISteamFriends", "GetFriendPersonaState") => f!(fr_state),
         ("ISteamFriends", "GetFriendPersonaName") => f!(fr_name),
         ("ISteamFriends", "GetFriendGamePlayed") => f!(fr_game_played),
-        ("ISteamFriends", "GetFriendPersonaNameHistory" | "GetClanName" | "GetClanTag" | "GetFriendsGroupName") => f!(empty_str),
+        (
+            "ISteamFriends",
+            "GetFriendPersonaNameHistory" | "GetClanName" | "GetClanTag" | "GetFriendsGroupName",
+        ) => f!(empty_str),
         ("ISteamFriends", "GetFriendSteamLevel") => f!(fr_level),
         ("ISteamFriends", "HasFriend") => f!(fr_has_friend),
         ("ISteamFriends", "ActivateGameOverlayToWebPage") => f!(fr_overlay_web),
         ("ISteamFriends", "ActivateGameOverlay") => f!(fr_overlay),
         ("ISteamFriends", "ActivateGameOverlayToUser") => f!(fr_overlay_user),
         ("ISteamFriends", "ActivateGameOverlayInviteDialog") => f!(fr_overlay_invite),
-        ("ISteamFriends", "ActivateGameOverlayInviteDialogConnectString") => f!(fr_overlay_invite_connect),
+        ("ISteamFriends", "ActivateGameOverlayInviteDialogConnectString") => {
+            f!(fr_overlay_invite_connect)
+        }
         ("ISteamFriends", "InviteUserToGame") => f!(fr_invite_to_game),
         ("ISteamFriends", "ActivateGameOverlayToStore") => f!(fr_overlay_store),
         ("ISteamFriends", "SetPlayedWith") => f!(fr_set_played_with),
@@ -143,7 +152,10 @@ pub fn imp(kind: &str, name: &str) -> Option<Fp> {
         ("ISteamRemoteStorage", "FileWriteAsync") => f!(rs_write_async),
         ("ISteamRemoteStorage", "FileReadAsync") => f!(rs_read_async),
         ("ISteamRemoteStorage", "FileReadAsyncComplete") => f!(rs_read_async_complete),
-        ("ISteamRemoteStorage", "FileForget" | "SetSyncPlatforms" | "IsCloudEnabledForAccount" | "IsCloudEnabledForApp") => f!(yes),
+        (
+            "ISteamRemoteStorage",
+            "FileForget" | "SetSyncPlatforms" | "IsCloudEnabledForAccount" | "IsCloudEnabledForApp",
+        ) => f!(yes),
         ("ISteamRemoteStorage", "BeginFileWriteBatch" | "EndFileWriteBatch") => f!(yes),
         ("ISteamRemoteStorage", "FileDelete") => f!(rs_delete),
         ("ISteamRemoteStorage", "FileShare") => f!(rs_share),
@@ -184,7 +196,11 @@ pub fn imp(kind: &str, name: &str) -> Option<Fp> {
 // ---------------------------------------------------------------- helpers
 
 pub(crate) unsafe fn text(p: *const c_char) -> String {
-    if p.is_null() { String::new() } else { unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned() }
+    if p.is_null() {
+        String::new()
+    } else {
+        unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
+    }
 }
 
 /// Copy `s` plus a NUL into `buf` (`len` bytes). Returns bytes written.
@@ -265,7 +281,11 @@ extern "C" fn c_get_utils(_t: This, _pipe: i32, version: *const c_char) -> *mut 
 
 pub fn interface(version: *const c_char) -> *mut c_void {
     let v = unsafe { text(version) };
-    if v.is_empty() { std::ptr::null_mut() } else { crate::vt::get(&v) }
+    if v.is_empty() {
+        std::ptr::null_mut()
+    } else {
+        crate::vt::get(&v)
+    }
 }
 
 // ------------------------------------------------------------- ISteamUser
@@ -275,7 +295,9 @@ extern "C" fn u_steam_id(_t: This, ret: *mut u64) -> *mut u64 {
     ret
 }
 extern "C" fn u_userdata_folder(_t: This, buf: *mut c_char, len: i32) -> bool {
-    let Some(dir) = user_dir().map(|d| d.join("local")) else { return false };
+    let Some(dir) = user_dir().map(|d| d.join("local")) else {
+        return false;
+    };
     let _ = std::fs::create_dir_all(&dir);
     let s = dir.to_string_lossy().into_owned();
     if s.len() + 1 > len.max(0) as usize {
@@ -289,14 +311,25 @@ extern "C" fn u_level(_t: This) -> i32 {
 }
 /// EUserHasLicenseForAppResult: 0 has it, 1 doesn't, 2 can't tell.
 pub(crate) extern "C" fn u_has_license(_t: This, user: u64, app: u32) -> i32 {
-    with_session(|s| if user != s.steam_id { 2 } else if s.app_id == app || s.owned.contains(&app) { 0 } else { 1 }).unwrap_or(2)
+    with_session(|s| {
+        if user != s.steam_id {
+            2
+        } else if s.app_id == app || s.owned.contains(&app) {
+            0
+        } else {
+            1
+        }
+    })
+    .unwrap_or(2)
 }
 /// GetAuthSessionTicket(buffer, size, *written[, identity]): a ticket the
 /// game hands its server (or EOS), which checks it with Steam. Steam must
 /// accept the ticket list first; GetAuthSessionTicketResponse_t says when.
 pub(crate) extern "C" fn u_auth_ticket(_t: This, buf: *mut u8, max: i32, len: *mut u32) -> u32 {
     put(len, 0);
-    let Some(Reply::Ticket { ticket, crc, seq }) = crate::ipc::request(Request::AuthTicket { identity: String::new() }) else {
+    let Some(Reply::Ticket { ticket, crc, seq }) = crate::ipc::request(Request::AuthTicket {
+        identity: String::new(),
+    }) else {
         crate::log!("no auth ticket");
         return 0;
     };
@@ -307,9 +340,19 @@ pub(crate) extern "C" fn u_auth_ticket(_t: This, buf: *mut u8, max: i32, len: *m
     put(len, ticket.len() as u32);
     let handle = new_ticket_handle(crc);
     std::thread::spawn(move || {
-        let ok = matches!(crate::ipc::request(Request::AuthTicketWait { seq }), Some(Reply::Ok));
+        let ok = matches!(
+            crate::ipc::request(Request::AuthTicketWait { seq }),
+            Some(Reply::Ok)
+        );
         let mut b = Bytes::new(8);
-        b.u32(0, handle).i32(4, if ok { state::RESULT_OK } else { state::RESULT_FAIL });
+        b.u32(0, handle).i32(
+            4,
+            if ok {
+                state::RESULT_OK
+            } else {
+                state::RESULT_FAIL
+            },
+        );
         lock().post(cb::GET_AUTH_SESSION_TICKET_RESPONSE, b.0);
     });
     handle
@@ -339,8 +382,19 @@ extern "C" fn u_web_api_ticket(_t: This, identity: *const c_char) -> u32 {
         match crate::ipc::request(Request::AuthTicket { identity }) {
             Some(Reply::Ticket { ticket, crc, seq }) if ticket.len() <= 2560 => {
                 lock().tickets.insert(handle, crc);
-                let ok = matches!(crate::ipc::request(Request::AuthTicketWait { seq }), Some(Reply::Ok));
-                b.i32(4, if ok { state::RESULT_OK } else { state::RESULT_FAIL }).i32(8, ticket.len() as i32);
+                let ok = matches!(
+                    crate::ipc::request(Request::AuthTicketWait { seq }),
+                    Some(Reply::Ok)
+                );
+                b.i32(
+                    4,
+                    if ok {
+                        state::RESULT_OK
+                    } else {
+                        state::RESULT_FAIL
+                    },
+                )
+                .i32(8, ticket.len() as i32);
                 b.0[12..12 + ticket.len()].copy_from_slice(&ticket);
             }
             _ => {
@@ -364,13 +418,18 @@ pub(crate) extern "C" fn u_begin_auth(_t: This, ticket: *const u8, len: i32, use
     }
     let ticket = slice(ticket, len as usize).to_vec();
     std::thread::spawn(move || {
-        let (response, owner) = match crate::ipc::request(Request::BeginAuth { steam_id: user, ticket }) {
+        let (response, owner) = match crate::ipc::request(Request::BeginAuth {
+            steam_id: user,
+            ticket,
+        }) {
             Some(Reply::AuthResult { response, owner }) => (response, owner),
             _ => (1, 0), // k_EAuthSessionResponseUserNotConnectedToSteam
         };
         crate::log!("ticket of {user}: response {response}");
         let mut b = Bytes::new(24);
-        b.u64(0, user).i32(8, response as i32).u64(16, if owner == 0 { user } else { owner });
+        b.u64(0, user)
+            .i32(8, response as i32)
+            .u64(16, if owner == 0 { user } else { owner });
         lock().post(cb::VALIDATE_AUTH_TICKET_RESPONSE, b.0);
     });
     0 // k_EBeginAuthSessionResultOK
@@ -410,10 +469,17 @@ extern "C" fn u_encrypted_ticket(_t: This, buf: *mut u8, max: i32, len: *mut u32
 
 extern "C" fn html_create_browser(_t: This, _ua: *const c_char, _css: *const c_char) -> u64 {
     static NEXT_HANDLE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
-    let handle = NEXT_HANDLE.fetch_add(1, std::sync::atomic::Ordering::Relaxed).max(1);
+    let handle = NEXT_HANDLE
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        .max(1);
     let mut g = lock();
     let call = g.new_call();
-    g.complete(call, cb::HTML_BROWSER_READY, handle.to_le_bytes().to_vec(), false);
+    g.complete(
+        call,
+        cb::HTML_BROWSER_READY,
+        handle.to_le_bytes().to_vec(),
+        false,
+    );
     call
 }
 
@@ -422,20 +488,28 @@ struct HtmlHelperProc {
     last_size: (u32, u32),
 }
 
-static HTML_HELPERS: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<u32, HtmlHelperProc>>> =
-    std::sync::OnceLock::new();
+static HTML_HELPERS: std::sync::OnceLock<
+    std::sync::Mutex<std::collections::HashMap<u32, HtmlHelperProc>>,
+> = std::sync::OnceLock::new();
 
 fn html_helpers() -> &'static std::sync::Mutex<std::collections::HashMap<u32, HtmlHelperProc>> {
     HTML_HELPERS.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
 }
 
 fn find_html_helper() -> PathBuf {
-    if let Some(p) = std::env::var_os("AURORA_HTML_HELPER").filter(|s| !s.is_empty()).map(PathBuf::from) {
+    if let Some(p) = std::env::var_os("AURORA_HTML_HELPER")
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+    {
         if p.is_file() {
             return p;
         }
     }
-    let bin = if cfg!(windows) { "aurora-html-helper.exe" } else { "aurora-html-helper" };
+    let bin = if cfg!(windows) {
+        "aurora-html-helper.exe"
+    } else {
+        "aurora-html-helper"
+    };
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             let candidate = dir.join(bin);
@@ -542,7 +616,11 @@ fn spawn_html_helper(handle: u32, initial_size: (u32, u32)) -> Option<HtmlHelper
                 let mut g = lock();
                 let url_p = g.intern(url);
                 let empty = g.intern("");
-                let cb_data = struct_to_bytes(&HtmlFinishedRequestCb { handle, url: url_p, title: empty });
+                let cb_data = struct_to_bytes(&HtmlFinishedRequestCb {
+                    handle,
+                    url: url_p,
+                    title: empty,
+                });
                 g.post(cb::HTML_FINISHED_REQUEST, cb_data);
             } else if line == "CLOSED" {
                 lock().post(cb::HTML_CLOSE_BROWSER, handle.to_le_bytes().to_vec());
@@ -555,7 +633,10 @@ fn spawn_html_helper(handle: u32, initial_size: (u32, u32)) -> Option<HtmlHelper
         }
     });
 
-    Some(HtmlHelperProc { stdin, last_size: initial_size })
+    Some(HtmlHelperProc {
+        stdin,
+        last_size: initial_size,
+    })
 }
 
 extern "C" fn html_load_url(_t: This, handle: u32, url: *const c_char, _post: *const c_char) {
@@ -564,7 +645,9 @@ extern "C" fn html_load_url(_t: This, handle: u32, url: *const c_char, _post: *c
     if url.is_empty() {
         return;
     }
-    let Ok(mut map) = html_helpers().lock() else { return };
+    let Ok(mut map) = html_helpers().lock() else {
+        return;
+    };
     if !map.contains_key(&handle) {
         if let Some(proc) = spawn_html_helper(handle, (700, 720)) {
             map.insert(handle, proc);
@@ -581,7 +664,9 @@ extern "C" fn html_set_size(_t: This, handle: u32, w: u32, h: u32) {
     if w == 0 || h == 0 {
         return;
     }
-    let Ok(mut map) = html_helpers().lock() else { return };
+    let Ok(mut map) = html_helpers().lock() else {
+        return;
+    };
     if let Some(proc) = map.get_mut(&handle) {
         if proc.last_size != (w, h) {
             proc.last_size = (w, h);
@@ -593,7 +678,9 @@ extern "C" fn html_set_size(_t: This, handle: u32, w: u32, h: u32) {
 
 extern "C" fn html_remove_browser(_t: This, handle: u32) {
     use std::io::Write;
-    let Ok(mut map) = html_helpers().lock() else { return };
+    let Ok(mut map) = html_helpers().lock() else {
+        return;
+    };
     if let Some(mut proc) = map.remove(&handle) {
         let _ = writeln!(proc.stdin, "CLOSE");
         let _ = proc.stdin.flush();
@@ -615,9 +702,16 @@ extern "C" fn html_shutdown(_t: This) -> bool {
 fn user_dir() -> Option<PathBuf> {
     with_session(|s| {
         let root = PathBuf::from(&s.steam_root);
-        root.join("userdata").join((s.steam_id & 0xFFFF_FFFF).to_string()).join(s.app_id.to_string())
+        root.join("userdata")
+            .join((s.steam_id & 0xFFFF_FFFF).to_string())
+            .join(s.app_id.to_string())
     })
-    .filter(|_| lock().session.as_ref().is_some_and(|s| !s.steam_root.is_empty()))
+    .filter(|_| {
+        lock()
+            .session
+            .as_ref()
+            .is_some_and(|s| !s.steam_root.is_empty())
+    })
 }
 
 // ------------------------------------------------------------ ISteamUtils
@@ -630,7 +724,11 @@ extern "C" fn ut_real_time(_t: This) -> u32 {
 }
 extern "C" fn ut_country(_t: This) -> *const c_char {
     let mut g = lock();
-    let c = g.session.as_ref().map(|s| s.country.clone()).unwrap_or_default();
+    let c = g
+        .session
+        .as_ref()
+        .map(|s| s.country.clone())
+        .unwrap_or_default();
     g.intern(&c)
 }
 extern "C" fn ut_battery(_t: This) -> u8 {
@@ -651,19 +749,41 @@ extern "C" fn ut_call_completed(_t: This, call: u64, failed: *mut bool) -> bool 
 }
 /// ESteamAPICallFailure: -1 none, 2 invalid handle.
 extern "C" fn ut_call_failure(_t: This, call: u64) -> i32 {
-    if lock().calls.contains_key(&call) { -1 } else { 2 }
+    if lock().calls.contains_key(&call) {
+        -1
+    } else {
+        2
+    }
 }
-extern "C" fn ut_call_result(_t: This, call: u64, buf: *mut u8, size: i32, expected: i32, failed: *mut bool) -> bool {
+extern "C" fn ut_call_result(
+    _t: This,
+    call: u64,
+    buf: *mut u8,
+    size: i32,
+    expected: i32,
+    failed: *mut bool,
+) -> bool {
     call_result(call, buf, size, expected, failed)
 }
 extern "C" fn ut_ui_language(_t: This) -> *const c_char {
     let mut g = lock();
-    let l = g.session.as_ref().map(|s| s.ui_language.clone()).unwrap_or_else(|| "english".into());
+    let l = g
+        .session
+        .as_ref()
+        .map(|s| s.ui_language.clone())
+        .unwrap_or_else(|| "english".into());
     g.intern(&l)
 }
 /// Newer FilterText(context, source, input, output, output size): no
 /// filtering, the text goes through unchanged.
-extern "C" fn ut_filter_text(_t: This, _ctx: i32, _source: u64, input: *const c_char, out: *mut c_char, len: u32) -> i32 {
+extern "C" fn ut_filter_text(
+    _t: This,
+    _ctx: i32,
+    _source: u64,
+    input: *const c_char,
+    out: *mut c_char,
+    len: u32,
+) -> i32 {
     let s = unsafe { text(input) };
     copy_out(&s, out, len as usize);
     0
@@ -672,7 +792,9 @@ extern "C" fn ut_filter_text(_t: This, _ctx: i32, _source: u64, input: *const c_
 /// Hand a finished call's result to steam_api (used by Steam_GetAPICallResult too).
 pub fn call_result(call: u64, buf: *mut u8, size: i32, expected: i32, failed: *mut bool) -> bool {
     let mut g = lock();
-    let Some(c) = g.calls.get(&call) else { return false };
+    let Some(c) = g.calls.get(&call) else {
+        return false;
+    };
     if c.callback != expected {
         put(failed, true);
         return false;
@@ -690,7 +812,11 @@ pub fn call_result(call: u64, buf: *mut u8, size: i32, expected: i32, failed: *m
 
 extern "C" fn a_game_language(_t: This) -> *const c_char {
     let mut g = lock();
-    let l = g.session.as_ref().map(|s| s.game_language.clone()).unwrap_or_else(|| "english".into());
+    let l = g
+        .session
+        .as_ref()
+        .map(|s| s.game_language.clone())
+        .unwrap_or_else(|| "english".into());
     g.intern(&l)
 }
 extern "C" fn a_owns(_t: This, app: u32) -> bool {
@@ -702,8 +828,17 @@ extern "C" fn a_has_dlc(_t: This, app: u32) -> bool {
 extern "C" fn a_dlc_count(_t: This) -> i32 {
     with_session(|s| s.dlc.len() as i32).unwrap_or(0)
 }
-extern "C" fn a_dlc_data(_t: This, i: i32, app: *mut u32, available: *mut bool, name: *mut c_char, len: i32) -> bool {
-    let Some(Some((id, n))) = with_session(|s| s.dlc.get(i.max(0) as usize).cloned()) else { return false };
+extern "C" fn a_dlc_data(
+    _t: This,
+    i: i32,
+    app: *mut u32,
+    available: *mut bool,
+    name: *mut c_char,
+    len: i32,
+) -> bool {
+    let Some(Some((id, n))) = with_session(|s| s.dlc.get(i.max(0) as usize).cloned()) else {
+        return false;
+    };
     put(app, id);
     put(available, true);
     copy_out(&n, name, len.max(0) as usize);
@@ -735,7 +870,11 @@ extern "C" fn a_build_id(_t: This) -> i32 {
 
 extern "C" fn fr_persona_name(_t: This) -> *const c_char {
     let mut g = lock();
-    let n = g.session.as_ref().map(|s| s.persona_name.clone()).unwrap_or_default();
+    let n = g
+        .session
+        .as_ref()
+        .map(|s| s.persona_name.clone())
+        .unwrap_or_default();
     g.intern(&n)
 }
 
@@ -753,26 +892,66 @@ fn flag_match(relationship: u32, flags: i32) -> bool {
 }
 
 fn friends_matching(g: &Global, flags: i32) -> Vec<u64> {
-    g.session.as_ref().map(|s| s.friends.iter().filter(|f| flag_match(f.relationship, flags)).map(|f| f.steam_id).collect()).unwrap_or_default()
+    g.session
+        .as_ref()
+        .map(|s| {
+            s.friends
+                .iter()
+                .filter(|f| flag_match(f.relationship, flags))
+                .map(|f| f.steam_id)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 extern "C" fn fr_count(_t: This, flags: i32) -> i32 {
     friends_matching(&lock(), flags).len() as i32
 }
 extern "C" fn fr_by_index(_t: This, ret: *mut u64, i: i32, flags: i32) -> *mut u64 {
-    let id = friends_matching(&lock(), flags).get(i.max(0) as usize).copied().unwrap_or(0);
+    let id = friends_matching(&lock(), flags)
+        .get(i.max(0) as usize)
+        .copied()
+        .unwrap_or(0);
     put(ret, id);
     ret
 }
 extern "C" fn fr_relationship(_t: This, id: u64) -> i32 {
-    with_session(|s| s.friends.iter().find(|f| f.steam_id == id).map(|f| f.relationship as i32).unwrap_or(0)).unwrap_or(0)
+    with_session(|s| {
+        s.friends
+            .iter()
+            .find(|f| f.steam_id == id)
+            .map(|f| f.relationship as i32)
+            .unwrap_or(0)
+    })
+    .unwrap_or(0)
 }
 extern "C" fn fr_state(_t: This, id: u64) -> i32 {
-    with_session(|s| if id == s.steam_id { 1 } else { s.friends.iter().find(|f| f.steam_id == id).map(|f| f.state as i32).unwrap_or(0) }).unwrap_or(0)
+    with_session(|s| {
+        if id == s.steam_id {
+            1
+        } else {
+            s.friends
+                .iter()
+                .find(|f| f.steam_id == id)
+                .map(|f| f.state as i32)
+                .unwrap_or(0)
+        }
+    })
+    .unwrap_or(0)
 }
 extern "C" fn fr_name(_t: This, id: u64) -> *const c_char {
-    let mut name = with_session(|s| if id == s.steam_id { s.persona_name.clone() } else { s.friends.iter().find(|f| f.steam_id == id).map(|f| f.name.clone()).unwrap_or_default() })
-        .unwrap_or_default();
+    let mut name = with_session(|s| {
+        if id == s.steam_id {
+            s.persona_name.clone()
+        } else {
+            s.friends
+                .iter()
+                .find(|f| f.steam_id == id)
+                .map(|f| f.name.clone())
+                .unwrap_or_default()
+        }
+    })
+    .unwrap_or_default();
     // Not a friend: the name Steam sent with a shared lobby's members.
     // (Lobbies lock before the global state, so ask with it released.)
     if name.is_empty() {
@@ -781,7 +960,18 @@ extern "C" fn fr_name(_t: This, id: u64) -> *const c_char {
     lock().intern(&name)
 }
 extern "C" fn fr_game_played(_t: This, id: u64, out: *mut u8) -> bool {
-    let game = with_session(|s| if id == s.steam_id { s.app_id } else { s.friends.iter().find(|f| f.steam_id == id).map(|f| f.game).unwrap_or(0) }).unwrap_or(0);
+    let game = with_session(|s| {
+        if id == s.steam_id {
+            s.app_id
+        } else {
+            s.friends
+                .iter()
+                .find(|f| f.steam_id == id)
+                .map(|f| f.game)
+                .unwrap_or(0)
+        }
+    })
+    .unwrap_or(0);
     if game == 0 {
         return false;
     }
@@ -797,7 +987,12 @@ extern "C" fn fr_level(_t: This, id: u64) -> i32 {
     with_session(|s| if id == s.steam_id { s.level as i32 } else { 0 }).unwrap_or(0)
 }
 extern "C" fn fr_has_friend(_t: This, id: u64, flags: i32) -> bool {
-    with_session(|s| s.friends.iter().any(|f| f.steam_id == id && flag_match(f.relationship, flags))).unwrap_or(false)
+    with_session(|s| {
+        s.friends
+            .iter()
+            .any(|f| f.steam_id == id && flag_match(f.relationship, flags))
+    })
+    .unwrap_or(false)
 }
 extern "C" fn fr_overlay_web(_t: This, url: *const c_char, _mode: i32) {
     overlay("url".into(), unsafe { text(url) });
@@ -821,7 +1016,10 @@ extern "C" fn fr_set_played_with(_t: This, user: u64) {
     });
 }
 extern "C" fn fr_overlay_user(_t: This, dialog: *const c_char, user: u64) {
-    overlay(format!("user:{}", unsafe { text(dialog) }.to_lowercase()), user.to_string());
+    overlay(
+        format!("user:{}", unsafe { text(dialog) }.to_lowercase()),
+        user.to_string(),
+    );
 }
 extern "C" fn fr_overlay_invite(_t: This, lobby: u64) {
     overlay("invite".into(), lobby.to_string());
@@ -839,7 +1037,10 @@ extern "C" fn fr_invite_to_game(_t: This, friend: u64, connect: *const c_char) -
     friend != 0
 }
 extern "C" fn fr_overlay_store(_t: This, app: u32, _flag: i32) {
-    overlay("url".into(), format!("https://store.steampowered.com/app/{app}/"));
+    overlay(
+        "url".into(),
+        format!("https://store.steampowered.com/app/{app}/"),
+    );
 }
 extern "C" fn fr_set_rich_presence(_t: This, key: *const c_char, value: *const c_char) -> bool {
     let (k, v) = unsafe { (text(key), text(value)) };
@@ -866,7 +1067,15 @@ extern "C" fn fr_clear_rich_presence(_t: This) {
 extern "C" fn fr_rich_presence(_t: This, id: u64, key: *const c_char) -> *const c_char {
     let k = unsafe { text(key) };
     let mut g = lock();
-    let v = if id == g.me() { g.rich.iter().find(|(kk, _)| kk.eq_ignore_ascii_case(&k)).map(|(_, v)| v.clone()).unwrap_or_default() } else { String::new() };
+    let v = if id == g.me() {
+        g.rich
+            .iter()
+            .find(|(kk, _)| kk.eq_ignore_ascii_case(&k))
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
     g.intern(&v)
 }
 extern "C" fn fr_rich_presence_count(_t: This, id: u64) -> i32 {
@@ -875,18 +1084,28 @@ extern "C" fn fr_rich_presence_count(_t: This, id: u64) -> i32 {
 }
 extern "C" fn fr_rich_presence_key(_t: This, id: u64, i: i32) -> *const c_char {
     let mut g = lock();
-    let k = if id == g.me() { g.rich.get(i.max(0) as usize).map(|(k, _)| k.clone()).unwrap_or_default() } else { String::new() };
+    let k = if id == g.me() {
+        g.rich
+            .get(i.max(0) as usize)
+            .map(|(k, _)| k.clone())
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
     g.intern(&k)
 }
 
 /// Rich presence goes up in the background, newest state last.
 fn send_rich_presence() {
-    static WORKER: std::sync::OnceLock<std::sync::mpsc::SyncSender<()>> = std::sync::OnceLock::new();
+    static WORKER: std::sync::OnceLock<std::sync::mpsc::SyncSender<()>> =
+        std::sync::OnceLock::new();
     let worker = WORKER.get_or_init(|| {
         let (tx, rx) = std::sync::mpsc::sync_channel(1);
-        std::thread::spawn(move || while rx.recv().is_ok() {
-            let pairs = lock().rich.clone();
-            let _ = crate::ipc::request(Request::RichPresence { pairs });
+        std::thread::spawn(move || {
+            while rx.recv().is_ok() {
+                let pairs = lock().rich.clone();
+                let _ = crate::ipc::request(Request::RichPresence { pairs });
+            }
         });
         tx
     });
@@ -901,7 +1120,18 @@ extern "C" fn st_request_current(_t: This) -> bool {
         return false;
     }
     let (app, me, ok) = (g.app_id(), g.me(), g.stats.loaded);
-    g.post(cb::USER_STATS_RECEIVED, state::user_stats_received(app, if ok { state::RESULT_OK } else { state::RESULT_FAIL }, me));
+    g.post(
+        cb::USER_STATS_RECEIVED,
+        state::user_stats_received(
+            app,
+            if ok {
+                state::RESULT_OK
+            } else {
+                state::RESULT_FAIL
+            },
+            me,
+        ),
+    );
     true
 }
 extern "C" fn st_get_int(_t: This, name: *const c_char, out: *mut i32) -> bool {
@@ -930,8 +1160,13 @@ fn in_range(v: f64, min: Option<f64>, max: Option<f64>) -> bool {
 extern "C" fn st_set_int(_t: This, name: *const c_char, v: i32) -> bool {
     let n = unsafe { text(name) };
     let mut g = lock();
-    let Some(s) = g.stats.stat(&n) else { return false };
-    if s.def.kind != 1 || !in_range(v as f64, s.def.min, s.def.max) || (s.def.increment_only && v < s.value as i32) {
+    let Some(s) = g.stats.stat(&n) else {
+        return false;
+    };
+    if s.def.kind != 1
+        || !in_range(v as f64, s.def.min, s.def.max)
+        || (s.def.increment_only && v < s.value as i32)
+    {
         return false;
     }
     s.value = v as u32;
@@ -940,8 +1175,14 @@ extern "C" fn st_set_int(_t: This, name: *const c_char, v: i32) -> bool {
 extern "C" fn st_set_float(_t: This, name: *const c_char, v: f32) -> bool {
     let n = unsafe { text(name) };
     let mut g = lock();
-    let Some(s) = g.stats.stat(&n) else { return false };
-    if s.def.kind != 2 || !v.is_finite() || !in_range(v as f64, s.def.min, s.def.max) || (s.def.increment_only && v < f32::from_bits(s.value)) {
+    let Some(s) = g.stats.stat(&n) else {
+        return false;
+    };
+    if s.def.kind != 2
+        || !v.is_finite()
+        || !in_range(v as f64, s.def.min, s.def.max)
+        || (s.def.increment_only && v < f32::from_bits(s.value))
+    {
         return false;
     }
     s.value = v.to_bits();
@@ -950,7 +1191,9 @@ extern "C" fn st_set_float(_t: This, name: *const c_char, v: f32) -> bool {
 extern "C" fn st_update_avg(_t: This, name: *const c_char, count: f32, seconds: f64) -> bool {
     let n = unsafe { text(name) };
     let mut g = lock();
-    let Some(s) = g.stats.stat(&n) else { return false };
+    let Some(s) = g.stats.stat(&n) else {
+        return false;
+    };
     if s.def.kind != 3 || seconds <= 0.0 {
         return false;
     }
@@ -968,7 +1211,12 @@ extern "C" fn st_get_ach(_t: This, name: *const c_char, out: *mut bool) -> bool 
         None => false,
     }
 }
-extern "C" fn st_get_ach_time(_t: This, name: *const c_char, out: *mut bool, time: *mut u32) -> bool {
+extern "C" fn st_get_ach_time(
+    _t: This,
+    name: *const c_char,
+    out: *mut bool,
+    time: *mut u32,
+) -> bool {
     let n = unsafe { text(name) };
     let g = lock();
     match g.stats.ach(&n) {
@@ -1019,7 +1267,9 @@ extern "C" fn st_ach_attr(_t: This, name: *const c_char, key: *const c_char) -> 
 extern "C" fn st_indicate_progress(_t: This, name: *const c_char, cur: u32, max: u32) -> bool {
     let n = unsafe { text(name) };
     let mut g = lock();
-    let Some(i) = g.stats.ach(&n) else { return false };
+    let Some(i) = g.stats.ach(&n) else {
+        return false;
+    };
     if g.stats.achs[i].unlocked {
         return false;
     }
@@ -1043,7 +1293,10 @@ extern "C" fn st_ach_name(_t: This, i: u32) -> *const c_char {
 /// UserAchievementStored_t: game id, group flag, name[128], progress.
 fn achievement_stored(app: u32, name: &str, cur: u32, max: u32) -> Vec<u8> {
     let mut b = Bytes::new(152);
-    b.u64(0, app as u64).str(9, 128, name).u32(140, cur).u32(144, max);
+    b.u64(0, app as u64)
+        .str(9, 128, name)
+        .u32(140, cur)
+        .u32(144, max);
     b.0
 }
 
@@ -1068,7 +1321,13 @@ fn store_stats() -> bool {
             g.stats.store_again = true;
             return true;
         }
-        let changes: Vec<(u32, u32)> = g.stats.stats.iter().filter(|s| s.value != s.stored).map(|s| (s.def.id, s.value)).collect();
+        let changes: Vec<(u32, u32)> = g
+            .stats
+            .stats
+            .iter()
+            .filter(|s| s.value != s.stored)
+            .map(|s| (s.def.id, s.value))
+            .collect();
         let reset = std::mem::take(&mut g.stats.reset);
         if changes.is_empty() && !reset {
             let app = g.app_id();
@@ -1080,7 +1339,11 @@ fn store_stats() -> bool {
     };
     crate::log!("storing {} stat(s)", changes.len());
     std::thread::spawn(move || {
-        let reply = crate::ipc::request(Request::StoreStats { stats: changes.clone(), crc, reset });
+        let reply = crate::ipc::request(Request::StoreStats {
+            stats: changes.clone(),
+            crc,
+            reset,
+        });
         let mut unlocked_toasts = Vec::new();
         let again = {
             let mut g = lock();
@@ -1096,21 +1359,38 @@ fn store_stats() -> bool {
                     }
                     let mut unlocked = Vec::new();
                     for a in g.stats.achs.iter_mut() {
-                        let Some((_, v)) = changes.iter().find(|(id, _)| *id == a.def.block) else { continue };
+                        let Some((_, v)) = changes.iter().find(|(id, _)| *id == a.def.block) else {
+                            continue;
+                        };
                         let on = (v >> a.def.bit) & 1 == 1;
                         if on && !a.stored {
                             unlocked.push(a.def.name.clone());
-                            let title = if a.def.display_name.is_empty() { &a.def.name } else { &a.def.display_name };
+                            let title = if a.def.display_name.is_empty() {
+                                &a.def.name
+                            } else {
+                                &a.def.display_name
+                            };
                             unlocked_toasts.push(crate::protocol::AchievementToast {
                                 title: title.chars().take(256).collect(),
-                                icon: a.def.icon.rsplit('/').next().unwrap_or("").chars().take(80).collect(),
+                                icon: a
+                                    .def
+                                    .icon
+                                    .rsplit('/')
+                                    .next()
+                                    .unwrap_or("")
+                                    .chars()
+                                    .take(80)
+                                    .collect(),
                             });
                         }
                         a.stored = on;
                     }
                     for name in unlocked {
                         crate::log!("achievement {name} stored");
-                        g.post(cb::USER_ACHIEVEMENT_STORED, achievement_stored(app, &name, 0, 0));
+                        g.post(
+                            cb::USER_ACHIEVEMENT_STORED,
+                            achievement_stored(app, &name, 0, 0),
+                        );
                     }
                     g.post(cb::USER_STATS_STORED, stats_stored(app, state::RESULT_OK));
                 }
@@ -1131,7 +1411,9 @@ fn store_stats() -> bool {
         // A notification can fail independently of the stats write. Batch it
         // separately to stay below the IPC request size limit.
         for unlocks in unlocked_toasts.chunks(32) {
-            let _ = crate::ipc::request(Request::AchievementsUnlocked { unlocks: unlocks.to_vec() });
+            let _ = crate::ipc::request(Request::AchievementsUnlocked {
+                unlocks: unlocks.to_vec(),
+            });
         }
     });
     true
@@ -1142,7 +1424,12 @@ extern "C" fn st_request_user(_t: This, user: u64) -> u64 {
     let (app, me) = (g.app_id(), g.me());
     let call = g.new_call();
     if user == me && g.stats.loaded {
-        g.complete(call, cb::USER_STATS_RECEIVED, state::user_stats_received(app, state::RESULT_OK, user), false);
+        g.complete(
+            call,
+            cb::USER_STATS_RECEIVED,
+            state::user_stats_received(app, state::RESULT_OK, user),
+            false,
+        );
         return call;
     }
     drop(g);
@@ -1170,7 +1457,12 @@ fn user_stat<R>(user: u64, name: &str, f: impl FnOnce(u8, u32) -> R) -> Option<R
         let s = g.stats.stat(name)?;
         return Some(f(s.def.kind, s.value));
     }
-    let s = g.other_stats.get(&user)?.stats.iter().find(|s| s.kind != 4 && s.name.eq_ignore_ascii_case(name))?;
+    let s = g
+        .other_stats
+        .get(&user)?
+        .stats
+        .iter()
+        .find(|s| s.kind != 4 && s.name.eq_ignore_ascii_case(name))?;
     Some(f(s.kind, s.value))
 }
 fn user_ach(user: u64, name: &str) -> Option<(bool, u32)> {
@@ -1179,7 +1471,12 @@ fn user_ach(user: u64, name: &str) -> Option<(bool, u32)> {
         let i = g.stats.ach(name)?;
         return Some((g.stats.achs[i].unlocked, g.stats.achs[i].time));
     }
-    let a = g.other_stats.get(&user)?.achievements.iter().find(|a| a.name.eq_ignore_ascii_case(name))?;
+    let a = g
+        .other_stats
+        .get(&user)?
+        .achievements
+        .iter()
+        .find(|a| a.name.eq_ignore_ascii_case(name))?;
     Some((a.unlocked, a.unlock_time))
 }
 extern "C" fn st_user_int(_t: This, user: u64, name: *const c_char, out: *mut i32) -> bool {
@@ -1194,7 +1491,11 @@ extern "C" fn st_user_int(_t: This, user: u64, name: *const c_char, out: *mut i3
 }
 extern "C" fn st_user_float(_t: This, user: u64, name: *const c_char, out: *mut f32) -> bool {
     let n = unsafe { text(name) };
-    match user_stat(user, &n, |kind, v| (kind == 2 || kind == 3).then_some(f32::from_bits(v))).flatten() {
+    match user_stat(user, &n, |kind, v| {
+        (kind == 2 || kind == 3).then_some(f32::from_bits(v))
+    })
+    .flatten()
+    {
         Some(v) => {
             put(out, v);
             true
@@ -1212,7 +1513,13 @@ extern "C" fn st_user_ach(_t: This, user: u64, name: *const c_char, out: *mut bo
         None => false,
     }
 }
-extern "C" fn st_user_ach_time(_t: This, user: u64, name: *const c_char, out: *mut bool, time: *mut u32) -> bool {
+extern "C" fn st_user_ach_time(
+    _t: This,
+    user: u64,
+    name: *const c_char,
+    out: *mut bool,
+    time: *mut u32,
+) -> bool {
     let n = unsafe { text(name) };
     match user_ach(user, &n) {
         Some((on, t)) => {
@@ -1276,7 +1583,11 @@ fn remote_dir() -> Option<PathBuf> {
 /// A cloud file name as a path inside the remote folder (no escaping it).
 fn remote_path(name: *const c_char) -> Option<PathBuf> {
     let n = unsafe { text(name) }.replace('\\', "/");
-    if n.is_empty() || n.starts_with('/') || n.contains(':') || n.split('/').any(|p| p == ".." || p.is_empty()) {
+    if n.is_empty()
+        || n.starts_with('/')
+        || n.contains(':')
+        || n.split('/').any(|p| p == ".." || p.is_empty())
+    {
         return None;
     }
     Some(remote_dir()?.join(n))
@@ -1288,22 +1599,32 @@ fn write_file(path: &std::path::Path, data: &[u8]) -> bool {
     }
     // Write next to it, then swap in, so a crash never leaves half a save.
     let tmp = path.with_extension("steaminrust-tmp");
-    std::fs::write(&tmp, data).and_then(|_| std::fs::rename(&tmp, path)).is_ok()
+    std::fs::write(&tmp, data)
+        .and_then(|_| std::fs::rename(&tmp, path))
+        .is_ok()
 }
 
 pub(crate) fn slice<'a>(p: *const u8, len: usize) -> &'a [u8] {
-    if p.is_null() || len == 0 { &[] } else { unsafe { std::slice::from_raw_parts(p, len) } }
+    if p.is_null() || len == 0 {
+        &[]
+    } else {
+        unsafe { std::slice::from_raw_parts(p, len) }
+    }
 }
 
 extern "C" fn rs_write(_t: This, name: *const c_char, data: *const u8, len: i32) -> bool {
-    let Some(path) = remote_path(name) else { return false };
+    let Some(path) = remote_path(name) else {
+        return false;
+    };
     if len < 0 {
         return false;
     }
     write_file(&path, slice(data, len as usize))
 }
 extern "C" fn rs_read(_t: This, name: *const c_char, buf: *mut u8, len: i32) -> i32 {
-    let Some(data) = remote_path(name).and_then(|p| std::fs::read(p).ok()) else { return 0 };
+    let Some(data) = remote_path(name).and_then(|p| std::fs::read(p).ok()) else {
+        return 0;
+    };
     let n = data.len().min(len.max(0) as usize);
     if !buf.is_null() {
         unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), buf, n) };
@@ -1313,7 +1634,14 @@ extern "C" fn rs_read(_t: This, name: *const c_char, buf: *mut u8, len: i32) -> 
 extern "C" fn rs_write_async(_t: This, name: *const c_char, data: *const u8, len: u32) -> u64 {
     let ok = remote_path(name).is_some_and(|p| write_file(&p, slice(data, len as usize)));
     let mut b = Bytes::new(4);
-    b.i32(0, if ok { state::RESULT_OK } else { state::RESULT_FAIL });
+    b.i32(
+        0,
+        if ok {
+            state::RESULT_OK
+        } else {
+            state::RESULT_FAIL
+        },
+    );
     lock().call_now(cb::REMOTE_STORAGE_FILE_WRITE_ASYNC_COMPLETE, b.0)
 }
 extern "C" fn rs_read_async(_t: This, name: *const c_char, offset: u32, len: u32) -> u64 {
@@ -1326,18 +1654,27 @@ extern "C" fn rs_read_async(_t: This, name: *const c_char, offset: u32, len: u32
         Some(d) if (offset as usize) <= d.len() => {
             let end = (offset as usize + len as usize).min(d.len());
             let part = d[offset as usize..end].to_vec();
-            b.i32(8, state::RESULT_OK).u32(12, offset).u32(16, part.len() as u32);
+            b.i32(8, state::RESULT_OK)
+                .u32(12, offset)
+                .u32(16, part.len() as u32);
             g.read_results.insert(call, part);
         }
         _ => {
             b.i32(8, state::RESULT_FILE_NOT_FOUND);
         }
     }
-    g.complete(call, cb::REMOTE_STORAGE_FILE_READ_ASYNC_COMPLETE, b.0, false);
+    g.complete(
+        call,
+        cb::REMOTE_STORAGE_FILE_READ_ASYNC_COMPLETE,
+        b.0,
+        false,
+    );
     call
 }
 extern "C" fn rs_read_async_complete(_t: This, call: u64, buf: *mut u8, len: u32) -> bool {
-    let Some(data) = lock().read_results.remove(&call) else { return false };
+    let Some(data) = lock().read_results.remove(&call) else {
+        return false;
+    };
     if buf.is_null() || (len as usize) < data.len() {
         return false;
     }
@@ -1375,8 +1712,12 @@ extern "C" fn rs_stream_write(_t: This, h: u64, data: *const u8, len: i32) -> bo
     }
 }
 extern "C" fn rs_stream_close(_t: This, h: u64) -> bool {
-    let Some((name, data)) = lock().streams.remove(&h) else { return false };
-    let Ok(c) = std::ffi::CString::new(name) else { return false };
+    let Some((name, data)) = lock().streams.remove(&h) else {
+        return false;
+    };
+    let Ok(c) = std::ffi::CString::new(name) else {
+        return false;
+    };
     remote_path(c.as_ptr()).is_some_and(|p| write_file(&p, &data))
 }
 extern "C" fn rs_stream_cancel(_t: This, h: u64) -> bool {
@@ -1386,7 +1727,10 @@ extern "C" fn rs_exists(_t: This, name: *const c_char) -> bool {
     remote_path(name).is_some_and(|p| p.is_file())
 }
 extern "C" fn rs_size(_t: This, name: *const c_char) -> i32 {
-    remote_path(name).and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len().min(i32::MAX as u64) as i32).unwrap_or(0)
+    remote_path(name)
+        .and_then(|p| std::fs::metadata(p).ok())
+        .map(|m| m.len().min(i32::MAX as u64) as i32)
+        .unwrap_or(0)
 }
 extern "C" fn rs_timestamp(_t: This, name: *const c_char) -> i64 {
     remote_path(name)
@@ -1398,7 +1742,9 @@ extern "C" fn rs_timestamp(_t: This, name: *const c_char) -> i64 {
 
 fn list_remote() -> Vec<(String, i32)> {
     fn walk(dir: &std::path::Path, base: &std::path::Path, out: &mut Vec<(String, i32)>) {
-        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
         for e in rd.flatten() {
             let p = e.path();
             if p.is_dir() {
@@ -1407,7 +1753,10 @@ fn list_remote() -> Vec<(String, i32)> {
                 if p.extension().is_some_and(|x| x == "steaminrust-tmp") {
                     continue;
                 }
-                out.push((rel.to_string_lossy().replace('\\', "/"), m.len().min(i32::MAX as u64) as i32));
+                out.push((
+                    rel.to_string_lossy().replace('\\', "/"),
+                    m.len().min(i32::MAX as u64) as i32,
+                ));
             }
         }
     }
@@ -1422,7 +1771,10 @@ fn list_remote() -> Vec<(String, i32)> {
 extern "C" fn rs_count(_t: This) -> i32 {
     let files = list_remote();
     let mut g = lock();
-    g.files = files.into_iter().filter_map(|(n, s)| Some((std::ffi::CString::new(n).ok()?, s))).collect();
+    g.files = files
+        .into_iter()
+        .filter_map(|(n, s)| Some((std::ffi::CString::new(n).ok()?, s)))
+        .collect();
     g.files.len() as i32
 }
 extern "C" fn rs_name_and_size(_t: This, i: i32, size: *mut i32) -> *const c_char {
@@ -1430,7 +1782,11 @@ extern "C" fn rs_name_and_size(_t: This, i: i32, size: *mut i32) -> *const c_cha
         rs_count(_t);
     }
     let mut g = lock();
-    let Some((name, s)) = g.files.get(i.max(0) as usize).map(|(n, s)| (n.to_string_lossy().into_owned(), *s)) else {
+    let Some((name, s)) = g
+        .files
+        .get(i.max(0) as usize)
+        .map(|(n, s)| (n.to_string_lossy().into_owned(), *s))
+    else {
         put(size, 0);
         return c"".as_ptr();
     };
@@ -1479,7 +1835,10 @@ mod tests {
     fn copy_out_truncates() {
         let mut buf = [1 as c_char; 4];
         assert_eq!(copy_out("hello", buf.as_mut_ptr(), 4), 4);
-        assert_eq!(unsafe { CStr::from_ptr(buf.as_ptr()) }.to_str().unwrap(), "hel");
+        assert_eq!(
+            unsafe { CStr::from_ptr(buf.as_ptr()) }.to_str().unwrap(),
+            "hel"
+        );
     }
 
     #[test]

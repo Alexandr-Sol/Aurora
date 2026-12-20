@@ -35,26 +35,26 @@ mod input;
 mod inventory;
 mod ipc;
 mod jingle;
+mod legacy;
 mod lobby;
 pub mod overlay;
 mod p2p;
-mod recv_queue;
 mod pads;
-mod legacy;
-#[cfg(windows)]
-mod synthetic_input;
 #[allow(dead_code)]
 mod pads_shm;
 mod pseudotcp;
+mod recv_queue;
 mod screenshots;
 mod servers;
 mod sns;
 mod state;
+#[cfg(windows)]
+mod synthetic_input;
 mod tables;
-mod trace;
 #[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
 mod tables32;
 mod tables_old;
+mod trace;
 mod ugc;
 mod vt;
 mod win;
@@ -66,9 +66,18 @@ pub mod logfile {
     use std::io::Write;
 
     pub fn write(args: std::fmt::Arguments) {
-        let Some(path) = std::env::var_os(crate::protocol::ENV_LOG) else { return };
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-            let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+        let Some(path) = std::env::var_os(crate::protocol::ENV_LOG) else {
+            return;
+        };
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let t = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0);
             let _ = writeln!(f, "[{t} pid {}] {args}", std::process::id());
         }
     }
@@ -90,7 +99,10 @@ fn mode() -> &'static Mode {
     static MODE: OnceLock<Mode> = OnceLock::new();
     MODE.get_or_init(|| {
         if ipc::target().is_some() {
-            log!("steamclient: answering for Aurora (app {})", state::env_app_id());
+            log!(
+                "steamclient: answering for Aurora (app {})",
+                state::env_app_id()
+            );
             Mode::Ours
         } else {
             Mode::Forward(win::load_real_steamclient())
@@ -128,12 +140,21 @@ macro_rules! exports {
 /// *failed). Typed, because the 64-bit call handle takes two stack slots
 /// on 32-bit and would shift the generic six-argument form.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn Steam_GetAPICallResult(pipe: i32, call: u64, buf: *mut u8, size: i32, expected: i32, failed: *mut bool) -> bool {
+pub unsafe extern "C" fn Steam_GetAPICallResult(
+    pipe: i32,
+    call: u64,
+    buf: *mut u8,
+    size: i32,
+    expected: i32,
+    failed: *mut bool,
+) -> bool {
     type Real = unsafe extern "C" fn(i32, u64, *mut u8, i32, i32, *mut bool) -> bool;
     match mode() {
         Mode::Forward(module) => match win::proc_address(*module, "Steam_GetAPICallResult") {
             0 => false,
-            p => unsafe { std::mem::transmute::<usize, Real>(p)(pipe, call, buf, size, expected, failed) },
+            p => unsafe {
+                std::mem::transmute::<usize, Real>(p)(pipe, call, buf, size, expected, failed)
+            },
         },
         Mode::Ours => ifaces::call_result(call, buf, size, expected, failed),
     }
@@ -177,16 +198,24 @@ fn create_interface(version: usize, err: usize) -> usize {
 /// nothing: Unity games' steam_api passes one from the game.)
 fn steam_drm_check(version: usize) {
     use std::sync::atomic::{AtomicBool, Ordering};
-    static LOADED: std::sync::LazyLock<std::time::Instant> = std::sync::LazyLock::new(std::time::Instant::now);
+    static LOADED: std::sync::LazyLock<std::time::Instant> =
+        std::sync::LazyLock::new(std::time::Instant::now);
     static SENT: AtomicBool = AtomicBool::new(false);
     let since_load = LOADED.elapsed();
-    if !cfg!(windows) || since_load > std::time::Duration::from_secs(60) || SENT.load(Ordering::Relaxed) {
+    if !cfg!(windows)
+        || since_load > std::time::Duration::from_secs(60)
+        || SENT.load(Ordering::Relaxed)
+    {
         return;
     }
     let caller = crate::win::caller_module();
     let drm = match &caller {
         // Valve's own libraries: a normal start.
-        Some(Some(m)) => !(m.starts_with("steam_api") || m.starts_with("gameoverlayrenderer") || m.starts_with("steamclient")),
+        Some(Some(m)) => {
+            !(m.starts_with("steam_api")
+                || m.starts_with("gameoverlayrenderer")
+                || m.starts_with("steamclient"))
+        }
         // Code mapped by hand (SteamStub's loader). 32-bit stack walks can go
         // astray without frame pointers, so only trust this on 64-bit.
         Some(None) => cfg!(target_pointer_width = "64"),
@@ -196,8 +225,12 @@ fn steam_drm_check(version: usize) {
     if !drm || SENT.swap(true, Ordering::Relaxed) {
         return;
     }
-    let name = unsafe { std::ffi::CStr::from_ptr(version as *const c_char) }.to_string_lossy().into_owned();
-    let from = caller.flatten().unwrap_or_else(|| "code outside any module".into());
+    let name = unsafe { std::ffi::CStr::from_ptr(version as *const c_char) }
+        .to_string_lossy()
+        .into_owned();
+    let from = caller
+        .flatten()
+        .unwrap_or_else(|| "code outside any module".into());
     log!("Steam DRM: {name} asked for from {from}");
     std::thread::spawn(|| crate::ipc::request(crate::protocol::Request::SteamDrm));
 }
@@ -211,10 +244,19 @@ fn get_callback(_pipe: usize, msg: usize) -> usize {
     sns::run_callbacks();
     state::run_game_thread_tasks();
     let mut g = state::lock();
-    let Some((callback, data)) = g.queue.pop_front() else { return 0 };
+    let Some((callback, data)) = g.queue.pop_front() else {
+        return 0;
+    };
     g.current = Some(data);
     let cur = g.current.as_mut().expect("just set");
-    unsafe { msg.write_unaligned(CallbackMsg { user: 1, callback, param: cur.as_mut_ptr(), size: cur.len() as i32 }) };
+    unsafe {
+        msg.write_unaligned(CallbackMsg {
+            user: 1,
+            callback,
+            param: cur.as_mut_ptr(),
+            size: cur.len() as i32,
+        })
+    };
     1
 }
 

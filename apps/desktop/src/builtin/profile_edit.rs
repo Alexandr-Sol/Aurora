@@ -78,7 +78,11 @@ fn lang() -> String {
 }
 
 fn original(ctx: &Ctx) -> Option<ProfileEdit> {
-    ctx.state.profile_edit.as_ref().and_then(|r| r.as_ref().ok()).cloned()
+    ctx.state
+        .profile_edit
+        .as_ref()
+        .and_then(|r| r.as_ref().ok())
+        .cloned()
 }
 
 impl Profile {
@@ -94,7 +98,16 @@ impl Profile {
             }
         }
         ui.horizontal(|ui| {
-            if w::button(ui, t, Some(icons::ARROW_LEFT), t!("Back to profile"), w::Kind::Ghost, w::Size::Sm).clicked() {
+            if w::button(
+                ui,
+                t,
+                Some(icons::ARROW_LEFT),
+                t!("Back to profile"),
+                w::Kind::Ghost,
+                w::Size::Sm,
+            )
+            .clicked()
+            {
                 ctx.navigate("profile", None);
             }
             ui.add_space(6.0);
@@ -103,10 +116,25 @@ impl Profile {
         ui.add_space(12.0);
         if let (None, Some(Err(e))) = (&self.edit.draft, &ctx.state.profile_edit) {
             panel(ui, t, |ui| {
-                w::empty(ui, t, icons::WARNING, t!("Couldn't load your profile settings"), &i18n::tr_dyn(e));
+                w::empty(
+                    ui,
+                    t,
+                    icons::WARNING,
+                    t!("Couldn't load your profile settings"),
+                    &i18n::tr_dyn(e),
+                );
                 ui.add_space(10.0);
                 ui.vertical_centered(|ui| {
-                    if w::button(ui, t, Some(icons::REFRESH), t!("Retry"), w::Kind::Secondary, w::Size::Sm).clicked() {
+                    if w::button(
+                        ui,
+                        t,
+                        Some(icons::REFRESH),
+                        t!("Retry"),
+                        w::Kind::Secondary,
+                        w::Size::Sm,
+                    )
+                    .clicked()
+                    {
                         self.edit.asked = false;
                     }
                 });
@@ -127,7 +155,10 @@ impl Profile {
                         if let Some(f) = &preview.frame {
                             w::paint_cover(ui, r, f, CornerRadius::ZERO);
                         }
-                        ui.add(egui::Label::new(w::text_semibold(&preview.name, 14.0, t.text)).truncate());
+                        ui.add(
+                            egui::Label::new(w::text_semibold(&preview.name, 14.0, t.text))
+                                .truncate(),
+                        );
                     });
                     ui.add_space(10.0);
                     w::menu_spacing(ui);
@@ -140,7 +171,8 @@ impl Profile {
                         (Section::Badge, icons::MEDAL, t!("Featured badge")),
                     ] {
                         let on = self.edit.section == s;
-                        if w::menu_item_tinted(ui, t, icon, label, on.then_some(t.accent)).clicked() {
+                        if w::menu_item_tinted(ui, t, icon, label, on.then_some(t.accent)).clicked()
+                        {
                             if self.edit.section != s {
                                 self.edit.filter.clear();
                             }
@@ -149,7 +181,15 @@ impl Profile {
                     }
                     w::menu_separator(ui, t);
                     let priv_on = self.edit.section == Section::Privacy;
-                    if w::menu_item_tinted(ui, t, icons::EYE_SLASH, t!("Privacy settings"), priv_on.then_some(t.accent)).clicked() {
+                    if w::menu_item_tinted(
+                        ui,
+                        t,
+                        icons::EYE_SLASH,
+                        t!("Privacy settings"),
+                        priv_on.then_some(t.accent),
+                    )
+                    .clicked()
+                    {
                         self.edit.section = Section::Privacy;
                     }
                     if w::menu_item(ui, t, icons::STOREFRONT, t!("Points Shop")).clicked() {
@@ -158,27 +198,34 @@ impl Profile {
                 });
             });
             ui.add_space(16.0);
-            ui.allocate_ui_with_layout(vec2(ui.available_width(), 0.0), Layout::top_down(Align::Min), |ui| {
-                ui.set_width(ui.available_width());
-                panel(ui, t, |ui| {
-                    if self.edit.draft.is_none() {
-                        for _ in 0..5 {
-                            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::hover());
-                            w::skeleton(ui, t, r.shrink2(vec2(0.0, 5.0)), t.corner_small());
+            ui.allocate_ui_with_layout(
+                vec2(ui.available_width(), 0.0),
+                Layout::top_down(Align::Min),
+                |ui| {
+                    ui.set_width(ui.available_width());
+                    panel(ui, t, |ui| {
+                        if self.edit.draft.is_none() {
+                            for _ in 0..5 {
+                                let (r, _) = ui.allocate_exact_size(
+                                    vec2(ui.available_width(), 44.0),
+                                    Sense::hover(),
+                                );
+                                w::skeleton(ui, t, r.shrink2(vec2(0.0, 5.0)), t.corner_small());
+                            }
+                            return;
                         }
-                        return;
-                    }
-                    match self.edit.section {
-                        Section::General => self.edit_general(ui, t, ctx),
-                        Section::Avatar => self.edit_avatar(ui, t, ctx, me),
-                        Section::Background => self.edit_background(ui, t, ctx, &preview),
-                        Section::MiniProfile => self.edit_mini(ui, t, ctx, &preview),
-                        Section::Theme => self.edit_theme(ui, t, ctx, &preview),
-                        Section::Badge => self.edit_badge(ui, t, ctx, me),
-                        Section::Privacy => self.edit_privacy(ui, t, ctx),
-                    }
-                });
-            });
+                        match self.edit.section {
+                            Section::General => self.edit_general(ui, t, ctx),
+                            Section::Avatar => self.edit_avatar(ui, t, ctx, me),
+                            Section::Background => self.edit_background(ui, t, ctx, &preview),
+                            Section::MiniProfile => self.edit_mini(ui, t, ctx, &preview),
+                            Section::Theme => self.edit_theme(ui, t, ctx, &preview),
+                            Section::Badge => self.edit_badge(ui, t, ctx, me),
+                            Section::Privacy => self.edit_privacy(ui, t, ctx),
+                        }
+                    });
+                },
+            );
         });
     }
 
@@ -192,27 +239,57 @@ impl Profile {
 
     fn edit_general(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx) {
         let saving = self.edit.saving();
-        let Some(d) = self.edit.draft.as_mut() else { return };
-        section_title(ui, t, t!("About"), t!("Set your profile name and details. Providing additional information like your real name can help friends find you on the Steam Community."));
+        let Some(d) = self.edit.draft.as_mut() else {
+            return;
+        };
+        section_title(
+            ui,
+            t,
+            t!("About"),
+            t!(
+                "Set your profile name and details. Providing additional information like your real name can help friends find you on the Steam Community."
+            ),
+        );
         let field = |ui: &mut Ui, label: &str, note: &str, value: &mut String, hint: &str| {
             ui.label(w::text_semibold(label, 13.0, t.text_dim));
             if !note.is_empty() {
                 ui.add(egui::Label::new(w::text(note, 12.0, t.text_faint)).wrap());
             }
-            ui.add(egui::TextEdit::singleline(value).hint_text(hint).desired_width(ui.available_width().min(520.0)).margin(vec2(10.0, 8.0))).with_edit_menu();
+            ui.add(
+                egui::TextEdit::singleline(value)
+                    .hint_text(hint)
+                    .desired_width(ui.available_width().min(520.0))
+                    .margin(vec2(10.0, 8.0)),
+            )
+            .with_edit_menu();
             ui.add_space(10.0);
         };
-        field(ui, &format!("{} *", t!("Profile name")), t!("The name everyone sees on your profile and in chat."), &mut d.persona_name, "");
+        field(
+            ui,
+            &format!("{} *", t!("Profile name")),
+            t!("The name everyone sees on your profile and in chat."),
+            &mut d.persona_name,
+            "",
+        );
         field(ui, t!("Real name"), "", &mut d.real_name, t!("Optional"));
         ui.label(w::text_semibold(t!("Custom URL"), 13.0, t.text_dim));
         ui.horizontal_wrapped(|ui| {
             ui.label(w::text("steamcommunity.com/id/", 13.0, t.text_faint));
-            ui.add(egui::TextEdit::singleline(&mut d.custom_url).desired_width(240.0).margin(vec2(10.0, 8.0))).with_edit_menu();
+            ui.add(
+                egui::TextEdit::singleline(&mut d.custom_url)
+                    .desired_width(240.0)
+                    .margin(vec2(10.0, 8.0)),
+            )
+            .with_edit_menu();
         });
         let slug = d.custom_url.trim();
         if !slug.is_empty() {
             ui.horizontal_wrapped(|ui| {
-                ui.label(w::text(t!("Your profile will be available at:"), 12.0, t.text_faint));
+                ui.label(w::text(
+                    t!("Your profile will be available at:"),
+                    12.0,
+                    t.text_faint,
+                ));
                 let link = format!("https://steamcommunity.com/id/{slug}/");
                 if ui.link(w::text(&link, 12.0, t.accent_text())).clicked() {
                     crate::links::open_http(&link);
@@ -224,9 +301,21 @@ impl Profile {
         // Location: country, then its state, then the state's city.
         section_title(ui, t, t!("Location"), "");
         let countries = ctx.state.locations.get(&(None, None)).cloned();
-        let states = (!d.country.is_empty()).then(|| ctx.state.locations.get(&(Some(d.country.clone()), None)).cloned()).flatten();
+        let states = (!d.country.is_empty())
+            .then(|| {
+                ctx.state
+                    .locations
+                    .get(&(Some(d.country.clone()), None))
+                    .cloned()
+            })
+            .flatten();
         let cities = (!d.country.is_empty() && !d.state.is_empty())
-            .then(|| ctx.state.locations.get(&(Some(d.country.clone()), Some(d.state.clone()))).cloned())
+            .then(|| {
+                ctx.state
+                    .locations
+                    .get(&(Some(d.country.clone()), Some(d.state.clone())))
+                    .cloned()
+            })
             .flatten();
         let mut want = vec![(None, None)];
         if !d.country.is_empty() {
@@ -237,16 +326,35 @@ impl Profile {
         }
         for key in want {
             if self.edit.asked_locations.insert(key.clone()) {
-                ctx.send(Command::LoadLocations { country: key.0, state: key.1 });
+                ctx.send(Command::LoadLocations {
+                    country: key.0,
+                    state: key.1,
+                });
             }
         }
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(10.0, 8.0);
-            if pick(ui, t, "loc-country", t!("Country"), &countries, &mut d.country) {
+            if pick(
+                ui,
+                t,
+                "loc-country",
+                t!("Country"),
+                &countries,
+                &mut d.country,
+            ) {
                 d.state.clear();
                 d.city.clear();
             }
-            if states.as_ref().is_some_and(|s| !s.is_empty()) && pick(ui, t, "loc-state", t!("State or region"), &states, &mut d.state) {
+            if states.as_ref().is_some_and(|s| !s.is_empty())
+                && pick(
+                    ui,
+                    t,
+                    "loc-state",
+                    t!("State or region"),
+                    &states,
+                    &mut d.state,
+                )
+            {
                 d.city.clear();
             }
             if cities.as_ref().is_some_and(|c| !c.is_empty()) {
@@ -255,7 +363,12 @@ impl Profile {
         });
         ui.add_space(14.0);
 
-        section_title(ui, t, t!("Summary"), t!("A few words about you, shown under your name."));
+        section_title(
+            ui,
+            t,
+            t!("Summary"),
+            t!("A few words about you, shown under your name."),
+        );
         let summary_w = ui.available_width();
         egui::Frame::new()
             .fill(t.raised)
@@ -263,25 +376,55 @@ impl Profile {
             .corner_radius(t.corner_small())
             .show(ui, |ui| {
                 ui.set_width(summary_w);
-                egui::ScrollArea::vertical().id_salt("profile-edit-summary").max_height(190.0).auto_shrink([false, true]).show(ui, |ui| {
-                    ui.add(
-                        egui::TextEdit::multiline(&mut d.summary)
-                            .desired_rows(5)
-                            .desired_width(summary_w)
-                            .frame(egui::Frame::NONE)
-                            .margin(vec2(10.0, 8.0)),
-                    )
-                    .with_edit_menu();
-                });
+                egui::ScrollArea::vertical()
+                    .id_salt("profile-edit-summary")
+                    .max_height(190.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::TextEdit::multiline(&mut d.summary)
+                                .desired_rows(5)
+                                .desired_width(summary_w)
+                                .frame(egui::Frame::NONE)
+                                .margin(vec2(10.0, 8.0)),
+                        )
+                        .with_edit_menu();
+                    });
             });
         ui.add_space(10.0);
-        w::check(ui, t, &mut d.hide_awards, w::text(t!("Hide the awards you've been given on your profile"), 13.5, t.text));
+        w::check(
+            ui,
+            t,
+            &mut d.hide_awards,
+            w::text(
+                t!("Hide the awards you've been given on your profile"),
+                13.5,
+                t.text,
+            ),
+        );
         ui.add_space(14.0);
 
         let orig = original(ctx);
         let changed = orig.as_ref().is_some_and(|orig| {
-            (&orig.persona_name, &orig.real_name, &orig.custom_url, &orig.country, &orig.state, &orig.city, &orig.summary, orig.hide_awards)
-                != (&d.persona_name, &d.real_name, &d.custom_url, &d.country, &d.state, &d.city, &d.summary, d.hide_awards)
+            (
+                &orig.persona_name,
+                &orig.real_name,
+                &orig.custom_url,
+                &orig.country,
+                &orig.state,
+                &orig.city,
+                &orig.summary,
+                orig.hide_awards,
+            ) != (
+                &d.persona_name,
+                &d.real_name,
+                &d.custom_url,
+                &d.country,
+                &d.state,
+                &d.city,
+                &d.summary,
+                d.hide_awards,
+            )
         });
         let (save, cancel) = save_bar(ui, t, changed, saving, !d.persona_name.trim().is_empty());
         if save {
@@ -297,12 +440,27 @@ impl Profile {
         let me = ctx.state.persona(me_id);
         let saving = self.edit.saving();
         let still = art::avatar_full(me.avatar_hash.as_deref());
-        let Some(d) = self.edit.draft.as_mut() else { return };
-        let animated = d.animated_avatars.iter().find(|i| i.id == d.equipped[3]).map(|i| i.image.clone());
-        let frame = d.frames.iter().find(|i| i.id == d.equipped[2]).map(|i| i.image.clone());
+        let Some(d) = self.edit.draft.as_mut() else {
+            return;
+        };
+        let animated = d
+            .animated_avatars
+            .iter()
+            .find(|i| i.id == d.equipped[3])
+            .map(|i| i.image.clone());
+        let frame = d
+            .frames
+            .iter()
+            .find(|i| i.id == d.equipped[2])
+            .map(|i| i.image.clone());
         let shown = animated.unwrap_or_else(|| still.clone());
 
-        section_title(ui, t, t!("Avatar"), t!("Choose a picture for your profile. It's shown at 184×184."));
+        section_title(
+            ui,
+            t,
+            t!("Avatar"),
+            t!("Choose a picture for your profile. It's shown at 184×184."),
+        );
         let mut upload = None;
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 14.0;
@@ -331,7 +489,14 @@ impl Profile {
         let tile = vec2(88.0, 88.0);
         let per_row = (((ui.available_width() + 10.0) / (tile.x + 10.0)).floor() as usize).max(1);
         ui.add_space(18.0);
-        section_header_more(ui, t, t!("Animated avatar"), t!("Animated avatars you own (from the Points Shop)."), &mut self.edit.see_all[0], d.animated_avatars.len() + 1 > per_row);
+        section_header_more(
+            ui,
+            t,
+            t!("Animated avatar"),
+            t!("Animated avatars you own (from the Points Shop)."),
+            &mut self.edit.see_all[0],
+            d.animated_avatars.len() + 1 > per_row,
+        );
         if let Some(id) = item_grid(
             ui,
             t,
@@ -348,7 +513,8 @@ impl Profile {
             },
             &|ui, r| {
                 if !w::paint_cover(ui, r.shrink(4.0), &still, t.corner_small()) {
-                    ui.painter().rect_filled(r.shrink(4.0), t.corner_small(), t.raised);
+                    ui.painter()
+                        .rect_filled(r.shrink(4.0), t.corner_small(), t.raised);
                 }
             },
         ) {
@@ -356,7 +522,14 @@ impl Profile {
         }
 
         ui.add_space(18.0);
-        section_header_more(ui, t, t!("Avatar frame"), t!("Frames you own go around your avatar everywhere on Steam."), &mut self.edit.see_all[1], d.frames.len() + 1 > per_row);
+        section_header_more(
+            ui,
+            t,
+            t!("Avatar frame"),
+            t!("Frames you own go around your avatar everywhere on Steam."),
+            &mut self.edit.see_all[1],
+            d.frames.len() + 1 > per_row,
+        );
         if let Some(id) = item_grid(
             ui,
             t,
@@ -381,7 +554,14 @@ impl Profile {
         let o = orig.as_ref().map(|o| o.equipped).unwrap_or_default();
         let changed = o[2] != d.equipped[2] || o[3] != d.equipped[3];
         let (save, cancel) = save_bar(ui, t, changed, saving, true);
-        let now: Vec<Command> = [3usize, 2].into_iter().filter(|k| o[*k] != d.equipped[*k]).map(|k| Command::EquipProfileItem { kind: k as u8, id: d.equipped[k] }).collect();
+        let now: Vec<Command> = [3usize, 2]
+            .into_iter()
+            .filter(|k| o[*k] != d.equipped[*k])
+            .map(|k| Command::EquipProfileItem {
+                kind: k as u8,
+                id: d.equipped[k],
+            })
+            .collect();
         if cancel {
             d.equipped[2] = o[2];
             d.equipped[3] = o[3];
@@ -394,12 +574,34 @@ impl Profile {
     fn edit_background(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx, preview: &Preview) {
         let saving = self.edit.saving();
         let filter = &mut self.edit.filter;
-        let Some(d) = self.edit.draft.as_mut() else { return };
-        section_title(ui, t, t!("Profile background"), t!("Backgrounds you own, shown behind your profile."));
-        let chosen = d.backgrounds.iter().find(|i| i.id == d.equipped[0]).cloned();
+        let Some(d) = self.edit.draft.as_mut() else {
+            return;
+        };
+        section_title(
+            ui,
+            t,
+            t!("Profile background"),
+            t!("Backgrounds you own, shown behind your profile."),
+        );
+        let chosen = d
+            .backgrounds
+            .iter()
+            .find(|i| i.id == d.equipped[0])
+            .cloned();
         let width = ui.available_width();
-        let (r, _) = ui.allocate_exact_size(vec2(width, (width * 0.36).clamp(180.0, 290.0)), Sense::hover());
-        profile_preview(ui, t, r, chosen.as_ref(), d.background_full, themes::get(&d.theme), preview);
+        let (r, _) = ui.allocate_exact_size(
+            vec2(width, (width * 0.36).clamp(180.0, 290.0)),
+            Sense::hover(),
+        );
+        profile_preview(
+            ui,
+            t,
+            r,
+            chosen.as_ref(),
+            d.background_full,
+            themes::get(&d.theme),
+            preview,
+        );
         ui.add_space(10.0);
         ui.horizontal(|ui| {
             ui.add_enabled_ui(chosen.is_some(), |ui| {
@@ -426,7 +628,11 @@ impl Profile {
             true,
             true,
             &|ui, r, it| {
-                let src = if it.large.is_empty() { &it.image } else { &it.large };
+                let src = if it.large.is_empty() {
+                    &it.image
+                } else {
+                    &it.large
+                };
                 if !w::paint_cover(ui, r, src, t.corner_small()) {
                     w::skeleton(ui, t, r, t.corner_small());
                 }
@@ -442,7 +648,10 @@ impl Profile {
         }
         ui.add_space(14.0);
         let orig = original(ctx);
-        let (o, o_full) = orig.as_ref().map(|o| (o.equipped[0], o.background_full)).unwrap_or_default();
+        let (o, o_full) = orig
+            .as_ref()
+            .map(|o| (o.equipped[0], o.background_full))
+            .unwrap_or_default();
         let changed = o != d.equipped[0] || (d.equipped[0] != 0 && o_full != d.background_full);
         let (save, cancel) = save_bar(ui, t, changed, saving, true);
         if cancel {
@@ -451,9 +660,14 @@ impl Profile {
         }
         if save {
             let (id, full) = (d.equipped[0], d.background_full);
-            let flags = (id != 0 && (o != id || o_full != full)).then_some(Command::SetBackgroundFullScreen { id, full });
+            let flags = (id != 0 && (o != id || o_full != full))
+                .then_some(Command::SetBackgroundFullScreen { id, full });
             if o != id {
-                self.send_saves(ctx, vec![Command::EquipProfileItem { kind: 0, id }], flags.into_iter().collect());
+                self.send_saves(
+                    ctx,
+                    vec![Command::EquipProfileItem { kind: 0, id }],
+                    flags.into_iter().collect(),
+                );
             } else {
                 self.send_saves(ctx, flags.into_iter().collect(), vec![]);
             }
@@ -463,9 +677,20 @@ impl Profile {
     fn edit_mini(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx, preview: &Preview) {
         let saving = self.edit.saving();
         let filter = &mut self.edit.filter;
-        let Some(d) = self.edit.draft.as_mut() else { return };
-        section_title(ui, t, t!("Mini profile"), t!("The background people see when they hover over your name."));
-        let chosen = d.mini_backgrounds.iter().find(|i| i.id == d.equipped[1]).cloned();
+        let Some(d) = self.edit.draft.as_mut() else {
+            return;
+        };
+        section_title(
+            ui,
+            t,
+            t!("Mini profile"),
+            t!("The background people see when they hover over your name."),
+        );
+        let chosen = d
+            .mini_backgrounds
+            .iter()
+            .find(|i| i.id == d.equipped[1])
+            .cloned();
         let card_w = ui.available_width().min(360.0);
         let (r, _) = ui.allocate_exact_size(vec2(card_w, 210.0), Sense::hover());
         mini_preview(ui, t, r, chosen.as_ref(), preview);
@@ -483,7 +708,11 @@ impl Profile {
             true,
             true,
             &|ui, r, it| {
-                let src = if it.large.is_empty() { &it.image } else { &it.large };
+                let src = if it.large.is_empty() {
+                    &it.image
+                } else {
+                    &it.large
+                };
                 if !w::paint_cover(ui, r, src, t.corner_small()) {
                     w::skeleton(ui, t, r, t.corner_small());
                 }
@@ -504,19 +733,44 @@ impl Profile {
             d.equipped[1] = o;
         }
         if save {
-            let cmd = Command::EquipProfileItem { kind: 1, id: d.equipped[1] };
+            let cmd = Command::EquipProfileItem {
+                kind: 1,
+                id: d.equipped[1],
+            };
             self.send_saves(ctx, vec![cmd], vec![]);
         }
     }
 
     fn edit_theme(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx, preview: &Preview) {
         let saving = self.edit.saving();
-        let Some(d) = self.edit.draft.as_mut() else { return };
-        section_title(ui, t, t!("Theme"), t!("The colors of your profile page on Steam."));
-        let background = d.backgrounds.iter().find(|i| i.id == d.equipped[0]).cloned();
+        let Some(d) = self.edit.draft.as_mut() else {
+            return;
+        };
+        section_title(
+            ui,
+            t,
+            t!("Theme"),
+            t!("The colors of your profile page on Steam."),
+        );
+        let background = d
+            .backgrounds
+            .iter()
+            .find(|i| i.id == d.equipped[0])
+            .cloned();
         let width = ui.available_width();
-        let (r, _) = ui.allocate_exact_size(vec2(width, (width * 0.36).clamp(180.0, 290.0)), Sense::hover());
-        profile_preview(ui, t, r, background.as_ref(), d.background_full, themes::get(&d.theme), preview);
+        let (r, _) = ui.allocate_exact_size(
+            vec2(width, (width * 0.36).clamp(180.0, 290.0)),
+            Sense::hover(),
+        );
+        profile_preview(
+            ui,
+            t,
+            r,
+            background.as_ref(),
+            d.background_full,
+            themes::get(&d.theme),
+            preview,
+        );
         ui.add_space(14.0);
 
         if d.themes.is_empty() {
@@ -528,15 +782,20 @@ impl Profile {
                     list.push((id.clone(), title.clone()));
                 }
             }
-            let (known, extra): (Vec<_>, Vec<_>) = list.into_iter().partition(|(id, _)| themes::get(id).is_some());
+            let (known, extra): (Vec<_>, Vec<_>) = list
+                .into_iter()
+                .partition(|(id, _)| themes::get(id).is_some());
             let cols = if ui.available_width() < 420.0 { 2 } else { 3 };
             let cell = (ui.available_width() / cols as f32).floor();
             for row in known.chunks(cols) {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
                     for (id, title) in row {
-                        let Some(colors) = themes::get(id) else { continue };
-                        let on = id == &d.theme || (id.is_empty() && d.theme.eq_ignore_ascii_case("Default"));
+                        let Some(colors) = themes::get(id) else {
+                            continue;
+                        };
+                        let on = id == &d.theme
+                            || (id.is_empty() && d.theme.eq_ignore_ascii_case("Default"));
                         if swatch(ui, t, &themes::name(id, title), colors, on, cell) {
                             d.theme = id.clone();
                         }
@@ -558,7 +817,9 @@ impl Profile {
         }
         ui.add_space(14.0);
         let o = original(ctx).map(|o| o.theme).unwrap_or_default();
-        let changed = o != d.theme && !(o.is_empty() && d.theme.eq_ignore_ascii_case("Default")) && !(d.theme.is_empty() && o.eq_ignore_ascii_case("Default"));
+        let changed = o != d.theme
+            && !(o.is_empty() && d.theme.eq_ignore_ascii_case("Default"))
+            && !(d.theme.is_empty() && o.eq_ignore_ascii_case("Default"));
         let (save, cancel) = save_bar(ui, t, changed, saving, true);
         if cancel {
             d.theme = o;
@@ -576,17 +837,22 @@ impl Profile {
             self.edit.badges_asked = true;
             ctx.send(Command::LoadBadges { steam_id: me });
         }
-        let Some(d) = self.edit.draft.as_mut() else { return };
+        let Some(d) = self.edit.draft.as_mut() else {
+            return;
+        };
         section_title(
             ui,
             t,
             t!("Featured badge"),
-            t!("The badge shown next to your level on your profile and mini profile. Community badges can be featured here; game badges from Steam's own page."),
+            t!(
+                "The badge shown next to your level on your profile and mini profile. Community badges can be featured here; game badges from Steam's own page."
+            ),
         );
         match &badges {
             None => {
                 for _ in 0..2 {
-                    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 80.0), Sense::hover());
+                    let (r, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 80.0), Sense::hover());
                     w::skeleton(ui, t, r.shrink2(vec2(0.0, 4.0)), t.corner_small());
                 }
             }
@@ -594,18 +860,28 @@ impl Profile {
                 ui.label(w::text(i18n::tr_dyn(e), 13.0, t.text_dim));
             }
             Some(Ok(b)) => {
-                let list: Vec<(u32, &model::Badge)> = b.items.iter().filter_map(|x| community_badge_id(&x.url).map(|id| (id, x))).collect();
+                let list: Vec<(u32, &model::Badge)> = b
+                    .items
+                    .iter()
+                    .filter_map(|x| community_badge_id(&x.url).map(|id| (id, x)))
+                    .collect();
                 if list.is_empty() {
                     ui.label(w::text(t!("No badges yet."), 13.5, t.text_faint));
                 } else {
                     let tile = vec2(124.0, 124.0);
                     let gap = 10.0;
-                    let cols = (((ui.available_width() + gap) / (tile.x + gap)).floor() as usize).max(1);
+                    let cols =
+                        (((ui.available_width() + gap) / (tile.x + gap)).floor() as usize).max(1);
                     let mut options: Vec<(u32, Option<&model::Badge>)> = vec![(0, None)];
                     options.extend(list.iter().map(|(id, b)| (*id, Some(*b))));
                     for row in options.chunks(cols) {
-                        let subtitle = row.iter().any(|(_, badge)| badge.is_some_and(|b| !b.detail.is_empty()));
-                        if w::skip_offscreen_row(ui, tile.y + 22.0 + if subtitle { 15.0 } else { 0.0 }) {
+                        let subtitle = row
+                            .iter()
+                            .any(|(_, badge)| badge.is_some_and(|b| !b.detail.is_empty()));
+                        if w::skip_offscreen_row(
+                            ui,
+                            tile.y + 22.0 + if subtitle { 15.0 } else { 0.0 },
+                        ) {
                             ui.add_space(6.0);
                             continue;
                         }
@@ -614,19 +890,43 @@ impl Profile {
                             for (id, badge) in row {
                                 let label = badge.map(|b| b.title.as_str()).unwrap_or(t!("None"));
                                 let sub = badge.map(|b| b.detail.as_str()).unwrap_or("");
-                                if tile_button(ui, t, tile, label, sub, *id == d.favorite_badge, |ui, r| match badge.and_then(|b| b.icon.as_deref()) {
-                                    Some(u) => {
-                                        if !w::paint_contain(ui, r.shrink(10.0), u, Align2::CENTER_CENTER) {
-                                            w::skeleton(ui, t, r.shrink(10.0), t.corner_small());
+                                if tile_button(
+                                    ui,
+                                    t,
+                                    tile,
+                                    label,
+                                    sub,
+                                    *id == d.favorite_badge,
+                                    |ui, r| match badge.and_then(|b| b.icon.as_deref()) {
+                                        Some(u) => {
+                                            if !w::paint_contain(
+                                                ui,
+                                                r.shrink(10.0),
+                                                u,
+                                                Align2::CENTER_CENTER,
+                                            ) {
+                                                w::skeleton(
+                                                    ui,
+                                                    t,
+                                                    r.shrink(10.0),
+                                                    t.corner_small(),
+                                                );
+                                            }
                                         }
-                                    }
-                                    None => {
-                                        ui.painter().rect_filled(r, t.corner_small(), t.raised);
-                                        if badge.is_some() {
-                                            ui.painter().text(r.center(), Align2::CENTER_CENTER, icons::MEDAL, w::font(28.0), t.accent);
+                                        None => {
+                                            ui.painter().rect_filled(r, t.corner_small(), t.raised);
+                                            if badge.is_some() {
+                                                ui.painter().text(
+                                                    r.center(),
+                                                    Align2::CENTER_CENTER,
+                                                    icons::MEDAL,
+                                                    w::font(28.0),
+                                                    t.accent,
+                                                );
+                                            }
                                         }
-                                    }
-                                }) {
+                                    },
+                                ) {
                                     d.favorite_badge = *id;
                                 }
                             }
@@ -643,14 +943,23 @@ impl Profile {
             d.favorite_badge = o;
         }
         if save {
-            let cmd = Command::SetFavoriteBadge { badge: d.favorite_badge };
+            let cmd = Command::SetFavoriteBadge {
+                badge: d.favorite_badge,
+            };
             self.send_saves(ctx, vec![cmd], vec![]);
         }
     }
 
     fn edit_privacy(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx) {
-        let Some(d) = self.edit.draft.as_mut() else { return };
-        section_title(ui, t, t!("Privacy settings"), t!("Choose who can see your profile and its parts. Changes are saved right away."));
+        let Some(d) = self.edit.draft.as_mut() else {
+            return;
+        };
+        section_title(
+            ui,
+            t,
+            t!("Privacy settings"),
+            t!("Choose who can see your profile and its parts. Changes are saved right away."),
+        );
         let before = d.privacy;
         privacy_rows(ui, t, &mut d.privacy);
         if d.privacy != before {
@@ -668,7 +977,9 @@ impl Profile {
             }
             return;
         }
-        let client::Event::ProfileSaved { what, result } = event else { return };
+        let client::Event::ProfileSaved { what, result } = event else {
+            return;
+        };
         if *what == ProfileSave::Privacy && self.edit.pending == 0 {
             match result {
                 Ok(()) => ctx.toast(t!("Privacy settings saved")),
@@ -698,11 +1009,16 @@ impl Profile {
                     ProfileSave::Info => t!("Profile saved"),
                     ProfileSave::Privacy => t!("Privacy settings saved"),
                     ProfileSave::Avatar => t!("Avatar changed"),
-                    ProfileSave::Item | ProfileSave::BackgroundFlags | ProfileSave::Theme | ProfileSave::Badge => t!("Profile updated"),
+                    ProfileSave::Item
+                    | ProfileSave::BackgroundFlags
+                    | ProfileSave::Theme
+                    | ProfileSave::Badge => t!("Profile updated"),
                 });
                 self.edit.reloading = true;
                 ctx.send(Command::LoadProfileEdit { language: lang() });
-                ctx.send(Command::LoadProfile { steam_id: ctx.state.steam_id });
+                ctx.send(Command::LoadProfile {
+                    steam_id: ctx.state.steam_id,
+                });
                 self.requested.remove(&ctx.state.steam_id);
             }
             Err(e) => {
@@ -714,7 +1030,11 @@ impl Profile {
 }
 
 fn privacy_rows(ui: &mut Ui, t: &Theme, p: &mut ProfilePrivacy) {
-    let opts = [(3u8, t!("Public")), (2u8, t!("Friends only")), (1u8, t!("Private"))];
+    let opts = [
+        (3u8, t!("Public")),
+        (2u8, t!("Friends only")),
+        (1u8, t!("Private")),
+    ];
     let row = |ui: &mut Ui, label: &str, help: &str, value: &mut u8, max: u8| {
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
@@ -725,28 +1045,72 @@ fn privacy_rows(ui: &mut Ui, t: &Theme, p: &mut ProfilePrivacy) {
                 }
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let list: Vec<(u8, &str)> = opts.iter().filter(|(v, _)| *v <= max).map(|(v, l)| (*v, &**l)).collect();
+                let list: Vec<(u8, &str)> = opts
+                    .iter()
+                    .filter(|(v, _)| *v <= max)
+                    .map(|(v, l)| (*v, &**l))
+                    .collect();
                 *value = (*value).min(max);
                 w::segmented(ui, t, value, &list);
             });
         });
         ui.add_space(10.0);
     };
-    row(ui, t!("My profile"), t!("Your level, badges, friends, groups and summary."), &mut p.profile, 3);
+    row(
+        ui,
+        t!("My profile"),
+        t!("Your level, badges, friends, groups and summary."),
+        &mut p.profile,
+        3,
+    );
     let top = p.profile;
-    row(ui, t!("Game details"), t!("The games you own, your playtime and achievements."), &mut p.games, top);
+    row(
+        ui,
+        t!("Game details"),
+        t!("The games you own, your playtime and achievements."),
+        &mut p.games,
+        top,
+    );
     let mut hide_time = p.playtime == 1;
-    if p.games > 1 && w::check(ui, t, &mut hide_time, w::text(t!("Always keep my total playtime private"), 13.5, t.text)).changed() {
+    if p.games > 1
+        && w::check(
+            ui,
+            t,
+            &mut hide_time,
+            w::text(t!("Always keep my total playtime private"), 13.5, t.text),
+        )
+        .changed()
+    {
         p.playtime = if hide_time { 1 } else { p.games };
     }
     if !hide_time {
         p.playtime = p.games;
     }
     ui.add_space(6.0);
-    row(ui, t!("Friends list"), t!("Who can see your friends."), &mut p.friends, top);
-    row(ui, t!("Inventory"), t!("Your items, trading cards and gifts."), &mut p.inventory, top);
+    row(
+        ui,
+        t!("Friends list"),
+        t!("Who can see your friends."),
+        &mut p.friends,
+        top,
+    );
+    row(
+        ui,
+        t!("Inventory"),
+        t!("Your items, trading cards and gifts."),
+        &mut p.inventory,
+        top,
+    );
     let mut hide_gifts = p.gifts == 1;
-    if p.inventory > 1 && w::check(ui, t, &mut hide_gifts, w::text(t!("Always keep Steam Gifts private"), 13.5, t.text)).changed() {
+    if p.inventory > 1
+        && w::check(
+            ui,
+            t,
+            &mut hide_gifts,
+            w::text(t!("Always keep Steam Gifts private"), 13.5, t.text),
+        )
+        .changed()
+    {
         p.gifts = if hide_gifts { 1 } else { p.inventory };
     }
     if !hide_gifts {
@@ -757,10 +1121,23 @@ fn privacy_rows(ui: &mut Ui, t: &Theme, p: &mut ProfilePrivacy) {
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             ui.set_width((ui.available_width() - 340.0).max(200.0));
-            ui.label(w::text_semibold(t!("Can post comments on my profile"), 14.0, t.text));
+            ui.label(w::text_semibold(
+                t!("Can post comments on my profile"),
+                14.0,
+                t.text,
+            ));
         });
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            w::segmented(ui, t, &mut p.comments, &[(1, t!("Public")), (0, t!("Friends only")), (2, t!("Private"))]);
+            w::segmented(
+                ui,
+                t,
+                &mut p.comments,
+                &[
+                    (1, t!("Public")),
+                    (0, t!("Friends only")),
+                    (2, t!("Private")),
+                ],
+            );
         });
     });
 }
@@ -773,12 +1150,26 @@ fn section_title(ui: &mut Ui, t: &Theme, title: &str, body: &str) {
     ui.add_space(10.0);
 }
 
-fn section_header_more(ui: &mut Ui, t: &Theme, title: &str, body: &str, all: &mut bool, more: bool) {
+fn section_header_more(
+    ui: &mut Ui,
+    t: &Theme,
+    title: &str,
+    body: &str,
+    all: &mut bool,
+    more: bool,
+) {
     ui.horizontal(|ui| {
         ui.label(w::text_bold(title, 17.0, t.text));
         if more {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.link(w::text(if *all { t!("Show less") } else { t!("See all") }, 12.5, t.accent_text())).clicked() {
+                if ui
+                    .link(w::text(
+                        if *all { t!("Show less") } else { t!("See all") },
+                        12.5,
+                        t.accent_text(),
+                    ))
+                    .clicked()
+                {
                     *all = !*all;
                 }
             });
@@ -796,10 +1187,29 @@ fn save_bar(ui: &mut Ui, t: &Theme, changed: bool, saving: bool, valid: bool) ->
         ui.spacing_mut().item_spacing.x = 8.0;
         if saving {
             ui.add(egui::Spinner::new().size(18.0));
-        } else if ui.add_enabled_ui(changed && valid, |ui| w::button(ui, t, Some(icons::CHECK), t!("Save"), w::Kind::Primary, w::Size::Md)).inner.clicked() {
+        } else if ui
+            .add_enabled_ui(changed && valid, |ui| {
+                w::button(
+                    ui,
+                    t,
+                    Some(icons::CHECK),
+                    t!("Save"),
+                    w::Kind::Primary,
+                    w::Size::Md,
+                )
+            })
+            .inner
+            .clicked()
+        {
             save = true;
         }
-        if ui.add_enabled_ui(changed && !saving, |ui| w::button(ui, t, None, t!("Cancel"), w::Kind::Ghost, w::Size::Md)).inner.clicked() {
+        if ui
+            .add_enabled_ui(changed && !saving, |ui| {
+                w::button(ui, t, None, t!("Cancel"), w::Kind::Ghost, w::Size::Md)
+            })
+            .inner
+            .clicked()
+        {
             cancel = true;
         }
         if changed && !saving {
@@ -810,18 +1220,39 @@ fn save_bar(ui: &mut Ui, t: &Theme, changed: bool, saving: bool, valid: bool) ->
 }
 
 /// A dropdown of (code, name); true if the choice changed.
-fn pick(ui: &mut Ui, t: &Theme, id: &str, label: &str, list: &Option<Vec<(String, String)>>, value: &mut String) -> bool {
+fn pick(
+    ui: &mut Ui,
+    t: &Theme,
+    id: &str,
+    label: &str,
+    list: &Option<Vec<(String, String)>>,
+    value: &mut String,
+) -> bool {
     let shown = list
         .as_ref()
         .and_then(|l| l.iter().find(|(c, _)| c == value))
         .map(|(_, n)| n.clone())
-        .unwrap_or_else(|| if value.is_empty() { t!("Not set").to_string() } else { value.clone() });
+        .unwrap_or_else(|| {
+            if value.is_empty() {
+                t!("Not set").to_string()
+            } else {
+                value.clone()
+            }
+        });
     let mut changed = false;
     ui.vertical(|ui| {
         ui.label(w::text_semibold(label, 12.5, t.text_dim));
         let _ = id;
         w::dropdown(ui, t, &shown, Some(220.0), |ui| {
-            if w::menu_row(ui, t, if value.is_empty() { icons::CHECK } else { "" }, t!("Not set"), value.is_empty()).clicked() {
+            if w::menu_row(
+                ui,
+                t,
+                if value.is_empty() { icons::CHECK } else { "" },
+                t!("Not set"),
+                value.is_empty(),
+            )
+            .clicked()
+            {
                 if !value.is_empty() {
                     value.clear();
                     changed = true;
@@ -846,13 +1277,26 @@ fn pick(ui: &mut Ui, t: &Theme, id: &str, label: &str, list: &Option<Vec<(String
 /// A community badge's id from its link (`.../badges/2`); game badges have none.
 pub(crate) fn community_badge_id(url: &str) -> Option<u32> {
     let rest = url.split("/badges/").nth(1)?;
-    rest.trim_end_matches('/').split(['/', '?']).next()?.parse().ok()
+    rest.trim_end_matches('/')
+        .split(['/', '?'])
+        .next()?
+        .parse()
+        .ok()
 }
 
-fn tile_button(ui: &mut Ui, t: &Theme, size: egui::Vec2, name: &str, sub: &str, on: bool, pic: impl FnOnce(&Ui, Rect)) -> bool {
+fn tile_button(
+    ui: &mut Ui,
+    t: &Theme,
+    size: egui::Vec2,
+    name: &str,
+    sub: &str,
+    on: bool,
+    pic: impl FnOnce(&Ui, Rect),
+) -> bool {
     let line = 16.0;
     let small = if sub.is_empty() { 0.0 } else { 15.0 };
-    let (rect, resp) = ui.allocate_exact_size(vec2(size.x, size.y + 6.0 + line + small), Sense::click());
+    let (rect, resp) =
+        ui.allocate_exact_size(vec2(size.x, size.y + 6.0 + line + small), Sense::click());
     if !ui.is_rect_visible(rect) {
         return resp.clicked();
     }
@@ -866,11 +1310,18 @@ fn tile_button(ui: &mut Ui, t: &Theme, size: egui::Vec2, name: &str, sub: &str, 
     } else {
         Stroke::new(1.0, t.border)
     };
-    ui.painter().rect_stroke(img, t.corner_small(), stroke, egui::StrokeKind::Inside);
+    ui.painter()
+        .rect_stroke(img, t.corner_small(), stroke, egui::StrokeKind::Inside);
     if on {
         let c = pos2(img.right() - 12.0, img.top() + 12.0);
         ui.painter().circle_filled(c, 9.0, t.accent);
-        ui.painter().text(c, Align2::CENTER_CENTER, icons::CHECK, w::font(11.0), t.on_accent);
+        ui.painter().text(
+            c,
+            Align2::CENTER_CENTER,
+            icons::CHECK,
+            w::font(11.0),
+            t.on_accent,
+        );
     }
     let draw_line = |s: &str, font: egui::FontId, color: Color32, y: f32| {
         let mut job = egui::text::LayoutJob::simple_singleline(s.to_string(), font, color);
@@ -878,12 +1329,23 @@ fn tile_button(ui: &mut Ui, t: &Theme, size: egui::Vec2, name: &str, sub: &str, 
         let g = ui.painter().layout_job(job);
         ui.painter().galley(pos2(img.left(), y), g, color);
     };
-    draw_line(name, w::font_medium(12.5), if on { t.accent } else { t.text }, img.bottom() + 4.0);
+    draw_line(
+        name,
+        w::font_medium(12.5),
+        if on { t.accent } else { t.text },
+        img.bottom() + 4.0,
+    );
     if !sub.is_empty() {
         draw_line(sub, w::font(11.5), t.text_faint, img.bottom() + 4.0 + line);
     }
-    let tip = if sub.is_empty() { name.to_string() } else { format!("{name}\n{sub}") };
-    resp.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+    let tip = if sub.is_empty() {
+        name.to_string()
+    } else {
+        format!("{name}\n{sub}")
+    };
+    resp.on_hover_text(tip)
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -900,8 +1362,15 @@ fn item_grid(
     none_pic: &dyn Fn(&Ui, Rect),
 ) -> Option<u64> {
     if items.is_empty() {
-        ui.label(w::text(t!("You don't own any yet. They're in the Points Shop."), 13.0, t.text_faint));
-        if ui.link(w::text(t!("Open the Points Shop"), 12.5, t.accent_text())).clicked() {
+        ui.label(w::text(
+            t!("You don't own any yet. They're in the Points Shop."),
+            13.0,
+            t.text_faint,
+        ));
+        if ui
+            .link(w::text(t!("Open the Points Shop"), 12.5, t.accent_text()))
+            .clicked()
+        {
             crate::links::open_http("https://store.steampowered.com/points/shop");
         }
         return None;
@@ -909,22 +1378,34 @@ fn item_grid(
     let f = filter.trim().to_lowercase();
     let shown: Vec<&ProfileItemChoice> = items
         .iter()
-        .filter(|i| f.is_empty() || i.name.to_lowercase().contains(&f) || i.app_name.to_lowercase().contains(&f))
+        .filter(|i| {
+            f.is_empty()
+                || i.name.to_lowercase().contains(&f)
+                || i.app_name.to_lowercase().contains(&f)
+        })
         .collect();
     let gap = 10.0;
     let cols = (((ui.available_width() + gap) / (tile.x + gap)).floor() as usize).max(1);
-    let mut cells: Vec<Option<&ProfileItemChoice>> = if f.is_empty() { vec![None] } else { Vec::new() };
+    let mut cells: Vec<Option<&ProfileItemChoice>> =
+        if f.is_empty() { vec![None] } else { Vec::new() };
     cells.extend(shown.iter().copied().map(Some));
     if !all {
         cells.truncate(cols);
     }
     if cells.is_empty() {
-        ui.label(w::text(t!("Nothing matches the filter."), 13.0, t.text_faint));
+        ui.label(w::text(
+            t!("Nothing matches the filter."),
+            13.0,
+            t.text_faint,
+        ));
         return None;
     }
     let mut picked = None;
     for row in cells.chunks(cols) {
-        let subtitle = with_game && row.iter().any(|cell| cell.is_some_and(|item| !item.app_name.is_empty()));
+        let subtitle = with_game
+            && row
+                .iter()
+                .any(|cell| cell.is_some_and(|item| !item.app_name.is_empty()));
         if w::skip_offscreen_row(ui, tile.y + 22.0 + if subtitle { 15.0 } else { 0.0 }) {
             ui.add_space(6.0);
             continue;
@@ -933,10 +1414,14 @@ fn item_grid(
             ui.spacing_mut().item_spacing.x = gap;
             for cell in row {
                 let clicked = match cell {
-                    None => tile_button(ui, t, tile, t!("None"), "", chosen == 0, |ui, r| none_pic(ui, r)),
+                    None => tile_button(ui, t, tile, t!("None"), "", chosen == 0, |ui, r| {
+                        none_pic(ui, r)
+                    }),
                     Some(it) => {
                         let game = if with_game { it.app_name.as_str() } else { "" };
-                        tile_button(ui, t, tile, &it.name, game, it.id == chosen, |ui, r| pic(ui, r, it))
+                        tile_button(ui, t, tile, &it.name, game, it.id == chosen, |ui, r| {
+                            pic(ui, r, it)
+                        })
                     }
                 };
                 if clicked {
@@ -951,12 +1436,18 @@ fn item_grid(
 
 fn animated_mark(ui: &Ui, t: &Theme, r: Rect) {
     let c = pos2(r.right() - 14.0, r.top() + 14.0);
-    ui.painter().circle_filled(c, 9.0, Color32::from_black_alpha(175));
-    ui.painter().text(c, Align2::CENTER_CENTER, icons::PLAY, w::font(10.0), t.text);
+    ui.painter()
+        .circle_filled(c, 9.0, Color32::from_black_alpha(175));
+    ui.painter()
+        .text(c, Align2::CENTER_CENTER, icons::PLAY, w::font(10.0), t.text);
 }
 
 fn avatar_with_frame(ui: &Ui, t: &Theme, r: Rect, avatar: &str, frame: Option<&str>) {
-    let inner = if frame.is_some() { r.shrink(r.width() * 0.09) } else { r };
+    let inner = if frame.is_some() {
+        r.shrink(r.width() * 0.09)
+    } else {
+        r
+    };
     if !w::paint_cover(ui, inner, avatar, CornerRadius::same(4)) {
         w::skeleton(ui, t, inner, CornerRadius::same(4));
     }
@@ -965,7 +1456,12 @@ fn avatar_with_frame(ui: &Ui, t: &Theme, r: Rect, avatar: &str, frame: Option<&s
             w::paint_cover(ui, r, f, CornerRadius::ZERO);
         }
         None => {
-            ui.painter().rect_stroke(r, CornerRadius::same(4), Stroke::new(1.5, t.border), egui::StrokeKind::Inside);
+            ui.painter().rect_stroke(
+                r,
+                CornerRadius::same(4),
+                Stroke::new(1.5, t.border),
+                egui::StrokeKind::Inside,
+            );
         }
     }
 }
@@ -986,68 +1482,166 @@ impl Preview {
             .map(|d| d.persona_name.trim())
             .filter(|n| !n.is_empty())
             .map(String::from)
-            .unwrap_or_else(|| if ctx.state.persona_name.is_empty() { me.name.clone() } else { ctx.state.persona_name.clone() });
+            .unwrap_or_else(|| {
+                if ctx.state.persona_name.is_empty() {
+                    me.name.clone()
+                } else {
+                    ctx.state.persona_name.clone()
+                }
+            });
         let still = art::avatar_full(me.avatar_hash.as_deref());
         let avatar = d
             .and_then(|d| d.animated_avatars.iter().find(|i| i.id == d.equipped[3]))
             .map(|i| i.image.clone())
             .unwrap_or(still);
-        let frame = d.and_then(|d| d.frames.iter().find(|i| i.id == d.equipped[2])).map(|i| i.image.clone());
-        let badges = ctx.state.badges.get(&ctx.state.steam_id).and_then(|b| b.as_ref().ok());
+        let frame = d
+            .and_then(|d| d.frames.iter().find(|i| i.id == d.equipped[2]))
+            .map(|i| i.image.clone());
+        let badges = ctx
+            .state
+            .badges
+            .get(&ctx.state.steam_id)
+            .and_then(|b| b.as_ref().ok());
         let featured = d.map(|d| d.favorite_badge).unwrap_or(0);
-        let badge = badges.and_then(|b| b.items.iter().find(|x| featured != 0 && community_badge_id(&x.url) == Some(featured)).cloned());
+        let badge = badges.and_then(|b| {
+            b.items
+                .iter()
+                .find(|x| featured != 0 && community_badge_id(&x.url) == Some(featured))
+                .cloned()
+        });
         let level = ctx.state.level.or_else(|| badges.map(|b| b.level));
-        Self { name, status: crate::shell::status_text(ctx.state, &me), avatar, frame, level, badge }
+        Self {
+            name,
+            status: crate::shell::status_text(ctx.state, &me),
+            avatar,
+            frame,
+            level,
+            badge,
+        }
     }
 }
 
-fn profile_preview(ui: &mut Ui, t: &Theme, r: Rect, bg: Option<&ProfileItemChoice>, full: bool, theme: Option<SteamTheme>, p: &Preview) {
+fn profile_preview(
+    ui: &mut Ui,
+    t: &Theme,
+    r: Rect,
+    bg: Option<&ProfileItemChoice>,
+    full: bool,
+    theme: Option<SteamTheme>,
+    p: &Preview,
+) {
     let painter = ui.painter_at(r);
     painter.rect_filled(r, t.corner(), t.chrome);
-    let still = bg.map(|b| if b.large.is_empty() { b.image.as_str() } else { b.large.as_str() });
+    let still = bg.map(|b| {
+        if b.large.is_empty() {
+            b.image.as_str()
+        } else {
+            b.large.as_str()
+        }
+    });
     if let Some(url) = still {
-        let area = if full { r } else { Rect::from_center_size(r.center(), vec2(r.width() * 0.78, r.height())) };
+        let area = if full {
+            r
+        } else {
+            Rect::from_center_size(r.center(), vec2(r.width() * 0.78, r.height()))
+        };
         let child = ui.new_child(egui::UiBuilder::new().max_rect(r));
         w::paint_cover(&child, area, url, t.corner());
     }
-    let panel_rect = Rect::from_center_size(pos2(r.center().x, r.center().y + r.height() * 0.05), vec2(r.width() * 0.66, r.height() * 0.82));
-    painter.rect_filled(panel_rect, CornerRadius::same(4), t.surface.gamma_multiply(0.92));
+    let panel_rect = Rect::from_center_size(
+        pos2(r.center().x, r.center().y + r.height() * 0.05),
+        vec2(r.width() * 0.66, r.height() * 0.82),
+    );
+    painter.rect_filled(
+        panel_rect,
+        CornerRadius::same(4),
+        t.surface.gamma_multiply(0.92),
+    );
     if let Some(s) = theme {
         painter.add(s.preview_overlay(panel_rect));
     }
     let pad = panel_rect.width() * 0.04;
-    let av = Rect::from_min_size(panel_rect.min + vec2(pad, pad), egui::Vec2::splat(panel_rect.height() * 0.30));
+    let av = Rect::from_min_size(
+        panel_rect.min + vec2(pad, pad),
+        egui::Vec2::splat(panel_rect.height() * 0.30),
+    );
     avatar_with_frame(ui, t, av, &p.avatar, p.frame.as_deref());
     let x = av.right() + pad;
-    painter.text(pos2(x, av.top()), Align2::LEFT_TOP, &p.name, w::font_bold(15.0), t.text);
-    painter.text(pos2(x, av.top() + 20.0), Align2::LEFT_TOP, &p.status, w::font(12.0), t.accent);
+    painter.text(
+        pos2(x, av.top()),
+        Align2::LEFT_TOP,
+        &p.name,
+        w::font_bold(15.0),
+        t.text,
+    );
+    painter.text(
+        pos2(x, av.top() + 20.0),
+        Align2::LEFT_TOP,
+        &p.status,
+        w::font(12.0),
+        t.accent,
+    );
     if let Some(level) = p.level {
         let c = pos2(panel_rect.right() - pad - 15.0, av.top() + 15.0);
         painter.circle_stroke(c, 13.0, Stroke::new(1.8, t.text_dim));
-        painter.text(c, Align2::CENTER_CENTER, level.to_string(), w::font_bold(11.5), t.text);
+        painter.text(
+            c,
+            Align2::CENTER_CENTER,
+            level.to_string(),
+            w::font_bold(11.5),
+            t.text,
+        );
     }
     let top = av.bottom() + pad;
-    let main = Rect::from_min_max(pos2(panel_rect.left() + pad, top), pos2(panel_rect.left() + panel_rect.width() * 0.68, panel_rect.bottom() - pad));
-    let side = Rect::from_min_max(pos2(main.right() + pad, top), pos2(panel_rect.right() - pad, panel_rect.bottom() - pad));
+    let main = Rect::from_min_max(
+        pos2(panel_rect.left() + pad, top),
+        pos2(
+            panel_rect.left() + panel_rect.width() * 0.68,
+            panel_rect.bottom() - pad,
+        ),
+    );
+    let side = Rect::from_min_max(
+        pos2(main.right() + pad, top),
+        pos2(panel_rect.right() - pad, panel_rect.bottom() - pad),
+    );
     for (i, h) in [0.42f32, 0.30].iter().enumerate() {
         let y = main.top() + main.height() * if i == 0 { 0.0 } else { 0.52 };
-        let section = Rect::from_min_size(pos2(main.left(), y), vec2(main.width(), main.height() * h));
+        let section =
+            Rect::from_min_size(pos2(main.left(), y), vec2(main.width(), main.height() * h));
         painter.rect_filled(section, t.corner_small(), Color32::from_black_alpha(70));
-        let bar = Rect::from_min_size(section.min, vec2(section.width(), (section.height() * 0.28).min(16.0)));
+        let bar = Rect::from_min_size(
+            section.min,
+            vec2(section.width(), (section.height() * 0.28).min(16.0)),
+        );
         painter.rect_filled(bar, t.corner_small(), t.raised);
     }
     let step = side.height() / 5.5;
     for i in 0..5 {
         let y = side.top() + step * i as f32;
-        painter.rect_filled(Rect::from_min_size(pos2(side.left(), y), vec2(side.width(), step * 0.7)), t.corner_small(), t.raised);
+        painter.rect_filled(
+            Rect::from_min_size(pos2(side.left(), y), vec2(side.width(), step * 0.7)),
+            t.corner_small(),
+            t.raised,
+        );
     }
-    painter.rect_stroke(r, t.corner(), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    painter.rect_stroke(
+        r,
+        t.corner(),
+        Stroke::new(1.0, t.border),
+        egui::StrokeKind::Inside,
+    );
 }
 
 fn mini_preview(ui: &mut Ui, t: &Theme, r: Rect, bg: Option<&ProfileItemChoice>, p: &Preview) {
     let painter = ui.painter_at(r);
     painter.rect_filled(r, t.corner(), t.raised);
-    let still = bg.map(|b| if b.large.is_empty() { b.image.as_str() } else { b.large.as_str() });
+    let still = bg.map(|b| {
+        if b.large.is_empty() {
+            b.image.as_str()
+        } else {
+            b.large.as_str()
+        }
+    });
     let top = Rect::from_min_size(r.min, vec2(r.width(), r.height() * 0.58));
     if let Some(s) = still {
         let child = ui.new_child(egui::UiBuilder::new().max_rect(top));
@@ -1056,33 +1650,75 @@ fn mini_preview(ui: &mut Ui, t: &Theme, r: Rect, bg: Option<&ProfileItemChoice>,
         }
     }
     let pad = 12.0;
-    let av = Rect::from_min_size(pos2(r.left() + pad, top.bottom() - 62.0 - pad), egui::Vec2::splat(62.0));
+    let av = Rect::from_min_size(
+        pos2(r.left() + pad, top.bottom() - 62.0 - pad),
+        egui::Vec2::splat(62.0),
+    );
     avatar_with_frame(ui, t, av, &p.avatar, p.frame.as_deref());
     let x = av.right() + pad;
-    painter.text(pos2(x, av.center().y - 3.0), Align2::LEFT_BOTTOM, &p.name, w::font_bold(15.0), t.text);
-    painter.text(pos2(x, av.center().y + 3.0), Align2::LEFT_TOP, &p.status, w::font(12.5), t.accent);
+    painter.text(
+        pos2(x, av.center().y - 3.0),
+        Align2::LEFT_BOTTOM,
+        &p.name,
+        w::font_bold(15.0),
+        t.text,
+    );
+    painter.text(
+        pos2(x, av.center().y + 3.0),
+        Align2::LEFT_TOP,
+        &p.status,
+        w::font(12.5),
+        t.accent,
+    );
     let y = top.bottom() + (r.bottom() - top.bottom()) / 2.0;
     if let Some(level) = p.level {
         let c = pos2(r.left() + pad + 15.0, y);
         painter.circle_stroke(c, 14.0, Stroke::new(2.0, t.text_dim));
-        painter.text(c, Align2::CENTER_CENTER, level.to_string(), w::font_bold(12.0), t.text);
-        painter.text(pos2(c.x + 22.0, y), Align2::LEFT_CENTER, t!("Steam Level"), w::font(12.5), t.text_dim);
+        painter.text(
+            c,
+            Align2::CENTER_CENTER,
+            level.to_string(),
+            w::font_bold(12.0),
+            t.text,
+        );
+        painter.text(
+            pos2(c.x + 22.0, y),
+            Align2::LEFT_CENTER,
+            t!("Steam Level"),
+            w::font(12.5),
+            t.text_dim,
+        );
     }
     if let Some(b) = &p.badge {
         let size = 36.0;
-        let br = Rect::from_center_size(pos2(r.right() - pad - size / 2.0, y), egui::Vec2::splat(size));
+        let br = Rect::from_center_size(
+            pos2(r.right() - pad - size / 2.0, y),
+            egui::Vec2::splat(size),
+        );
         if let Some(u) = &b.icon {
             w::paint_contain(ui, br, u, Align2::CENTER_CENTER);
         } else {
-            painter.text(br.center(), Align2::CENTER_CENTER, icons::MEDAL, w::font(22.0), t.accent);
+            painter.text(
+                br.center(),
+                Align2::CENTER_CENTER,
+                icons::MEDAL,
+                w::font(22.0),
+                t.accent,
+            );
         }
-        let mut job = egui::text::LayoutJob::simple_singleline(b.title.clone(), w::font(12.0), t.text_dim);
+        let mut job =
+            egui::text::LayoutJob::simple_singleline(b.title.clone(), w::font(12.0), t.text_dim);
         job.wrap = egui::text::TextWrapping::truncate_at_width(r.width() * 0.38);
         let g = ui.painter().layout_job(job);
         let at = pos2(br.left() - 8.0 - g.size().x, y - g.size().y / 2.0);
         ui.painter().galley(at, g, t.text_dim);
     }
-    painter.rect_stroke(r, t.corner(), Stroke::new(1.0, t.border), egui::StrokeKind::Inside);
+    painter.rect_stroke(
+        r,
+        t.corner(),
+        Stroke::new(1.0, t.border),
+        egui::StrokeKind::Inside,
+    );
 }
 
 fn swatch(ui: &mut Ui, t: &Theme, name: &str, s: SteamTheme, on: bool, width: f32) -> bool {
@@ -1099,11 +1735,21 @@ fn swatch(ui: &mut Ui, t: &Theme, name: &str, s: SteamTheme, on: bool, width: f3
         Stroke::new(2.0, t.border)
     };
     p.circle_stroke(c, d / 2.0 + 1.5, ring);
-    let mut job = egui::text::LayoutJob::simple_singleline(name.to_string(), w::font_medium(12.5), if on { t.accent } else { t.text_dim });
+    let mut job = egui::text::LayoutJob::simple_singleline(
+        name.to_string(),
+        w::font_medium(12.5),
+        if on { t.accent } else { t.text_dim },
+    );
     job.wrap = egui::text::TextWrapping::truncate_at_width(width - 8.0);
     let g = p.layout_job(job);
-    p.galley(pos2(c.x - g.size().x / 2.0, rect.bottom() - g.size().y), g, t.text);
-    resp.on_hover_text(name).on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+    p.galley(
+        pos2(c.x - g.size().x / 2.0, rect.bottom() - g.size().y),
+        g,
+        t.text,
+    );
+    resp.on_hover_text(name)
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
 }
 
 #[cfg(test)]
@@ -1122,8 +1768,17 @@ mod tests {
         assert_eq!(Section::from_arg("privacy"), Section::Privacy);
         assert_eq!(Section::from_arg("settings"), Section::Privacy);
 
-        assert_eq!(community_badge_id("https://steamcommunity.com/profiles/76561197960265729/badges/2"), Some(2));
-        assert_eq!(community_badge_id("https://steamcommunity.com/id/x/badges/13/"), Some(13));
-        assert_eq!(community_badge_id("https://steamcommunity.com/profiles/1/gamecards/413150/"), None);
+        assert_eq!(
+            community_badge_id("https://steamcommunity.com/profiles/76561197960265729/badges/2"),
+            Some(2)
+        );
+        assert_eq!(
+            community_badge_id("https://steamcommunity.com/id/x/badges/13/"),
+            Some(13)
+        );
+        assert_eq!(
+            community_badge_id("https://steamcommunity.com/profiles/1/gamecards/413150/"),
+            None
+        );
     }
 }

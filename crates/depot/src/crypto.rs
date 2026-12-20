@@ -4,7 +4,9 @@
 
 use crate::{Error, Result};
 use aes::Aes256;
-use aes::cipher::{BlockDecryptMut, KeyInit, KeyIvInit, block_padding::Pkcs7, generic_array::GenericArray};
+use aes::cipher::{
+    BlockDecryptMut, KeyInit, KeyIvInit, block_padding::Pkcs7, generic_array::GenericArray,
+};
 use base64::Engine;
 
 type CbcDec = cbc::Decryptor<Aes256>;
@@ -44,11 +46,19 @@ impl DepotKey {
         Ok(())
     }
 
-    pub fn decrypt_filename_with(&self, b64: &str, raw_buf: &mut Vec<u8>, plain_buf: &mut Vec<u8>) -> Result<String> {
+    pub fn decrypt_filename_with(
+        &self,
+        b64: &str,
+        raw_buf: &mut Vec<u8>,
+        plain_buf: &mut Vec<u8>,
+    ) -> Result<String> {
         let trimmed = b64.trim();
         raw_buf.clear();
         if trimmed.as_bytes().contains(&b'\n') || trimmed.as_bytes().contains(&b'\r') {
-            let cleaned: Vec<u8> = trimmed.bytes().filter(|&b| b != b'\n' && b != b'\r').collect();
+            let cleaned: Vec<u8> = trimmed
+                .bytes()
+                .filter(|&b| b != b'\n' && b != b'\r')
+                .collect();
             base64::engine::general_purpose::STANDARD
                 .decode_vec(&cleaned, raw_buf)
                 .map_err(|e| Error::Crypto(e.to_string()))?;
@@ -58,7 +68,10 @@ impl DepotKey {
                 .map_err(|e| Error::Crypto(e.to_string()))?;
         }
         self.decrypt_into(raw_buf, plain_buf)?;
-        let end = plain_buf.iter().position(|b| *b == 0).unwrap_or(plain_buf.len());
+        let end = plain_buf
+            .iter()
+            .position(|b| *b == 0)
+            .unwrap_or(plain_buf.len());
         Ok(String::from_utf8_lossy(&plain_buf[..end]).into_owned())
     }
 }
@@ -97,10 +110,16 @@ pub(crate) fn symmetric_encrypt_for_tests(plain: &[u8], key: &[u8], iv: [u8; 16]
     type CbcEnc = cbc::Encryptor<Aes256>;
     type EcbEnc = ecb::Encryptor<Aes256>;
     let mut enc_iv = GenericArray::clone_from_slice(&iv);
-    EcbEnc::new_from_slice(key).unwrap().encrypt_block_mut(&mut enc_iv);
+    EcbEnc::new_from_slice(key)
+        .unwrap()
+        .encrypt_block_mut(&mut enc_iv);
     let mut buf = vec![0u8; plain.len() + 16];
     buf[..plain.len()].copy_from_slice(plain);
-    let body = CbcEnc::new_from_slices(key, &iv).unwrap().encrypt_padded_mut::<Pkcs7>(&mut buf, plain.len()).unwrap().to_vec();
+    let body = CbcEnc::new_from_slices(key, &iv)
+        .unwrap()
+        .encrypt_padded_mut::<Pkcs7>(&mut buf, plain.len())
+        .unwrap()
+        .to_vec();
     let mut out = enc_iv.to_vec();
     out.extend(body);
     out

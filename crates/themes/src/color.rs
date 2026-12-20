@@ -98,11 +98,16 @@ impl<'de> Deserialize<'de> for ThemeColor {
             type Value = ThemeColor;
 
             fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                write!(f, "a hex color string like \"#1A9FFF\" or an [r, g, b, a] array")
+                write!(
+                    f,
+                    "a hex color string like \"#1A9FFF\" or an [r, g, b, a] array"
+                )
             }
 
             fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
-                parse_hex_color(v).map(ThemeColor).map_err(de::Error::custom)
+                parse_hex_color(v)
+                    .map(ThemeColor)
+                    .map_err(de::Error::custom)
             }
 
             fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
@@ -241,7 +246,10 @@ impl ColorToken {
 pub enum ColorRef {
     Transparent,
     Literal(Color32),
-    Token { token: ColorToken, alpha: Option<f32> },
+    Token {
+        token: ColorToken,
+        alpha: Option<f32>,
+    },
 }
 
 impl ColorRef {
@@ -265,7 +273,8 @@ impl ColorRef {
                 }
                 None => (rest.trim(), None),
             };
-            let token = ColorToken::parse(name).ok_or_else(|| Error::InvalidColor(raw.to_string()))?;
+            let token =
+                ColorToken::parse(name).ok_or_else(|| Error::InvalidColor(raw.to_string()))?;
             return Ok(Self::Token { token, alpha });
         }
         parse_hex_color(s).map(Self::Literal)
@@ -295,9 +304,10 @@ impl Serialize for ColorRef {
             Self::Token { token, alpha: None } => {
                 serializer.serialize_str(&format!("${}", token.as_str()))
             }
-            Self::Token { token, alpha: Some(a) } => {
-                serializer.serialize_str(&format!("${}@{a}", token.as_str()))
-            }
+            Self::Token {
+                token,
+                alpha: Some(a),
+            } => serializer.serialize_str(&format!("${}@{a}", token.as_str())),
         }
     }
 }
@@ -310,7 +320,10 @@ impl<'de> Deserialize<'de> for ColorRef {
             type Value = ColorRef;
 
             fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                write!(f, "a hex color, \"transparent\", or a \"$token[@alpha]\" reference")
+                write!(
+                    f,
+                    "a hex color, \"transparent\", or a \"$token[@alpha]\" reference"
+                )
             }
 
             fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {

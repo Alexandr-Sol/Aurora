@@ -86,7 +86,9 @@ impl Lib {
     /// Loads `<root>\steamclient64.dll` as the global instance's engine.
     pub fn open(root: &Path) -> Result<Lib, String> {
         if let Some(pid) = steam_running() {
-            return Err(format!("Steam is running (pid {pid}); only one global instance can exist"));
+            return Err(format!(
+                "Steam is running (pid {pid}); only one global instance can exist"
+            ));
         }
         for_client(root)
     }
@@ -97,10 +99,16 @@ impl Lib {
         // SAFETY: plain Win32 calls with NUL-terminated wide strings we built.
         let h = unsafe {
             SetDllDirectoryW(wide(root.as_os_str()).as_ptr());
-            LoadLibraryExW(wide(dll.as_os_str()).as_ptr(), std::ptr::null_mut(), LOAD_WITH_ALTERED_SEARCH_PATH)
+            LoadLibraryExW(
+                wide(dll.as_os_str()).as_ptr(),
+                std::ptr::null_mut(),
+                LOAD_WITH_ALTERED_SEARCH_PATH,
+            )
         };
         if h.is_null() {
-            return Err(format!("LoadLibrary {}: error {}", dll.display(), unsafe { GetLastError() }));
+            return Err(format!("LoadLibrary {}: error {}", dll.display(), unsafe {
+                GetLastError()
+            }));
         }
         BASE.store(h as usize, Ordering::Relaxed);
         Ok(Lib(h))
@@ -111,7 +119,9 @@ impl Lib {
         // SAFETY: module from LoadLibraryExW; caller picks the matching fn type.
         let p = unsafe { GetProcAddress(self.0, c.as_ptr()) };
         if p.is_null() {
-            return Err(format!("{name} missing (error {})", unsafe { GetLastError() }));
+            return Err(format!("{name} missing (error {})", unsafe {
+                GetLastError()
+            }));
         }
         assert_eq!(size_of::<T>(), size_of::<*mut c_void>());
         // SAFETY: T is a function pointer type of the same size.
@@ -141,7 +151,9 @@ pub fn for_client(root: &Path) -> Result<Lib, String> {
 /// The Steam folder without the `\\?\` prefix `canonicalize` adds, which
 /// Valve's path handling doesn't expect.
 fn steam_root(root: &Path) -> Result<PathBuf, String> {
-    let c = root.canonicalize().map_err(|e| format!("{}: {e}", root.display()))?;
+    let c = root
+        .canonicalize()
+        .map_err(|e| format!("{}: {e}", root.display()))?;
     let s = c.to_string_lossy();
     Ok(PathBuf::from(s.strip_prefix(r"\\?\").unwrap_or(&s)))
 }
@@ -167,7 +179,11 @@ fn readable(p: *const c_void, len: usize) -> bool {
         let Some(end) = (info.base as usize).checked_add(info.region_size) else {
             return false;
         };
-        if info.state != MEM_COMMIT || info.protect & READABLE == 0 || info.protect & PAGE_GUARD != 0 || end <= cur {
+        if info.state != MEM_COMMIT
+            || info.protect & READABLE == 0
+            || info.protect & PAGE_GUARD != 0
+            || end <= cur
+        {
             return false;
         }
         cur = end;
@@ -184,7 +200,8 @@ fn in_steamclient_range(p: *const c_void, len: usize) -> bool {
     let Some(last) = (p as usize).checked_add(len - 1) else {
         return false;
     };
-    let flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
+    let flags =
+        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
     let mut m_start = std::ptr::null_mut();
     let mut m_end = std::ptr::null_mut();
     // SAFETY: lookup only; the refcount is left unchanged.
@@ -210,7 +227,9 @@ fn executable_in_steamclient(p: *const c_void) -> bool {
     if unsafe { VirtualQuery(p, &mut info, size_of::<MemoryInfo>()) } == 0 {
         return false;
     }
-    info.state == MEM_COMMIT && info.protect & EXECUTABLE_READABLE != 0 && info.protect & PAGE_GUARD == 0
+    info.state == MEM_COMMIT
+        && info.protect & EXECUTABLE_READABLE != 0
+        && info.protect & PAGE_GUARD == 0
 }
 
 /// The MSVC RTTI class name (`.?AV<name>@@`) of a polymorphic object from
@@ -225,7 +244,10 @@ pub fn class_name(obj: *mut c_void) -> Option<String> {
     // itself, inside steamclient64.dll) before it is read.
     unsafe {
         let vt = *(obj as *const *const *const c_void);
-        if (vt as usize) % 8 != 0 || !in_steamclient(vt as *const c_void) || !in_steamclient(vt.offset(-1) as *const c_void) {
+        if (vt as usize) % 8 != 0
+            || !in_steamclient(vt as *const c_void)
+            || !in_steamclient(vt.offset(-1) as *const c_void)
+        {
             return None;
         }
         let col = *vt.offset(-1) as *const u32;
@@ -255,15 +277,22 @@ pub fn class_name(obj: *mut c_void) -> Option<String> {
 pub fn verify_vtable(obj: *mut c_void, max_slot: usize) -> Result<(), String> {
     let ptr_size = size_of::<usize>();
     if !readable(obj, ptr_size) || (obj as usize) % align_of::<usize>() != 0 {
-        return Err("unsupported Steam build: interface object pointer is invalid or unreadable".into());
+        return Err(
+            "unsupported Steam build: interface object pointer is invalid or unreadable".into(),
+        );
     }
     let vt = unsafe { *(obj as *const *const *const c_void) };
     let table_bytes = max_slot
         .checked_add(1)
         .and_then(|n| n.checked_mul(ptr_size))
         .ok_or_else(|| "unsupported Steam build: vtable size overflow".to_string())?;
-    if vt.is_null() || (vt as usize) % align_of::<usize>() != 0 || !in_steamclient_range(vt as *const c_void, table_bytes) {
-        return Err("unsupported Steam build: vtable is outside readable steamclient memory".into());
+    if vt.is_null()
+        || (vt as usize) % align_of::<usize>() != 0
+        || !in_steamclient_range(vt as *const c_void, table_bytes)
+    {
+        return Err(
+            "unsupported Steam build: vtable is outside readable steamclient memory".into(),
+        );
     }
     for slot in 0..=max_slot {
         let fp = unsafe { *vt.add(slot) };
@@ -280,15 +309,22 @@ pub fn verify_vtable(obj: *mut c_void, max_slot: usize) -> Result<(), String> {
 pub fn verify_slot(obj: *mut c_void, slot: usize) -> Result<(), String> {
     let ptr_size = size_of::<usize>();
     if !readable(obj, ptr_size) || (obj as usize) % align_of::<usize>() != 0 {
-        return Err("unsupported Steam build: interface object pointer is invalid or unreadable".into());
+        return Err(
+            "unsupported Steam build: interface object pointer is invalid or unreadable".into(),
+        );
     }
     let vt = unsafe { *(obj as *const *const *const c_void) };
     let slot_addr = slot
         .checked_mul(ptr_size)
         .and_then(|off| (vt as usize).checked_add(off))
         .ok_or_else(|| "unsupported Steam build: vtable slot overflow".to_string())?;
-    if vt.is_null() || (vt as usize) % align_of::<usize>() != 0 || !in_steamclient_range(slot_addr as *const c_void, ptr_size) {
-        return Err(format!("unsupported Steam build: vtable slot {slot} is outside readable steamclient memory"));
+    if vt.is_null()
+        || (vt as usize) % align_of::<usize>() != 0
+        || !in_steamclient_range(slot_addr as *const c_void, ptr_size)
+    {
+        return Err(format!(
+            "unsupported Steam build: vtable slot {slot} is outside readable steamclient memory"
+        ));
     }
     let fp = unsafe { *(slot_addr as *const *const c_void) };
     if fp.is_null() || !executable_in_steamclient(fp) {
@@ -338,7 +374,13 @@ pub fn ensure_quiet_flags(args: &[String]) {
     }
     use std::os::windows::process::CommandExt;
     let code = std::env::current_exe()
-        .and_then(|exe| std::process::Command::new(exe).args(&args[1..]).args(QUIET_FLAGS).creation_flags(CREATE_NO_WINDOW).status())
+        .and_then(|exe| {
+            std::process::Command::new(exe)
+                .args(&args[1..])
+                .args(QUIET_FLAGS)
+                .creation_flags(CREATE_NO_WINDOW)
+                .status()
+        })
         .map(|s| s.code().unwrap_or(1));
     match code {
         Ok(c) => quit(c),

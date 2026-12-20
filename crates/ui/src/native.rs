@@ -8,7 +8,11 @@
 //! without any GPU driver Windows' software renderer (WARP) takes over.
 
 /// Like [`eframe::run_native`], with the Direct3D 12 fallback on Windows.
-pub fn run<'a>(app_name: &str, options: eframe::NativeOptions, app_creator: eframe::AppCreator<'a>) -> eframe::Result {
+pub fn run<'a>(
+    app_name: &str,
+    options: eframe::NativeOptions,
+    app_creator: eframe::AppCreator<'a>,
+) -> eframe::Result {
     #[cfg(windows)]
     {
         use std::{cell::RefCell, rc::Rc};
@@ -20,7 +24,10 @@ pub fn run<'a>(app_name: &str, options: eframe::NativeOptions, app_creator: efra
         };
         // With both renderers built in, eframe would pick wgpu: OpenGL stays
         // the first choice (it's what every working PC has been using).
-        let opengl = eframe::NativeOptions { renderer: eframe::Renderer::Glow, ..options.clone() };
+        let opengl = eframe::NativeOptions {
+            renderer: eframe::Renderer::Glow,
+            ..options.clone()
+        };
         let opengl = eframe::run_native(app_name, opengl, attempt());
         // An error after the app started isn't about the renderer.
         if opengl.is_ok() || creator.borrow().is_none() {
@@ -29,7 +36,11 @@ pub fn run<'a>(app_name: &str, options: eframe::NativeOptions, app_creator: efra
         if let Err(e) = &opengl {
             log::warn!("OpenGL couldn't start ({e}), using Direct3D 12 instead");
         }
-        let options = eframe::NativeOptions { renderer: eframe::Renderer::Wgpu, wgpu_options: d3d12(), ..options };
+        let options = eframe::NativeOptions {
+            renderer: eframe::Renderer::Wgpu,
+            wgpu_options: d3d12(),
+            ..options
+        };
         eframe::run_native(app_name, options, attempt())
     }
     #[cfg(not(windows))]
@@ -44,9 +55,13 @@ fn d3d12() -> eframe::egui_wgpu::WgpuConfiguration {
     let mut config = WgpuConfiguration::default();
     if let WgpuSetup::CreateNew(setup) = &mut config.wgpu_setup {
         // WGPU_BACKEND still overrides it, for testing.
-        setup.instance_descriptor.backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::DX12);
+        setup.instance_descriptor.backends =
+            wgpu::Backends::from_env().unwrap_or(wgpu::Backends::DX12);
         setup.native_adapter_selector = Some(std::sync::Arc::new(|adapters, surface| {
-            let usable: Vec<_> = adapters.iter().filter(|a| surface.is_none_or(|s| a.is_surface_supported(s))).collect();
+            let usable: Vec<_> = adapters
+                .iter()
+                .filter(|a| surface.is_none_or(|s| a.is_surface_supported(s)))
+                .collect();
             for a in &usable {
                 log::info!("Direct3D adapter: {:?}", a.get_info());
             }

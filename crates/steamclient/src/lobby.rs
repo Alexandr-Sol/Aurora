@@ -122,7 +122,10 @@ fn data_update(lobby: u64, member: u64, ok: bool) -> Vec<u8> {
 
 fn chat_update(lobby: u64, user: u64, state_change: u32) -> Vec<u8> {
     let mut b = Bytes::new(32);
-    b.u64(0, lobby).u64(8, user).u64(16, user).u32(24, state_change);
+    b.u64(0, lobby)
+        .u64(8, user)
+        .u64(16, user)
+        .u32(24, state_change);
     b.0
 }
 
@@ -134,7 +137,11 @@ fn enter(lobby: u64, response: i32) -> Vec<u8> {
 }
 
 fn find<'a>(pairs: &'a [(String, String)], key: &str) -> Option<&'a String> {
-    pairs.iter().find(|(k, _)| k == key).or_else(|| pairs.iter().find(|(k, _)| k.eq_ignore_ascii_case(key))).map(|(_, v)| v)
+    pairs
+        .iter()
+        .find(|(k, _)| k == key)
+        .or_else(|| pairs.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)))
+        .map(|(_, v)| v)
 }
 
 fn set_pair(pairs: &mut Vec<(String, String)>, key: String, value: String) {
@@ -210,21 +217,20 @@ extern "C" fn fav_add(
         flags,
         last_played,
     };
-    let idx = {
-        let mut l = lobbies();
-        if let Some(pos) = l
-            .favorites
-            .iter()
-            .position(|f| f.ip == ip && (f.query_port == query_port || f.conn_port == conn_port))
+    let idx =
         {
-            l.favorites[pos] = entry.clone();
-            pos as i32
-        } else {
-            l.favorites.push(entry.clone());
-            l.favorites_fetched = Some(Instant::now());
-            (l.favorites.len() - 1) as i32
-        }
-    };
+            let mut l = lobbies();
+            if let Some(pos) = l.favorites.iter().position(|f| {
+                f.ip == ip && (f.query_port == query_port || f.conn_port == conn_port)
+            }) {
+                l.favorites[pos] = entry.clone();
+                pos as i32
+            } else {
+                l.favorites.push(entry.clone());
+                l.favorites_fetched = Some(Instant::now());
+                (l.favorites.len() - 1) as i32
+            }
+        };
     std::thread::spawn(move || {
         crate::ipc::request(Request::FavoriteServerAdd(entry));
     });
@@ -265,19 +271,44 @@ fn add_filter(f: LobbyFilter) {
 }
 
 extern "C" fn filter_string(_t: This, key: *const c_char, value: *const c_char, cmp: i32) {
-    add_filter(LobbyFilter { key: unsafe { text(key) }, value: unsafe { text(value) }, cmp, kind: 0 });
+    add_filter(LobbyFilter {
+        key: unsafe { text(key) },
+        value: unsafe { text(value) },
+        cmp,
+        kind: 0,
+    });
 }
 extern "C" fn filter_number(_t: This, key: *const c_char, value: i32, cmp: i32) {
-    add_filter(LobbyFilter { key: unsafe { text(key) }, value: value.to_string(), cmp, kind: 1 });
+    add_filter(LobbyFilter {
+        key: unsafe { text(key) },
+        value: value.to_string(),
+        cmp,
+        kind: 1,
+    });
 }
 extern "C" fn filter_near(_t: This, key: *const c_char, value: i32) {
-    add_filter(LobbyFilter { key: unsafe { text(key) }, value: value.to_string(), cmp: 0, kind: 3 });
+    add_filter(LobbyFilter {
+        key: unsafe { text(key) },
+        value: value.to_string(),
+        cmp: 0,
+        kind: 3,
+    });
 }
 extern "C" fn filter_slots(_t: This, slots: i32) {
-    add_filter(LobbyFilter { key: String::new(), value: slots.to_string(), cmp: 0, kind: 2 });
+    add_filter(LobbyFilter {
+        key: String::new(),
+        value: slots.to_string(),
+        cmp: 0,
+        kind: 2,
+    });
 }
 extern "C" fn filter_distance(_t: This, distance: i32) {
-    add_filter(LobbyFilter { key: String::new(), value: distance.to_string(), cmp: 0, kind: 4 });
+    add_filter(LobbyFilter {
+        key: String::new(),
+        value: distance.to_string(),
+        cmp: 0,
+        kind: 4,
+    });
 }
 extern "C" fn filter_count(_t: This, max: i32) {
     lobbies().count = max;
@@ -300,7 +331,11 @@ extern "C" fn request_list(_t: This) -> u64 {
             l.list = found.iter().map(|x| x.id).collect();
             for x in found {
                 // Keep members of lobbies we're in; lists don't carry them.
-                let members = l.known.get(&x.id).map(|k| k.members.clone()).unwrap_or_default();
+                let members = l
+                    .known
+                    .get(&x.id)
+                    .map(|k| k.members.clone())
+                    .unwrap_or_default();
                 l.known.insert(x.id, Lobby { members, ..x });
             }
         }
@@ -313,7 +348,10 @@ extern "C" fn request_list(_t: This) -> u64 {
 }
 
 extern "C" fn lobby_by_index(_t: This, ret: *mut u64, i: i32) -> *mut u64 {
-    put(ret, lobbies().list.get(i.max(0) as usize).copied().unwrap_or(0));
+    put(
+        ret,
+        lobbies().list.get(i.max(0) as usize).copied().unwrap_or(0),
+    );
     ret
 }
 
@@ -322,7 +360,8 @@ extern "C" fn lobby_by_index(_t: This, ret: *mut u64, i: i32) -> *mut u64 {
 extern "C" fn create(_t: This, kind: i32, max_members: i32) -> u64 {
     let call = lock().new_call();
     std::thread::spawn(move || {
-        let (eresult, lobby) = match crate::ipc::request(Request::LobbyCreate { kind, max_members }) {
+        let (eresult, lobby) = match crate::ipc::request(Request::LobbyCreate { kind, max_members })
+        {
             Some(Reply::LobbyCreated { eresult, lobby }) => (eresult, lobby),
             _ => (state::RESULT_NO_CONNECTION, 0),
         };
@@ -330,12 +369,28 @@ extern "C" fn create(_t: This, kind: i32, max_members: i32) -> u64 {
         let ok = eresult == state::RESULT_OK && lobby != 0;
         if ok {
             let me = me();
-            let name = lock().session.as_ref().map(|s| s.persona_name.clone()).unwrap_or_default();
+            let name = lock()
+                .session
+                .as_ref()
+                .map(|s| s.persona_name.clone())
+                .unwrap_or_default();
             let mut l = lobbies();
             l.joined.insert(lobby);
             l.known.insert(
                 lobby,
-                Lobby { id: lobby, owner: me, kind, max_members, num_members: 1, members: vec![LobbyMember { steam_id: me, name, data: Vec::new() }], ..Default::default() },
+                Lobby {
+                    id: lobby,
+                    owner: me,
+                    kind,
+                    max_members,
+                    num_members: 1,
+                    members: vec![LobbyMember {
+                        steam_id: me,
+                        name,
+                        data: Vec::new(),
+                    }],
+                    ..Default::default()
+                },
             );
         }
         let mut b = Bytes::new(16);
@@ -397,11 +452,19 @@ extern "C" fn num_members(_t: This, lobby: u64) -> i32 {
     if !l.joined.contains(&lobby) {
         return 0;
     }
-    l.known.get(&lobby).map(|x| x.members.len() as i32).unwrap_or(0)
+    l.known
+        .get(&lobby)
+        .map(|x| x.members.len() as i32)
+        .unwrap_or(0)
 }
 
 extern "C" fn member_by_index(_t: This, ret: *mut u64, lobby: u64, i: i32) -> *mut u64 {
-    let id = lobbies().known.get(&lobby).and_then(|x| x.members.get(i.max(0) as usize)).map(|m| m.steam_id).unwrap_or(0);
+    let id = lobbies()
+        .known
+        .get(&lobby)
+        .and_then(|x| x.members.get(i.max(0) as usize))
+        .map(|m| m.steam_id)
+        .unwrap_or(0);
     put(ret, id);
     ret
 }
@@ -409,21 +472,42 @@ extern "C" fn member_by_index(_t: This, ret: *mut u64, lobby: u64, i: i32) -> *m
 /// Lobbies the player is in (for P2P: who to reach).
 pub fn members_of_joined() -> Vec<(u64, Vec<u64>)> {
     let l = lobbies();
-    l.joined.iter().filter_map(|id| Some((*id, l.known.get(id)?.members.iter().map(|m| m.steam_id).collect()))).collect()
+    l.joined
+        .iter()
+        .filter_map(|id| {
+            Some((
+                *id,
+                l.known
+                    .get(id)?
+                    .members
+                    .iter()
+                    .map(|m| m.steam_id)
+                    .collect(),
+            ))
+        })
+        .collect()
 }
 
 /// A player's name as Steam gave it with a lobby's members (how the
 /// official client knows strangers' names in a game's lobby).
 pub fn member_name(id: u64) -> Option<String> {
     let l = lobbies();
-    l.known.values().flat_map(|x| x.members.iter()).find(|m| m.steam_id == id && !m.name.is_empty()).map(|m| m.name.clone())
+    l.known
+        .values()
+        .flat_map(|x| x.members.iter())
+        .find(|m| m.steam_id == id && !m.name.is_empty())
+        .map(|m| m.name.clone())
 }
 
 // ------------------------------------------------------------- lobby data
 
 extern "C" fn get_data(_t: This, lobby: u64, key: *const c_char) -> *const c_char {
     let k = unsafe { text(key) };
-    let v = lobbies().known.get(&lobby).and_then(|x| find(&x.data, &k).cloned()).unwrap_or_default();
+    let v = lobbies()
+        .known
+        .get(&lobby)
+        .and_then(|x| find(&x.data, &k).cloned())
+        .unwrap_or_default();
     lock().intern(&v)
 }
 
@@ -446,8 +530,23 @@ fn send_data(lobby: u64, member: bool) {
                 return;
             }
             let Some(x) = l.known.get(&lobby) else { return };
-            let data = if member { x.members.iter().find(|m| m.steam_id == me).map(|m| m.data.clone()).unwrap_or_default() } else { x.data.clone() };
-            Request::LobbySetData { lobby, member, data, max_members: x.max_members, kind: x.kind, flags: x.flags }
+            let data = if member {
+                x.members
+                    .iter()
+                    .find(|m| m.steam_id == me)
+                    .map(|m| m.data.clone())
+                    .unwrap_or_default()
+            } else {
+                x.data.clone()
+            };
+            Request::LobbySetData {
+                lobby,
+                member,
+                data,
+                max_members: x.max_members,
+                kind: x.kind,
+                flags: x.flags,
+            }
         };
         let r = crate::ipc::request(req);
         crate::log!("lobby {lobby} data sent (member: {member}): {r:?}");
@@ -482,11 +581,29 @@ extern "C" fn set_data(_t: This, lobby: u64, key: *const c_char, value: *const c
 }
 
 extern "C" fn data_count(_t: This, lobby: u64) -> i32 {
-    lobbies().known.get(&lobby).map(|x| x.data.len() as i32).unwrap_or(0)
+    lobbies()
+        .known
+        .get(&lobby)
+        .map(|x| x.data.len() as i32)
+        .unwrap_or(0)
 }
 
-extern "C" fn data_by_index(_t: This, lobby: u64, i: i32, key: *mut c_char, key_len: i32, value: *mut c_char, value_len: i32) -> bool {
-    let Some((k, v)) = lobbies().known.get(&lobby).and_then(|x| x.data.get(i.max(0) as usize).cloned()) else { return false };
+extern "C" fn data_by_index(
+    _t: This,
+    lobby: u64,
+    i: i32,
+    key: *mut c_char,
+    key_len: i32,
+    value: *mut c_char,
+    value_len: i32,
+) -> bool {
+    let Some((k, v)) = lobbies()
+        .known
+        .get(&lobby)
+        .and_then(|x| x.data.get(i.max(0) as usize).cloned())
+    else {
+        return false;
+    };
     copy_out(&k, key, key_len.max(0) as usize);
     copy_out(&v, value, value_len.max(0) as usize);
     true
@@ -507,7 +624,12 @@ extern "C" fn delete_data(_t: This, lobby: u64, key: *const c_char) -> bool {
     true
 }
 
-extern "C" fn get_member_data(_t: This, lobby: u64, user: u64, key: *const c_char) -> *const c_char {
+extern "C" fn get_member_data(
+    _t: This,
+    lobby: u64,
+    user: u64,
+    key: *const c_char,
+) -> *const c_char {
     let k = unsafe { text(key) };
     let v = lobbies()
         .known
@@ -526,8 +648,12 @@ extern "C" fn set_member_data(_t: This, lobby: u64, key: *const c_char, value: *
         if !l.joined.contains(&lobby) || k.is_empty() {
             return;
         }
-        let Some(x) = l.known.get_mut(&lobby) else { return };
-        let Some(m) = x.members.iter_mut().find(|m| m.steam_id == me) else { return };
+        let Some(x) = l.known.get_mut(&lobby) else {
+            return;
+        };
+        let Some(m) = x.members.iter_mut().find(|m| m.steam_id == me) else {
+            return;
+        };
         if find(&m.data, &k) == Some(&v) {
             return;
         }
@@ -548,7 +674,11 @@ extern "C" fn set_limit(_t: This, lobby: u64, max: i32) -> bool {
     change_settings(lobby, |x| x.max_members = max)
 }
 extern "C" fn get_limit(_t: This, lobby: u64) -> i32 {
-    lobbies().known.get(&lobby).map(|x| x.max_members).unwrap_or(0)
+    lobbies()
+        .known
+        .get(&lobby)
+        .map(|x| x.max_members)
+        .unwrap_or(0)
 }
 extern "C" fn set_type(_t: This, lobby: u64, kind: i32) -> bool {
     change_settings(lobby, |x| x.kind = kind)
@@ -579,7 +709,14 @@ fn change_settings(lobby: u64, f: impl FnOnce(&mut Lobby)) -> bool {
 
 extern "C" fn owner(_t: This, ret: *mut u64, lobby: u64) -> *mut u64 {
     let l = lobbies();
-    put(ret, if l.joined.contains(&lobby) { l.known.get(&lobby).map(|x| x.owner).unwrap_or(0) } else { 0 });
+    put(
+        ret,
+        if l.joined.contains(&lobby) {
+            l.known.get(&lobby).map(|x| x.owner).unwrap_or(0)
+        } else {
+            0
+        },
+    );
     ret
 }
 
@@ -588,7 +725,12 @@ extern "C" fn set_owner(_t: This, lobby: u64, new_owner: u64) -> bool {
     if !is_owner(&lobbies(), lobby, me) {
         return false;
     }
-    std::thread::spawn(move || crate::ipc::request(Request::LobbySetOwner { lobby, owner: new_owner }));
+    std::thread::spawn(move || {
+        crate::ipc::request(Request::LobbySetOwner {
+            lobby,
+            owner: new_owner,
+        })
+    });
     true
 }
 
@@ -603,8 +745,22 @@ extern "C" fn send_chat(_t: This, lobby: u64, data: *const u8, len: i32) -> bool
     true
 }
 
-extern "C" fn chat_entry(_t: This, lobby: u64, id: i32, user: *mut u64, data: *mut u8, cap: i32, kind: *mut i32) -> i32 {
-    let Some((sender, msg)) = lobbies().chat.get(&lobby).and_then(|c| c.get(id.max(0) as usize).cloned()) else { return 0 };
+extern "C" fn chat_entry(
+    _t: This,
+    lobby: u64,
+    id: i32,
+    user: *mut u64,
+    data: *mut u8,
+    cap: i32,
+    kind: *mut i32,
+) -> i32 {
+    let Some((sender, msg)) = lobbies()
+        .chat
+        .get(&lobby)
+        .and_then(|c| c.get(id.max(0) as usize).cloned())
+    else {
+        return 0;
+    };
     put(user, sender);
     put(kind, 1); // k_EChatEntryTypeChatMsg
     let n = msg.len().min(cap.max(0) as usize);
@@ -620,14 +776,16 @@ extern "C" fn chat_entry(_t: This, lobby: u64, id: i32, user: *mut u64, data: *m
 pub fn start_events() {
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(|| {
-        std::thread::spawn(|| loop {
-            match crate::ipc::request(Request::Poll) {
-                Some(Reply::Events { events }) => {
-                    for e in events {
-                        apply(e);
+        std::thread::spawn(|| {
+            loop {
+                match crate::ipc::request(Request::Poll) {
+                    Some(Reply::Events { events }) => {
+                        for e in events {
+                            apply(e);
+                        }
                     }
+                    _ => std::thread::sleep(std::time::Duration::from_secs(2)),
                 }
-                _ => std::thread::sleep(std::time::Duration::from_secs(2)),
             }
         });
     });
@@ -651,7 +809,10 @@ fn apply(e: GameEvent) {
                         new.kind = o.kind;
                     }
                     if l.unsent.contains(&(id, true)) {
-                        if let (Some(mine), Some(slot)) = (o.members.iter().find(|m| m.steam_id == me), new.members.iter_mut().find(|m| m.steam_id == me)) {
+                        if let (Some(mine), Some(slot)) = (
+                            o.members.iter().find(|m| m.steam_id == me),
+                            new.members.iter_mut().find(|m| m.steam_id == me),
+                        ) {
                             slot.data = mine.data.clone();
                         }
                     }
@@ -663,7 +824,12 @@ fn apply(e: GameEvent) {
                     }
                 } else if let Some(o) = &old {
                     for m in &new.members {
-                        if o.members.iter().find(|x| x.steam_id == m.steam_id).map(|x| &x.data) != Some(&m.data) {
+                        if o.members
+                            .iter()
+                            .find(|x| x.steam_id == m.steam_id)
+                            .map(|x| &x.data)
+                            != Some(&m.data)
+                        {
                             changed_members.push(m.steam_id);
                         }
                     }
@@ -677,22 +843,38 @@ fn apply(e: GameEvent) {
                 g.post(LOBBY_DATA_UPDATE, data_update(id, m, true));
             }
         }
-        GameEvent::LobbyMember { lobby, user, name, joined } => {
+        GameEvent::LobbyMember {
+            lobby,
+            user,
+            name,
+            joined,
+        } => {
             {
                 let mut l = lobbies();
                 if let Some(x) = l.known.get_mut(&lobby) {
                     x.members.retain(|m| m.steam_id != user);
                     if joined {
-                        x.members.push(LobbyMember { steam_id: user, name, data: Vec::new() });
+                        x.members.push(LobbyMember {
+                            steam_id: user,
+                            name,
+                            data: Vec::new(),
+                        });
                     }
                     x.num_members = x.members.len() as i32;
                 }
             }
             crate::p2p::lobby_changed(lobby);
             // EChatMemberStateChange: 1 entered, 2 left.
-            post(LOBBY_CHAT_UPDATE, chat_update(lobby, user, if joined { 1 } else { 2 }));
+            post(
+                LOBBY_CHAT_UPDATE,
+                chat_update(lobby, user, if joined { 1 } else { 2 }),
+            );
         }
-        GameEvent::LobbyChat { lobby, sender, data } => {
+        GameEvent::LobbyChat {
+            lobby,
+            sender,
+            data,
+        } => {
             if let Some(payload) = data.strip_prefix(SIGNAL_PREFIX) {
                 crate::p2p::signal(sender, payload);
                 return;
@@ -707,14 +889,26 @@ fn apply(e: GameEvent) {
             b.u64(0, lobby).u64(8, sender).u8(16, 1).u32(20, id);
             post(LOBBY_CHAT_MSG, b.0);
         }
-        GameEvent::LobbyGameServer { lobby, ip, port, server } => {
+        GameEvent::LobbyGameServer {
+            lobby,
+            ip,
+            port,
+            server,
+        } => {
             let mut b = Bytes::new(24);
-            b.u64(0, lobby).u64(8, server).u32(16, ip).u32(20, port as u32);
+            b.u64(0, lobby)
+                .u64(8, server)
+                .u32(16, ip)
+                .u32(20, port as u32);
             post(LOBBY_GAME_CREATED, b.0);
         }
         GameEvent::Signal { from, data } => crate::p2p::signal(from, &data),
         GameEvent::Rendezvous { from, data } => crate::sns::rendezvous(from, &data),
-        GameEvent::JoinRequested { lobby, friend, connect } => {
+        GameEvent::JoinRequested {
+            lobby,
+            friend,
+            connect,
+        } => {
             crate::log!("join requested: lobby {lobby}, connect {connect:?}");
             if lobby != 0 {
                 // GameLobbyJoinRequested_t: lobby, friend.

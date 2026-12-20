@@ -63,7 +63,11 @@ impl Cdn {
             .map(|s| (s, 0.0))
             .collect();
         s.sort_by(|a, b| a.0.load.total_cmp(&b.0.load));
-        Self { http, servers: Mutex::new(s), requests: AtomicUsize::new(0) }
+        Self {
+            http,
+            servers: Mutex::new(s),
+            requests: AtomicUsize::new(0),
+        }
     }
 
     pub fn server_count(&self) -> usize {
@@ -74,23 +78,44 @@ impl Cdn {
     /// (Steam just takes the directory's order). Download speed takes over
     /// once chunks arrive (see [`Cdn::record`]).
     pub async fn rank(&self) {
-        let list: Vec<Server> = self.servers.lock().unwrap().iter().take(8).map(|s| s.0.clone()).collect();
-        let mut timed: Vec<(Server, f64)> = futures_util::future::join_all(list.into_iter().map(|s| {
-            let http = self.http.clone();
-            async move {
-                let url = format!("https://{}/", s.host);
-                let start = Instant::now();
-                let ok = tokio::time::timeout(Duration::from_secs(3), http.head(&url).send()).await.is_ok();
-                let ms = if ok { start.elapsed().as_secs_f64() * 1000.0 } else { 10_000.0 };
-                (s, ms)
-            }
-        }))
-        .await;
+        let list: Vec<Server> = self
+            .servers
+            .lock()
+            .unwrap()
+            .iter()
+            .take(8)
+            .map(|s| s.0.clone())
+            .collect();
+        let mut timed: Vec<(Server, f64)> =
+            futures_util::future::join_all(list.into_iter().map(|s| {
+                let http = self.http.clone();
+                async move {
+                    let url = format!("https://{}/", s.host);
+                    let start = Instant::now();
+                    let ok = tokio::time::timeout(Duration::from_secs(3), http.head(&url).send())
+                        .await
+                        .is_ok();
+                    let ms = if ok {
+                        start.elapsed().as_secs_f64() * 1000.0
+                    } else {
+                        10_000.0
+                    };
+                    (s, ms)
+                }
+            }))
+            .await;
         if !timed.is_empty() {
             timed.sort_by(|a, b| a.1.total_cmp(&b.1));
-            tracing::info!("fastest content server: {} ({:.0} ms)", timed[0].0.host, timed[0].1);
+            tracing::info!(
+                "fastest content server: {} ({:.0} ms)",
+                timed[0].0.host,
+                timed[0].1
+            );
             let mut servers = self.servers.lock().unwrap();
-            let rest: Vec<(Server, f64)> = servers.drain(..).filter(|s| !timed.iter().any(|t| t.0.host == s.0.host)).collect();
+            let rest: Vec<(Server, f64)> = servers
+                .drain(..)
+                .filter(|s| !timed.iter().any(|t| t.0.host == s.0.host))
+                .collect();
             // Only an order: speeds start unmeasured.
             servers.extend(timed.into_iter().map(|(s, _)| (s, 0.0)));
             servers.extend(rest);
@@ -107,15 +132,19 @@ impl Cdn {
             return Ok(servers[attempt % servers.len()].0.clone());
         }
         let base_pool = servers.len().min(POOL);
-        let pool = if servers[..base_pool].iter().all(|s| s.1 > 0.0) && servers[0].1 < SLOW_LEADER_BPS {
-            servers.len().min(MAX_POOL)
-        } else {
-            base_pool
-        };
+        let pool =
+            if servers[..base_pool].iter().all(|s| s.1 > 0.0) && servers[0].1 < SLOW_LEADER_BPS {
+                servers.len().min(MAX_POOL)
+            } else {
+                base_pool
+            };
         // Spread requests over unmeasured servers in the active pool so already-measured
         // slow servers aren't re-hit while unmeasured candidates remain.
-        let unmeasured: Vec<usize> =
-            servers[..pool].iter().enumerate().filter_map(|(i, s)| (s.1 == 0.0).then_some(i)).collect();
+        let unmeasured: Vec<usize> = servers[..pool]
+            .iter()
+            .enumerate()
+            .filter_map(|(i, s)| (s.1 == 0.0).then_some(i))
+            .collect();
         if !unmeasured.is_empty() {
             return Ok(servers[unmeasured[n % unmeasured.len()]].0.clone());
         }
@@ -135,13 +164,23 @@ impl Cdn {
         }
         let speed = bytes as f64 / took.as_secs_f64().max(0.001);
         let mut servers = self.servers.lock().unwrap();
-        let Some(s) = servers.iter_mut().find(|s| s.0.host == host) else { return };
-        s.1 = if s.1 == 0.0 { speed } else { s.1 * 0.8 + speed * 0.2 };
+        let Some(s) = servers.iter_mut().find(|s| s.0.host == host) else {
+            return;
+        };
+        s.1 = if s.1 == 0.0 {
+            speed
+        } else {
+            s.1 * 0.8 + speed * 0.2
+        };
         let leader = servers[0].0.host.clone();
         // Stable: unmeasured servers keep their place after the measured ones.
         servers.sort_by(|a, b| b.1.total_cmp(&a.1));
         if servers[0].0.host != leader {
-            tracing::info!("fastest content server now {} ({:.1} MB/s)", servers[0].0.host, servers[0].1 / 1_048_576.0);
+            tracing::info!(
+                "fastest content server now {} ({:.1} MB/s)",
+                servers[0].0.host,
+                servers[0].1 / 1_048_576.0
+            );
         }
     }
 
@@ -155,8 +194,8 @@ impl Cdn {
         }
     }
 
-const MAX_MANIFEST_BYTES: usize = 64 * 1024 * 1024;
-const MAX_CHUNK_BYTES: usize = 32 * 1024 * 1024;
+    const MAX_MANIFEST_BYTES: usize = 64 * 1024 * 1024;
+    const MAX_CHUNK_BYTES: usize = 32 * 1024 * 1024;
 
     async fn get(&self, path: &str, max_bytes: usize) -> Result<Vec<u8>> {
         let mut last = None;
@@ -164,19 +203,34 @@ const MAX_CHUNK_BYTES: usize = 32 * 1024 * 1024;
             let s = self.pick(attempt)?;
             let url = format!("https://{}{}", s.host, path);
             let start = Instant::now();
-            match self.http.get(&url).send().await.and_then(|r| r.error_for_status()) {
+            match self
+                .http
+                .get(&url)
+                .send()
+                .await
+                .and_then(|r| r.error_for_status())
+            {
                 Ok(mut r) => {
                     if r.content_length().is_some_and(|n| n > max_bytes as u64) {
-                        return Err(Error::Format(format!("CDN response exceeds {} byte limit", max_bytes)));
+                        return Err(Error::Format(format!(
+                            "CDN response exceeds {} byte limit",
+                            max_bytes
+                        )));
                     }
-                    let cap = r.content_length().map(|n| (n as usize).min(max_bytes)).unwrap_or(0);
+                    let cap = r
+                        .content_length()
+                        .map(|n| (n as usize).min(max_bytes))
+                        .unwrap_or(0);
                     let mut buf = Vec::with_capacity(cap);
                     let mut stream_err = None;
                     loop {
                         match r.chunk().await {
                             Ok(Some(chunk)) => {
                                 if buf.len().saturating_add(chunk.len()) > max_bytes {
-                                    return Err(Error::Format(format!("CDN response exceeds {} byte limit", max_bytes)));
+                                    return Err(Error::Format(format!(
+                                        "CDN response exceeds {} byte limit",
+                                        max_bytes
+                                    )));
                                 }
                                 buf.extend_from_slice(&chunk);
                             }
@@ -195,7 +249,9 @@ const MAX_CHUNK_BYTES: usize = 32 * 1024 * 1024;
                     }
                 }
                 Err(e) => {
-                    if e.status().map(|s| s.as_u16()) == Some(401) || e.status().map(|s| s.as_u16()) == Some(403) {
+                    if e.status().map(|s| s.as_u16()) == Some(401)
+                        || e.status().map(|s| s.as_u16()) == Some(403)
+                    {
                         return Err(Error::Http(e));
                     }
                     last = Some(e);
@@ -217,7 +273,11 @@ const MAX_CHUNK_BYTES: usize = 32 * 1024 * 1024;
     }
 
     pub async fn chunk(&self, depot: u32, sha: &[u8]) -> Result<Vec<u8>> {
-        self.get(&format!("/depot/{depot}/chunk/{}", crate::chunk::hex(sha)), Self::MAX_CHUNK_BYTES).await
+        self.get(
+            &format!("/depot/{depot}/chunk/{}", crate::chunk::hex(sha)),
+            Self::MAX_CHUNK_BYTES,
+        )
+        .await
     }
 }
 
@@ -226,7 +286,16 @@ mod tests {
     use super::*;
 
     fn cdn(hosts: &[&str]) -> Cdn {
-        Cdn::new(hosts.iter().map(|h| Server { host: h.to_string(), https: true, load: 0.0 }).collect())
+        Cdn::new(
+            hosts
+                .iter()
+                .map(|h| Server {
+                    host: h.to_string(),
+                    https: true,
+                    load: 0.0,
+                })
+                .collect(),
+        )
     }
 
     #[test]
@@ -239,7 +308,10 @@ mod tests {
         c.record("b", 1 << 20, Duration::from_millis(50)); // 20 MB/s
         c.record("c", 1 << 20, Duration::from_millis(200)); // 5 MB/s
         let picks: Vec<String> = (0..16).map(|_| c.pick(0).unwrap().host).collect();
-        assert!(picks.iter().filter(|h| *h == "b").count() >= 13, "{picks:?}");
+        assert!(
+            picks.iter().filter(|h| *h == "b").count() >= 13,
+            "{picks:?}"
+        );
         // Too small to say anything about speed.
         c.record("a", 1000, Duration::from_micros(1));
         assert_eq!(c.servers.lock().unwrap()[0].0.host, "b");
@@ -253,13 +325,25 @@ mod tests {
     #[test]
     fn filters_out_plaintext_http_servers() {
         let c = Cdn::new(vec![
-            Server { host: "plain.example.com".into(), https: false, load: 0.0 },
-            Server { host: "tls.example.com".into(), https: true, load: 50.0 },
+            Server {
+                host: "plain.example.com".into(),
+                https: false,
+                load: 0.0,
+            },
+            Server {
+                host: "tls.example.com".into(),
+                https: true,
+                load: 50.0,
+            },
         ]);
         assert_eq!(c.server_count(), 1);
         assert_eq!(c.pick(0).unwrap().host, "tls.example.com");
 
-        let only_http = Cdn::new(vec![Server { host: "plain.example.com".into(), https: false, load: 0.0 }]);
+        let only_http = Cdn::new(vec![Server {
+            host: "plain.example.com".into(),
+            https: false,
+            load: 0.0,
+        }]);
         assert_eq!(only_http.server_count(), 0);
         assert!(matches!(only_http.pick(0), Err(Error::NoServers)));
     }
@@ -301,7 +385,10 @@ mod tests {
         c.record("e", 10 << 20, Duration::from_secs(1));
         let after: Vec<String> = (0..16).map(|_| c.pick(0).unwrap().host).collect();
         assert!(!after.iter().any(|h| h == "f"), "{after:?}");
-        assert!(after.iter().filter(|h| *h == "e").count() >= 13, "{after:?}");
+        assert!(
+            after.iter().filter(|h| *h == "e").count() >= 13,
+            "{after:?}"
+        );
     }
 
     #[test]

@@ -17,7 +17,10 @@ const PERSONA_FLAGS: u32 = 1 | 2 | 16 | 64 | 256 | 4096;
 type Cmds = mpsc::UnboundedReceiver<Command>;
 
 enum Login {
-    Password { account: String, password: String },
+    Password {
+        account: String,
+        password: String,
+    },
     Qr,
     Saved(store::SavedAccount),
     /// Offline mode from the cached sign-in.
@@ -51,8 +54,12 @@ fn spawn_storage_ticker(
             if done.load(std::sync::atomic::Ordering::Relaxed) {
                 break;
             }
-            let d = progress.done_bytes.load(std::sync::atomic::Ordering::Relaxed);
-            let t = progress.total_bytes.load(std::sync::atomic::Ordering::Relaxed);
+            let d = progress
+                .done_bytes
+                .load(std::sync::atomic::Ordering::Relaxed);
+            let t = progress
+                .total_bytes
+                .load(std::sync::atomic::Ordering::Relaxed);
             on_tick(d, t);
         }
     });
@@ -70,25 +77,50 @@ fn handle_storage_command(
         Command::MoveGame { game, dest_library } => {
             let app_id = game.app_id;
             if is_running(app_id) {
-                sink(Event::MoveFinished { app_id, result: Err("Close the game before moving it.".into()) });
+                sink(Event::MoveFinished {
+                    app_id,
+                    result: Err("Close the game before moving it.".into()),
+                });
                 return None;
             }
             if is_downloading(app_id) {
-                sink(Event::MoveFinished { app_id, result: Err("Wait for the download to finish or cancel it before moving this game.".into()) });
+                sink(Event::MoveFinished {
+                    app_id,
+                    result: Err(
+                        "Wait for the download to finish or cancel it before moving this game."
+                            .into(),
+                    ),
+                });
                 return None;
             }
             if is_verifying(app_id) || storage_busy(jobs, app_id) {
-                sink(Event::MoveFinished { app_id, result: Err("Another file operation is already in progress for this game.".into()) });
+                sink(Event::MoveFinished {
+                    app_id,
+                    result: Err(
+                        "Another file operation is already in progress for this game.".into(),
+                    ),
+                });
                 return None;
             }
             let progress = std::sync::Arc::new(local::manage::Progress::default());
-            progress.total_bytes.store(game.size_on_disk.max(1), std::sync::atomic::Ordering::Relaxed);
+            progress.total_bytes.store(
+                game.size_on_disk.max(1),
+                std::sync::atomic::Ordering::Relaxed,
+            );
             jobs.lock().unwrap().moving.insert(app_id, progress.clone());
-            sink(Event::MoveProgress { app_id, done_bytes: 0, total_bytes: game.size_on_disk.max(1) });
+            sink(Event::MoveProgress {
+                app_id,
+                done_bytes: 0,
+                total_bytes: game.size_on_disk.max(1),
+            });
             let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             let (p_tick, d_tick, s_tick) = (progress.clone(), done.clone(), sink.clone());
             spawn_storage_ticker(p_tick, d_tick, move |done_bytes, total_bytes| {
-                s_tick(Event::MoveProgress { app_id, done_bytes, total_bytes });
+                s_tick(Event::MoveProgress {
+                    app_id,
+                    done_bytes,
+                    total_bytes,
+                });
             });
             let (jobs2, sink2) = (jobs.clone(), sink.clone());
             tokio::task::spawn_blocking(move || {
@@ -108,25 +140,52 @@ fn handle_storage_command(
         Command::BackupGame { game, dest_dir } => {
             let app_id = game.app_id;
             if is_running(app_id) {
-                sink(Event::BackupFinished { app_id, result: Err("Close the game before backing it up.".into()) });
+                sink(Event::BackupFinished {
+                    app_id,
+                    result: Err("Close the game before backing it up.".into()),
+                });
                 return None;
             }
             if is_downloading(app_id) {
-                sink(Event::BackupFinished { app_id, result: Err("Wait for the download to finish before backing up this game.".into()) });
+                sink(Event::BackupFinished {
+                    app_id,
+                    result: Err(
+                        "Wait for the download to finish before backing up this game.".into(),
+                    ),
+                });
                 return None;
             }
             if is_verifying(app_id) || storage_busy(jobs, app_id) {
-                sink(Event::BackupFinished { app_id, result: Err("Another file operation is already in progress for this game.".into()) });
+                sink(Event::BackupFinished {
+                    app_id,
+                    result: Err(
+                        "Another file operation is already in progress for this game.".into(),
+                    ),
+                });
                 return None;
             }
             let progress = std::sync::Arc::new(local::manage::Progress::default());
-            progress.total_bytes.store(game.size_on_disk.max(1), std::sync::atomic::Ordering::Relaxed);
-            jobs.lock().unwrap().backing_up.insert(app_id, progress.clone());
-            sink(Event::BackupProgress { app_id, done_bytes: 0, total_bytes: game.size_on_disk.max(1) });
+            progress.total_bytes.store(
+                game.size_on_disk.max(1),
+                std::sync::atomic::Ordering::Relaxed,
+            );
+            jobs.lock()
+                .unwrap()
+                .backing_up
+                .insert(app_id, progress.clone());
+            sink(Event::BackupProgress {
+                app_id,
+                done_bytes: 0,
+                total_bytes: game.size_on_disk.max(1),
+            });
             let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             let (p_tick, d_tick, s_tick) = (progress.clone(), done.clone(), sink.clone());
             spawn_storage_ticker(p_tick, d_tick, move |done_bytes, total_bytes| {
-                s_tick(Event::BackupProgress { app_id, done_bytes, total_bytes });
+                s_tick(Event::BackupProgress {
+                    app_id,
+                    done_bytes,
+                    total_bytes,
+                });
             });
             let (jobs2, sink2) = (jobs.clone(), sink.clone());
             tokio::task::spawn_blocking(move || {
@@ -143,9 +202,14 @@ fn handle_storage_command(
             }
             None
         }
-        Command::RestoreGame { backup_dir, dest_library } => {
+        Command::RestoreGame {
+            backup_dir,
+            dest_library,
+        } => {
             if jobs.lock().unwrap().restoring.is_some() {
-                sink(Event::RestoreFinished { result: Err("Another backup restore is already in progress.".into()) });
+                sink(Event::RestoreFinished {
+                    result: Err("Another backup restore is already in progress.".into()),
+                });
                 return None;
             }
             let info = match local::manage::inspect_backup(&backup_dir) {
@@ -157,26 +221,51 @@ fn handle_storage_command(
             };
             let app_id = info.app_id;
             if is_running(app_id) {
-                sink(Event::RestoreFinished { result: Err("Close the game before restoring a backup for it.".into()) });
+                sink(Event::RestoreFinished {
+                    result: Err("Close the game before restoring a backup for it.".into()),
+                });
                 return None;
             }
             if is_downloading(app_id) {
-                sink(Event::RestoreFinished { result: Err("Wait for the download to finish before restoring a backup for this game.".into()) });
+                sink(Event::RestoreFinished {
+                    result: Err(
+                        "Wait for the download to finish before restoring a backup for this game."
+                            .into(),
+                    ),
+                });
                 return None;
             }
             if is_verifying(app_id) || storage_busy(jobs, app_id) {
-                sink(Event::RestoreFinished { result: Err("Another file operation is already in progress for this game.".into()) });
+                sink(Event::RestoreFinished {
+                    result: Err(
+                        "Another file operation is already in progress for this game.".into(),
+                    ),
+                });
                 return None;
             }
             let progress = std::sync::Arc::new(local::manage::Progress::default());
-            progress.total_bytes.store(info.total_bytes.max(1), std::sync::atomic::Ordering::Relaxed);
+            progress.total_bytes.store(
+                info.total_bytes.max(1),
+                std::sync::atomic::Ordering::Relaxed,
+            );
             jobs.lock().unwrap().restoring = Some((app_id, progress.clone()));
             let name = info.name.clone();
-            sink(Event::RestoreProgress { app_id, name: name.clone(), done_bytes: 0, total_bytes: info.total_bytes.max(1) });
+            sink(Event::RestoreProgress {
+                app_id,
+                name: name.clone(),
+                done_bytes: 0,
+                total_bytes: info.total_bytes.max(1),
+            });
             let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-            let (p_tick, d_tick, s_tick, n_tick) = (progress.clone(), done.clone(), sink.clone(), name);
+            let (p_tick, d_tick, s_tick, n_tick) =
+                (progress.clone(), done.clone(), sink.clone(), name);
             spawn_storage_ticker(p_tick, d_tick, move |done_bytes, total_bytes| {
-                s_tick(Event::RestoreProgress { app_id, name: n_tick.clone(), done_bytes, total_bytes });
+                s_tick(Event::RestoreProgress {
+                    app_id,
+                    name: n_tick.clone(),
+                    done_bytes,
+                    total_bytes,
+                });
             });
             let (jobs2, sink2) = (jobs.clone(), sink.clone());
             tokio::task::spawn_blocking(move || {
@@ -210,7 +299,9 @@ pub async fn run(mut cmds: Cmds, sink: Sink) {
                 None => return,
             },
         };
-        let Some(cmd) = handle_storage_command(cmd, &storage, |_| false, |_| false, |_| false, &sink) else {
+        let Some(cmd) =
+            handle_storage_command(cmd, &storage, |_| false, |_| false, |_| false, &sink)
+        else {
             continue;
         };
         let login = match cmd {
@@ -220,7 +311,9 @@ pub async fn run(mut cmds: Cmds, sink: Sink) {
                 // No token in the credential store (none on this system, or
                 // it was cleared): the password is needed again.
                 Some(saved) if saved.refresh_token.is_empty() => {
-                    sink(Event::LoginFailed(format!("The saved sign-in for {account} isn't available. Sign in with your password.")));
+                    sink(Event::LoginFailed(format!(
+                        "The saved sign-in for {account} isn't available. Sign in with your password."
+                    )));
                     continue;
                 }
                 Some(saved) => Login::Saved(saved),
@@ -260,7 +353,11 @@ pub async fn run(mut cmds: Cmds, sink: Sink) {
                 let Some(a) = saved else { continue };
                 tracing::warn!("can't reach Steam for {}: {e}", a.account_name);
                 let offline_ready = offline::load_account(a.steam_id).is_some();
-                sink(Event::ConnectionError { account: a.account_name, message: e.to_string(), offline_ready });
+                sink(Event::ConnectionError {
+                    account: a.account_name,
+                    message: e.to_string(),
+                    offline_ready,
+                });
             }
             Err(e) => sink(Event::LoginFailed(e.to_string())),
         }
@@ -291,9 +388,13 @@ async fn connect_any() -> Result<(Connection, net::connection::Events), Error> {
 /// Steam saying no to the login.
 fn is_network(e: &Error) -> bool {
     match e {
-        Error::Net(net::Error::EResult(code, _)) | Error::Auth(auth::Error::Net(net::Error::EResult(code, _))) => {
+        Error::Net(net::Error::EResult(code, _))
+        | Error::Auth(auth::Error::Net(net::Error::EResult(code, _))) => {
             // NoConnection, Timeout, ServiceUnavailable, TryAnotherCM.
-            matches!(*code, 3 | 16 | eresult::SERVICE_UNAVAILABLE | eresult::TRY_ANOTHER_CM)
+            matches!(
+                *code,
+                3 | 16 | eresult::SERVICE_UNAVAILABLE | eresult::TRY_ANOTHER_CM
+            )
         }
         Error::Net(net::Error::Decode(_) | net::Error::Truncated) => false,
         Error::Net(_) | Error::Auth(auth::Error::Net(_)) => true,
@@ -304,7 +405,8 @@ fn is_network(e: &Error) -> bool {
 /// Worth trying again later (while reconnecting): network trouble, or
 /// Steam being busy. Anything else means the saved login is no good.
 fn is_transient(e: &Error) -> bool {
-    is_network(e) || matches!(e, Error::Net(net::Error::EResult(code, _)) if matches!(*code, eresult::FAIL | eresult::RATE_LIMIT_EXCEEDED | eresult::LOGIN_THROTTLED))
+    is_network(e)
+        || matches!(e, Error::Net(net::Error::EResult(code, _)) if matches!(*code, eresult::FAIL | eresult::RATE_LIMIT_EXCEEDED | eresult::LOGIN_THROTTLED))
 }
 
 /// What a successful `ClientLogon` told us.
@@ -317,7 +419,11 @@ struct Logon {
 }
 
 /// `ClientLogon` with the saved refresh token, on a fresh connection.
-async fn logon(conn: &Connection, events: &mut net::connection::Events, account: &store::SavedAccount) -> Result<Logon, Error> {
+async fn logon(
+    conn: &Connection,
+    events: &mut net::connection::Events,
+    account: &store::SavedAccount,
+) -> Result<Logon, Error> {
     let device = Device::default();
     conn.set_session(account.steam_id, 0);
     conn.send(
@@ -344,29 +450,55 @@ async fn logon(conn: &Connection, events: &mut net::connection::Events, account:
     let reply = wait_for(events, emsg::CLIENT_LOGON_RESPONSE).await?;
     let resp: CMsgClientLogonResponse = reply.body()?;
     if resp.eresult() != eresult::OK {
-        if matches!(resp.eresult(), eresult::ACCESS_DENIED | eresult::INVALID_PASSWORD | eresult::EXPIRED) {
+        if matches!(
+            resp.eresult(),
+            eresult::ACCESS_DENIED | eresult::INVALID_PASSWORD | eresult::EXPIRED
+        ) {
             store::remove(&account.account_name);
         }
         return Err(net::Error::EResult(resp.eresult(), String::new()).into());
     }
-    let steam_id = reply.header.steamid.filter(|&s| s != 0).unwrap_or(account.steam_id);
+    let steam_id = reply
+        .header
+        .steamid
+        .filter(|&s| s != 0)
+        .unwrap_or(account.steam_id);
     conn.set_session(steam_id, reply.header.client_sessionid());
     let public_ip = match resp.public_ip.as_ref().and_then(|ip| ip.ip.as_ref()) {
         Some(c_msg_ip_address::Ip::V4(v)) => *v,
         _ => 0,
     };
-    Ok(Logon { steam_id, heartbeat: resp.heartbeat_seconds(), cell_id: resp.cell_id(), public_ip })
+    Ok(Logon {
+        steam_id,
+        heartbeat: resp.heartbeat_seconds(),
+        cell_id: resp.cell_id(),
+        public_ip,
+    })
 }
 
 /// A new connection and sign-in for a session that lost its connection.
-async fn reconnect(account: store::SavedAccount) -> Result<(Connection, net::connection::Events, Logon), Error> {
+async fn reconnect(
+    account: store::SavedAccount,
+) -> Result<(Connection, net::connection::Events, Logon), Error> {
     let (conn, mut events) = connect_any().await?;
-    conn.send(emsg::CLIENT_HELLO, &CMsgClientHello { protocol_version: Some(PROTOCOL_VERSION) })?;
+    conn.send(
+        emsg::CLIENT_HELLO,
+        &CMsgClientHello {
+            protocol_version: Some(PROTOCOL_VERSION),
+        },
+    )?;
     let info = logon(&conn, &mut events, &account).await?;
     Ok((conn, events, info))
 }
 
-async fn session(login: Login, cmds: &mut Cmds, sink: &Sink, next: &mut Option<Command>, storage: &SharedStorageJobs, persona_state: PersonaState) -> Result<String, Error> {
+async fn session(
+    login: Login,
+    cmds: &mut Cmds,
+    sink: &Sink,
+    next: &mut Option<Command>,
+    storage: &SharedStorageJobs,
+    persona_state: PersonaState,
+) -> Result<String, Error> {
     if let Login::Offline(account) = &login {
         if offline::load_account(account.steam_id).is_none() {
             return Err(Error::Other("This account hasn't signed in online on this PC yet, so it can't start in offline mode.".into()));
@@ -374,7 +506,12 @@ async fn session(login: Login, cmds: &mut Cmds, sink: &Sink, next: &mut Option<C
         return online(None, cmds, sink, account, storage, persona_state).await;
     }
     let (conn, mut events) = connect_any().await?;
-    conn.send(emsg::CLIENT_HELLO, &CMsgClientHello { protocol_version: Some(PROTOCOL_VERSION) })?;
+    conn.send(
+        emsg::CLIENT_HELLO,
+        &CMsgClientHello {
+            protocol_version: Some(PROTOCOL_VERSION),
+        },
+    )?;
     let device = Device::default();
 
     let account = match login {
@@ -401,7 +538,11 @@ async fn session(login: Login, cmds: &mut Cmds, sink: &Sink, next: &mut Option<C
                 return Err(Error::Other("Login cancelled".into()));
             };
             store::SavedAccount {
-                account_name: if tokens.account_name.is_empty() { account } else { tokens.account_name },
+                account_name: if tokens.account_name.is_empty() {
+                    account
+                } else {
+                    tokens.account_name
+                },
                 steam_id: tokens.steam_id,
                 persona_name: String::new(),
                 avatar_hash: None,
@@ -413,8 +554,19 @@ async fn session(login: Login, cmds: &mut Cmds, sink: &Sink, next: &mut Option<C
 
     let info = logon(&conn, &mut events, &account).await?;
     store::upsert(account.clone());
-    sink(Event::LoggedIn { steam_id: info.steam_id, account: account.account_name.clone() });
-    online(Some((conn, events, info)), cmds, sink, &account, storage, persona_state).await
+    sink(Event::LoggedIn {
+        steam_id: info.steam_id,
+        account: account.account_name.clone(),
+    });
+    online(
+        Some((conn, events, info)),
+        cmds,
+        sink,
+        &account,
+        storage,
+        persona_state,
+    )
+    .await
 }
 
 async fn guard_flow(
@@ -428,7 +580,9 @@ async fn guard_flow(
     if let Some(url) = &shown_url {
         sink(Event::QrChallenge { url: url.clone() });
     } else if pending.preferred() != Guard::None {
-        sink(Event::GuardRequired { guards: pending.guards.clone() });
+        sink(Event::GuardRequired {
+            guards: pending.guards.clone(),
+        });
     }
     let mut tick = tokio::time::interval(pending.interval);
     loop {
@@ -546,7 +700,8 @@ struct Online {
     ipc: crate::ipc::Server,
     /// Each running game's token on that pipe.
     launch_tokens: HashMap<AppId, String>,
-    launch_layouts: HashMap<AppId, std::sync::Arc<tokio::sync::Mutex<crate::input_config::LaunchLayout>>>,
+    launch_layouts:
+        HashMap<AppId, std::sync::Arc<tokio::sync::Mutex<crate::input_config::LaunchLayout>>>,
     /// Games we read non-Xbox controllers for (see pads.rs).
     pad_users: HashSet<AppId>,
     /// Games backed by OS virtual Xbox 360 pads (`app_id -> include_xbox`).
@@ -603,7 +758,10 @@ fn backoff(attempt: u32) -> u32 {
 }
 
 fn unix_now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// A packet stream that never delivers anything (while not connected).
@@ -649,7 +807,16 @@ async fn online(
         None => {
             let (tx, rx) = quiet_events();
             quiet_tx = Some(tx);
-            (Connection::closed(), rx, Logon { steam_id: account.steam_id, heartbeat: 9, cell_id: 0, public_ip: 0 })
+            (
+                Connection::closed(),
+                rx,
+                Logon {
+                    steam_id: account.steam_id,
+                    heartbeat: 9,
+                    cell_id: 0,
+                    public_ip: 0,
+                },
+            )
         }
     };
     // Publish family snapshots and accepted preferences in order.
@@ -693,7 +860,11 @@ async fn online(
         country: String::new(),
         wallet_currency: None,
         auth: crate::ipc::Auth::new(info.public_ip),
-        link: if offline_start { Link::Offline } else { Link::Online },
+        link: if offline_start {
+            Link::Offline
+        } else {
+            Link::Online
+        },
         want_online: !offline_start,
         generation: 0,
         last_rx: std::time::Instant::now(),
@@ -713,15 +884,19 @@ async fn online(
     let (apps_tx, mut apps_rx) = mpsc::unbounded_channel::<Vec<OwnedApp>>();
     let (exit_tx, mut exit_rx) = mpsc::unbounded_channel::<(AppId, Option<std::path::PathBuf>)>();
     // Launches that waited for a Steam Cloud download.
-    let (launch_tx, mut launch_rx) = mpsc::unbounded_channel::<(AppId, std::path::PathBuf, crate::LaunchArgs)>();
+    let (launch_tx, mut launch_rx) =
+        mpsc::unbounded_channel::<(AppId, std::path::PathBuf, crate::LaunchArgs)>();
     // Launches that waited for Workshop downloads (Steam Cloud comes next).
-    let (ws_tx, mut ws_rx) = mpsc::unbounded_channel::<(AppId, std::path::PathBuf, crate::LaunchArgs)>();
+    let (ws_tx, mut ws_rx) =
+        mpsc::unbounded_channel::<(AppId, std::path::PathBuf, crate::LaunchArgs)>();
     // Launches that waited for their shaders to compile.
-    let (sh_tx, mut sh_rx) = mpsc::unbounded_channel::<(AppId, std::path::PathBuf, crate::LaunchArgs)>();
+    let (sh_tx, mut sh_rx) =
+        mpsc::unbounded_channel::<(AppId, std::path::PathBuf, crate::LaunchArgs)>();
     // Verifications that ended.
     let (vf_tx, mut vf_rx) = mpsc::unbounded_channel::<(AppId, local::manage::VerifyReport)>();
     // Reconnect attempts, and checks of a connection that went quiet.
-    let (rc_tx, mut rc_rx) = mpsc::unbounded_channel::<Result<(Connection, net::connection::Events, Logon), Error>>();
+    let (rc_tx, mut rc_rx) =
+        mpsc::unbounded_channel::<Result<(Connection, net::connection::Events, Logon), Error>>();
     let (probe_tx, mut probe_rx) = mpsc::unbounded_channel::<(u64, bool)>();
     let (flush_tx, mut flush_rx) = mpsc::unbounded_channel::<()>();
     let mut retry_at: Option<tokio::time::Instant> = None;
@@ -740,7 +915,10 @@ async fn online(
         // Show the library saved at the last sign-in right away, like Steam;
         // the fresh one from Steam replaces it in a few seconds.
         if let Some(cache) = offline::load_account(me).filter(|c| !c.apps.is_empty()) {
-            tracing::info!("showing the saved library ({} apps) while Steam sends the current one", cache.apps.len());
+            tracing::info!(
+                "showing the saved library ({} apps) while Steam sends the current one",
+                cache.apps.len()
+            );
             st.apps = cache.apps.iter().map(|a| (a.app_id, a.clone())).collect();
             sink(Event::Apps(cache.apps));
         }
@@ -765,95 +943,135 @@ async fn online(
     // get Steam's own.
     macro_rules! launch_now {
         ($app_id:expr, $install_dir:expr, $args:expr) => {{
-            let (app_id, install_dir, args): (AppId, std::path::PathBuf, crate::LaunchArgs) = ($app_id, $install_dir, $args);
+            let (app_id, install_dir, args): (AppId, std::path::PathBuf, crate::LaunchArgs) =
+                ($app_id, $install_dir, $args);
             let app = st.apps.get(&app_id);
             let mode = app.map(|app| st.game_launch_mode(app, &install_dir, args.controller));
             if let Err(e) = launch::safe_connect_args(&args.connect) {
                 sink(Event::Error(e));
             } else if !st.running.contains_key(&app_id)
-                && app.zip(mode.as_ref()).is_some_and(|(app, mode)| launch::needs_anti_cheat_warning(app, &install_dir, mode))
+                && app.zip(mode.as_ref()).is_some_and(|(app, mode)| {
+                    launch::needs_anti_cheat_warning(app, &install_dir, mode)
+                })
             {
-                sink(Event::AntiCheatWarning { app_id, install_dir, args, skip_cloud: true });
-            } else {
-            // Steam's download and shader settings as chosen in Aurora,
-            // before anything of Steam's starts for this game.
-            if !st.shader_jobs.contains_key(&app_id) && !st.running.contains_key(&app_id) {
-                launch::apply_steam_prefs();
-            }
-            // First launch: the game's install script (registry keys,
-            // anti-cheat setup…), like Steam's "Running install script".
-            // The official client runs its own.
-            let busy = st.running.contains_key(&app_id) || st.shader_jobs.contains_key(&app_id);
-            let starts_here = !matches!(mode, Some(crate::LaunchMode::OfficialSteam { .. }));
-            let script = app.filter(|_| !busy && starts_here).and_then(|a| crate::installscript::pending(a, &install_dir));
-            // First launch in a new Proton prefix, no install script to
-            // create it: set it up so our steamclient answers from the start.
-            #[cfg(not(windows))]
-            let setup = app
-                .filter(|_| mode == Some(crate::LaunchMode::Aurora) && script.is_none() && !busy && !st.prefix_setups.contains(&app_id))
-                .and_then(|a| launch::prefix_setup(a, &install_dir));
-            #[cfg(windows)]
-            let setup: Option<std::process::Command> = None;
-            if let Some(mut cmd) = setup {
-                st.prefix_setups.insert(app_id);
-                sink(Event::InstallScript { app_id, step: Some("Proton setup".into()) });
-                let (sink, tx) = (sink.clone(), launch_tx.clone());
-                tokio::task::spawn_blocking(move || {
-                    let started = std::time::Instant::now();
-                    match launch::run_quietly(&mut cmd, Duration::from_secs(180)) {
-                        Ok(()) => tracing::info!("Proton prefix for {app_id} set up in {:.1}s", started.elapsed().as_secs_f32()),
-                        Err(e) => tracing::warn!("Proton prefix setup for {app_id}: {e}"),
-                    }
-                    sink(Event::InstallScript { app_id, step: None });
-                    let _ = tx.send((app_id, install_dir, args));
-                });
-            } else if let Some(p) = script {
-                sink(Event::InstallScript { app_id, step: Some(String::new()) });
-                let (sink, tx) = (sink.clone(), launch_tx.clone());
-                tokio::task::spawn_blocking(move || {
-                    crate::installscript::run(p, |s| sink(Event::InstallScript { app_id, step: Some(s.to_string()) }));
-                    sink(Event::InstallScript { app_id, step: None });
-                    // Back through launch_now: shaders, then the game.
-                    let _ = tx.send((app_id, install_dir, args));
+                sink(Event::AntiCheatWarning {
+                    app_id,
+                    install_dir,
+                    args,
+                    skip_cloud: true,
                 });
             } else {
-            #[cfg(not(windows))]
-            {
-                let pending = app.filter(|_| !busy && starts_here)
-                    .and_then(|_| crate::shaders::pending(&install_dir, app_id));
-                match pending {
-                    // Already compiling: Play again doesn't start it twice.
-                    _ if st.shader_jobs.contains_key(&app_id) => {}
-                    Some(p) => {
-                        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-                        st.shader_jobs.insert(app_id, cancel.clone());
-                        sink(Event::ShaderCompile { app_id, done: 0, total: 0 });
-                        let (sink, tx) = (sink.clone(), sh_tx.clone());
-                        tokio::task::spawn_blocking(move || {
-                            let mut last = None;
-                            let result = crate::shaders::compile(&p, &cancel, |done, total| {
-                                if last != Some((done, total)) {
-                                    last = Some((done, total));
-                                    sink(Event::ShaderCompile { app_id, done, total });
-                                }
-                            });
-                            if let Err(e) = result {
-                                tracing::warn!("shaders for {app_id}: {e}");
-                            }
-                            sink(Event::ShaderCompileDone { app_id });
-                            let _ = tx.send((app_id, install_dir, args));
+                // Steam's download and shader settings as chosen in Aurora,
+                // before anything of Steam's starts for this game.
+                if !st.shader_jobs.contains_key(&app_id) && !st.running.contains_key(&app_id) {
+                    launch::apply_steam_prefs();
+                }
+                // First launch: the game's install script (registry keys,
+                // anti-cheat setup…), like Steam's "Running install script".
+                // The official client runs its own.
+                let busy = st.running.contains_key(&app_id) || st.shader_jobs.contains_key(&app_id);
+                let starts_here = !matches!(mode, Some(crate::LaunchMode::OfficialSteam { .. }));
+                let script = app
+                    .filter(|_| !busy && starts_here)
+                    .and_then(|a| crate::installscript::pending(a, &install_dir));
+                // First launch in a new Proton prefix, no install script to
+                // create it: set it up so our steamclient answers from the start.
+                #[cfg(not(windows))]
+                let setup = app
+                    .filter(|_| {
+                        mode == Some(crate::LaunchMode::Aurora)
+                            && script.is_none()
+                            && !busy
+                            && !st.prefix_setups.contains(&app_id)
+                    })
+                    .and_then(|a| launch::prefix_setup(a, &install_dir));
+                #[cfg(windows)]
+                let setup: Option<std::process::Command> = None;
+                if let Some(mut cmd) = setup {
+                    st.prefix_setups.insert(app_id);
+                    sink(Event::InstallScript {
+                        app_id,
+                        step: Some("Proton setup".into()),
+                    });
+                    let (sink, tx) = (sink.clone(), launch_tx.clone());
+                    tokio::task::spawn_blocking(move || {
+                        let started = std::time::Instant::now();
+                        match launch::run_quietly(&mut cmd, Duration::from_secs(180)) {
+                            Ok(()) => tracing::info!(
+                                "Proton prefix for {app_id} set up in {:.1}s",
+                                started.elapsed().as_secs_f32()
+                            ),
+                            Err(e) => tracing::warn!("Proton prefix setup for {app_id}: {e}"),
+                        }
+                        sink(Event::InstallScript { app_id, step: None });
+                        let _ = tx.send((app_id, install_dir, args));
+                    });
+                } else if let Some(p) = script {
+                    sink(Event::InstallScript {
+                        app_id,
+                        step: Some(String::new()),
+                    });
+                    let (sink, tx) = (sink.clone(), launch_tx.clone());
+                    tokio::task::spawn_blocking(move || {
+                        crate::installscript::run(p, |s| {
+                            sink(Event::InstallScript {
+                                app_id,
+                                step: Some(s.to_string()),
+                            })
                         });
+                        sink(Event::InstallScript { app_id, step: None });
+                        // Back through launch_now: shaders, then the game.
+                        let _ = tx.send((app_id, install_dir, args));
+                    });
+                } else {
+                    #[cfg(not(windows))]
+                    {
+                        let pending = app
+                            .filter(|_| !busy && starts_here)
+                            .and_then(|_| crate::shaders::pending(&install_dir, app_id));
+                        match pending {
+                            // Already compiling: Play again doesn't start it twice.
+                            _ if st.shader_jobs.contains_key(&app_id) => {}
+                            Some(p) => {
+                                let cancel =
+                                    std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                                st.shader_jobs.insert(app_id, cancel.clone());
+                                sink(Event::ShaderCompile {
+                                    app_id,
+                                    done: 0,
+                                    total: 0,
+                                });
+                                let (sink, tx) = (sink.clone(), sh_tx.clone());
+                                tokio::task::spawn_blocking(move || {
+                                    let mut last = None;
+                                    let result =
+                                        crate::shaders::compile(&p, &cancel, |done, total| {
+                                            if last != Some((done, total)) {
+                                                last = Some((done, total));
+                                                sink(Event::ShaderCompile {
+                                                    app_id,
+                                                    done,
+                                                    total,
+                                                });
+                                            }
+                                        });
+                                    if let Err(e) = result {
+                                        tracing::warn!("shaders for {app_id}: {e}");
+                                    }
+                                    sink(Event::ShaderCompileDone { app_id });
+                                    let _ = tx.send((app_id, install_dir, args));
+                                });
+                            }
+                            None => {
+                                let _ = st.launch(app_id, &install_dir, &args, sink, &exit_tx);
+                            }
+                        }
                     }
-                    None => {
+                    #[cfg(windows)]
+                    {
                         let _ = st.launch(app_id, &install_dir, &args, sink, &exit_tx);
                     }
                 }
-            }
-            #[cfg(windows)]
-            {
-                let _ = st.launch(app_id, &install_dir, &args, sink, &exit_tx);
-            }
-            }
             }
         }};
     }
@@ -862,12 +1080,16 @@ async fn online(
     // saves (games the official client runs get its own cloud sync).
     macro_rules! launch_cloud {
         ($app_id:expr, $install_dir:expr, $args:expr) => {{
-            let (app_id, install_dir, args): (AppId, std::path::PathBuf, crate::LaunchArgs) = ($app_id, $install_dir, $args);
+            let (app_id, install_dir, args): (AppId, std::path::PathBuf, crate::LaunchArgs) =
+                ($app_id, $install_dir, $args);
             if let Err(e) = launch::safe_connect_args(&args.connect) {
                 sink(Event::Error(e));
             } else {
                 // Like Steam: bring down newer cloud saves first.
-                let sync = st.apps.get(&app_id).is_some_and(|app| st.game_launch_mode(app, &install_dir, args.controller).uses_aurora_sync());
+                let sync = st.apps.get(&app_id).is_some_and(|app| {
+                    st.game_launch_mode(app, &install_dir, args.controller)
+                        .uses_aurora_sync()
+                });
                 match st.cloud_target(app_id, &install_dir).filter(|_| sync) {
                     // Offline: play with the saves on this PC; they go up once online.
                     Some(_) if st.link != Link::Online && !st.running.contains_key(&app_id) => {
@@ -876,16 +1098,28 @@ async fn online(
                     }
                     Some(target) if !st.running.contains_key(&app_id) => {
                         let Ok(guard) = cloud_lock(st.me, app_id).try_lock_owned() else {
-                            sink(Event::Error("Steam Cloud is already syncing this game.".into()));
+                            sink(Event::Error(
+                                "Steam Cloud is already syncing this game.".into(),
+                            ));
                             continue;
                         };
                         sink(Event::CloudSyncing { app_id });
                         let (conn, sink, tx) = (st.conn.clone(), sink.clone(), launch_tx.clone());
                         tokio::spawn(async move {
                             let _guard = guard;
-                            let report = crate::cloud::sync(&conn, &target, crate::cloud::Mode::Download, &[], &[]).await;
+                            let report = crate::cloud::sync(
+                                &conn,
+                                &target,
+                                crate::cloud::Mode::Download,
+                                &[],
+                                &[],
+                            )
+                            .await;
                             let blocked = !report.conflicts.is_empty();
-                            sink(Event::CloudReport { report, held_launch: blocked.then(|| args.clone()) });
+                            sink(Event::CloudReport {
+                                report,
+                                held_launch: blocked.then(|| args.clone()),
+                            });
                             if !blocked {
                                 let _ = tx.send((app_id, install_dir, args));
                             }
@@ -2113,8 +2347,11 @@ impl Online {
                     .iter()
                     .map(|l| (l.package_id(), l.access_token()))
                     .collect();
-                sink(Event::Licenses { count: licenses.len() });
-                let (conn, tx, sink, me) = (self.conn.clone(), apps_tx.clone(), sink.clone(), self.me);
+                sink(Event::Licenses {
+                    count: licenses.len(),
+                });
+                let (conn, tx, sink, me) =
+                    (self.conn.clone(), apps_tx.clone(), sink.clone(), self.me);
                 tokio::spawn(async move {
                     match pics::resolve(&conn, &licenses, me).await {
                         Ok(apps) => {
@@ -2146,7 +2383,9 @@ impl Online {
                         self.friends.insert(id, rel);
                     }
                 }
-                sink(Event::Friends(self.friends.iter().map(|(k, v)| (*k, *v)).collect()));
+                sink(Event::Friends(
+                    self.friends.iter().map(|(k, v)| (*k, *v)).collect(),
+                ));
                 self.cache_dirty = true;
                 if !new_ids.is_empty() {
                     self.conn.send(
@@ -2172,7 +2411,10 @@ impl Online {
                     } else {
                         self.nicknames.insert(id, n.nickname().to_string());
                     }
-                    let entry = self.personas.entry(id).or_insert_with(|| Persona { steam_id: id, ..Default::default() });
+                    let entry = self.personas.entry(id).or_insert_with(|| Persona {
+                        steam_id: id,
+                        ..Default::default()
+                    });
                     entry.nickname = self.nicknames.get(&id).cloned();
                     changed.push(entry.clone());
                 }
@@ -2184,10 +2426,10 @@ impl Online {
                 let mut unknown_games = Vec::new();
                 for f in msg.friends {
                     let id = f.friendid();
-                    let entry = self
-                        .personas
-                        .entry(id)
-                        .or_insert_with(|| Persona { steam_id: id, ..Default::default() });
+                    let entry = self.personas.entry(id).or_insert_with(|| Persona {
+                        steam_id: id,
+                        ..Default::default()
+                    });
                     if let Some(n) = f.player_name {
                         entry.name = n;
                     }
@@ -2205,12 +2447,26 @@ impl Online {
                         }
                     }
                     if f.persona_state.is_some() || f.game_played_app_id.is_some() {
-                        let status = f.rich_presence.iter().find(|kv| kv.key() == "status").map(|kv| kv.value().trim().to_string());
+                        let status = f
+                            .rich_presence
+                            .iter()
+                            .find(|kv| kv.key() == "status")
+                            .map(|kv| kv.value().trim().to_string());
                         entry.rich_status = status.filter(|s| !s.is_empty() && !s.starts_with('#'));
                         // How to join them: server, lobby, or the game's own "connect" line.
-                        entry.connect = f.rich_presence.iter().find(|kv| kv.key() == "connect").map(|kv| kv.value().trim().to_string()).filter(|c| !c.is_empty());
-                        entry.server = match (f.game_server_ip.unwrap_or(0), f.game_server_port.unwrap_or(0)) {
-                            (ip, port) if ip != 0 && port != 0 => Some(format!("{}:{port}", std::net::Ipv4Addr::from(ip))),
+                        entry.connect = f
+                            .rich_presence
+                            .iter()
+                            .find(|kv| kv.key() == "connect")
+                            .map(|kv| kv.value().trim().to_string())
+                            .filter(|c| !c.is_empty());
+                        entry.server = match (
+                            f.game_server_ip.unwrap_or(0),
+                            f.game_server_port.unwrap_or(0),
+                        ) {
+                            (ip, port) if ip != 0 && port != 0 => {
+                                Some(format!("{}:{port}", std::net::Ipv4Addr::from(ip)))
+                            }
                             _ => None,
                         };
                         entry.lobby = f.game_lobby_id.filter(|l| *l != 0);
@@ -2285,7 +2541,10 @@ impl Online {
                 store::update(&self.account, |a| a.persona_name = name.clone());
                 self.country = info.ip_country().to_string();
                 self.cache_dirty = true;
-                sink(Event::AccountInfo { persona_name: name, country: info.ip_country().into() });
+                sink(Event::AccountInfo {
+                    persona_name: name,
+                    country: info.ip_country().into(),
+                });
                 // Ask for our own persona so the avatar shows up.
                 self.conn.send(
                     emsg::CLIENT_REQUEST_FRIEND_DATA,
@@ -2298,8 +2557,10 @@ impl Online {
             emsg::SERVICE_METHOD => {
                 let name = p.header.target_job_name().to_string();
                 if name.starts_with("SteamNotificationClient.NotificationsReceived") {
-                    let n: proto::webui::CSteamNotificationNotificationsReceivedNotification = p.body()?;
-                    let items: Vec<model::Notification> = n.notifications.iter().map(crate::notify::convert).collect();
+                    let n: proto::webui::CSteamNotificationNotificationsReceivedNotification =
+                        p.body()?;
+                    let items: Vec<model::Notification> =
+                        n.notifications.iter().map(crate::notify::convert).collect();
                     if !items.is_empty() {
                         sink(Event::NotificationsArrived(items));
                     }
@@ -2310,14 +2571,22 @@ impl Online {
                         1 => {
                             // The markup keeps invites (game, lobby, group); the plain text loses them.
                             let parsed = model::chat::parse_message(n.message());
-                            let text = if parsed.text.is_empty() && parsed.invite.is_none() && parsed.group_invite.is_none() && parsed.media.is_empty() {
+                            let text = if parsed.text.is_empty()
+                                && parsed.invite.is_none()
+                                && parsed.group_invite.is_none()
+                                && parsed.media.is_empty()
+                            {
                                 n.message_no_bbcode().to_string()
                             } else {
                                 parsed.text
                             };
                             sink(Event::Message(model::ChatMessage {
                                 friend: n.steamid_friend(),
-                                from: if n.local_echo() { self.me } else { n.steamid_friend() },
+                                from: if n.local_echo() {
+                                    self.me
+                                } else {
+                                    n.steamid_friend()
+                                },
                                 text,
                                 time: n.rtime32_server_timestamp() as u64,
                                 invite: parsed.invite,
@@ -2325,11 +2594,20 @@ impl Online {
                                 media: parsed.media,
                             }))
                         }
-                        2 => sink(Event::Typing { from: n.steamid_friend() }),
+                        2 => sink(Event::Typing {
+                            from: n.steamid_friend(),
+                        }),
                         _ => {}
                     }
                 } else if name.starts_with("ChatRoomClient.") {
-                    crate::chat_groups::handle_notification(&self.conn, self.me, &self.active_groups, &name, &p, sink)?;
+                    crate::chat_groups::handle_notification(
+                        &self.conn,
+                        self.me,
+                        &self.active_groups,
+                        &name,
+                        &p,
+                        sink,
+                    )?;
                 } else if name.starts_with("AccountPrivateAppsClient.NotifyPrivateAppListChanged") {
                     let n: proto::webui::CAccountPrivateApsClientNotifyPrivateAppListChangedNotification = p.body()?;
                     sink(Event::PrivateApps(private_app_ids(n.private_apps)));
@@ -2339,7 +2617,10 @@ impl Online {
             }
             emsg::CLIENT_EMAIL_ADDR_INFO => {
                 let e: CMsgClientEmailAddrInfo = p.body()?;
-                sink(Event::Email { address: e.email_address().to_string(), validated: e.email_is_validated() });
+                sink(Event::Email {
+                    address: e.email_address().to_string(),
+                    validated: e.email_is_validated(),
+                });
             }
             emsg::CLIENT_WALLET_INFO_UPDATE => {
                 let w: CMsgClientWalletInfoUpdate = p.body()?;
@@ -2347,18 +2628,28 @@ impl Online {
                     let balance = w.balance64.unwrap_or(w.balance() as i64);
                     let pending = w.balance64_delayed.unwrap_or(w.balance_delayed() as i64);
                     self.wallet_currency = Some(w.currency());
-                    sink(Event::Wallet { balance, currency: w.currency(), pending });
+                    sink(Event::Wallet {
+                        balance,
+                        currency: w.currency(),
+                        pending,
+                    });
                 }
             }
             emsg::CLIENT_LOGGED_OFF => {
                 let off: CMsgClientLoggedOff = p.body()?;
                 // Maintenance or a busy server: reconnect instead of signing out.
-                if matches!(off.eresult(), 3 | 16 | eresult::SERVICE_UNAVAILABLE | eresult::TRY_ANOTHER_CM) {
+                if matches!(
+                    off.eresult(),
+                    3 | 16 | eresult::SERVICE_UNAVAILABLE | eresult::TRY_ANOTHER_CM
+                ) {
                     return Ok(Some(Ended::Dropped));
                 }
                 return Ok(Some(Ended::Logout(eresult::describe(off.eresult(), ""))));
             }
-            other => sink(Event::Unhandled { emsg: other, name: emsg::name(other) }),
+            other => sink(Event::Unhandled {
+                emsg: other,
+                name: emsg::name(other),
+            }),
         }
         Ok(None)
     }
@@ -2368,7 +2659,12 @@ impl Online {
         tokio::spawn(Self::send_direct_message(conn, sink, me, to, text));
     }
 
-    fn send_chat_attachment(&self, recipient: crate::ChatRecipient, attachment: crate::ChatAttachment, sink: &Sink) {
+    fn send_chat_attachment(
+        &self,
+        recipient: crate::ChatRecipient,
+        attachment: crate::ChatAttachment,
+        sink: &Sink,
+    ) {
         use crate::{ChatAttachment, ChatRecipient};
         if self.link != Link::Online {
             sink(Event::ChatAttachmentFailed("Steam is offline.".into()));
@@ -2380,10 +2676,18 @@ impl Online {
             tokio::spawn(async move {
                 match crate::chat_attachments::trade_offer_url(&conn, me).await {
                     Ok(text) => match recipient {
-                        ChatRecipient::Friend(to) => Self::send_direct_message(conn, sink, me, to, text).await,
-                        ChatRecipient::Group { group_id, chat_id } => crate::chat_groups::send_message(conn, me, group_id, chat_id, text, sink),
+                        ChatRecipient::Friend(to) => {
+                            Self::send_direct_message(conn, sink, me, to, text).await
+                        }
+                        ChatRecipient::Group { group_id, chat_id } => {
+                            crate::chat_groups::send_message(
+                                conn, me, group_id, chat_id, text, sink,
+                            )
+                        }
                     },
-                    Err(e) => sink(Event::ChatAttachmentFailed(format!("Couldn't get the trade offer URL: {e}"))),
+                    Err(e) => sink(Event::ChatAttachmentFailed(format!(
+                        "Couldn't get the trade offer URL: {e}"
+                    ))),
                 }
             });
             return;
@@ -2392,18 +2696,27 @@ impl Online {
         self.with_web(sink, move |web, sink| async move {
             let result = async {
                 let web = web?;
-                let image = tokio::task::spawn_blocking(move || crate::chat_attachments::read_image(attachment, root.as_deref(), me))
-                    .await
-                    .map_err(|e| e.to_string())??;
+                let image = tokio::task::spawn_blocking(move || {
+                    crate::chat_attachments::read_image(attachment, root.as_deref(), me)
+                })
+                .await
+                .map_err(|e| e.to_string())??;
                 crate::chat_attachments::upload(&web, recipient, image).await
-            }.await;
+            }
+            .await;
             if let Err(e) = result {
                 sink(Event::ChatAttachmentFailed(e));
             }
         });
     }
 
-    async fn send_direct_message(conn: Connection, sink: Sink, me: SteamId, to: SteamId, text: String) {
+    async fn send_direct_message(
+        conn: Connection,
+        sink: Sink,
+        me: SteamId,
+        to: SteamId,
+        text: String,
+    ) {
         let r: Result<CFriendMessagesSendMessageResponse, _> = conn
             .call(
                 "FriendMessages.SendMessage#1",
@@ -2418,7 +2731,11 @@ impl Online {
             .await;
         match r {
             Ok(r) => {
-                let parsed = model::chat::parse_message(if r.modified_message().is_empty() { &text } else { r.modified_message() });
+                let parsed = model::chat::parse_message(if r.modified_message().is_empty() {
+                    &text
+                } else {
+                    r.modified_message()
+                });
                 sink(Event::Message(model::ChatMessage {
                     friend: to,
                     from: me,
@@ -2446,32 +2763,58 @@ impl Online {
         // The queue is reported after the next game leaves it, so the one
         // that's downloading isn't also listed as "queued".
         if self.active.is_some() || self.link != Link::Online || !self.apps_fresh {
-            sink(Event::DownloadQueue(self.queue.iter().map(|q| q.app_id).collect()));
+            sink(Event::DownloadQueue(
+                self.queue.iter().map(|q| q.app_id).collect(),
+            ));
             return;
         }
         let next = self.queue.pop_front();
-        sink(Event::DownloadQueue(self.queue.iter().map(|q| q.app_id).collect()));
+        sink(Event::DownloadQueue(
+            self.queue.iter().map(|q| q.app_id).collect(),
+        ));
         let Some(req) = next else { return };
         let app_id = req.app_id;
         let Some(app) = self.apps.get(&app_id).cloned() else {
-            let _ = done.send((app_id, Err("Your library is still loading. Try again in a moment.".into())));
+            let _ = done.send((
+                app_id,
+                Err("Your library is still loading. Try again in a moment.".into()),
+            ));
             return;
         };
         self.active_req = Some(req.clone());
-        let dest = req.library.join("steamapps").join("common").join(if app.install_dir.is_empty() { &app.name } else { &app.install_dir });
+        let dest =
+            req.library
+                .join("steamapps")
+                .join("common")
+                .join(if app.install_dir.is_empty() {
+                    &app.name
+                } else {
+                    &app.install_dir
+                });
         let progress = std::sync::Arc::new(depot::Progress::default());
-        progress.limit_kbps.store(self.limit_kbps, std::sync::atomic::Ordering::Relaxed);
-        progress.concurrency.store(self.concurrency, std::sync::atomic::Ordering::Relaxed);
+        progress
+            .limit_kbps
+            .store(self.limit_kbps, std::sync::atomic::Ordering::Relaxed);
+        progress
+            .concurrency
+            .store(self.concurrency, std::sync::atomic::Ordering::Relaxed);
         self.active = Some((app_id, progress.clone()));
         let owned: std::collections::HashSet<AppId> = self.apps.keys().copied().collect();
-        let (conn, cell, me, done, sink2) = (self.conn.clone(), self.download_cell.unwrap_or(self.cell_id), self.me, done.clone(), sink.clone());
+        let (conn, cell, me, done, sink2) = (
+            self.conn.clone(),
+            self.download_cell.unwrap_or(self.cell_id),
+            self.me,
+            done.clone(),
+            sink.clone(),
+        );
         let host = self.download_host.clone();
 
         // Progress ticker: speed over a sliding window, ~2 updates per second.
         let (p2, sink3) = (progress.clone(), sink.clone());
         tokio::spawn(async move {
             // (time, bytes from the network, bytes on disk)
-            let mut samples: std::collections::VecDeque<(std::time::Instant, u64, u64)> = Default::default();
+            let mut samples: std::collections::VecDeque<(std::time::Instant, u64, u64)> =
+                Default::default();
             loop {
                 tokio::time::sleep(Duration::from_millis(500)).await;
                 let now = std::time::Instant::now();
@@ -2485,7 +2828,10 @@ impl Online {
                 let (speed, disk_speed) = match (samples.front(), samples.back()) {
                     (Some(a), Some(b)) if b.0 > a.0 => {
                         let secs = (b.0 - a.0).as_secs_f64();
-                        (((b.1 - a.1) as f64 / secs) as u64, (b.2.saturating_sub(a.2) as f64 / secs) as u64)
+                        (
+                            ((b.1 - a.1) as f64 / secs) as u64,
+                            (b.2.saturating_sub(a.2) as f64 / secs) as u64,
+                        )
                     }
                     _ => (0, 0),
                 };
@@ -2498,15 +2844,20 @@ impl Online {
                 status.install_dir = Some(dest.clone());
                 status.disk_speed = disk_speed;
                 sink3(Event::Download(status));
-                if p2.phase() == depot::Phase::Done || p2.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                if p2.phase() == depot::Phase::Done
+                    || p2.cancel.load(std::sync::atomic::Ordering::Relaxed)
+                {
                     break;
                 }
             }
         });
         tokio::spawn(async move {
             let ended = progress.clone();
-            let result = crate::download::run(conn, app, owned, req, cell, host, me, progress).await;
-            ended.ended.store(true, std::sync::atomic::Ordering::Relaxed);
+            let result =
+                crate::download::run(conn, app, owned, req, cell, host, me, progress).await;
+            ended
+                .ended
+                .store(true, std::sync::atomic::Ordering::Relaxed);
             let msg = result.map(|r| {
                 format!(
                     "{} MB downloaded, {} MB reused, {} files unchanged",
@@ -2529,7 +2880,8 @@ impl Online {
     }
 
     fn save_downloads(&self) {
-        let list: Vec<&crate::download::InstallRequest> = self.active_req.iter().chain(self.queue.iter()).collect();
+        let list: Vec<&crate::download::InstallRequest> =
+            self.active_req.iter().chain(self.queue.iter()).collect();
         let path = self.downloads_path();
         if list.is_empty() {
             let _ = std::fs::remove_file(&path);
@@ -2540,7 +2892,11 @@ impl Online {
         }
     }
 
-    fn restore_downloads(&mut self, sink: &Sink, done: &mpsc::UnboundedSender<(AppId, Result<String, String>)>) {
+    fn restore_downloads(
+        &mut self,
+        sink: &Sink,
+        done: &mpsc::UnboundedSender<(AppId, Result<String, String>)>,
+    ) {
         // With automatic downloads off, don't resume by ourselves on startup;
         // the saved list stays on disk and comes back when they're turned on
         // again (or the player starts the game).
@@ -2548,10 +2904,15 @@ impl Online {
             tracing::info!("automatic downloads are off; not resuming saved downloads");
             return;
         }
-        let Ok(text) = std::fs::read_to_string(self.downloads_path()) else { return };
-        let Ok(list) = serde_json::from_str::<Vec<crate::download::InstallRequest>>(&text) else { return };
+        let Ok(text) = std::fs::read_to_string(self.downloads_path()) else {
+            return;
+        };
+        let Ok(list) = serde_json::from_str::<Vec<crate::download::InstallRequest>>(&text) else {
+            return;
+        };
         for req in list {
-            let busy = self.active.as_ref().is_some_and(|a| a.0 == req.app_id) || self.queue.iter().any(|q| q.app_id == req.app_id);
+            let busy = self.active.as_ref().is_some_and(|a| a.0 == req.app_id)
+                || self.queue.iter().any(|q| q.app_id == req.app_id);
             if !busy && self.apps.contains_key(&req.app_id) {
                 tracing::info!("resuming the download of {}", req.app_id);
                 self.queue.push_back(req);
@@ -2567,20 +2928,42 @@ impl Online {
             let r: Result<CPublishedFileUnsubscribeResponse, _> = conn
                 .call(
                     "PublishedFile.Unsubscribe#1",
-                    &CPublishedFileUnsubscribeRequest { publishedfileid: Some(file_id), list_type: Some(1), appid: Some(app_id as i32), notify_client: Some(true) },
+                    &CPublishedFileUnsubscribeRequest {
+                        publishedfileid: Some(file_id),
+                        list_type: Some(1),
+                        appid: Some(app_id as i32),
+                        notify_client: Some(true),
+                    },
                 )
                 .await;
-            sink(Event::WorkshopUnsubscribed { file_id, result: r.map(|_| ()).map_err(|e| e.to_string()) });
+            sink(Event::WorkshopUnsubscribed {
+                file_id,
+                result: r.map(|_| ()).map_err(|e| e.to_string()),
+            });
         });
     }
 
     #[allow(clippy::too_many_arguments)]
     #[allow(clippy::too_many_arguments)]
-    fn workshop_query(&self, request_id: u64, app_id: AppId, query_type: u32, page: u32, search: String, days: u32, tags: Vec<String>, sink: &Sink) {
+    fn workshop_query(
+        &self,
+        request_id: u64,
+        app_id: AppId,
+        query_type: u32,
+        page: u32,
+        search: String,
+        days: u32,
+        tags: Vec<String>,
+        sink: &Sink,
+    ) {
         let (conn, sink) = (self.conn.clone(), sink.clone());
         tokio::spawn(async move {
             let req = CPublishedFileQueryFilesRequest {
-                query_type: Some(if search.trim().is_empty() { query_type } else { 12 }),
+                query_type: Some(if search.trim().is_empty() {
+                    query_type
+                } else {
+                    12
+                }),
                 page: Some(page.max(1)),
                 numperpage: Some(30),
                 creator_appid: Some(app_id),
@@ -2595,7 +2978,10 @@ impl Online {
                 match_all_tags: Some(true),
                 ..Default::default()
             };
-            match conn.call::<_, CPublishedFileQueryFilesResponse>("PublishedFile.QueryFiles#1", &req).await {
+            match conn
+                .call::<_, CPublishedFileQueryFilesResponse>("PublishedFile.QueryFiles#1", &req)
+                .await
+            {
                 Ok(r) => {
                     let items = r
                         .publishedfiledetails
@@ -2611,10 +2997,20 @@ impl Online {
                             updated: d.time_updated() as u64,
                             votes_up: d.vote_data.as_ref().map(|v| v.votes_up()).unwrap_or(0),
                             votes_down: d.vote_data.as_ref().map(|v| v.votes_down()).unwrap_or(0),
-                            tags: d.tags.iter().filter(|t| !t.adminonly()).map(|t| t.tag().to_string()).filter(|t| !t.is_empty()).collect(),
+                            tags: d
+                                .tags
+                                .iter()
+                                .filter(|t| !t.adminonly())
+                                .map(|t| t.tag().to_string())
+                                .filter(|t| !t.is_empty())
+                                .collect(),
                         })
                         .collect();
-                    sink(Event::WorkshopResults { request_id, total: r.total() as u64, items });
+                    sink(Event::WorkshopResults {
+                        request_id,
+                        total: r.total() as u64,
+                        items,
+                    });
                 }
                 Err(e) => sink(Event::StoreError(e.to_string())),
             }
@@ -2642,11 +3038,20 @@ impl Online {
             let r: Result<CPublishedFileSubscribeResponse, _> = conn
                 .call(
                     "PublishedFile.Subscribe#1",
-                    &CPublishedFileSubscribeRequest { publishedfileid: Some(file_id), list_type: Some(1), appid: Some(app_id as i32), notify_client: Some(true), include_dependencies: Some(true) },
+                    &CPublishedFileSubscribeRequest {
+                        publishedfileid: Some(file_id),
+                        list_type: Some(1),
+                        appid: Some(app_id as i32),
+                        notify_client: Some(true),
+                        include_dependencies: Some(true),
+                    },
                 )
                 .await;
             let ok = r.is_ok();
-            sink(Event::WorkshopSubscribed { file_id, result: r.map(|_| ()).map_err(|e| e.to_string()) });
+            sink(Event::WorkshopSubscribed {
+                file_id,
+                result: r.map(|_| ()).map_err(|e| e.to_string()),
+            });
             // Like Steam: an installed game gets the item right away.
             if ok {
                 sync_installed(conn, me, cell, root, app_id, vec![file_id], opts, sink).await;
@@ -2664,7 +3069,9 @@ impl Online {
             self.steam_root.clone(),
             self.workshop_options(),
         );
-        tokio::spawn(sync_installed(conn, me, cell, root, app_id, items, opts, sink));
+        tokio::spawn(sync_installed(
+            conn, me, cell, root, app_id, items, opts, sink,
+        ));
     }
 
     fn load_discovery_queue(&self, country: String, rebuild: bool, sink: &Sink) {
@@ -2682,7 +3089,13 @@ impl Online {
         let (conn, sink, me) = (self.conn.clone(), sink.clone(), self.me);
         tokio::spawn(async move {
             use proto::webui::*;
-            match conn.call::<_, CWishlistGetWishlistResponse>("Wishlist.GetWishlist#1", &CWishlistGetWishlistRequest { steamid: Some(me) }).await {
+            match conn
+                .call::<_, CWishlistGetWishlistResponse>(
+                    "Wishlist.GetWishlist#1",
+                    &CWishlistGetWishlistRequest { steamid: Some(me) },
+                )
+                .await
+            {
                 Ok(r) => sink(Event::Wishlist(wishlist_in_order(&r.items))),
                 Err(e) => sink(Event::StoreError(e.to_string())),
             }
@@ -2694,7 +3107,10 @@ impl Online {
         tokio::spawn(async move {
             use proto::webui::*;
             match conn
-                .call::<_, CAccountPrivateAppsGetPrivateAppListResponse>("AccountPrivateApps.GetPrivateAppList#1", &CAccountPrivateAppsGetPrivateAppListRequest {})
+                .call::<_, CAccountPrivateAppsGetPrivateAppListResponse>(
+                    "AccountPrivateApps.GetPrivateAppList#1",
+                    &CAccountPrivateAppsGetPrivateAppListRequest {},
+                )
                 .await
             {
                 Ok(r) => sink(Event::PrivateApps(private_app_ids(r.private_apps))),
@@ -2713,9 +3129,34 @@ impl Online {
             use proto::webui::*;
             let via_web = match &web {
                 Ok(w) => {
-                    let url = format!("https://store.steampowered.com/api/{}", if add { "addtowishlist" } else { "removefromwishlist" });
-                    match w.http.post(url).form(&[("sessionid", w.session_id.clone()), ("appid", app_id.to_string())]).send().await {
-                        Ok(r) => r.json::<serde_json::Value>().await.ok().and_then(|v| v.get("success").and_then(|s| s.as_bool().or_else(|| s.as_i64().map(|n| n == 1)))).unwrap_or(false),
+                    let url = format!(
+                        "https://store.steampowered.com/api/{}",
+                        if add {
+                            "addtowishlist"
+                        } else {
+                            "removefromwishlist"
+                        }
+                    );
+                    match w
+                        .http
+                        .post(url)
+                        .form(&[
+                            ("sessionid", w.session_id.clone()),
+                            ("appid", app_id.to_string()),
+                        ])
+                        .send()
+                        .await
+                    {
+                        Ok(r) => r
+                            .json::<serde_json::Value>()
+                            .await
+                            .ok()
+                            .and_then(|v| {
+                                v.get("success").and_then(|s| {
+                                    s.as_bool().or_else(|| s.as_i64().map(|n| n == 1))
+                                })
+                            })
+                            .unwrap_or(false),
                         Err(_) => false,
                     }
                 }
@@ -2723,9 +3164,24 @@ impl Online {
             };
             if !via_web {
                 let r = if add {
-                    conn.call::<_, CWishlistAddToWishlistResponse>("Wishlist.AddToWishlist#1", &CWishlistAddToWishlistRequest { appid: Some(app_id), navdata: None }).await.map(|_| ())
+                    conn.call::<_, CWishlistAddToWishlistResponse>(
+                        "Wishlist.AddToWishlist#1",
+                        &CWishlistAddToWishlistRequest {
+                            appid: Some(app_id),
+                            navdata: None,
+                        },
+                    )
+                    .await
+                    .map(|_| ())
                 } else {
-                    conn.call::<_, CWishlistRemoveFromWishlistResponse>("Wishlist.RemoveFromWishlist#1", &CWishlistRemoveFromWishlistRequest { appid: Some(app_id) }).await.map(|_| ())
+                    conn.call::<_, CWishlistRemoveFromWishlistResponse>(
+                        "Wishlist.RemoveFromWishlist#1",
+                        &CWishlistRemoveFromWishlistRequest {
+                            appid: Some(app_id),
+                        },
+                    )
+                    .await
+                    .map(|_| ())
                 };
                 if let Err(e) = r {
                     tracing::warn!("wishlist {}: {e}", if add { "add" } else { "remove" });
@@ -2736,7 +3192,13 @@ impl Online {
                     }));
                 }
             }
-            if let Ok(r) = conn.call::<_, CWishlistGetWishlistResponse>("Wishlist.GetWishlist#1", &CWishlistGetWishlistRequest { steamid: Some(me) }).await {
+            if let Ok(r) = conn
+                .call::<_, CWishlistGetWishlistResponse>(
+                    "Wishlist.GetWishlist#1",
+                    &CWishlistGetWishlistRequest { steamid: Some(me) },
+                )
+                .await
+            {
                 sink(Event::Wishlist(wishlist_in_order(&r.items)));
             }
         });
@@ -2746,15 +3208,27 @@ impl Online {
         let (conn, me) = (self.conn.clone(), self.me);
         self.with_web(sink, move |web, sink| async move {
             use proto::webui::*;
-            let current = match conn.call::<_, CWishlistGetWishlistResponse>("Wishlist.GetWishlist#1", &CWishlistGetWishlistRequest { steamid: Some(me) }).await {
+            let current = match conn
+                .call::<_, CWishlistGetWishlistResponse>(
+                    "Wishlist.GetWishlist#1",
+                    &CWishlistGetWishlistRequest { steamid: Some(me) },
+                )
+                .await
+            {
                 Ok(r) => r.items,
                 Err(e) => {
                     sink(Event::StoreError(e.to_string()));
                     return;
                 }
             };
-            let ranked: Vec<crate::wishlist::Ranked> =
-                current.iter().map(|i| crate::wishlist::Ranked { app_id: i.appid(), priority: i.priority(), added: i.date_added() as u64 }).collect();
+            let ranked: Vec<crate::wishlist::Ranked> = current
+                .iter()
+                .map(|i| crate::wishlist::Ranked {
+                    app_id: i.appid(),
+                    priority: i.priority(),
+                    added: i.date_added() as u64,
+                })
+                .collect();
             let updates = crate::wishlist::move_updates(&ranked, app_id, to);
             let save = if updates.is_empty() {
                 Ok(())
@@ -2766,11 +3240,19 @@ impl Online {
             };
             if let Err(e) = save {
                 tracing::warn!("wishlist move {app_id} -> {to}: {e}");
-                sink(Event::StoreError("Couldn't save your wishlist's order. Try again in a moment.".into()));
+                sink(Event::StoreError(
+                    "Couldn't save your wishlist's order. Try again in a moment.".into(),
+                ));
                 sink(Event::Wishlist(wishlist_in_order(&current)));
                 return;
             }
-            match conn.call::<_, CWishlistGetWishlistResponse>("Wishlist.GetWishlist#1", &CWishlistGetWishlistRequest { steamid: Some(me) }).await {
+            match conn
+                .call::<_, CWishlistGetWishlistResponse>(
+                    "Wishlist.GetWishlist#1",
+                    &CWishlistGetWishlistRequest { steamid: Some(me) },
+                )
+                .await
+            {
                 Ok(r) => sink(Event::Wishlist(wishlist_in_order(&r.items))),
                 Err(_) => sink(Event::Wishlist(wishlist_in_order(&current))),
             }
@@ -2787,7 +3269,15 @@ impl Online {
         let (conn, sink, country) = (self.conn.clone(), sink.clone(), self.cart_country());
         tokio::spawn(async move {
             use proto::webui::*;
-            match conn.call::<_, CAccountCartGetCartResponse>("AccountCart.GetCart#1", &CAccountCartGetCartRequest { user_country: country }).await {
+            match conn
+                .call::<_, CAccountCartGetCartResponse>(
+                    "AccountCart.GetCart#1",
+                    &CAccountCartGetCartRequest {
+                        user_country: country,
+                    },
+                )
+                .await
+            {
                 Ok(r) => sink(Event::Cart(cart_lines(r.cart))),
                 Err(e) => sink(Event::StoreError(e.to_string())),
             }
@@ -2801,23 +3291,44 @@ impl Online {
             let gift = gift || gift_to.is_some();
             let item = CAccountCartAddItemsToCartRequestItemToAdd {
                 packageid: Some(package_id),
-                gift_info: gift_to.map(|id| CartGiftInfo { accountid_giftee: Some(model::account_id(id) as i32), ..Default::default() }),
-                flags: Some(AccountCartLineItemFlags { is_gift: Some(gift), is_private: None }),
+                gift_info: gift_to.map(|id| CartGiftInfo {
+                    accountid_giftee: Some(model::account_id(id) as i32),
+                    ..Default::default()
+                }),
+                flags: Some(AccountCartLineItemFlags {
+                    is_gift: Some(gift),
+                    is_private: None,
+                }),
                 ..Default::default()
             };
-            let req = CAccountCartAddItemsToCartRequest { user_country: country, items: vec![item], ..Default::default() };
-            match conn.call::<_, CAccountCartAddItemsToCartResponse>("AccountCart.AddItemsToCart#1", &req).await {
+            let req = CAccountCartAddItemsToCartRequest {
+                user_country: country,
+                items: vec![item],
+                ..Default::default()
+            };
+            match conn
+                .call::<_, CAccountCartAddItemsToCartResponse>("AccountCart.AddItemsToCart#1", &req)
+                .await
+            {
                 Ok(r) => {
                     let lines = cart_lines(r.cart);
                     // Steam can answer "OK" without adding anything: check.
-                    let added = !r.line_item_ids.is_empty() && lines.iter().any(|l| r.line_item_ids.contains(&l.line_item_id));
+                    let added = !r.line_item_ids.is_empty()
+                        && lines
+                            .iter()
+                            .any(|l| r.line_item_ids.contains(&l.line_item_id));
                     if !added {
-                        tracing::warn!("cart: package {package_id} not added (line items {:?})", r.line_item_ids);
+                        tracing::warn!(
+                            "cart: package {package_id} not added (line items {:?})",
+                            r.line_item_ids
+                        );
                         sink(Event::StoreError("Steam didn't add it to your cart. It may not be sold in your region, or gifting it isn't allowed.".into()));
                     }
                     sink(Event::Cart(lines));
                 }
-                Err(e) => sink(Event::StoreError(format!("Couldn't add it to your cart: {e}"))),
+                Err(e) => sink(Event::StoreError(format!(
+                    "Couldn't add it to your cart: {e}"
+                ))),
             }
         });
     }
@@ -2831,13 +3342,26 @@ impl Online {
                 line_item_id: Some(line_item_id),
                 user_country: country,
                 // No recipient (or "For my account") clears it.
-                gift_info: Some(CartGiftInfo { accountid_giftee: Some(gift_to.map(|id| model::account_id(id) as i32).unwrap_or(0)), ..Default::default() }),
-                flags: Some(AccountCartLineItemFlags { is_gift: Some(gift), is_private: None }),
+                gift_info: Some(CartGiftInfo {
+                    accountid_giftee: Some(
+                        gift_to.map(|id| model::account_id(id) as i32).unwrap_or(0),
+                    ),
+                    ..Default::default()
+                }),
+                flags: Some(AccountCartLineItemFlags {
+                    is_gift: Some(gift),
+                    is_private: None,
+                }),
                 ..Default::default()
             };
-            match conn.call::<_, CAccountCartModifyLineItemResponse>("AccountCart.ModifyLineItem#1", &req).await {
+            match conn
+                .call::<_, CAccountCartModifyLineItemResponse>("AccountCart.ModifyLineItem#1", &req)
+                .await
+            {
                 Ok(r) => sink(Event::Cart(cart_lines(r.cart))),
-                Err(e) => sink(Event::StoreError(format!("Couldn't change that cart item: {e}"))),
+                Err(e) => sink(Event::StoreError(format!(
+                    "Couldn't change that cart item: {e}"
+                ))),
             }
         });
     }
@@ -2846,7 +3370,16 @@ impl Online {
         let (conn, sink, country) = (self.conn.clone(), sink.clone(), self.cart_country());
         tokio::spawn(async move {
             use proto::webui::*;
-            match conn.call::<_, CAccountCartRemoveItemFromCartResponse>("AccountCart.RemoveItemFromCart#1", &CAccountCartRemoveItemFromCartRequest { line_item_id: Some(line_item_id), user_country: country }).await {
+            match conn
+                .call::<_, CAccountCartRemoveItemFromCartResponse>(
+                    "AccountCart.RemoveItemFromCart#1",
+                    &CAccountCartRemoveItemFromCartRequest {
+                        line_item_id: Some(line_item_id),
+                        user_country: country,
+                    },
+                )
+                .await
+            {
                 Ok(r) => sink(Event::Cart(cart_lines(r.cart))),
                 Err(e) => sink(Event::StoreError(e.to_string())),
             }
@@ -2868,7 +3401,12 @@ impl Online {
                     let items: Vec<String> = body
                         .purchase_receipt_info
                         .as_ref()
-                        .map(|r| r.line_items.iter().map(|l| l.line_item_description().to_string()).collect())
+                        .map(|r| {
+                            r.line_items
+                                .iter()
+                                .map(|l| l.line_item_description().to_string())
+                                .collect()
+                        })
                         .unwrap_or_default();
                     if p.eresult() == eresult::OK && detail == 0 {
                         Ok(items)
@@ -2885,19 +3423,31 @@ impl Online {
     fn load_profile(&self, steam_id: SteamId, sink: &Sink) {
         let (conn, sink) = (self.conn.clone(), sink.clone());
         tokio::spawn(async move {
-            let mut info = model::ProfileInfo { steam_id, ..Default::default() };
+            let mut info = model::ProfileInfo {
+                steam_id,
+                ..Default::default()
+            };
             let items: Result<CPlayerGetProfileItemsEquippedResponse, _> = conn
                 .call(
                     "Player.GetProfileItemsEquipped#1",
-                    &CPlayerGetProfileItemsEquippedRequest { steamid: Some(steam_id), language: Some("english".into()) },
+                    &CPlayerGetProfileItemsEquippedRequest {
+                        steamid: Some(steam_id),
+                        language: Some("english".into()),
+                    },
                 )
                 .await;
             if let Ok(items) = items {
                 let url = |i: &Option<ProfileItem>| {
-                    i.as_ref().map(|i| i.image_large()).filter(|s| !s.is_empty()).map(model::art::community_item)
+                    i.as_ref()
+                        .map(|i| i.image_large())
+                        .filter(|s| !s.is_empty())
+                        .map(model::art::community_item)
                 };
                 info.background = url(&items.profile_background);
-                info.background_full = items.profile_background.as_ref().is_some_and(|i| i.equipped_flags() & 1 != 0);
+                info.background_full = items
+                    .profile_background
+                    .as_ref()
+                    .is_some_and(|i| i.equipped_flags() & 1 != 0);
                 info.mini_background = url(&items.mini_profile_background);
                 info.animated_avatar = items
                     .animated_avatar
@@ -2913,13 +3463,28 @@ impl Online {
                     .map(model::art::community_item);
             }
             let custom: Result<CPlayerGetProfileCustomizationResponse, _> = conn
-                .call("Player.GetProfileCustomization#1", &CPlayerGetProfileCustomizationRequest { steamid: Some(steam_id), ..Default::default() })
+                .call(
+                    "Player.GetProfileCustomization#1",
+                    &CPlayerGetProfileCustomizationRequest {
+                        steamid: Some(steam_id),
+                        ..Default::default()
+                    },
+                )
                 .await;
             if let Ok(c) = custom {
-                info.theme = c.profile_theme.as_ref().map(|t| t.theme_id().to_string()).unwrap_or_default();
+                info.theme = c
+                    .profile_theme
+                    .as_ref()
+                    .map(|t| t.theme_id().to_string())
+                    .unwrap_or_default();
             }
             let reply = conn
-                .request(emsg::CLIENT_FRIEND_PROFILE_INFO, &CMsgClientFriendProfileInfo { steamid_friend: Some(steam_id) })
+                .request(
+                    emsg::CLIENT_FRIEND_PROFILE_INFO,
+                    &CMsgClientFriendProfileInfo {
+                        steamid_friend: Some(steam_id),
+                    },
+                )
                 .await;
             if let Ok(r) = reply.and_then(|p| p.body::<CMsgClientFriendProfileInfoResponse>()) {
                 info.real_name = r.real_name().into();
@@ -2936,10 +3501,22 @@ impl Online {
         });
     }
 
-    fn load_inventory(&self, steam_id: SteamId, app_id: AppId, context_id: u64, language: String, sink: &Sink) {
+    fn load_inventory(
+        &self,
+        steam_id: SteamId,
+        app_id: AppId,
+        context_id: u64,
+        language: String,
+        sink: &Sink,
+    ) {
         let (conn, sink) = (self.conn.clone(), sink.clone());
         tokio::spawn(async move {
-            let mut inv = model::Inventory { steam_id, app_id, context_id, ..Default::default() };
+            let mut inv = model::Inventory {
+                steam_id,
+                app_id,
+                context_id,
+                ..Default::default()
+            };
             let mut start = None;
             // Steam caps a page at 2000 items; stop at a sane total.
             while inv.items.len() < 20_000 {
@@ -2953,12 +3530,24 @@ impl Online {
                     count: Some(2000),
                     ..Default::default()
                 };
-                match conn.call::<_, CEconGetInventoryItemsWithDescriptionsResponse>("Econ.GetInventoryItemsWithDescriptions#1", &req).await {
+                match conn
+                    .call::<_, CEconGetInventoryItemsWithDescriptionsResponse>(
+                        "Econ.GetInventoryItemsWithDescriptions#1",
+                        &req,
+                    )
+                    .await
+                {
                     Ok(r) => {
                         inv.total = r.total_inventory_count();
-                        let descs: HashMap<(u64, u64), &CEconItemDescription> = r.descriptions.iter().map(|d| ((d.classid(), d.instanceid()), d)).collect();
+                        let descs: HashMap<(u64, u64), &CEconItemDescription> = r
+                            .descriptions
+                            .iter()
+                            .map(|d| ((d.classid(), d.instanceid()), d))
+                            .collect();
                         for a in &r.assets {
-                            let Some(d) = descs.get(&(a.classid(), a.instanceid())) else { continue };
+                            let Some(d) = descs.get(&(a.classid(), a.instanceid())) else {
+                                continue;
+                            };
                             inv.items.push(econ_item(steam_id, a, d));
                         }
                         if r.more_items() && r.last_assetid() != 0 {
@@ -2990,7 +3579,13 @@ impl Online {
         F: FnOnce(Result<std::sync::Arc<crate::market::Web>, String>, Sink) -> Fut + Send + 'static,
         Fut: std::future::Future<Output = ()> + Send + 'static,
     {
-        let (conn, sink, me, refresh, cache) = (self.conn.clone(), sink.clone(), self.me, self.refresh_token.clone(), self.web.clone());
+        let (conn, sink, me, refresh, cache) = (
+            self.conn.clone(),
+            sink.clone(),
+            self.me,
+            self.refresh_token.clone(),
+            self.web.clone(),
+        );
         tokio::spawn(async move {
             let web = crate::market::web(&conn, me, &refresh, &cache).await;
             if let Err(e) = &web {
@@ -3002,7 +3597,8 @@ impl Online {
 
     fn load_inventory_apps(&self, steam_id: SteamId, sink: &Sink) {
         self.with_web(sink, move |web, sink| async move {
-            let (result, rules) = crate::market::inventory_apps(web.as_deref().ok(), steam_id).await;
+            let (result, rules) =
+                crate::market::inventory_apps(web.as_deref().ok(), steam_id).await;
             if let Some(rules) = rules {
                 sink(Event::FeeRules(rules));
             }
@@ -3013,17 +3609,47 @@ impl Online {
         });
     }
 
-    fn market_price(&self, app_id: AppId, hash_name: String, currency: i32, country: String, full: bool, sink: &Sink) {
+    fn market_price(
+        &self,
+        app_id: AppId,
+        hash_name: String,
+        currency: i32,
+        country: String,
+        full: bool,
+        sink: &Sink,
+    ) {
         self.with_web(sink, move |web, sink| async move {
-            let result = crate::market::price(web.as_deref().ok(), app_id, &hash_name, currency, &country, full).await;
-            sink(Event::MarketPrice { app_id, hash_name, result });
+            let result = crate::market::price(
+                web.as_deref().ok(),
+                app_id,
+                &hash_name,
+                currency,
+                &country,
+                full,
+            )
+            .await;
+            sink(Event::MarketPrice {
+                app_id,
+                hash_name,
+                result,
+            });
         });
     }
 
-    fn sell_item(&self, app_id: AppId, context_id: u64, asset_id: u64, amount: u64, receive: u64, sink: &Sink) {
+    fn sell_item(
+        &self,
+        app_id: AppId,
+        context_id: u64,
+        asset_id: u64,
+        amount: u64,
+        receive: u64,
+        sink: &Sink,
+    ) {
         self.with_web(sink, move |web, sink| async move {
             let result = match web {
-                Ok(w) => crate::market::sell(&w, app_id, context_id, asset_id, amount, receive).await,
+                Ok(w) => {
+                    crate::market::sell(&w, app_id, context_id, asset_id, amount, receive).await
+                }
                 Err(e) => Err(e),
             };
             sink(Event::ItemListed { asset_id, result });
@@ -3045,13 +3671,26 @@ impl Online {
     }
 
     async fn fetch_notifications(conn: Connection, sink: Sink) {
-        let req = proto::webui::CSteamNotificationGetSteamNotificationsRequest { include_hidden: Some(false), include_read: Some(true), ..Default::default() };
-        match conn.call::<_, proto::webui::CSteamNotificationGetSteamNotificationsResponse>("SteamNotification.GetSteamNotifications#1", &req).await {
+        let req = proto::webui::CSteamNotificationGetSteamNotificationsRequest {
+            include_hidden: Some(false),
+            include_read: Some(true),
+            ..Default::default()
+        };
+        match conn
+            .call::<_, proto::webui::CSteamNotificationGetSteamNotificationsResponse>(
+                "SteamNotification.GetSteamNotifications#1",
+                &req,
+            )
+            .await
+        {
             Ok(r) => {
-                let mut items: Vec<model::Notification> = r.notifications.iter().map(crate::notify::convert).collect();
+                let mut items: Vec<model::Notification> =
+                    r.notifications.iter().map(crate::notify::convert).collect();
                 items.sort_by_key(|n| std::cmp::Reverse(n.time));
                 sink(Event::Notifications(model::Notifications {
-                    unread: r.unread_count.unwrap_or_else(|| items.iter().filter(|n| !n.read).count() as u32),
+                    unread: r
+                        .unread_count
+                        .unwrap_or_else(|| items.iter().filter(|n| !n.read).count() as u32),
                     items,
                     pending_gifts: r.pending_gift_count(),
                     pending_friends: r.pending_friend_count(),
@@ -3068,7 +3707,10 @@ impl Online {
             notification_ids: ids,
             ..Default::default()
         };
-        if let Err(e) = self.conn.notify_service("SteamNotification.MarkNotificationsRead#1", &req) {
+        if let Err(e) = self
+            .conn
+            .notify_service("SteamNotification.MarkNotificationsRead#1", &req)
+        {
             tracing::warn!("mark read: {e}");
         }
         // Reload once Steam has applied it, so the counts are right.
@@ -3082,10 +3724,13 @@ impl Online {
     fn support_tickets(&self, sink: &Sink) {
         self.with_web(sink, move |web, sink| async move {
             let result = match web {
-                Ok(w) => match crate::market::page(&w, "https://help.steampowered.com/en/wizard/HelpRequests").await {
-                    Ok(body) => {
-                        Ok(crate::support::parse_tickets(&body))
-                    }
+                Ok(w) => match crate::market::page(
+                    &w,
+                    "https://help.steampowered.com/en/wizard/HelpRequests",
+                )
+                .await
+                {
+                    Ok(body) => Ok(crate::support::parse_tickets(&body)),
                     Err(e) => Err(e),
                 },
                 Err(e) => Err(e),
@@ -3098,7 +3743,9 @@ impl Online {
         self.with_web(sink, move |web, sink| async move {
             let result = match web {
                 Ok(w) => match validate_support_ticket_url(&url) {
-                    Ok(valid) => crate::market::page(&w, valid.as_str()).await.map(|b| crate::support::parse_messages(&b)),
+                    Ok(valid) => crate::market::page(&w, valid.as_str())
+                        .await
+                        .map(|b| crate::support::parse_messages(&b)),
                     Err(e) => Err(e),
                 },
                 Err(e) => Err(e),
@@ -3130,28 +3777,71 @@ impl Online {
     fn load_achievement_progress(&self, app_ids: Vec<AppId>, sink: &Sink) {
         let (conn, sink, me) = (self.conn.clone(), sink.clone(), self.me);
         tokio::spawn(async move {
-            let req = CPlayerGetAchievementsProgressRequest { steamid: Some(me), language: Some("english".into()), appids: app_ids, ..Default::default() };
-            match conn.call::<_, CPlayerGetAchievementsProgressResponse>("Player.GetAchievementsProgress#1", &req).await {
-                Ok(r) => sink(Event::AchievementProgress(r.achievement_progress.iter().map(|a| (a.appid() as AppId, a.unlocked(), a.total())).collect())),
+            let req = CPlayerGetAchievementsProgressRequest {
+                steamid: Some(me),
+                language: Some("english".into()),
+                appids: app_ids,
+                ..Default::default()
+            };
+            match conn
+                .call::<_, CPlayerGetAchievementsProgressResponse>(
+                    "Player.GetAchievementsProgress#1",
+                    &req,
+                )
+                .await
+            {
+                Ok(r) => sink(Event::AchievementProgress(
+                    r.achievement_progress
+                        .iter()
+                        .map(|a| (a.appid() as AppId, a.unlocked(), a.total()))
+                        .collect(),
+                )),
                 Err(e) => tracing::debug!("achievement progress: {e}"),
             }
         });
     }
 
-    fn load_achievements(&self, app_id: AppId, language: String, watch: Option<(u64, Vec<u32>)>, sink: &Sink) {
+    fn load_achievements(
+        &self,
+        app_id: AppId,
+        language: String,
+        watch: Option<(u64, Vec<u32>)>,
+        sink: &Sink,
+    ) {
         let (conn, sink, me) = (self.conn.clone(), sink.clone(), self.me);
         tokio::spawn(async move {
-            let schema_request = CPlayerGetGameAchievementsRequest { appid: Some(app_id), language: Some(language), hash_only: Some(false) };
-            let user_request = CPlayerGetUserAchievementsRequest { steamid: Some(me), appid: Some(app_id) };
-            let get_schema = conn.call::<_, CPlayerGetGameAchievementsResponse>("Player.GetGameAchievements#1", &schema_request);
+            let schema_request = CPlayerGetGameAchievementsRequest {
+                appid: Some(app_id),
+                language: Some(language),
+                hash_only: Some(false),
+            };
+            let user_request = CPlayerGetUserAchievementsRequest {
+                steamid: Some(me),
+                appid: Some(app_id),
+            };
+            let get_schema = conn.call::<_, CPlayerGetGameAchievementsResponse>(
+                "Player.GetGameAchievements#1",
+                &schema_request,
+            );
             let get_unlocks = async {
-                conn.call::<_, CPlayerGetUserAchievementsResponse>("Player.GetUserAchievements#1", &user_request)
-                    .await
-                    .map(|m| m.achievements.iter().filter(|a| a.unlocked()).map(|a| (a.internal_key(), a.unlock_time() as u64)).collect::<HashMap<_, _>>())
-                    .unwrap_or_default()
+                conn.call::<_, CPlayerGetUserAchievementsResponse>(
+                    "Player.GetUserAchievements#1",
+                    &user_request,
+                )
+                .await
+                .map(|m| {
+                    m.achievements
+                        .iter()
+                        .filter(|a| a.unlocked())
+                        .map(|a| (a.internal_key(), a.unlock_time() as u64))
+                        .collect::<HashMap<_, _>>()
+                })
+                .unwrap_or_default()
             };
             let is_new = |key: u32, time: u64| {
-                watch.as_ref().is_some_and(|(since, seen)| time != 0 && time >= *since && !seen.contains(&key))
+                watch.as_ref().is_some_and(|(since, seen)| {
+                    time != 0 && time >= *since && !seen.contains(&key)
+                })
             };
             let (schema, unlocked) = if watch.is_some() {
                 let unlocked = get_unlocks.await;
@@ -3166,7 +3856,15 @@ impl Online {
                 Err(_) if watch.is_some() => return,
                 Err(e) => Err(e.to_string()),
                 Ok(schema) => {
-                    let image = |file: &str| if file.is_empty() { String::new() } else { format!("https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/{app_id}/{file}") };
+                    let image = |file: &str| {
+                        if file.is_empty() {
+                            String::new()
+                        } else {
+                            format!(
+                                "https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/{app_id}/{file}"
+                            )
+                        }
+                    };
                     let mut achievements = Vec::new();
                     let list = schema
                         .achievements
@@ -3192,7 +3890,11 @@ impl Online {
                         .collect();
                     if let Some((since, _)) = &watch {
                         achievements.sort_by_key(|(key, a)| (a.unlock_time, *key));
-                        sink(Event::AchievementUnlocks { app_id, since: *since, achievements });
+                        sink(Event::AchievementUnlocks {
+                            app_id,
+                            since: *since,
+                            achievements,
+                        });
                     }
                     Ok(list)
                 }
@@ -3211,7 +3913,10 @@ impl Online {
                 language: Some(language),
                 ..Default::default()
             };
-            let result = match conn.call::<_, CPlayerGetOwnedGamesResponse>("Player.GetOwnedGames#1", &req).await {
+            let result = match conn
+                .call::<_, CPlayerGetOwnedGamesResponse>("Player.GetOwnedGames#1", &req)
+                .await
+            {
                 // Steam answers a private profile with an empty reply.
                 Ok(r) if r.game_count.is_none() && r.games.is_empty() => Err("private".to_string()),
                 Ok(r) => Ok(r
@@ -3226,7 +3931,9 @@ impl Online {
                         icon: Some(g.img_icon_url().to_string()).filter(|s| !s.is_empty()),
                     })
                     .collect()),
-                Err(net::Error::EResult(code, _)) if code == eresult::ACCESS_DENIED => Err("private".to_string()),
+                Err(net::Error::EResult(code, _)) if code == eresult::ACCESS_DENIED => {
+                    Err("private".to_string())
+                }
                 Err(e) => Err(e.to_string()),
             };
             sink(Event::PlayerGames { steam_id, result });
@@ -3279,20 +3986,41 @@ impl Online {
 
     /// What Steam Cloud needs for this game, if it uses the cloud and the
     /// player hasn't turned it off.
-    fn cloud_target(&self, app_id: AppId, install_dir: &std::path::Path) -> Option<crate::cloud::Target> {
+    fn cloud_target(
+        &self,
+        app_id: AppId,
+        install_dir: &std::path::Path,
+    ) -> Option<crate::cloud::Target> {
         if self.cloud_off.contains(&app_id) {
             return None;
         }
         self.cloud_target_any(app_id, install_dir)
     }
 
-    fn cloud_target_any(&self, app_id: AppId, install_dir: &std::path::Path) -> Option<crate::cloud::Target> {
+    fn cloud_target_any(
+        &self,
+        app_id: AppId,
+        install_dir: &std::path::Path,
+    ) -> Option<crate::cloud::Target> {
         let config = self.apps.get(&app_id)?.cloud.clone()?;
         let prefix_user = launch::proton_user_dir(self.apps.get(&app_id)?, install_dir);
-        Some(crate::cloud::Target { app_id, steam_id: self.me, install_dir: install_dir.to_path_buf(), steam_root: self.steam_root.clone(), config: Some(config), cell_id: self.cell_id, prefix_user })
+        Some(crate::cloud::Target {
+            app_id,
+            steam_id: self.me,
+            install_dir: install_dir.to_path_buf(),
+            steam_root: self.steam_root.clone(),
+            config: Some(config),
+            cell_id: self.cell_id,
+            prefix_user,
+        })
     }
 
-    fn game_launch_mode(&self, app: &OwnedApp, dir: &std::path::Path, controller: u8) -> crate::LaunchMode {
+    fn game_launch_mode(
+        &self,
+        app: &OwnedApp,
+        dir: &std::path::Path,
+        controller: u8,
+    ) -> crate::LaunchMode {
         if self.link == Link::Online {
             launch::mode_for_launch(app, dir, controller)
         } else {
@@ -3314,7 +4042,9 @@ impl Online {
             return Ok(());
         }
         let Some(app) = self.apps.get(&app_id) else {
-            sink(Event::Error("Library is still loading, try again in a moment".into()));
+            sink(Event::Error(
+                "Library is still loading, try again in a moment".into(),
+            ));
             return Ok(());
         };
         if self.running.contains_key(&app_id) {
@@ -3324,11 +4054,19 @@ impl Online {
         let mode = self.game_launch_mode(app, dir, args.controller);
         // The available Steam route can change during shader compilation.
         if launch::needs_anti_cheat_warning(app, dir, &mode) {
-            sink(Event::AntiCheatWarning { app_id, install_dir: dir.to_path_buf(), args: args.clone(), skip_cloud: true });
+            sink(Event::AntiCheatWarning {
+                app_id,
+                install_dir: dir.to_path_buf(),
+                args: args.clone(),
+                skip_cloud: true,
+            });
             return Ok(());
         }
         tracing::info!("{} starts as {mode:?}", app.name);
-        sink(Event::LaunchMode { app_id, mode: mode.clone() });
+        sink(Event::LaunchMode {
+            app_id,
+            mode: mode.clone(),
+        });
         sink(Event::GameLaunching { app_id });
         let stop_flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         match mode {
@@ -3338,7 +4076,13 @@ impl Online {
                 self.running.insert(app_id, 0);
                 self.stop_flags.insert(app_id, stop_flag);
                 self.official.insert(app_id, dir.to_path_buf());
-                let (tx, sink, args, me, offline) = (exit_tx.clone(), sink.clone(), args.clone(), self.me, self.link != Link::Online);
+                let (tx, sink, args, me, offline) = (
+                    exit_tx.clone(),
+                    sink.clone(),
+                    args.clone(),
+                    self.me,
+                    self.link != Link::Online,
+                );
                 tokio::task::spawn_blocking(move || {
                     let started = || sink(Event::GameStarted { app_id });
                     if let Err(e) = launch::run_through_steam(app_id, &args, me, offline, started) {
@@ -3357,7 +4101,12 @@ impl Online {
                 // ("Logged in from another location") as soon as the game
                 // initializes Steamworks (#139). It needs the live refresh token.
                 let app = app.clone();
-                let (account, token, me, persona) = (self.account.clone(), self.refresh_token.clone(), self.me, self.persona_state);
+                let (account, token, me, persona) = (
+                    self.account.clone(),
+                    self.refresh_token.clone(),
+                    self.me,
+                    self.persona_state,
+                );
                 self.running.insert(app_id, 0);
                 self.stop_flags.insert(app_id, stop_flag.clone());
                 self.official.insert(app_id, dir.to_path_buf());
@@ -3374,9 +4123,11 @@ impl Online {
                 #[cfg(windows)]
                 let overlay: Option<(u16, String)> = None;
                 let needs_vpad = launch::needs_aurora_input_route(app_id, args.controller);
-                let ctrl_override = crate::pads::effective_controller_override(app_id, args.controller);
+                let ctrl_override =
+                    crate::pads::effective_controller_override(app_id, args.controller);
                 let include_xbox = ctrl_override == 1
-                    || crate::input_config::app_binding(app_id) != crate::input_config::BindingChoice::Auto;
+                    || crate::input_config::app_binding(app_id)
+                        != crate::input_config::BindingChoice::Auto;
                 let vpad_started = if needs_vpad {
                     if crate::pads::start_virtual_pads(include_xbox) {
                         self.vpad_users.insert(app_id, include_xbox);
@@ -3398,14 +4149,41 @@ impl Online {
                 } else {
                     false
                 };
-                sink(Event::ControllerLayoutRoute { app_id, enabled: false });
-                let (tx, sink, args, dir2) = (exit_tx.clone(), sink.clone(), args.clone(), dir.to_path_buf());
+                sink(Event::ControllerLayoutRoute {
+                    app_id,
+                    enabled: false,
+                });
+                let (tx, sink, args, dir2) = (
+                    exit_tx.clone(),
+                    sink.clone(),
+                    args.clone(),
+                    dir.to_path_buf(),
+                );
                 tokio::task::spawn_blocking(move || {
                     let started = || sink(Event::GameStarted { app_id });
                     let ov = overlay.as_ref().map(|(p, t)| (*p, t.as_str()));
                     let overlay_sink = sink.clone();
-                    let profile = move |target: SteamId| overlay_sink(Event::GameOverlay { app_id, dialog: "user:steamid".into(), target: target.to_string() });
-                    let cloud_dir = match launch::run_through_host_cancellable(&app, &dir2, &args, &account, &token, me, persona, ov, vpad_started, Some(&stop_flag), started, profile) {
+                    let profile = move |target: SteamId| {
+                        overlay_sink(Event::GameOverlay {
+                            app_id,
+                            dialog: "user:steamid".into(),
+                            target: target.to_string(),
+                        })
+                    };
+                    let cloud_dir = match launch::run_through_host_cancellable(
+                        &app,
+                        &dir2,
+                        &args,
+                        &account,
+                        &token,
+                        me,
+                        persona,
+                        ov,
+                        vpad_started,
+                        Some(&stop_flag),
+                        started,
+                        profile,
+                    ) {
                         Ok(()) if !steam_drm => Some(dir2),
                         Ok(()) => None,
                         Err(e) => {
@@ -3433,15 +4211,21 @@ impl Online {
                 } else {
                     Err("steamclient DLL missing".to_string())
                 };
-                let ctrl_override = crate::pads::effective_controller_override(app_id, args.controller);
-                let input_decision = crate::pads::resolve_steam_input(ctrl_override, &crate::pads::settings().families);
-                let pads = (swapped.is_ok() && input_decision.enabled && input_decision.use_shm_bridge)
-                    .then(crate::pads::start)
-                    .flatten();
+                let ctrl_override =
+                    crate::pads::effective_controller_override(app_id, args.controller);
+                let input_decision = crate::pads::resolve_steam_input(
+                    ctrl_override,
+                    &crate::pads::settings().families,
+                );
+                let pads =
+                    (swapped.is_ok() && input_decision.enabled && input_decision.use_shm_bridge)
+                        .then(crate::pads::start)
+                        .flatten();
                 #[cfg(not(windows))]
                 let (vpad_started, vpad_include_xbox) = {
                     let include_xbox = ctrl_override == 1
-                        || crate::input_config::app_binding(app_id) != crate::input_config::BindingChoice::Auto;
+                        || crate::input_config::app_binding(app_id)
+                            != crate::input_config::BindingChoice::Auto;
                     let ok = swapped.is_ok()
                         && input_decision.enabled
                         && launch::needs_aurora_input_route(app_id, args.controller)
@@ -3460,7 +4244,16 @@ impl Online {
                 let overlay: Option<(u16, String)> = None;
                 let started = swapped.and_then(|_| {
                     let ov = overlay.as_ref().map(|(p, t)| (*p, t.as_str()));
-                    launch::spawn_with_steamclient(app, dir, args, &self.ipc.env_value(&token), &self.account, pads.as_deref(), ov, vpad_started)
+                    launch::spawn_with_steamclient(
+                        app,
+                        dir,
+                        args,
+                        &self.ipc.env_value(&token),
+                        &self.account,
+                        pads.as_deref(),
+                        ov,
+                        vpad_started,
+                    )
                 });
                 if started.is_err() {
                     if pads.is_some() {
@@ -3482,7 +4275,10 @@ impl Online {
                         if input_decision.enabled {
                             self.launch_layouts.insert(app_id, Default::default());
                         }
-                        sink(Event::ControllerLayoutRoute { app_id, enabled: input_decision.enabled });
+                        sink(Event::ControllerLayoutRoute {
+                            app_id,
+                            enabled: input_decision.enabled,
+                        });
                         // A game that never loads the DLL mustn't keep it in the registry.
                         tokio::spawn(async move {
                             tokio::time::sleep(Duration::from_secs(300)).await;
@@ -3530,7 +4326,14 @@ impl Online {
     }
 
     /// A game we started ourselves: we're the one "playing" it.
-    fn track(&mut self, app_id: AppId, dir: &std::path::Path, child: std::process::Child, sink: &Sink, exit_tx: &mpsc::UnboundedSender<(AppId, Option<std::path::PathBuf>)>) -> Result<(), Error> {
+    fn track(
+        &mut self,
+        app_id: AppId,
+        dir: &std::path::Path,
+        child: std::process::Child,
+        sink: &Sink,
+        exit_tx: &mpsc::UnboundedSender<(AppId, Option<std::path::PathBuf>)>,
+    ) -> Result<(), Error> {
         let stop_flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         self.running.insert(app_id, child.id());
         self.stop_flags.insert(app_id, stop_flag.clone());
@@ -3540,13 +4343,17 @@ impl Online {
             let _ = games_played(&self.conn, Some(app_id));
         } else {
             // Steam won't see this; keep the time here.
-            self.unconnected_play.insert(app_id, (unix_now(), self.link == Link::Offline));
+            self.unconnected_play
+                .insert(app_id, (unix_now(), self.link == Link::Offline));
         }
         sink(Event::GameStarted { app_id });
         let tx = exit_tx.clone();
         let dir_owned = dir.to_path_buf();
         tokio::task::spawn_blocking(move || {
-            let _ = tx.send((launch::wait_in_dir_cancellable(app_id, &dir_owned, child, Some(&stop_flag)), None));
+            let _ = tx.send((
+                launch::wait_in_dir_cancellable(app_id, &dir_owned, child, Some(&stop_flag)),
+                None,
+            ));
         });
         Ok(())
     }
@@ -3554,7 +4361,13 @@ impl Online {
     /// A request from a game running with our steamclient DLL.
     fn ipc_call(&mut self, call: crate::ipc::Call, _sink: &Sink) {
         use crate::ipc::protocol::{Reply, Request};
-        let crate::ipc::Call { app_id, token, pid, req, reply } = call;
+        let crate::ipc::Call {
+            app_id,
+            token,
+            pid,
+            req,
+            reply,
+        } = call;
         let (conn, me) = (self.conn.clone(), self.me);
         let mark_swap_loaded = |tok: String| {
             #[cfg(windows)]
@@ -3572,21 +4385,31 @@ impl Online {
         };
         match req {
             Request::Hello if self.link != Link::Online => {
-                tracing::info!("game {app_id} (pid {pid}) connected to Aurora's steamclient (offline)");
+                tracing::info!(
+                    "game {app_id} (pid {pid}) connected to Aurora's steamclient (offline)"
+                );
                 mark_swap_loaded(token);
                 let mut session = self.ipc_session(app_id);
                 session.stats = offline::offline_view(&offline::load_stats(me, app_id));
                 let _ = reply.send(Reply::Hello(Box::new(session)));
             }
             Request::UserStats { steam_id } if self.link != Link::Online => {
-                let result = if steam_id == me { offline::offline_view(&offline::load_stats(me, app_id)).ok_or_else(|| "offline".to_string()) } else { Err("offline".into()) };
+                let result = if steam_id == me {
+                    offline::offline_view(&offline::load_stats(me, app_id))
+                        .ok_or_else(|| "offline".to_string())
+                } else {
+                    Err("offline".into())
+                };
                 let _ = reply.send(Reply::Stats { result });
             }
             Request::StoreStats { stats, crc, reset } if self.link != Link::Online => {
                 // Like Steam offline: kept here, sent once back online.
                 offline::store_offline(me, app_id, &stats, reset);
                 tracing::info!("game {app_id} stored {} stat(s) while offline", stats.len());
-                let _ = reply.send(Reply::Stored { eresult: eresult::OK, crc });
+                let _ = reply.send(Reply::Stored {
+                    eresult: eresult::OK,
+                    crc,
+                });
             }
             Request::Hello => {
                 tracing::info!("game {app_id} (pid {pid}) connected to Aurora's steamclient");
@@ -3596,12 +4419,16 @@ impl Online {
                 tokio::spawn(async move {
                     let mut session = session;
                     let badges = async {
-                        conn.call::<_, CPlayerGetGameBadgeLevelsResponse>("Player.GetGameBadgeLevels#1", &CPlayerGetGameBadgeLevelsRequest { appid: Some(0) })
-                            .await
-                            .ok()
-                            .map(|r| r.player_level())
+                        conn.call::<_, CPlayerGetGameBadgeLevelsResponse>(
+                            "Player.GetGameBadgeLevels#1",
+                            &CPlayerGetGameBadgeLevelsRequest { appid: Some(0) },
+                        )
+                        .await
+                        .ok()
+                        .map(|r| r.player_level())
                     };
-                    let (stats, level) = tokio::join!(crate::ipc::user_stats(&conn, app_id, me, &language), badges);
+                    let (stats, level) =
+                        tokio::join!(crate::ipc::user_stats(&conn, app_id, me, &language), badges);
                     let mut cached = offline::load_stats(me, app_id);
                     match stats {
                         // Changes from an offline session not sent yet still count.
@@ -3631,8 +4458,12 @@ impl Online {
             }
             Request::StoreStats { stats, crc, reset } => {
                 tokio::spawn(async move {
-                    let (mut eresult, crc) = crate::ipc::store_stats(&conn, app_id, me, &stats, crc, reset).await;
-                    tracing::info!("game {app_id} stored {} stat(s): result {eresult}", stats.len());
+                    let (mut eresult, crc) =
+                        crate::ipc::store_stats(&conn, app_id, me, &stats, crc, reset).await;
+                    tracing::info!(
+                        "game {app_id} stored {} stat(s): result {eresult}",
+                        stats.len()
+                    );
                     if eresult == 3 {
                         // The connection is gone: keep them for later, like Steam.
                         offline::store_offline(me, app_id, &stats, reset);
@@ -3642,7 +4473,9 @@ impl Online {
                 });
             }
             Request::AchievementsUnlocked { unlocks } => {
-                if self.running.contains_key(&app_id) && self.launch_tokens.get(&app_id) == Some(&token) {
+                if self.running.contains_key(&app_id)
+                    && self.launch_tokens.get(&app_id) == Some(&token)
+                {
                     emit_stored_achievements(_sink, app_id, unlocks);
                 }
                 let _ = reply.send(Reply::Ok);
@@ -3652,9 +4485,14 @@ impl Online {
                 // Its DRM is about to refuse to start: stop it and start it
                 // again on Valve's engine (remembered for next time).
                 if launch::mark_steam_drm(app_id) {
-                    tracing::info!("game {app_id} carries Steam DRM: restarting it on Valve's engine");
+                    tracing::info!(
+                        "game {app_id} carries Steam DRM: restarting it on Valve's engine"
+                    );
                     self.drm_relaunch.insert(app_id);
-                    let (pid, dir) = (self.running.get(&app_id).copied(), self.launched_dirs.get(&app_id).cloned());
+                    let (pid, dir) = (
+                        self.running.get(&app_id).copied(),
+                        self.launched_dirs.get(&app_id).cloned(),
+                    );
                     tokio::task::spawn_blocking(move || {
                         if let Some(pid) = pid {
                             launch::kill_tree(pid);
@@ -3667,7 +4505,11 @@ impl Online {
             }
             Request::RichPresence { pairs } => {
                 // "connect" is how friends join the game ("Invite to game").
-                let connect = pairs.iter().find(|(k, _)| k.eq_ignore_ascii_case("connect")).map(|(_, v)| v.clone()).filter(|v| !v.is_empty());
+                let connect = pairs
+                    .iter()
+                    .find(|(k, _)| k.eq_ignore_ascii_case("connect"))
+                    .map(|(_, v)| v.clone())
+                    .filter(|v| !v.is_empty());
                 _sink(Event::GameConnect { app_id, connect });
                 crate::ipc::rich_presence(&conn, &pairs);
                 let _ = reply.send(Reply::Ok);
@@ -3695,7 +4537,13 @@ impl Online {
                 let auth = self.auth.clone();
                 tokio::spawn(async move {
                     let ok = crate::ipc::wait_ack(&auth, seq).await;
-                    let _ = reply.send(if ok { Reply::Ok } else { Reply::Err { message: "Steam didn't confirm the ticket".into() } });
+                    let _ = reply.send(if ok {
+                        Reply::Ok
+                    } else {
+                        Reply::Err {
+                            message: "Steam didn't confirm the ticket".into(),
+                        }
+                    });
                 });
             }
             Request::CancelTicket { crc } => {
@@ -3705,7 +4553,8 @@ impl Online {
             Request::BeginAuth { steam_id, ticket } => {
                 let auth = self.auth.clone();
                 tokio::spawn(async move {
-                    let (response, owner) = crate::ipc::begin_auth(&conn, &auth, app_id, pid, steam_id, &ticket).await;
+                    let (response, owner) =
+                        crate::ipc::begin_auth(&conn, &auth, app_id, pid, steam_id, &ticket).await;
                     let _ = reply.send(Reply::AuthResult { response, owner });
                 });
             }
@@ -3720,11 +4569,15 @@ impl Online {
                 let name = self.my_name();
                 let sink = _sink.clone();
                 tokio::spawn(async move {
-                    let (eresult, lobby) = crate::ipc::lobby_create(&conn, app_id, kind, max_members, &name).await;
+                    let (eresult, lobby) =
+                        crate::ipc::lobby_create(&conn, app_id, kind, max_members, &name).await;
                     tracing::info!("game {app_id} created lobby {lobby}: result {eresult}");
                     if eresult == eresult::OK {
                         crate::ipc::lobby_refresh(&conn, app_id, lobby);
-                        sink(Event::GameLobby { app_id, lobby: Some(lobby) });
+                        sink(Event::GameLobby {
+                            app_id,
+                            lobby: Some(lobby),
+                        });
                     }
                     let _ = reply.send(Reply::LobbyCreated { eresult, lobby });
                 });
@@ -3734,16 +4587,23 @@ impl Online {
                 let sink = _sink.clone();
                 tokio::spawn(async move {
                     let id = lobby;
-                    let (response, lobby) = crate::ipc::lobby_join(&conn, app_id, lobby, &name).await;
+                    let (response, lobby) =
+                        crate::ipc::lobby_join(&conn, app_id, lobby, &name).await;
                     // EChatRoomEnterResponse 1 = success.
                     if response == 1 {
-                        sink(Event::GameLobby { app_id, lobby: Some(id) });
+                        sink(Event::GameLobby {
+                            app_id,
+                            lobby: Some(id),
+                        });
                     }
                     let _ = reply.send(Reply::LobbyJoined { response, lobby });
                 });
             }
             Request::LobbyLeave { lobby } => {
-                _sink(Event::GameLobby { app_id, lobby: None });
+                _sink(Event::GameLobby {
+                    app_id,
+                    lobby: None,
+                });
                 crate::ipc::lobby_leave(&conn, app_id, lobby);
                 let _ = reply.send(Reply::Ok);
             }
@@ -3753,9 +4613,27 @@ impl Online {
                     let _ = reply.send(Reply::LobbyList { lobbies });
                 });
             }
-            Request::LobbySetData { lobby, member, data, max_members, kind, flags } => {
+            Request::LobbySetData {
+                lobby,
+                member,
+                data,
+                max_members,
+                kind,
+                flags,
+            } => {
                 tokio::spawn(async move {
-                    let eresult = crate::ipc::lobby_set_data(&conn, app_id, me, lobby, member, &data, max_members, kind, flags).await;
+                    let eresult = crate::ipc::lobby_set_data(
+                        &conn,
+                        app_id,
+                        me,
+                        lobby,
+                        member,
+                        &data,
+                        max_members,
+                        kind,
+                        flags,
+                    )
+                    .await;
                     let _ = reply.send(Reply::Result { eresult });
                 });
             }
@@ -3779,19 +4657,42 @@ impl Online {
                 crate::ipc::signal(&conn, app_id, me, to, &data, lobby);
                 let _ = reply.send(Reply::Ok);
             }
-            Request::LbFind { name, create, sort, display } => {
+            Request::LbFind {
+                name,
+                create,
+                sort,
+                display,
+            } => {
                 tokio::spawn(async move {
-                    let _ = reply.send(crate::ipc::lb_find(&conn, app_id, &name, create, sort, display).await);
+                    let _ = reply.send(
+                        crate::ipc::lb_find(&conn, app_id, &name, create, sort, display).await,
+                    );
                 });
             }
-            Request::LbEntries { lb, request, start, end, users } => {
+            Request::LbEntries {
+                lb,
+                request,
+                start,
+                end,
+                users,
+            } => {
                 tokio::spawn(async move {
-                    let _ = reply.send(crate::ipc::lb_entries(&conn, app_id, lb, request, start, end, &users).await);
+                    let _ = reply.send(
+                        crate::ipc::lb_entries(&conn, app_id, lb, request, start, end, &users)
+                            .await,
+                    );
                 });
             }
-            Request::LbUpload { lb, method, score, details } => {
+            Request::LbUpload {
+                lb,
+                method,
+                score,
+                details,
+            } => {
                 tokio::spawn(async move {
-                    let _ = reply.send(crate::ipc::lb_upload(&conn, app_id, lb, method, score, &details).await);
+                    let _ = reply.send(
+                        crate::ipc::lb_upload(&conn, app_id, lb, method, score, &details).await,
+                    );
                 });
             }
             Request::GlobalPercentages => {
@@ -3802,11 +4703,21 @@ impl Online {
             }
             Request::Avatar { steam_id, size } => {
                 // Default avatar for players we have no persona data for.
-                let hash = self.personas.get(&steam_id).and_then(|p| p.avatar_hash.clone()).unwrap_or_else(|| "fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb".into());
+                let hash = self
+                    .personas
+                    .get(&steam_id)
+                    .and_then(|p| p.avatar_hash.clone())
+                    .unwrap_or_else(|| "fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb".into());
                 tokio::spawn(async move {
                     let r = match crate::ipc::avatar(&hash, size).await {
-                        Some((width, height, rgba)) => Reply::Image { width, height, rgba },
-                        None => Reply::Err { message: "avatar unavailable".into() },
+                        Some((width, height, rgba)) => Reply::Image {
+                            width,
+                            height,
+                            rgba,
+                        },
+                        None => Reply::Err {
+                            message: "avatar unavailable".into(),
+                        },
                     };
                     let _ = reply.send(r);
                 });
@@ -3818,17 +4729,23 @@ impl Online {
             }
             Request::UgcSubscribed => {
                 tokio::spawn(async move {
-                    let _ = reply.send(Reply::UgcIds { ids: crate::game_ugc::subscribed(&conn, app_id, me).await });
+                    let _ = reply.send(Reply::UgcIds {
+                        ids: crate::game_ugc::subscribed(&conn, app_id, me).await,
+                    });
                 });
             }
             Request::UgcSubscribe { id, list, on } => {
                 tokio::spawn(async move {
-                    let _ = reply.send(Reply::Result { eresult: crate::game_ugc::subscribe(&conn, app_id, id, list, on).await });
+                    let _ = reply.send(Reply::Result {
+                        eresult: crate::game_ugc::subscribe(&conn, app_id, id, list, on).await,
+                    });
                 });
             }
             Request::UgcVote { id, up } => {
                 tokio::spawn(async move {
-                    let _ = reply.send(Reply::Result { eresult: crate::game_ugc::vote(&conn, id, up).await });
+                    let _ = reply.send(Reply::Result {
+                        eresult: crate::game_ugc::vote(&conn, id, up).await,
+                    });
                 });
             }
             Request::UgcGetVote { id } => {
@@ -3836,20 +4753,28 @@ impl Online {
                     let _ = reply.send(crate::game_ugc::get_vote(&conn, id).await);
                 });
             }
-            Request::UgcCreateItem { consumer_app, file_type } => {
+            Request::UgcCreateItem {
+                consumer_app,
+                file_type,
+            } => {
                 tokio::spawn(async move {
-                    let _ = reply.send(crate::game_ugc::create_item(&conn, app_id, consumer_app, file_type).await);
+                    let _ = reply.send(
+                        crate::game_ugc::create_item(&conn, app_id, consumer_app, file_type).await,
+                    );
                 });
             }
             Request::UgcUpdateItem(upd) => {
                 let cell_id = self.cell_id;
                 tokio::spawn(async move {
-                    let _ = reply.send(crate::game_ugc::update_item(&conn, app_id, cell_id, &upd).await);
+                    let _ = reply
+                        .send(crate::game_ugc::update_item(&conn, app_id, cell_id, &upd).await);
                 });
             }
             Request::UgcDeleteItem { id } => {
                 tokio::spawn(async move {
-                    let _ = reply.send(Reply::Result { eresult: crate::game_ugc::delete_item(&conn, app_id, id).await });
+                    let _ = reply.send(Reply::Result {
+                        eresult: crate::game_ugc::delete_item(&conn, app_id, id).await,
+                    });
                 });
             }
             Request::Inventory(op) => {
@@ -3861,18 +4786,32 @@ impl Online {
                 let refresh = self.refresh_token.clone();
                 let cache_dir = crate::store::config_dir().join("itemdefs");
                 tokio::spawn(async move {
-                    let _ = reply.send(crate::game_inventory::item_defs(&conn, app_id, me, &refresh, &cache_dir).await);
+                    let _ = reply.send(
+                        crate::game_inventory::item_defs(&conn, app_id, me, &refresh, &cache_dir)
+                            .await,
+                    );
                 });
             }
             Request::InputConfig | Request::InputLayout { .. } => {
-                let Some(cache) = self.launch_layouts.get(&app_id).cloned()
+                let Some(cache) = self
+                    .launch_layouts
+                    .get(&app_id)
+                    .cloned()
                     .filter(|_| self.launch_tokens.get(&app_id) == Some(&token))
                 else {
-                    let _ = reply.send(Reply::InputConfig { bindings: String::new(), source: String::new() });
+                    let _ = reply.send(Reply::InputConfig {
+                        bindings: String::new(),
+                        source: String::new(),
+                    });
                     return;
                 };
-                let root = self.steam_root.clone()
-                    .or_else(|| launch::reg_string("Software\\Valve\\Steam", "SteamPath").map(std::path::PathBuf::from))
+                let root = self
+                    .steam_root
+                    .clone()
+                    .or_else(|| {
+                        launch::reg_string("Software\\Valve\\Steam", "SteamPath")
+                            .map(std::path::PathBuf::from)
+                    })
                     .unwrap_or_default();
                 let dir = self.launched_dirs.get(&app_id).cloned().unwrap_or_default();
                 let online = self.link == Link::Online;
@@ -3880,12 +4819,23 @@ impl Online {
                     let mut cache = cache.lock().await;
                     let (mut generation, mut choice) = crate::input_config::selection(app_id);
                     loop {
-                        if cache.current.as_ref().is_some_and(|(current, _)| *current == generation) {
+                        if cache
+                            .current
+                            .as_ref()
+                            .is_some_and(|(current, _)| *current == generation)
+                        {
                             break;
                         }
                         let layout = crate::input_config::resolve_layout(
-                            online.then_some(&conn), app_id, model::account_id(me), &root, &dir, &choice, None,
-                        ).await;
+                            online.then_some(&conn),
+                            app_id,
+                            model::account_id(me),
+                            &root,
+                            &dir,
+                            &choice,
+                            None,
+                        )
+                        .await;
                         let latest = crate::input_config::selection(app_id);
                         if latest.0 == generation {
                             cache.current = Some((generation, layout));
@@ -3895,28 +4845,52 @@ impl Online {
                     }
                     let (revision, layout) = cache.current.as_ref().unwrap();
                     let response = match req {
-                        Request::InputConfig => Reply::InputConfig { bindings: layout.text.clone(), source: layout.source.clone() },
-                        Request::InputLayout { known_revision } if known_revision == Some(*revision) => Reply::Ok,
-                        _ => Reply::InputLayout { revision: *revision, bindings: layout.text.clone(), source: layout.source.clone() },
+                        Request::InputConfig => Reply::InputConfig {
+                            bindings: layout.text.clone(),
+                            source: layout.source.clone(),
+                        },
+                        Request::InputLayout { known_revision }
+                            if known_revision == Some(*revision) =>
+                        {
+                            Reply::Ok
+                        }
+                        _ => Reply::InputLayout {
+                            revision: *revision,
+                            bindings: layout.text.clone(),
+                            source: layout.source.clone(),
+                        },
                     };
                     let _ = reply.send(response);
                 });
             }
             Request::InputLayoutApplied { revision } => {
                 if self.launch_tokens.get(&app_id) == Some(&token)
-                    && let Some(mut cache) = self.launch_layouts.get(&app_id).and_then(|c| c.try_lock().ok())
+                    && let Some(mut cache) = self
+                        .launch_layouts
+                        .get(&app_id)
+                        .and_then(|c| c.try_lock().ok())
                     && crate::input_config::selection(app_id).0 == revision
-                    && let Some((_, layout)) = cache.current.as_ref().filter(|(current, _)| *current == revision)
+                    && let Some((_, layout)) = cache
+                        .current
+                        .as_ref()
+                        .filter(|(current, _)| *current == revision)
                 {
                     if cache.acknowledged != Some(revision) {
-                        _sink(Event::ControllerLayoutApplied { app_id, source: layout.source.clone() });
+                        _sink(Event::ControllerLayoutApplied {
+                            app_id,
+                            source: layout.source.clone(),
+                        });
                         cache.acknowledged = Some(revision);
                     }
                     let _ = reply.send(Reply::Ok);
                 }
             }
             Request::Overlay { dialog, target } => {
-                _sink(Event::GameOverlay { app_id, dialog, target });
+                _sink(Event::GameOverlay {
+                    app_id,
+                    dialog,
+                    target,
+                });
                 let _ = reply.send(Reply::Ok);
             }
             Request::GameInvite { friend, connect } => {
@@ -3927,14 +4901,22 @@ impl Online {
             }
             Request::ServerList { filter, max } => {
                 tokio::spawn(async move {
-                    let _ = reply.send(crate::game_servers::list(&conn, app_id, &filter, max).await);
+                    let _ =
+                        reply.send(crate::game_servers::list(&conn, app_id, &filter, max).await);
                 });
             }
             Request::FavoriteServers { history } => {
-                let root = self.steam_root.clone().unwrap_or_else(|| store::config_dir().join("steam"));
+                let root = self
+                    .steam_root
+                    .clone()
+                    .unwrap_or_else(|| store::config_dir().join("steam"));
                 let account_id = model::account_id(self.me);
                 let lists = local::servers::load_lists(&root, account_id);
-                let src = if history { &lists.history } else { &lists.favorites };
+                let src = if history {
+                    &lists.history
+                } else {
+                    &lists.favorites
+                };
                 let flag = if history { 2 } else { 1 };
                 let servers = src
                     .iter()
@@ -3953,9 +4935,16 @@ impl Online {
                 let _ = reply.send(Reply::FavoriteServers { servers });
             }
             Request::FavoriteServerAdd(srv) => {
-                let root = self.steam_root.clone().unwrap_or_else(|| store::config_dir().join("steam"));
+                let root = self
+                    .steam_root
+                    .clone()
+                    .unwrap_or_else(|| store::config_dir().join("steam"));
                 let account_id = model::account_id(self.me);
-                let port = if srv.query_port != 0 { srv.query_port } else { srv.conn_port };
+                let port = if srv.query_port != 0 {
+                    srv.query_port
+                } else {
+                    srv.conn_port
+                };
                 let addr = local::servers::format_ipv4_port(srv.ip, port);
                 let entry = local::servers::SavedServer {
                     addr,
@@ -3972,17 +4961,30 @@ impl Online {
                 }
                 let _ = reply.send(Reply::Ok);
             }
-            Request::FavoriteServerRemove { app_id: _, ip, conn_port, query_port, flags } => {
-                let root = self.steam_root.clone().unwrap_or_else(|| store::config_dir().join("steam"));
+            Request::FavoriteServerRemove {
+                app_id: _,
+                ip,
+                conn_port,
+                query_port,
+                flags,
+            } => {
+                let root = self
+                    .steam_root
+                    .clone()
+                    .unwrap_or_else(|| store::config_dir().join("steam"));
                 let account_id = model::account_id(self.me);
                 let q_addr = local::servers::format_ipv4_port(ip, query_port);
                 let c_addr = local::servers::format_ipv4_port(ip, conn_port);
                 let mut lists = local::servers::load_lists(&root, account_id);
                 if flags & 1 != 0 || flags == 0 {
-                    lists.favorites.retain(|s| s.addr != q_addr && s.addr != c_addr);
+                    lists
+                        .favorites
+                        .retain(|s| s.addr != q_addr && s.addr != c_addr);
                 }
                 if flags & 2 != 0 {
-                    lists.history.retain(|s| s.addr != q_addr && s.addr != c_addr);
+                    lists
+                        .history
+                        .retain(|s| s.addr != q_addr && s.addr != c_addr);
                 }
                 let _ = local::servers::save_lists(&root, account_id, &lists);
                 let _ = reply.send(Reply::Ok);
@@ -4012,7 +5014,11 @@ impl Online {
                     .duration_since(std::time::UNIX_EPOCH)
                     .map(|d| d.as_secs())
                     .unwrap_or(0);
-                _sink(Event::CoplayRecorded { steam_id, app_id, time });
+                _sink(Event::CoplayRecorded {
+                    steam_id,
+                    app_id,
+                    time,
+                });
                 let _ = reply.send(Reply::Ok);
             }
             Request::PromoItems => {
@@ -4024,12 +5030,23 @@ impl Online {
                 let dir = self.launched_dirs.get(&app_id).cloned().unwrap_or_default();
                 let cell = self.download_cell.unwrap_or(self.cell_id);
                 tokio::spawn(async move {
-                    let _ = reply.send(crate::game_ugc::download(&conn, app_id, me, id, &dir, cell).await);
+                    let _ = reply
+                        .send(crate::game_ugc::download(&conn, app_id, me, id, &dir, cell).await);
                 });
             }
-            Request::Http { method, url, headers, params, body, timeout_ms } => {
+            Request::Http {
+                method,
+                url,
+                headers,
+                params,
+                body,
+                timeout_ms,
+            } => {
                 tokio::spawn(async move {
-                    let _ = reply.send(crate::ipc::http_request(method, &url, &headers, &params, body, timeout_ms).await);
+                    let _ = reply.send(
+                        crate::ipc::http_request(method, &url, &headers, &params, body, timeout_ms)
+                            .await,
+                    );
                 });
             }
             Request::EncryptedTicket { data } => {
@@ -4043,7 +5060,8 @@ impl Online {
             }
             Request::NetworkingCert { public_key } => {
                 tokio::spawn(async move {
-                    let _ = reply.send(crate::ipc::networking_cert(&conn, app_id, &public_key).await);
+                    let _ =
+                        reply.send(crate::ipc::networking_cert(&conn, app_id, &public_key).await);
                 });
             }
             Request::Rendezvous { to, data } => {
@@ -4054,7 +5072,11 @@ impl Online {
     }
 
     fn my_name(&self) -> String {
-        self.personas.get(&self.me).map(|p| p.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| self.account.clone())
+        self.personas
+            .get(&self.me)
+            .map(|p| p.name.clone())
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| self.account.clone())
     }
 
     /// What a game learns about the player at start-up.
@@ -4071,14 +5093,23 @@ impl Online {
             persona_name: me
                 .map(|p| p.name.clone())
                 .filter(|n| !n.is_empty())
-                .or_else(|| store::find(&self.account).map(|a| a.persona_name).filter(|n| !n.is_empty()))
+                .or_else(|| {
+                    store::find(&self.account)
+                        .map(|a| a.persona_name)
+                        .filter(|n| !n.is_empty())
+                })
                 .unwrap_or_else(|| self.account.clone()),
             country: self.country.clone(),
             game_language: language.unwrap_or_else(|| "english".into()),
             ui_language,
             level: 0,
             owned: self.apps.keys().copied().collect(),
-            dlc: self.apps.values().filter(|a| a.parent == Some(app_id)).map(|a| (a.app_id, a.name.clone())).collect(),
+            dlc: self
+                .apps
+                .values()
+                .filter(|a| a.parent == Some(app_id))
+                .map(|a| (a.app_id, a.name.clone()))
+                .collect(),
             friends: self
                 .friends
                 .iter()
@@ -4094,7 +5125,12 @@ impl Online {
                 })
                 .collect(),
             install_dir: install_dir.to_string_lossy().into_owned(),
-            steam_root: self.steam_root.clone().unwrap_or_else(|| store::config_dir().join("steam")).to_string_lossy().into_owned(),
+            steam_root: self
+                .steam_root
+                .clone()
+                .unwrap_or_else(|| store::config_dir().join("steam"))
+                .to_string_lossy()
+                .into_owned(),
             build_id,
             beta,
             stats: None,
@@ -4114,7 +5150,11 @@ impl Online {
 
     /// Stop using the connection: it dropped, or the player chose "Go offline".
     /// Games keep running; their time from now on is kept here.
-    fn drop_connection(&mut self, sink: &Sink, offline_mode: bool) -> (mpsc::UnboundedSender<Packet>, net::connection::Events) {
+    fn drop_connection(
+        &mut self,
+        sink: &Sink,
+        offline_mode: bool,
+    ) -> (mpsc::UnboundedSender<Packet>, net::connection::Events) {
         if self.cache_dirty {
             self.save_cache();
         }
@@ -4125,7 +5165,9 @@ impl Online {
         let now = unix_now();
         for app in self.running.keys() {
             if !self.official.contains_key(app) {
-                self.unconnected_play.entry(*app).or_insert((now, offline_mode));
+                self.unconnected_play
+                    .entry(*app)
+                    .or_insert((now, offline_mode));
             }
         }
         // Downloads wait for the connection (Steam pauses them too).
@@ -4134,7 +5176,17 @@ impl Online {
                 self.auto_paused = true;
             }
         }
-        self.set_link(if offline_mode { Link::Offline } else { Link::Reconnecting { attempt: 1, retry_in: backoff(1) } }, sink);
+        self.set_link(
+            if offline_mode {
+                Link::Offline
+            } else {
+                Link::Reconnecting {
+                    attempt: 1,
+                    retry_in: backoff(1),
+                }
+            },
+            sink,
+        );
         quiet_events()
     }
 
@@ -4152,7 +5204,10 @@ impl Online {
         self.web = Default::default();
         self.record_active_unconnected_play();
         self.set_link(Link::Online, sink);
-        sink(Event::LoggedIn { steam_id: self.me, account: self.account.clone() });
+        sink(Event::LoggedIn {
+            steam_id: self.me,
+            account: self.account.clone(),
+        });
         self.connected(sink);
         if self.auto_paused {
             self.auto_paused = false;
@@ -4174,19 +5229,34 @@ impl Online {
         }
         let (conn, sink2) = (self.conn.clone(), sink.clone());
         tokio::spawn(async move {
-            let r: Result<CPlayerGetGameBadgeLevelsResponse, _> = conn.call("Player.GetGameBadgeLevels#1", &CPlayerGetGameBadgeLevelsRequest { appid: Some(0) }).await;
+            let r: Result<CPlayerGetGameBadgeLevelsResponse, _> = conn
+                .call(
+                    "Player.GetGameBadgeLevels#1",
+                    &CPlayerGetGameBadgeLevelsRequest { appid: Some(0) },
+                )
+                .await;
             if let Ok(r) = r {
                 sink2(Event::Level(r.player_level()));
             }
         });
         self.load_notifications(sink);
         self.load_private_apps(sink);
-        crate::chat_groups::load_my_groups(self.conn.clone(), self.me, self.active_groups.clone(), sink.clone());
+        crate::chat_groups::load_my_groups(
+            self.conn.clone(),
+            self.me,
+            self.active_groups.clone(),
+            sink.clone(),
+        );
     }
 
     /// Offline mode: the library and friends as they were at the last sign-in.
     fn start_offline(&mut self, cache: offline::AccountCache, sink: &Sink) {
-        tracing::info!("starting {} in offline mode ({} apps from {})", self.account, cache.apps.len(), cache.saved);
+        tracing::info!(
+            "starting {} in offline mode ({} apps from {})",
+            self.account,
+            cache.apps.len(),
+            cache.saved
+        );
         self.apps = cache.apps.iter().map(|a| (a.app_id, a.clone())).collect();
         self.friends = cache.friends.iter().copied().collect();
         self.country = cache.country.clone();
@@ -4199,21 +5269,51 @@ impl Online {
             self.personas.insert(p.steam_id, p);
         }
         let saved = store::find(&self.account);
-        let name = Some(cache.persona_name.clone()).filter(|n| !n.is_empty()).or_else(|| saved.as_ref().map(|a| a.persona_name.clone())).unwrap_or_else(|| self.account.clone());
-        let avatar = cache.avatar_hash.clone().or_else(|| saved.and_then(|a| a.avatar_hash));
-        self.personas.insert(self.me, Persona { steam_id: self.me, name: name.clone(), state: PersonaState::Offline, avatar_hash: avatar, ..Default::default() });
+        let name = Some(cache.persona_name.clone())
+            .filter(|n| !n.is_empty())
+            .or_else(|| saved.as_ref().map(|a| a.persona_name.clone()))
+            .unwrap_or_else(|| self.account.clone());
+        let avatar = cache
+            .avatar_hash
+            .clone()
+            .or_else(|| saved.and_then(|a| a.avatar_hash));
+        self.personas.insert(
+            self.me,
+            Persona {
+                steam_id: self.me,
+                name: name.clone(),
+                state: PersonaState::Offline,
+                avatar_hash: avatar,
+                ..Default::default()
+            },
+        );
         sink(Event::Link(Link::Offline));
-        sink(Event::LoggedIn { steam_id: self.me, account: self.account.clone() });
-        sink(Event::AccountInfo { persona_name: name, country: cache.country });
+        sink(Event::LoggedIn {
+            steam_id: self.me,
+            account: self.account.clone(),
+        });
+        sink(Event::AccountInfo {
+            persona_name: name,
+            country: cache.country,
+        });
         sink(Event::Apps(cache.apps));
-        sink(Event::Friends(self.friends.iter().map(|(k, v)| (*k, *v)).collect()));
+        sink(Event::Friends(
+            self.friends.iter().map(|(k, v)| (*k, *v)).collect(),
+        ));
         sink(Event::Personas(self.personas.values().cloned().collect()));
     }
 
     /// Offline play time and waiting cloud uploads, for the UI.
     fn send_offline_lists(&self, sink: &Sink) {
-        sink(Event::OfflinePlaytime(offline::playtime_totals(&offline::play_sessions(self.me))));
-        sink(Event::CloudPending(offline::cloud_pending(self.me).into_iter().map(|p| p.0).collect()));
+        sink(Event::OfflinePlaytime(offline::playtime_totals(
+            &offline::play_sessions(self.me),
+        )));
+        sink(Event::CloudPending(
+            offline::cloud_pending(self.me)
+                .into_iter()
+                .map(|p| p.0)
+                .collect(),
+        ));
     }
 
     /// Write the offline cache (only from live data).
@@ -4228,8 +5328,14 @@ impl Online {
         let cache = offline::AccountCache {
             steam_id: self.me,
             account: self.account.clone(),
-            persona_name: me.map(|p| p.name.clone()).filter(|n| !n.is_empty()).or_else(|| saved.as_ref().map(|a| a.persona_name.clone())).unwrap_or_default(),
-            avatar_hash: me.and_then(|p| p.avatar_hash.clone()).or_else(|| saved.and_then(|a| a.avatar_hash)),
+            persona_name: me
+                .map(|p| p.name.clone())
+                .filter(|n| !n.is_empty())
+                .or_else(|| saved.as_ref().map(|a| a.persona_name.clone()))
+                .unwrap_or_default(),
+            avatar_hash: me
+                .and_then(|p| p.avatar_hash.clone())
+                .or_else(|| saved.and_then(|a| a.avatar_hash)),
             country: self.country.clone(),
             apps: self.apps.values().cloned().collect(),
             friends: self.friends.iter().map(|(k, v)| (*k, *v)).collect(),
@@ -4237,7 +5343,13 @@ impl Online {
                 .friends
                 .keys()
                 .filter_map(|id| self.personas.get(id))
-                .map(|p| Persona { steam_id: p.steam_id, name: p.name.clone(), avatar_hash: p.avatar_hash.clone(), last_logoff: p.last_logoff, ..Default::default() })
+                .map(|p| Persona {
+                    steam_id: p.steam_id,
+                    name: p.name.clone(),
+                    avatar_hash: p.avatar_hash.clone(),
+                    last_logoff: p.last_logoff,
+                    ..Default::default()
+                })
                 .collect(),
             saved: unix_now(),
         };
@@ -4256,17 +5368,29 @@ impl Online {
         sink(Event::CloudSyncing { app_id });
         let (conn, sink, me) = (self.conn.clone(), sink.clone(), self.me);
         tokio::spawn(async move {
-            let _guard = match guard { Some(guard) => guard, None => lock.lock_owned().await };
+            let _guard = match guard {
+                Some(guard) => guard,
+                None => lock.lock_owned().await,
+            };
             let dir = target.install_dir.clone();
-            let report = crate::cloud::sync(&conn, &target, crate::cloud::Mode::Upload, &[], &[]).await;
+            let report =
+                crate::cloud::sync(&conn, &target, crate::cloud::Mode::Upload, &[], &[]).await;
             if report.errors.is_empty() && report.conflicts.is_empty() {
                 offline::remove_cloud_pending(me, app_id);
             } else {
                 // Not reachable, or the player must pick a side first.
                 offline::add_cloud_pending(me, app_id, &dir);
             }
-            sink(Event::CloudPending(offline::cloud_pending(me).into_iter().map(|p| p.0).collect()));
-            sink(Event::CloudReport { report, held_launch: None });
+            sink(Event::CloudPending(
+                offline::cloud_pending(me)
+                    .into_iter()
+                    .map(|p| p.0)
+                    .collect(),
+            ));
+            sink(Event::CloudReport {
+                report,
+                held_launch: None,
+            });
         });
     }
 
@@ -4296,7 +5420,16 @@ impl Online {
     fn record_active_unconnected_play(&mut self) {
         let now = unix_now();
         for (app_id, (start, offline_mode)) in std::mem::take(&mut self.unconnected_play) {
-            offline::record_play(self.me, offline::PlaySession { app_id, start, seconds: now.saturating_sub(start), offline: offline_mode, reported: false });
+            offline::record_play(
+                self.me,
+                offline::PlaySession {
+                    app_id,
+                    start,
+                    seconds: now.saturating_sub(start),
+                    offline: offline_mode,
+                    reported: false,
+                },
+            );
         }
     }
 
@@ -4308,14 +5441,25 @@ impl Online {
             if offline::SEND_TO_STEAM {
                 if let Some((req, unsent)) = build_disconnected_playtime_request(me, &sessions) {
                     // What Steam's own client sends for time played while disconnected.
-                    match conn.call::<_, CPlayerRecordDisconnectedPlaytimeResponse>("Player.RecordDisconnectedPlaytime#1", &req).await {
+                    match conn
+                        .call::<_, CPlayerRecordDisconnectedPlaytimeResponse>(
+                            "Player.RecordDisconnectedPlaytime#1",
+                            &req,
+                        )
+                        .await
+                    {
                         Ok(_) => {
-                            tracing::info!("sent {} offline play session(s) to Steam", unsent.len());
+                            tracing::info!(
+                                "sent {} offline play session(s) to Steam",
+                                unsent.len()
+                            );
                             offline::mark_reported(me, &unsent);
                         }
                         Err(e) => tracing::warn!("offline play time not sent: {e}"),
                     }
-                    sink(Event::OfflinePlaytime(offline::playtime_totals(&offline::play_sessions(me))));
+                    sink(Event::OfflinePlaytime(offline::playtime_totals(
+                        &offline::play_sessions(me),
+                    )));
                 }
             }
             if offline::SEND_TO_STEAM {
@@ -4327,7 +5471,11 @@ impl Online {
     }
 }
 
-fn emit_stored_achievements(sink: &Sink, app_id: AppId, unlocks: Vec<crate::ipc::protocol::AchievementToast>) {
+fn emit_stored_achievements(
+    sink: &Sink,
+    app_id: AppId,
+    unlocks: Vec<crate::ipc::protocol::AchievementToast>,
+) {
     let achievements: Vec<_> = unlocks.into_iter().filter_map(|a| {
         let name: String = a.title.chars().filter(|c| !c.is_control()).take(256).collect();
         if name.trim().is_empty() {
@@ -4341,7 +5489,10 @@ fn emit_stored_achievements(sink: &Sink, app_id: AppId, unlocks: Vec<crate::ipc:
         Some(model::Achievement { name, icon, unlocked: true, ..Default::default() })
     }).collect();
     if !achievements.is_empty() {
-        sink(Event::GameAchievementsUnlocked { app_id, achievements });
+        sink(Event::GameAchievementsUnlocked {
+            app_id,
+            achievements,
+        });
     }
 }
 
@@ -4350,8 +5501,15 @@ fn emit_stored_achievements(sink: &Sink, app_id: AppId, unlocks: Vec<crate::ipc:
 fn build_disconnected_playtime_request(
     me: SteamId,
     sessions: &[offline::PlaySession],
-) -> Option<(CPlayerRecordDisconnectedPlaytimeRequest, Vec<offline::PlaySession>)> {
-    let unsent: Vec<offline::PlaySession> = sessions.iter().filter(|s| !s.reported && s.seconds > 0).cloned().collect();
+) -> Option<(
+    CPlayerRecordDisconnectedPlaytimeRequest,
+    Vec<offline::PlaySession>,
+)> {
+    let unsent: Vec<offline::PlaySession> = sessions
+        .iter()
+        .filter(|s| !s.reported && s.seconds > 0)
+        .cloned()
+        .collect();
     if unsent.is_empty() {
         return None;
     }
@@ -4359,13 +5517,15 @@ fn build_disconnected_playtime_request(
     let req = CPlayerRecordDisconnectedPlaytimeRequest {
         play_sessions: unsent
             .iter()
-            .map(|s| c_player_record_disconnected_playtime_request::PlayHistory {
-                appid: Some(s.app_id),
-                session_time_start: Some(s.start.min(u32::MAX as u64) as u32),
-                seconds: Some(s.seconds.min(u32::MAX as u64) as u32),
-                offline: Some(s.offline),
-                owner: Some(owner),
-            })
+            .map(
+                |s| c_player_record_disconnected_playtime_request::PlayHistory {
+                    appid: Some(s.app_id),
+                    session_time_start: Some(s.start.min(u32::MAX as u64) as u32),
+                    seconds: Some(s.seconds.min(u32::MAX as u64) as u32),
+                    offline: Some(s.offline),
+                    owner: Some(owner),
+                },
+            )
             .collect(),
     };
     Some((req, unsent))
@@ -4384,15 +5544,21 @@ async fn send_offline_stats(conn: &Connection, me: SteamId, app_id: AppId) {
     let values: Vec<(u32, u32)> = pending
         .pending
         .iter()
-        .map(|(&id, &v)| match current.stats.iter().find(|s| s.id == id) {
-            // Achievements unlocked elsewhere in the meantime stay unlocked.
-            Some(s) if s.kind == 4 && !pending.reset => (id, v | s.value),
-            _ => (id, v),
-        })
+        .map(
+            |(&id, &v)| match current.stats.iter().find(|s| s.id == id) {
+                // Achievements unlocked elsewhere in the meantime stay unlocked.
+                Some(s) if s.kind == 4 && !pending.reset => (id, v | s.value),
+                _ => (id, v),
+            },
+        )
         .collect();
-    let (result, _) = crate::ipc::store_stats(conn, app_id, me, &values, current.crc, pending.reset).await;
+    let (result, _) =
+        crate::ipc::store_stats(conn, app_id, me, &values, current.crc, pending.reset).await;
     if result == eresult::OK {
-        tracing::info!("sent {} stat(s) of {app_id} stored while offline", values.len());
+        tracing::info!(
+            "sent {} stat(s) of {app_id} stored while offline",
+            values.len()
+        );
         offline::stats_sent(me, app_id);
         if let Ok(fresh) = crate::ipc::user_stats(conn, app_id, me, "english").await {
             offline::remember_stats(me, app_id, &fresh);
@@ -4401,7 +5567,6 @@ async fn send_offline_stats(conn: &Connection, me: SteamId, app_id: AppId) {
         tracing::warn!("Steam didn't take the offline stats of {app_id}: result {result}");
     }
 }
-
 
 /// EFriendRelationship number.
 fn relationship_code(r: Relationship) -> u32 {
@@ -4415,7 +5580,6 @@ fn relationship_code(r: Relationship) -> u32 {
         Relationship::Other(v) => v,
     }
 }
-
 
 /// Steam's purchase result details for key activation (EPurchaseResultDetail).
 fn key_error(detail: i32, result: i32) -> String {
@@ -4439,9 +5603,20 @@ fn cart_lines(cart: Option<proto::webui::AccountCartContents>) -> Vec<model::Car
             .map(|l| model::CartLine {
                 line_item_id: l.line_item_id(),
                 package_id: l.packageid(),
-                price: l.price_when_added.as_ref().map(|p| p.formatted_amount().to_string()).unwrap_or_default(),
-                gift_to: l.gift_info.as_ref().map(|g| g.accountid_giftee() as u32).filter(|a| *a != 0),
-                is_gift: l.flags.as_ref().is_some_and(|f| f.is_gift()) || l.gift_info.as_ref().is_some_and(|g| g.accountid_giftee() != 0),
+                price: l
+                    .price_when_added
+                    .as_ref()
+                    .map(|p| p.formatted_amount().to_string())
+                    .unwrap_or_default(),
+                gift_to: l
+                    .gift_info
+                    .as_ref()
+                    .map(|g| g.accountid_giftee() as u32)
+                    .filter(|a| *a != 0),
+                is_gift: l.flags.as_ref().is_some_and(|f| f.is_gift())
+                    || l.gift_info
+                        .as_ref()
+                        .is_some_and(|g| g.accountid_giftee() != 0),
             })
             .collect()
     })
@@ -4454,7 +5629,11 @@ fn econ_item(owner: SteamId, a: &CEconAsset, d: &CEconItemDescription) -> model:
         asset_id: a.assetid(),
         class_id: a.classid(),
         amount: a.amount().max(1) as u64,
-        name: if d.name().is_empty() { d.market_name().to_string() } else { d.name().to_string() },
+        name: if d.name().is_empty() {
+            d.market_name().to_string()
+        } else {
+            d.name().to_string()
+        },
         kind: d.r#type().to_string(),
         name_color: color(d.name_color()),
         background: color(d.background_color()),
@@ -4463,36 +5642,71 @@ fn econ_item(owner: SteamId, a: &CEconAsset, d: &CEconItemDescription) -> model:
         tradable: d.tradable(),
         marketable: d.marketable(),
         market_hash_name: d.market_hash_name().to_string(),
-        description: d.descriptions.iter().filter(|l| !l.value().trim().is_empty()).map(|l| (l.value().to_string(), color(l.color()))).collect(),
+        description: d
+            .descriptions
+            .iter()
+            .filter(|l| !l.value().trim().is_empty())
+            .map(|l| (l.value().to_string(), color(l.color())))
+            .collect(),
         tags: d
             .tags
             .iter()
-            .map(|t| (t.localized_category_name().to_string(), t.localized_tag_name().to_string(), color(t.color())))
+            .map(|t| {
+                (
+                    t.localized_category_name().to_string(),
+                    t.localized_tag_name().to_string(),
+                    color(t.color()),
+                )
+            })
             .collect(),
         actions: d
             .actions
             .iter()
-            .map(|x| (x.name().to_string(), x.link().replace("%owner_steamid%", &owner.to_string()).replace("%assetid%", &a.assetid().to_string())))
+            .map(|x| {
+                (
+                    x.name().to_string(),
+                    x.link()
+                        .replace("%owner_steamid%", &owner.to_string())
+                        .replace("%assetid%", &a.assetid().to_string()),
+                )
+            })
             .collect(),
         context_id: a.contextid(),
-        owner_notes: d.owner_descriptions.iter().map(|l| l.value().trim().to_string()).filter(|v| !v.is_empty()).collect(),
+        owner_notes: d
+            .owner_descriptions
+            .iter()
+            .map(|l| l.value().trim().to_string())
+            .filter(|v| !v.is_empty())
+            .collect(),
         trade_hold_days: d.market_tradable_restriction().max(0) as u32,
         market_hold_days: d.market_marketable_restriction().max(0) as u32,
         commodity: d.commodity(),
         market_fee: d.market_fee().parse().ok(),
-        card_set: card_set(d.tags.iter().map(|t| (t.category(), t.internal_name())), d.market_hash_name()),
+        card_set: card_set(
+            d.tags.iter().map(|t| (t.category(), t.internal_name())),
+            d.market_hash_name(),
+        ),
     }
 }
 
 /// A trading card's game and foil flag, from Steam's language-independent
 /// tag names (`item_class_2` = trading card, `app_<id>`, `cardborder_1` =
 /// foil); the market name ("<app>-Card name") is the fallback for the game.
-fn card_set<'a>(tags: impl Iterator<Item = (&'a str, &'a str)> + Clone, hash_name: &str) -> Option<(AppId, bool)> {
-    let tag = |cat: &str| tags.clone().find(|(c, _)| c.eq_ignore_ascii_case(cat)).map(|(_, n)| n);
+fn card_set<'a>(
+    tags: impl Iterator<Item = (&'a str, &'a str)> + Clone,
+    hash_name: &str,
+) -> Option<(AppId, bool)> {
+    let tag = |cat: &str| {
+        tags.clone()
+            .find(|(c, _)| c.eq_ignore_ascii_case(cat))
+            .map(|(_, n)| n)
+    };
     if tag("item_class")? != "item_class_2" {
         return None;
     }
-    let app = tag("Game").and_then(|n| n.strip_prefix("app_")?.parse().ok()).or_else(|| hash_name.split_once('-')?.0.parse().ok())?;
+    let app = tag("Game")
+        .and_then(|n| n.strip_prefix("app_")?.parse().ok())
+        .or_else(|| hash_name.split_once('-')?.0.parse().ok())?;
     Some((app, tag("cardborder") == Some("cardborder_1")))
 }
 
@@ -4500,9 +5714,16 @@ fn card_set<'a>(tags: impl Iterator<Item = (&'a str, &'a str)> + Clone, hash_nam
 /// Visibility and VAC status from the profile's public XML summary.
 async fn public_summary(steam_id: SteamId) -> (model::Visibility, bool) {
     static HTTP: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
-    let http = HTTP.get_or_init(|| reqwest::Client::builder().timeout(Duration::from_secs(10)).build().unwrap_or_default());
+    let http = HTTP.get_or_init(|| {
+        reqwest::Client::builder()
+            .timeout(Duration::from_secs(10))
+            .build()
+            .unwrap_or_default()
+    });
     let url = format!("https://steamcommunity.com/profiles/{steam_id}/?xml=1");
-    let Ok(body) = async { http.get(url).send().await?.text().await }.await else { return (model::Visibility::Unknown, false) };
+    let Ok(body) = async { http.get(url).send().await?.text().await }.await else {
+        return (model::Visibility::Unknown, false);
+    };
     let tag = |name: &str| -> Option<String> {
         let open = format!("<{name}>");
         let start = body.find(&open)? + open.len();
@@ -4518,14 +5739,16 @@ async fn public_summary(steam_id: SteamId) -> (model::Visibility, bool) {
     (vis, tag("vacBanned").as_deref() == Some("1"))
 }
 
-
 /// This run's session id: stable while the app runs (so reconnecting replaces
 /// our own old session), different from any other run or tool signed in to
 /// the same account.
 fn logon_id() -> u32 {
     static ID: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *ID.get_or_init(|| {
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
         let mixed = (nanos as u64) ^ ((std::process::id() as u64) << 32);
         let mixed = mixed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
         ((mixed >> 32) as u32).max(1)
@@ -4543,7 +5766,15 @@ async fn sync_installed(
     options: crate::workshop::SyncOptions,
     sink: Sink,
 ) {
-    let library = tokio::task::spawn_blocking(move || local::load(root).ok().and_then(|l| l.games.into_iter().find(|g| g.app_id == app_id)).map(|g| g.library)).await.ok().flatten();
+    let library = tokio::task::spawn_blocking(move || {
+        local::load(root)
+            .ok()
+            .and_then(|l| l.games.into_iter().find(|g| g.app_id == app_id))
+            .map(|g| g.library)
+    })
+    .await
+    .ok()
+    .flatten();
     let Some(library) = library else { return };
     let result = crate::workshop::sync(&conn, me, app_id, &library, cell, items, options).await;
     sink(Event::WorkshopSync { app_id, result });
@@ -4564,36 +5795,68 @@ fn lobby_of(connect: &str) -> u64 {
 fn invite_link(app_id: AppId, connect: &str) -> String {
     let args: String = connect
         .bytes()
-        .map(|b| if b.is_ascii_alphanumeric() || b"-_.~+".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-_.~+".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
         .collect();
     format!("steam://run/{app_id}//{args}")
 }
 
 /// Fetch the user's Steam Family status, request personas for non-friend
 /// members/inviters, and emit `Event::Family`.
-async fn reload_family(gate: &tokio::sync::Mutex<()>, conn: &Connection, sink: &Sink, me: SteamId, language: &str) {
+async fn reload_family(
+    gate: &tokio::sync::Mutex<()>,
+    conn: &Connection,
+    sink: &Sink,
+    me: SteamId,
+    language: &str,
+) {
     let _guard = gate.lock().await;
     let r = crate::account::family(conn, me, language).await;
     if let Ok(f) = &r {
         let mut ids: Vec<SteamId> = f.invites.iter().map(|i| i.inviter).collect();
         if let Some(g) = &f.family {
-            ids.extend(g.members.iter().map(|m| m.steam_id).chain(g.invites.iter().map(|i| i.0)));
+            ids.extend(
+                g.members
+                    .iter()
+                    .map(|m| m.steam_id)
+                    .chain(g.invites.iter().map(|i| i.0)),
+            );
         }
         ids.retain(|id| *id != me && *id != 0);
         if !ids.is_empty() {
-            let _ = conn.send(emsg::CLIENT_REQUEST_FRIEND_DATA, &CMsgClientRequestFriendData { persona_state_requested: Some(PERSONA_FLAGS), friends: ids });
+            let _ = conn.send(
+                emsg::CLIENT_REQUEST_FRIEND_DATA,
+                &CMsgClientRequestFriendData {
+                    persona_state_requested: Some(PERSONA_FLAGS),
+                    friends: ids,
+                },
+            );
         }
     }
-    sink(Event::Family { steam_id: me, result: r });
+    sink(Event::Family {
+        steam_id: me,
+        result: r,
+    });
 }
 
 #[cfg(test)]
 mod invite_tests {
     #[test]
     fn connect_strings() {
-        assert_eq!(super::lobby_of("+connect_lobby 109775243904435019"), 109775243904435019);
+        assert_eq!(
+            super::lobby_of("+connect_lobby 109775243904435019"),
+            109775243904435019
+        );
         assert_eq!(super::lobby_of("-dev +connect 1.2.3.4"), 0);
-        assert_eq!(super::invite_link(477160, "+connect_lobby 5"), "steam://run/477160//+connect_lobby%205");
+        assert_eq!(
+            super::invite_link(477160, "+connect_lobby 5"),
+            "steam://run/477160//+connect_lobby%205"
+        );
     }
 }
 
@@ -4611,23 +5874,46 @@ mod tests {
 
     #[test]
     fn trading_cards_know_their_set() {
-        let card = [("Game", "app_365360"), ("item_class", "item_class_2"), ("cardborder", "cardborder_0")];
-        assert_eq!(super::card_set(card.iter().copied(), "365360-The Goblins"), Some((365360, false)));
-        let foil = [("item_class", "item_class_2"), ("cardborder", "cardborder_1")];
-        assert_eq!(super::card_set(foil.iter().copied(), "20920-Zoltan (Foil)"), Some((20920, true)));
+        let card = [
+            ("Game", "app_365360"),
+            ("item_class", "item_class_2"),
+            ("cardborder", "cardborder_0"),
+        ];
+        assert_eq!(
+            super::card_set(card.iter().copied(), "365360-The Goblins"),
+            Some((365360, false))
+        );
+        let foil = [
+            ("item_class", "item_class_2"),
+            ("cardborder", "cardborder_1"),
+        ];
+        assert_eq!(
+            super::card_set(foil.iter().copied(), "20920-Zoltan (Foil)"),
+            Some((20920, true))
+        );
         let emoticon = [("Game", "app_365360"), ("item_class", "item_class_4")];
-        assert_eq!(super::card_set(emoticon.iter().copied(), "365360-:goblin:"), None);
-        assert_eq!(super::card_set([("Rarity", "Rare")].iter().copied(), "AK-47 | Redline"), None);
+        assert_eq!(
+            super::card_set(emoticon.iter().copied(), "365360-:goblin:"),
+            None
+        );
+        assert_eq!(
+            super::card_set([("Rarity", "Rare")].iter().copied(), "AK-47 | Redline"),
+            None
+        );
     }
 }
 
 fn validate_support_ticket_url(url: &str) -> Result<reqwest::Url, String> {
-    crate::market::validate_steam_url(url, "help.steampowered.com").map_err(|_| "not a Steam Support link".to_string())
+    crate::market::validate_steam_url(url, "help.steampowered.com")
+        .map_err(|_| "not a Steam Support link".to_string())
 }
 
 /// The queue in the order asked for; games not in `order` follow, in the
 /// order they were, so nothing is ever dropped.
-fn reorder(queue: std::collections::VecDeque<crate::download::InstallRequest>, order: &[AppId]) -> std::collections::VecDeque<crate::download::InstallRequest> {
+fn reorder(
+    queue: std::collections::VecDeque<crate::download::InstallRequest>,
+    order: &[AppId],
+) -> std::collections::VecDeque<crate::download::InstallRequest> {
     let mut rest: Vec<_> = queue.into_iter().collect();
     let mut out = std::collections::VecDeque::with_capacity(rest.len());
     for id in order {
@@ -4644,7 +5930,18 @@ mod reorder_tests {
     use super::reorder;
 
     fn q(ids: &[u32]) -> std::collections::VecDeque<crate::download::InstallRequest> {
-        ids.iter().map(|&app_id| crate::download::InstallRequest { app_id, library: Default::default(), steam_root: Default::default(), branch: String::new(), language: String::new(), skip_dlc: Vec::new(), add_dlc: Vec::new(), platform: String::new() }).collect()
+        ids.iter()
+            .map(|&app_id| crate::download::InstallRequest {
+                app_id,
+                library: Default::default(),
+                steam_root: Default::default(),
+                branch: String::new(),
+                language: String::new(),
+                skip_dlc: Vec::new(),
+                add_dlc: Vec::new(),
+                platform: String::new(),
+            })
+            .collect()
     }
     fn ids(q: &std::collections::VecDeque<crate::download::InstallRequest>) -> Vec<u32> {
         q.iter().map(|r| r.app_id).collect()
@@ -4667,9 +5964,17 @@ mod reorder_tests {
             "https://user@help.steampowered.com/en/",
             "http://help.steampowered.com/en/",
         ] {
-            assert!(super::validate_support_ticket_url(bad).is_err(), "must reject {bad}");
+            assert!(
+                super::validate_support_ticket_url(bad).is_err(),
+                "must reject {bad}"
+            );
         }
-        assert!(super::validate_support_ticket_url("https://help.steampowered.com/en/wizard/HelpRequest/HT-1234").is_ok());
+        assert!(
+            super::validate_support_ticket_url(
+                "https://help.steampowered.com/en/wizard/HelpRequest/HT-1234"
+            )
+            .is_ok()
+        );
     }
 
     #[test]
@@ -4677,16 +5982,41 @@ mod reorder_tests {
         let steam_id: model::SteamId = 76561198000000123;
         let expected_owner = model::account_id(steam_id);
         let sessions = vec![
-            crate::offline::PlaySession { app_id: 440, start: 1_700_000_000, seconds: 300, offline: true, reported: false },
+            crate::offline::PlaySession {
+                app_id: 440,
+                start: 1_700_000_000,
+                seconds: 300,
+                offline: true,
+                reported: false,
+            },
             // Already reported: must be skipped.
-            crate::offline::PlaySession { app_id: 570, start: 1_700_000_500, seconds: 600, offline: true, reported: true },
+            crate::offline::PlaySession {
+                app_id: 570,
+                start: 1_700_000_500,
+                seconds: 600,
+                offline: true,
+                reported: true,
+            },
             // Zero seconds: must be skipped.
-            crate::offline::PlaySession { app_id: 730, start: 1_700_000_900, seconds: 0, offline: false, reported: false },
+            crate::offline::PlaySession {
+                app_id: 730,
+                start: 1_700_000_900,
+                seconds: 0,
+                offline: false,
+                reported: false,
+            },
             // Disconnected (not offline mode) with large seconds clamped to u32::MAX.
-            crate::offline::PlaySession { app_id: 730, start: 1_700_001_000, seconds: u64::from(u32::MAX) + 50, offline: false, reported: false },
+            crate::offline::PlaySession {
+                app_id: 730,
+                start: 1_700_001_000,
+                seconds: u64::from(u32::MAX) + 50,
+                offline: false,
+                reported: false,
+            },
         ];
 
-        let (req, unsent) = super::build_disconnected_playtime_request(steam_id, &sessions).expect("should build request");
+        let (req, unsent) = super::build_disconnected_playtime_request(steam_id, &sessions)
+            .expect("should build request");
         assert_eq!(unsent.len(), 2);
         assert_eq!(req.play_sessions.len(), 2);
 
@@ -4709,26 +6039,44 @@ mod reorder_tests {
 
     #[test]
     fn private_app_ids_filters_non_positive() {
-        let list = proto::webui::CAccountPrivateAppList { appids: vec![0, -1, 730, 570] };
+        let list = proto::webui::CAccountPrivateAppList {
+            appids: vec![0, -1, 730, 570],
+        };
         assert_eq!(super::private_app_ids(Some(list)), vec![730, 570]);
         assert!(super::private_app_ids(None).is_empty());
     }
 }
 
 fn private_app_ids(list: Option<proto::webui::CAccountPrivateAppList>) -> Vec<AppId> {
-    list.into_iter().flat_map(|l| l.appids).filter(|&id| id > 0).map(|id| id as AppId).collect()
+    list.into_iter()
+        .flat_map(|l| l.appids)
+        .filter(|&id| id > 0)
+        .map(|id| id as AppId)
+        .collect()
 }
 
 /// The wishlist in its own order ("Your rank"), as (game, date added).
-fn wishlist_in_order(items: &[proto::webui::CWishlistGetWishlistResponseWishlistItem]) -> Vec<(AppId, u64)> {
-    let mut ranked: Vec<crate::wishlist::Ranked> =
-        items.iter().map(|i| crate::wishlist::Ranked { app_id: i.appid(), priority: i.priority(), added: i.date_added() as u64 }).collect();
+fn wishlist_in_order(
+    items: &[proto::webui::CWishlistGetWishlistResponseWishlistItem],
+) -> Vec<(AppId, u64)> {
+    let mut ranked: Vec<crate::wishlist::Ranked> = items
+        .iter()
+        .map(|i| crate::wishlist::Ranked {
+            app_id: i.appid(),
+            priority: i.priority(),
+            added: i.date_added() as u64,
+        })
+        .collect();
     crate::wishlist::sort(&mut ranked);
     ranked.into_iter().map(|r| (r.app_id, r.added)).collect()
 }
 
 /// Fetch the signed-in user's Steam Points balance via `ILoyaltyRewardsService/GetSummary/v1/`.
-async fn fetch_points_balance(conn: &net::Connection, refresh_token: &str, me: SteamId) -> Result<u64, String> {
+async fn fetch_points_balance(
+    conn: &net::Connection,
+    refresh_token: &str,
+    me: SteamId,
+) -> Result<u64, String> {
     if refresh_token.is_empty() || me == 0 {
         return Err("Not signed in".into());
     }
@@ -4761,7 +6109,10 @@ async fn fetch_points_balance(conn: &net::Connection, refresh_token: &str, me: S
         .get("response")
         .and_then(|r| r.get("summary"))
         .and_then(|s| s.get("points"))
-        .and_then(|p| p.as_u64().or_else(|| p.as_str().and_then(|s| s.parse().ok())))
+        .and_then(|p| {
+            p.as_u64()
+                .or_else(|| p.as_str().and_then(|s| s.parse().ok()))
+        })
         .ok_or_else(|| "Steam didn't return a points balance".to_string())?;
     Ok(pts)
 }

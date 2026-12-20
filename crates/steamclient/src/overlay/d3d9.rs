@@ -28,9 +28,26 @@ use windows::Win32::Graphics::Direct3D9::*;
 use windows::core::{HRESULT, Interface, s, w};
 
 type ResetFn = unsafe extern "system" fn(*mut c_void, *mut D3DPRESENT_PARAMETERS) -> HRESULT;
-type PresentFn = unsafe extern "system" fn(*mut c_void, *const RECT, *const RECT, HWND, *const c_void) -> HRESULT;
-type PresentExFn = unsafe extern "system" fn(*mut c_void, *const RECT, *const RECT, HWND, *const c_void, u32) -> HRESULT;
-type ResetExFn = unsafe extern "system" fn(*mut c_void, *mut D3DPRESENT_PARAMETERS, *mut D3DDISPLAYMODEEX) -> HRESULT;
+type PresentFn = unsafe extern "system" fn(
+    *mut c_void,
+    *const RECT,
+    *const RECT,
+    HWND,
+    *const c_void,
+) -> HRESULT;
+type PresentExFn = unsafe extern "system" fn(
+    *mut c_void,
+    *const RECT,
+    *const RECT,
+    HWND,
+    *const c_void,
+    u32,
+) -> HRESULT;
+type ResetExFn = unsafe extern "system" fn(
+    *mut c_void,
+    *mut D3DPRESENT_PARAMETERS,
+    *mut D3DDISPLAYMODEEX,
+) -> HRESULT;
 
 static REAL_RESET: AtomicUsize = AtomicUsize::new(0);
 static REAL_PRESENT: AtomicUsize = AtomicUsize::new(0);
@@ -56,7 +73,9 @@ pub fn install_if_loaded() -> bool {
     }
     unsafe {
         use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
-        use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_OVERLAPPED};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_OVERLAPPED,
+        };
         let Ok(module) = GetModuleHandleW(w!("d3d9.dll")) else {
             return false;
         };
@@ -98,15 +117,49 @@ pub fn install_if_loaded() -> bool {
             let mut d3d9ex: Option<IDirect3D9Ex> = None;
             if create_ex(D3D_SDK_VERSION, &mut d3d9ex).is_ok() {
                 if let Some(d3d) = d3d9ex {
-                    for flags in [D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_NOWINDOWCHANGES, D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_NOWINDOWCHANGES] {
+                    for flags in [
+                        D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_NOWINDOWCHANGES,
+                        D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_NOWINDOWCHANGES,
+                    ] {
                         let mut dev: Option<IDirect3DDevice9Ex> = None;
-                        if d3d.CreateDeviceEx(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, hwnd, flags as u32, &mut pp, std::ptr::null_mut(), &mut dev).is_ok() {
+                        if d3d
+                            .CreateDeviceEx(
+                                D3DADAPTER_DEFAULT,
+                                D3DDEVTYPE_HAL,
+                                hwnd,
+                                flags as u32,
+                                &mut pp,
+                                std::ptr::null_mut(),
+                                &mut dev,
+                            )
+                            .is_ok()
+                        {
                             if let Some(dev) = dev {
                                 let vtable = *(dev.as_raw() as *mut *mut usize);
-                                util::patch_vtable(vtable, SLOT_RESET, hook_reset as *const () as usize, &REAL_RESET);
-                                util::patch_vtable(vtable, SLOT_RESET_EX, hook_reset_ex as *const () as usize, &REAL_RESET_EX);
-                                util::patch_vtable(vtable, SLOT_PRESENT_EX, hook_present_ex as *const () as usize, &REAL_PRESENT_EX);
-                                patched = util::patch_vtable(vtable, SLOT_PRESENT, hook_present as *const () as usize, &REAL_PRESENT);
+                                util::patch_vtable(
+                                    vtable,
+                                    SLOT_RESET,
+                                    hook_reset as *const () as usize,
+                                    &REAL_RESET,
+                                );
+                                util::patch_vtable(
+                                    vtable,
+                                    SLOT_RESET_EX,
+                                    hook_reset_ex as *const () as usize,
+                                    &REAL_RESET_EX,
+                                );
+                                util::patch_vtable(
+                                    vtable,
+                                    SLOT_PRESENT_EX,
+                                    hook_present_ex as *const () as usize,
+                                    &REAL_PRESENT_EX,
+                                );
+                                patched = util::patch_vtable(
+                                    vtable,
+                                    SLOT_PRESENT,
+                                    hook_present as *const () as usize,
+                                    &REAL_PRESENT,
+                                );
                                 break;
                             }
                         }
@@ -121,13 +174,36 @@ pub fn install_if_loaded() -> bool {
                 let raw = create(D3D_SDK_VERSION);
                 if !raw.is_null() {
                     let d3d = IDirect3D9::from_raw(raw);
-                    for flags in [D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_NOWINDOWCHANGES, D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_NOWINDOWCHANGES] {
+                    for flags in [
+                        D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_NOWINDOWCHANGES,
+                        D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_NOWINDOWCHANGES,
+                    ] {
                         let mut dev: Option<IDirect3DDevice9> = None;
-                        if d3d.CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, hwnd, flags as u32, &mut pp, &mut dev).is_ok() {
+                        if d3d
+                            .CreateDevice(
+                                D3DADAPTER_DEFAULT,
+                                D3DDEVTYPE_HAL,
+                                hwnd,
+                                flags as u32,
+                                &mut pp,
+                                &mut dev,
+                            )
+                            .is_ok()
+                        {
                             if let Some(dev) = dev {
                                 let vtable = *(dev.as_raw() as *mut *mut usize);
-                                util::patch_vtable(vtable, SLOT_RESET, hook_reset as *const () as usize, &REAL_RESET);
-                                patched = util::patch_vtable(vtable, SLOT_PRESENT, hook_present as *const () as usize, &REAL_PRESENT);
+                                util::patch_vtable(
+                                    vtable,
+                                    SLOT_RESET,
+                                    hook_reset as *const () as usize,
+                                    &REAL_RESET,
+                                );
+                                patched = util::patch_vtable(
+                                    vtable,
+                                    SLOT_PRESENT,
+                                    hook_present as *const () as usize,
+                                    &REAL_PRESENT,
+                                );
                                 break;
                             }
                         }
@@ -144,13 +220,26 @@ pub fn install_if_loaded() -> bool {
     }
 }
 
-unsafe extern "system" fn hook_present(this: *mut c_void, src: *const RECT, dst: *const RECT, override_win: HWND, dirty: *const c_void) -> HRESULT {
+unsafe extern "system" fn hook_present(
+    this: *mut c_void,
+    src: *const RECT,
+    dst: *const RECT,
+    override_win: HWND,
+    dirty: *const c_void,
+) -> HRESULT {
     let _ = std::panic::catch_unwind(|| unsafe { present_inner(this, override_win) });
     let real: PresentFn = unsafe { std::mem::transmute(REAL_PRESENT.load(Ordering::Acquire)) };
     unsafe { real(this, src, dst, override_win, dirty) }
 }
 
-unsafe extern "system" fn hook_present_ex(this: *mut c_void, src: *const RECT, dst: *const RECT, override_win: HWND, dirty: *const c_void, flags: u32) -> HRESULT {
+unsafe extern "system" fn hook_present_ex(
+    this: *mut c_void,
+    src: *const RECT,
+    dst: *const RECT,
+    override_win: HWND,
+    dirty: *const c_void,
+    flags: u32,
+) -> HRESULT {
     let _ = std::panic::catch_unwind(|| unsafe { present_inner(this, override_win) });
     let real: PresentExFn = unsafe { std::mem::transmute(REAL_PRESENT_EX.load(Ordering::Acquire)) };
     unsafe { real(this, src, dst, override_win, dirty, flags) }
@@ -162,7 +251,11 @@ unsafe extern "system" fn hook_reset(this: *mut c_void, pp: *mut D3DPRESENT_PARA
     unsafe { real(this, pp) }
 }
 
-unsafe extern "system" fn hook_reset_ex(this: *mut c_void, pp: *mut D3DPRESENT_PARAMETERS, mode: *mut D3DDISPLAYMODEEX) -> HRESULT {
+unsafe extern "system" fn hook_reset_ex(
+    this: *mut c_void,
+    pp: *mut D3DPRESENT_PARAMETERS,
+    mode: *mut D3DDISPLAYMODEEX,
+) -> HRESULT {
     before_reset(this);
     let real: ResetExFn = unsafe { std::mem::transmute(REAL_RESET_EX.load(Ordering::Acquire)) };
     unsafe { real(this, pp, mode) }
@@ -212,7 +305,10 @@ struct D3d9Renderer {
 // Accessed only under RENDERER's mutex.
 unsafe impl Send for D3d9Renderer {}
 
-unsafe fn backbuffer_info(dev: &IDirect3DDevice9, override_win: HWND) -> Option<(HWND, (u32, u32))> {
+unsafe fn backbuffer_info(
+    dev: &IDirect3DDevice9,
+    override_win: HWND,
+) -> Option<(HWND, (u32, u32))> {
     unsafe {
         let mut params = D3DDEVICE_CREATION_PARAMETERS::default();
         let hwnd = if !override_win.is_invalid() {
@@ -237,8 +333,12 @@ unsafe fn present_inner(this: *mut c_void, override_win: HWND) {
     if active != Backend::None && active != Backend::D3d9 {
         return;
     }
-    let Some(dev) = (unsafe { IDirect3DDevice9::from_raw_borrowed(&this) }) else { return };
-    let Ok(mut guard) = RENDERER.lock() else { return };
+    let Some(dev) = (unsafe { IDirect3DDevice9::from_raw_borrowed(&this) }) else {
+        return;
+    };
+    let Ok(mut guard) = RENDERER.lock() else {
+        return;
+    };
 
     if let Some(r) = guard.as_ref() {
         if r.device_raw != this as usize {
@@ -251,11 +351,17 @@ unsafe fn present_inner(this: *mut c_void, override_win: HWND) {
     }
 
     if guard.is_none() {
-        let Some((hwnd, size)) = (unsafe { backbuffer_info(dev, override_win) }) else { return };
+        let Some((hwnd, size)) = (unsafe { backbuffer_info(dev, override_win) }) else {
+            return;
+        };
         if !util::claim_backend(Backend::D3d9) {
             return;
         }
-        crate::log!("overlay: drawing into the game's D3D9 device ({}x{})", size.0, size.1);
+        crate::log!(
+            "overlay: drawing into the game's D3D9 device ({}x{})",
+            size.0,
+            size.1
+        );
         super::input::attach(hwnd);
         super::hooked(size);
         *guard = Some(D3d9Renderer {
@@ -302,7 +408,9 @@ impl D3d9Renderer {
     }
 
     unsafe fn upload_shadow(&mut self, id: u64) {
-        let Some(entry) = self.shadow.get(id) else { return };
+        let Some(entry) = self.shadow.get(id) else {
+            return;
+        };
         let [w, h] = entry.size;
         let bgra = util::rgba_to_bgra(&entry.rgba);
         let linear = entry.linear;
@@ -310,14 +418,26 @@ impl D3d9Renderer {
             let mut tex: Option<IDirect3DTexture9> = None;
             if self
                 .device
-                .CreateTexture(w, h, 1, D3DUSAGE_DYNAMIC, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &mut tex, std::ptr::null_mut())
+                .CreateTexture(
+                    w,
+                    h,
+                    1,
+                    D3DUSAGE_DYNAMIC,
+                    D3DFMT_A8R8G8B8,
+                    D3DPOOL_DEFAULT,
+                    &mut tex,
+                    std::ptr::null_mut(),
+                )
                 .is_err()
             {
                 return;
             }
             let Some(tex) = tex else { return };
             let mut locked = D3DLOCKED_RECT::default();
-            if tex.LockRect(0, &mut locked, std::ptr::null(), D3DLOCK_DISCARD as u32).is_ok() {
+            if tex
+                .LockRect(0, &mut locked, std::ptr::null(), D3DLOCK_DISCARD as u32)
+                .is_ok()
+            {
                 let row_bytes = (w as usize) * 4;
                 for y in 0..h as usize {
                     std::ptr::copy_nonoverlapping(
@@ -327,7 +447,13 @@ impl D3d9Renderer {
                     );
                 }
                 let _ = tex.UnlockRect(0);
-                self.textures.insert(id, D3d9Tex { texture: tex, linear });
+                self.textures.insert(
+                    id,
+                    D3d9Tex {
+                        texture: tex,
+                        linear,
+                    },
+                );
             }
         }
     }
@@ -367,7 +493,9 @@ impl D3d9Renderer {
     unsafe fn draw(&mut self, frame: &Frame) -> windows::core::Result<()> {
         unsafe {
             self.ensure_gpu_resources()?;
-            let Some(sb) = self.state_block.clone() else { return Ok(()) };
+            let Some(sb) = self.state_block.clone() else {
+                return Ok(());
+            };
             let dev = &self.device;
 
             // Capture full D3D9 state plus RT/DSV/viewport/scissor.
@@ -383,7 +511,14 @@ impl D3d9Renderer {
             let _ = dev.SetRenderTarget(0, &bb);
             let _ = dev.SetDepthStencilSurface(None::<&IDirect3DSurface9>);
 
-            let vp = D3DVIEWPORT9 { X: 0, Y: 0, Width: self.size.0, Height: self.size.1, MinZ: 0.0, MaxZ: 1.0 };
+            let vp = D3DVIEWPORT9 {
+                X: 0,
+                Y: 0,
+                Width: self.size.0,
+                Height: self.size.1,
+                MinZ: 0.0,
+                MaxZ: 1.0,
+            };
             let _ = dev.SetViewport(&vp);
 
             let _ = dev.SetPixelShader(None::<&IDirect3DPixelShader9>);
@@ -427,10 +562,14 @@ impl D3d9Renderer {
                 if tri_count == 0 || m.vertices.len() < VERTEX_SIZE {
                     continue;
                 }
-                let Some([left, top, right, bottom]) = util::clip_rect_pixels(m.clip, ppp, self.size.0, self.size.1) else {
+                let Some([left, top, right, bottom]) =
+                    util::clip_rect_pixels(m.clip, ppp, self.size.0, self.size.1)
+                else {
                     continue;
                 };
-                let Some(tex) = self.textures.get(&m.texture) else { continue };
+                let Some(tex) = self.textures.get(&m.texture) else {
+                    continue;
+                };
 
                 self.verts.clear();
                 for chunk in m.vertices.chunks_exact(VERTEX_SIZE) {
@@ -450,13 +589,22 @@ impl D3d9Renderer {
                     continue;
                 }
 
-                let filter = if tex.linear { D3DTEXF_LINEAR.0 as u32 } else { D3DTEXF_POINT.0 as u32 };
+                let filter = if tex.linear {
+                    D3DTEXF_LINEAR.0 as u32
+                } else {
+                    D3DTEXF_POINT.0 as u32
+                };
                 let _ = dev.SetSamplerState(0, D3DSAMP_MINFILTER, filter);
                 let _ = dev.SetSamplerState(0, D3DSAMP_MAGFILTER, filter);
                 let _ = dev.SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE.0 as u32);
                 let base_tex: IDirect3DBaseTexture9 = tex.texture.cast()?;
                 let _ = dev.SetTexture(0, &base_tex);
-                let scissor = RECT { left, top, right, bottom };
+                let scissor = RECT {
+                    left,
+                    top,
+                    right,
+                    bottom,
+                };
                 let _ = dev.SetScissorRect(&scissor);
                 let _ = dev.DrawIndexedPrimitiveUP(
                     D3DPT_TRIANGLELIST,

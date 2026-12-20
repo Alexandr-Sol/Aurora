@@ -434,7 +434,10 @@ mod linux {
                     bg,
                     chrome,
                     surface,
-                    surface_hover: over(text.gamma_multiply(if dark { 0.07 } else { 0.10 }), surface),
+                    surface_hover: over(
+                        text.gamma_multiply(if dark { 0.07 } else { 0.10 }),
+                        surface,
+                    ),
                     raised: read_color("popover_bg_color")?,
                     border: over(text.gamma_multiply(0.06), bg),
                     text,

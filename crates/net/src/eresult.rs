@@ -32,7 +32,9 @@ pub fn describe(code: i32, detail: &str) -> String {
         LOGIN_THROTTLED => "Too many login attempts, wait a while",
         TWO_FACTOR_MISMATCH => "Incorrect Steam Guard mobile code",
         ACCESS_DENIED => "Access denied (saved login may have been revoked)",
-        LOGON_SESSION_REPLACED => "Signed out: this account signed in again somewhere else with the same session. Click your account to sign back in.",
+        LOGON_SESSION_REPLACED => {
+            "Signed out: this account signed in again somewhere else with the same session. Click your account to sign back in."
+        }
         _ => "",
     };
     match (text.is_empty(), detail.is_empty()) {

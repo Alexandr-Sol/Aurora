@@ -45,7 +45,11 @@ fn half_to_f32(h: u16) -> f32 {
 
 fn linear_to_srgb8(v: f32) -> u8 {
     let v = if v.is_nan() { 0.0 } else { v.clamp(0.0, 1.0) };
-    let s = if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+    let s = if v <= 0.003_130_8 {
+        v * 12.92
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    };
     (s * 255.0 + 0.5) as u8
 }
 
@@ -57,19 +61,34 @@ pub fn vk_pixels_to_rgb(kind: PixelKind, raw: &[u8], width: u32, height: u32) ->
     let src = &raw[..len];
     let mut out = Vec::with_capacity(px.saturating_mul(3));
     match kind {
-        PixelKind::Rgba8 => src.chunks_exact(4).for_each(|p| out.extend_from_slice(&p[..3])),
-        PixelKind::Bgra8 => src.chunks_exact(4).for_each(|p| out.extend_from_slice(&[p[2], p[1], p[0]])),
+        PixelKind::Rgba8 => src
+            .chunks_exact(4)
+            .for_each(|p| out.extend_from_slice(&p[..3])),
+        PixelKind::Bgra8 => src
+            .chunks_exact(4)
+            .for_each(|p| out.extend_from_slice(&[p[2], p[1], p[0]])),
         PixelKind::Rgb10a2 => src.chunks_exact(4).for_each(|p| {
             let v = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
-            out.extend_from_slice(&[((v & 0x3FF) >> 2) as u8, (((v >> 10) & 0x3FF) >> 2) as u8, (((v >> 20) & 0x3FF) >> 2) as u8]);
+            out.extend_from_slice(&[
+                ((v & 0x3FF) >> 2) as u8,
+                (((v >> 10) & 0x3FF) >> 2) as u8,
+                (((v >> 20) & 0x3FF) >> 2) as u8,
+            ]);
         }),
         PixelKind::Bgr10a2 => src.chunks_exact(4).for_each(|p| {
             let v = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
-            out.extend_from_slice(&[(((v >> 20) & 0x3FF) >> 2) as u8, (((v >> 10) & 0x3FF) >> 2) as u8, ((v & 0x3FF) >> 2) as u8]);
+            out.extend_from_slice(&[
+                (((v >> 20) & 0x3FF) >> 2) as u8,
+                (((v >> 10) & 0x3FF) >> 2) as u8,
+                ((v & 0x3FF) >> 2) as u8,
+            ]);
         }),
         PixelKind::Half => src.chunks_exact(8).for_each(|p| {
             for c in 0..3 {
-                out.push(linear_to_srgb8(half_to_f32(u16::from_le_bytes([p[c * 2], p[c * 2 + 1]]))));
+                out.push(linear_to_srgb8(half_to_f32(u16::from_le_bytes([
+                    p[c * 2],
+                    p[c * 2 + 1],
+                ]))));
             }
         }),
     }
@@ -145,7 +164,9 @@ impl OverlayRenderer {
     ) -> Option<Self> {
         let get_images = dd.get_swapchain_images?;
         let mut count = 0u32;
-        if unsafe { get_images(device, swapchain, &mut count, ptr::null_mut()) } != VK_SUCCESS || count == 0 {
+        if unsafe { get_images(device, swapchain, &mut count, ptr::null_mut()) } != VK_SUCCESS
+            || count == 0
+        {
             return None;
         }
         let mut images = vec![0u64; count as usize];
@@ -162,7 +183,9 @@ impl OverlayRenderer {
             queueFamilyIndex: queue_family,
         };
         let mut cmd_pool = 0u64;
-        if unsafe { (dd.create_command_pool)(device, &cp_ci, ptr::null(), &mut cmd_pool) } != VK_SUCCESS {
+        if unsafe { (dd.create_command_pool)(device, &cp_ci, ptr::null(), &mut cmd_pool) }
+            != VK_SUCCESS
+        {
             return None;
         }
 
@@ -200,7 +223,8 @@ impl OverlayRenderer {
             srcStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
             dstStageMask: VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
             srcAccessMask: 0,
-            dstAccessMask: VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+            dstAccessMask: VK_ACCESS_COLOR_ATTACHMENT_READ_BIT
+                | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
             dependencyFlags: 0,
         };
         let rp_ci = VkRenderPassCreateInfo {
@@ -215,7 +239,9 @@ impl OverlayRenderer {
             pDependencies: &dep,
         };
         let mut render_pass = 0u64;
-        if unsafe { (dd.create_render_pass)(device, &rp_ci, ptr::null(), &mut render_pass) } != VK_SUCCESS {
+        if unsafe { (dd.create_render_pass)(device, &rp_ci, ptr::null(), &mut render_pass) }
+            != VK_SUCCESS
+        {
             unsafe { (dd.destroy_command_pool)(device, cmd_pool, ptr::null()) };
             return None;
         }
@@ -236,7 +262,10 @@ impl OverlayRenderer {
             pBindings: &binding,
         };
         let mut ds_layout = 0u64;
-        if unsafe { (dd.create_descriptor_set_layout)(device, &dsl_ci, ptr::null(), &mut ds_layout) } != VK_SUCCESS {
+        if unsafe {
+            (dd.create_descriptor_set_layout)(device, &dsl_ci, ptr::null(), &mut ds_layout)
+        } != VK_SUCCESS
+        {
             unsafe {
                 (dd.destroy_render_pass)(device, render_pass, ptr::null());
                 (dd.destroy_command_pool)(device, cmd_pool, ptr::null());
@@ -258,7 +287,9 @@ impl OverlayRenderer {
             pPoolSizes: &pool_size,
         };
         let mut ds_pool = 0u64;
-        if unsafe { (dd.create_descriptor_pool)(device, &dp_ci, ptr::null(), &mut ds_pool) } != VK_SUCCESS {
+        if unsafe { (dd.create_descriptor_pool)(device, &dp_ci, ptr::null(), &mut ds_pool) }
+            != VK_SUCCESS
+        {
             unsafe {
                 (dd.destroy_descriptor_set_layout)(device, ds_layout, ptr::null());
                 (dd.destroy_render_pass)(device, render_pass, ptr::null());
@@ -332,7 +363,9 @@ impl OverlayRenderer {
             pPushConstantRanges: &pc_range,
         };
         let mut pipe_layout = 0u64;
-        if unsafe { (dd.create_pipeline_layout)(device, &pl_ci, ptr::null(), &mut pipe_layout) } != VK_SUCCESS {
+        if unsafe { (dd.create_pipeline_layout)(device, &pl_ci, ptr::null(), &mut pipe_layout) }
+            != VK_SUCCESS
+        {
             unsafe {
                 (dd.destroy_sampler)(device, sampler_nearest, ptr::null());
                 (dd.destroy_sampler)(device, sampler_linear, ptr::null());
@@ -361,11 +394,16 @@ impl OverlayRenderer {
         };
         let mut vs_mod = 0u64;
         let mut fs_mod = 0u64;
-        let ok_vs = unsafe { (dd.create_shader_module)(device, &vs_ci, ptr::null(), &mut vs_mod) } == VK_SUCCESS;
-        let ok_fs = ok_vs && unsafe { (dd.create_shader_module)(device, &fs_ci, ptr::null(), &mut fs_mod) } == VK_SUCCESS;
+        let ok_vs = unsafe { (dd.create_shader_module)(device, &vs_ci, ptr::null(), &mut vs_mod) }
+            == VK_SUCCESS;
+        let ok_fs = ok_vs
+            && unsafe { (dd.create_shader_module)(device, &fs_ci, ptr::null(), &mut fs_mod) }
+                == VK_SUCCESS;
         if !ok_fs {
             unsafe {
-                if vs_mod != 0 { (dd.destroy_shader_module)(device, vs_mod, ptr::null()); }
+                if vs_mod != 0 {
+                    (dd.destroy_shader_module)(device, vs_mod, ptr::null());
+                }
                 (dd.destroy_pipeline_layout)(device, pipe_layout, ptr::null());
                 (dd.destroy_sampler)(device, sampler_nearest, ptr::null());
                 (dd.destroy_sampler)(device, sampler_linear, ptr::null());
@@ -403,9 +441,24 @@ impl OverlayRenderer {
             inputRate: 0,
         };
         let vattrs = [
-            VkVertexInputAttributeDescription { location: 0, binding: 0, format: VK_FORMAT_R32G32_SFLOAT, offset: 0 },
-            VkVertexInputAttributeDescription { location: 1, binding: 0, format: VK_FORMAT_R32G32_SFLOAT, offset: 8 },
-            VkVertexInputAttributeDescription { location: 2, binding: 0, format: VK_FORMAT_R8G8B8A8_UNORM, offset: 16 },
+            VkVertexInputAttributeDescription {
+                location: 0,
+                binding: 0,
+                format: VK_FORMAT_R32G32_SFLOAT,
+                offset: 0,
+            },
+            VkVertexInputAttributeDescription {
+                location: 1,
+                binding: 0,
+                format: VK_FORMAT_R32G32_SFLOAT,
+                offset: 8,
+            },
+            VkVertexInputAttributeDescription {
+                location: 2,
+                binding: 0,
+                format: VK_FORMAT_R8G8B8A8_UNORM,
+                offset: 16,
+            },
         ];
         let vi = VkPipelineVertexInputStateCreateInfo {
             sType: VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
@@ -509,7 +562,9 @@ impl OverlayRenderer {
             basePipelineIndex: -1,
         };
         let mut pipeline = 0u64;
-        let pipe_ok = unsafe { (dd.create_graphics_pipelines)(device, 0, 1, &gp_ci, ptr::null(), &mut pipeline) } == VK_SUCCESS;
+        let pipe_ok = unsafe {
+            (dd.create_graphics_pipelines)(device, 0, 1, &gp_ci, ptr::null(), &mut pipeline)
+        } == VK_SUCCESS;
         unsafe {
             (dd.destroy_shader_module)(device, fs_mod, ptr::null());
             (dd.destroy_shader_module)(device, vs_mod, ptr::null());
@@ -536,20 +591,47 @@ impl OverlayRenderer {
             level: 0,
             commandBufferCount: images.len() as u32,
         };
-        if unsafe { (dd.allocate_command_buffers)(device, &alloc_ci, cmds.as_mut_ptr()) } != VK_SUCCESS {
+        if unsafe { (dd.allocate_command_buffers)(device, &alloc_ci, cmds.as_mut_ptr()) }
+            != VK_SUCCESS
+        {
             let mut r = Self {
-                device, dd, mem_props, queue_family, format, can_copy_src, width, height, linear_out: is_linear_output_format(format),
-                cmd_pool, render_pass, ds_layout, ds_pool, sampler_linear, sampler_nearest,
-                pipe_layout, pipeline, slots: Vec::new(), textures: HashMap::new(),
-                submit_gen: 0, retired_tex: Vec::new(),
+                device,
+                dd,
+                mem_props,
+                queue_family,
+                format,
+                can_copy_src,
+                width,
+                height,
+                linear_out: is_linear_output_format(format),
+                cmd_pool,
+                render_pass,
+                ds_layout,
+                ds_pool,
+                sampler_linear,
+                sampler_nearest,
+                pipe_layout,
+                pipeline,
+                slots: Vec::new(),
+                textures: HashMap::new(),
+                submit_gen: 0,
+                retired_tex: Vec::new(),
             };
             r.destroy();
             return None;
         }
 
         let mut slots = Vec::with_capacity(images.len());
-        let sem_ci = VkSemaphoreCreateInfo { sType: VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, pNext: ptr::null(), flags: 0 };
-        let fence_ci = VkFenceCreateInfo { sType: VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, pNext: ptr::null(), flags: 0 };
+        let sem_ci = VkSemaphoreCreateInfo {
+            sType: VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
+            pNext: ptr::null(),
+            flags: 0,
+        };
+        let fence_ci = VkFenceCreateInfo {
+            sType: VK_STRUCTURE_TYPE_FENCE_CREATE_INFO,
+            pNext: ptr::null(),
+            flags: 0,
+        };
         for (&img, &cmd) in images.iter().zip(cmds.iter()) {
             let iv_ci = VkImageViewCreateInfo {
                 sType: VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
@@ -588,20 +670,46 @@ impl OverlayRenderer {
                         (dd.create_framebuffer)(device, &fb_ci, ptr::null(), &mut fb) == VK_SUCCESS
                     }
                     && (dd.create_fence)(device, &fence_ci, ptr::null(), &mut fence) == VK_SUCCESS
-                    && (dd.create_semaphore)(device, &sem_ci, ptr::null(), &mut done_sem) == VK_SUCCESS
+                    && (dd.create_semaphore)(device, &sem_ci, ptr::null(), &mut done_sem)
+                        == VK_SUCCESS
             };
             if !ok {
                 unsafe {
-                    if done_sem != 0 { (dd.destroy_semaphore)(device, done_sem, ptr::null()); }
-                    if fence != 0 { (dd.destroy_fence)(device, fence, ptr::null()); }
-                    if fb != 0 { (dd.destroy_framebuffer)(device, fb, ptr::null()); }
-                    if view != 0 { (dd.destroy_image_view)(device, view, ptr::null()); }
+                    if done_sem != 0 {
+                        (dd.destroy_semaphore)(device, done_sem, ptr::null());
+                    }
+                    if fence != 0 {
+                        (dd.destroy_fence)(device, fence, ptr::null());
+                    }
+                    if fb != 0 {
+                        (dd.destroy_framebuffer)(device, fb, ptr::null());
+                    }
+                    if view != 0 {
+                        (dd.destroy_image_view)(device, view, ptr::null());
+                    }
                 }
                 let mut r = Self {
-                    device, dd, mem_props, queue_family, format, can_copy_src, width, height, linear_out: is_linear_output_format(format),
-                    cmd_pool, render_pass, ds_layout, ds_pool, sampler_linear, sampler_nearest,
-                    pipe_layout, pipeline, slots, textures: HashMap::new(),
-                    submit_gen: 0, retired_tex: Vec::new(),
+                    device,
+                    dd,
+                    mem_props,
+                    queue_family,
+                    format,
+                    can_copy_src,
+                    width,
+                    height,
+                    linear_out: is_linear_output_format(format),
+                    cmd_pool,
+                    render_pass,
+                    ds_layout,
+                    ds_pool,
+                    sampler_linear,
+                    sampler_nearest,
+                    pipe_layout,
+                    pipeline,
+                    slots,
+                    textures: HashMap::new(),
+                    submit_gen: 0,
+                    retired_tex: Vec::new(),
                 };
                 r.destroy();
                 return None;
@@ -650,7 +758,9 @@ impl OverlayRenderer {
     fn find_memory_type(&self, type_bits: u32, req_flags: VkFlags) -> Option<u32> {
         let count = (self.mem_props.memoryTypeCount as usize).min(32);
         for i in 0..count {
-            if (type_bits & (1u32 << i)) != 0 && (self.mem_props.memoryTypes[i].propertyFlags & req_flags) == req_flags {
+            if (type_bits & (1u32 << i)) != 0
+                && (self.mem_props.memoryTypes[i].propertyFlags & req_flags) == req_flags
+            {
                 return Some(i as u32);
             }
         }
@@ -670,12 +780,16 @@ impl OverlayRenderer {
             pQueueFamilyIndices: ptr::null(),
         };
         let mut buf = 0u64;
-        if unsafe { (self.dd.create_buffer)(self.device, &ci, ptr::null(), &mut buf) } != VK_SUCCESS {
+        if unsafe { (self.dd.create_buffer)(self.device, &ci, ptr::null(), &mut buf) } != VK_SUCCESS
+        {
             return None;
         }
         let mut req = VkMemoryRequirements::default();
         unsafe { (self.dd.get_buffer_memory_requirements)(self.device, buf, &mut req) };
-        let Some(mem_ty) = self.find_memory_type(req.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) else {
+        let Some(mem_ty) = self.find_memory_type(
+            req.memoryTypeBits,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+        ) else {
             unsafe { (self.dd.destroy_buffer)(self.device, buf, ptr::null()) };
             return None;
         };
@@ -686,7 +800,9 @@ impl OverlayRenderer {
             memoryTypeIndex: mem_ty,
         };
         let mut mem = 0u64;
-        if unsafe { (self.dd.allocate_memory)(self.device, &ai, ptr::null(), &mut mem) } != VK_SUCCESS {
+        if unsafe { (self.dd.allocate_memory)(self.device, &ai, ptr::null(), &mut mem) }
+            != VK_SUCCESS
+        {
             unsafe { (self.dd.destroy_buffer)(self.device, buf, ptr::null()) };
             return None;
         }
@@ -697,7 +813,11 @@ impl OverlayRenderer {
             }
             return None;
         }
-        Some(GpuBuf { buf, mem, cap: alloc_size as usize })
+        Some(GpuBuf {
+            buf,
+            mem,
+            cap: alloc_size as usize,
+        })
     }
 
     unsafe fn destroy_buf(&self, b: GpuBuf) {
@@ -723,7 +843,11 @@ impl OverlayRenderer {
             flags: 0,
             imageType: 1, // 2D
             format: VK_FORMAT_R8G8B8A8_UNORM,
-            extent: VkExtent3D { width: w, height: h, depth: 1 },
+            extent: VkExtent3D {
+                width: w,
+                height: h,
+                depth: 1,
+            },
             mipLevels: 1,
             arrayLayers: 1,
             samples: VK_SAMPLE_COUNT_1_BIT,
@@ -735,7 +859,9 @@ impl OverlayRenderer {
             initialLayout: VK_IMAGE_LAYOUT_UNDEFINED,
         };
         let mut image = 0u64;
-        if unsafe { (self.dd.create_image)(self.device, &img_ci, ptr::null(), &mut image) } != VK_SUCCESS {
+        if unsafe { (self.dd.create_image)(self.device, &img_ci, ptr::null(), &mut image) }
+            != VK_SUCCESS
+        {
             return None;
         }
         let mut req = VkMemoryRequirements::default();
@@ -754,7 +880,9 @@ impl OverlayRenderer {
             memoryTypeIndex: mem_ty,
         };
         let mut mem = 0u64;
-        if unsafe { (self.dd.allocate_memory)(self.device, &ai, ptr::null(), &mut mem) } != VK_SUCCESS {
+        if unsafe { (self.dd.allocate_memory)(self.device, &ai, ptr::null(), &mut mem) }
+            != VK_SUCCESS
+        {
             unsafe { (self.dd.destroy_image)(self.device, image, ptr::null()) };
             return None;
         }
@@ -782,7 +910,9 @@ impl OverlayRenderer {
             },
         };
         let mut view = 0u64;
-        if unsafe { (self.dd.create_image_view)(self.device, &iv_ci, ptr::null(), &mut view) } != VK_SUCCESS {
+        if unsafe { (self.dd.create_image_view)(self.device, &iv_ci, ptr::null(), &mut view) }
+            != VK_SUCCESS
+        {
             unsafe {
                 (self.dd.free_memory)(self.device, mem, ptr::null());
                 (self.dd.destroy_image)(self.device, image, ptr::null());
@@ -797,7 +927,9 @@ impl OverlayRenderer {
             pSetLayouts: &self.ds_layout,
         };
         let mut set = 0u64;
-        if unsafe { (self.dd.allocate_descriptor_sets)(self.device, &ds_ai, &mut set) } != VK_SUCCESS {
+        if unsafe { (self.dd.allocate_descriptor_sets)(self.device, &ds_ai, &mut set) }
+            != VK_SUCCESS
+        {
             unsafe {
                 (self.dd.destroy_image_view)(self.device, view, ptr::null());
                 (self.dd.free_memory)(self.device, mem, ptr::null());
@@ -806,7 +938,11 @@ impl OverlayRenderer {
             return None;
         }
         let info = VkDescriptorImageInfo {
-            sampler: if linear { self.sampler_linear } else { self.sampler_nearest },
+            sampler: if linear {
+                self.sampler_linear
+            } else {
+                self.sampler_nearest
+            },
             imageView: view,
             imageLayout: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
         };
@@ -823,7 +959,15 @@ impl OverlayRenderer {
             pTexelBufferView: ptr::null(),
         };
         unsafe { (self.dd.update_descriptor_sets)(self.device, 1, &write, 0, ptr::null()) };
-        Some(Texture { image, mem, view, set, width: w, height: h, linear })
+        Some(Texture {
+            image,
+            mem,
+            view,
+            set,
+            width: w,
+            height: h,
+            linear,
+        })
     }
 
     pub unsafe fn process_present(
@@ -852,7 +996,9 @@ impl OverlayRenderer {
 
         // Wait & reset only if a previous submit actually used this slot's fence.
         if self.slots[idx].fence_pending {
-            if unsafe { (self.dd.wait_for_fences)(self.device, 1, &fence, VK_TRUE, 2_000_000_000) } != VK_SUCCESS {
+            if unsafe { (self.dd.wait_for_fences)(self.device, 1, &fence, VK_TRUE, 2_000_000_000) }
+                != VK_SUCCESS
+            {
                 return (None, take_shot.then_some(Err(())));
             }
             if unsafe { (self.dd.reset_fences)(self.device, 1, &fence) } != VK_SUCCESS {
@@ -904,11 +1050,23 @@ impl OverlayRenderer {
         let mut capture: Option<(GpuBuf, PixelKind)> = None;
         let mut shot_early_err = false;
         if take_shot {
-            if let (true, Some(copy_fn), Some(kind)) = (self.can_copy_src, self.dd.cmd_copy_image_to_buffer, vk_pixel_kind(self.format)) {
-                let bpp = if kind == PixelKind::Half { 8usize } else { 4usize };
-                let byte_len = (self.width as usize).saturating_mul(self.height as usize).saturating_mul(bpp);
+            if let (true, Some(copy_fn), Some(kind)) = (
+                self.can_copy_src,
+                self.dd.cmd_copy_image_to_buffer,
+                vk_pixel_kind(self.format),
+            ) {
+                let bpp = if kind == PixelKind::Half {
+                    8usize
+                } else {
+                    4usize
+                };
+                let byte_len = (self.width as usize)
+                    .saturating_mul(self.height as usize)
+                    .saturating_mul(bpp);
                 if byte_len > 0 {
-                    if let Some(buf) = unsafe { self.create_host_buf(byte_len, VK_BUFFER_USAGE_TRANSFER_DST_BIT) } {
+                    if let Some(buf) =
+                        unsafe { self.create_host_buf(byte_len, VK_BUFFER_USAGE_TRANSFER_DST_BIT) }
+                    {
                         let subrange = VkImageSubresourceRange {
                             aspectMask: VK_IMAGE_ASPECT_COLOR_BIT,
                             baseMipLevel: 0,
@@ -953,14 +1111,28 @@ impl OverlayRenderer {
                                 layerCount: 1,
                             },
                             imageOffset: VkOffset3D { x: 0, y: 0, z: 0 },
-                            imageExtent: VkExtent3D { width: self.width, height: self.height, depth: 1 },
+                            imageExtent: VkExtent3D {
+                                width: self.width,
+                                height: self.height,
+                                depth: 1,
+                            },
                         };
-                        unsafe { copy_fn(cmd, sw_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buf.buf, 1, &region) };
+                        unsafe {
+                            copy_fn(
+                                cmd,
+                                sw_image,
+                                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                buf.buf,
+                                1,
+                                &region,
+                            )
+                        };
                         let to_present = VkImageMemoryBarrier {
                             sType: VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
                             pNext: ptr::null(),
                             srcAccessMask: VK_ACCESS_TRANSFER_READ_BIT,
-                            dstAccessMask: VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                            dstAccessMask: VK_ACCESS_COLOR_ATTACHMENT_READ_BIT
+                                | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
                             oldLayout: VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                             newLayout: VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
                             srcQueueFamilyIndex: VK_QUEUE_FAMILY_IGNORED,
@@ -1029,36 +1201,68 @@ impl OverlayRenderer {
                     // BEFORE creating or replacing `self.textures` so a staging
                     // allocation/map failure never leaves an UNDEFINED texture.
                     if let Some([px, py]) = ts.pos {
-                        let Some(existing) = self.textures.get(&ts.id) else { continue };
-                        if !px.checked_add(ts.size[0]).is_some_and(|r| r <= existing.width)
-                            || !py.checked_add(ts.size[1]).is_some_and(|b| b <= existing.height)
+                        let Some(existing) = self.textures.get(&ts.id) else {
+                            continue;
+                        };
+                        if !px
+                            .checked_add(ts.size[0])
+                            .is_some_and(|r| r <= existing.width)
+                            || !py
+                                .checked_add(ts.size[1])
+                                .is_some_and(|b| b <= existing.height)
                         {
                             continue;
                         }
                     }
-                    let Some(stg) = (unsafe { self.create_host_buf(ts.rgba.len(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT) }) else {
+                    let Some(stg) = (unsafe {
+                        self.create_host_buf(ts.rgba.len(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT)
+                    }) else {
                         continue;
                     };
                     let mut mapped: *mut c_void = ptr::null_mut();
-                    if unsafe { (self.dd.map_memory)(self.device, stg.mem, 0, ts.rgba.len() as VkDeviceSize, 0, &mut mapped) } != VK_SUCCESS {
+                    if unsafe {
+                        (self.dd.map_memory)(
+                            self.device,
+                            stg.mem,
+                            0,
+                            ts.rgba.len() as VkDeviceSize,
+                            0,
+                            &mut mapped,
+                        )
+                    } != VK_SUCCESS
+                    {
                         unsafe { self.destroy_buf(stg) };
                         continue;
                     }
                     unsafe {
-                        ptr::copy_nonoverlapping(ts.rgba.as_ptr(), mapped.cast::<u8>(), ts.rgba.len());
+                        ptr::copy_nonoverlapping(
+                            ts.rgba.as_ptr(),
+                            mapped.cast::<u8>(),
+                            ts.rgba.len(),
+                        );
                         (self.dd.unmap_memory)(self.device, stg.mem);
                     }
 
                     let (old_layout, target_img) = match ts.pos {
-                        Some(_) => (VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, self.textures[&ts.id].image),
+                        Some(_) => (
+                            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                            self.textures[&ts.id].image,
+                        ),
                         None => {
                             let reuse = self.textures.get(&ts.id).is_some_and(|e| {
-                                e.width == ts.size[0] && e.height == ts.size[1] && e.linear == ts.linear
+                                e.width == ts.size[0]
+                                    && e.height == ts.size[1]
+                                    && e.linear == ts.linear
                             });
                             if reuse {
-                                (VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, self.textures[&ts.id].image)
+                                (
+                                    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                    self.textures[&ts.id].image,
+                                )
                             } else {
-                                let Some(tex) = (unsafe { self.create_texture(ts.size[0], ts.size[1], ts.linear) }) else {
+                                let Some(tex) = (unsafe {
+                                    self.create_texture(ts.size[0], ts.size[1], ts.linear)
+                                }) else {
                                     unsafe { self.destroy_buf(stg) };
                                     continue;
                                 };
@@ -1124,8 +1328,16 @@ impl OverlayRenderer {
                             baseArrayLayer: 0,
                             layerCount: 1,
                         },
-                        imageOffset: VkOffset3D { x: ox as i32, y: oy as i32, z: 0 },
-                        imageExtent: VkExtent3D { width: ts.size[0], height: ts.size[1], depth: 1 },
+                        imageOffset: VkOffset3D {
+                            x: ox as i32,
+                            y: oy as i32,
+                            z: 0,
+                        },
+                        imageExtent: VkExtent3D {
+                            width: ts.size[0],
+                            height: ts.size[1],
+                            depth: 1,
+                        },
                     };
                     unsafe {
                         (self.dd.cmd_copy_buffer_to_image)(
@@ -1208,7 +1420,8 @@ impl OverlayRenderer {
                         if let Some(old) = vb_opt.take() {
                             unsafe { self.destroy_buf(old) };
                         }
-                        vb_opt = unsafe { self.create_host_buf(cap, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT) };
+                        vb_opt =
+                            unsafe { self.create_host_buf(cap, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT) };
                         grew = true;
                     } else {
                         vb_opt = None;
@@ -1219,7 +1432,8 @@ impl OverlayRenderer {
                         if let Some(old) = ib_opt.take() {
                             unsafe { self.destroy_buf(old) };
                         }
-                        ib_opt = unsafe { self.create_host_buf(cap, VK_BUFFER_USAGE_INDEX_BUFFER_BIT) };
+                        ib_opt =
+                            unsafe { self.create_host_buf(cap, VK_BUFFER_USAGE_INDEX_BUFFER_BIT) };
                         grew = true;
                     } else {
                         ib_opt = None;
@@ -1227,26 +1441,56 @@ impl OverlayRenderer {
                 }
 
                 if let (Some(vb), Some(ib)) = (vb_opt.as_ref(), ib_opt.as_ref()) {
-                    let same = !grew && self.slots[idx].uploaded.as_ref().is_some_and(|u| Arc::ptr_eq(u, frame));
+                    let same = !grew
+                        && self.slots[idx]
+                            .uploaded
+                            .as_ref()
+                            .is_some_and(|u| Arc::ptr_eq(u, frame));
                     let mut ready = same;
                     if !same {
                         let mut vmap: *mut c_void = ptr::null_mut();
                         let mut imap: *mut c_void = ptr::null_mut();
                         let mapped_ok = unsafe {
-                            (self.dd.map_memory)(self.device, vb.mem, 0, total_vbytes as VkDeviceSize, 0, &mut vmap) == VK_SUCCESS
-                                && (self.dd.map_memory)(self.device, ib.mem, 0, total_ibytes as VkDeviceSize, 0, &mut imap) == VK_SUCCESS
+                            (self.dd.map_memory)(
+                                self.device,
+                                vb.mem,
+                                0,
+                                total_vbytes as VkDeviceSize,
+                                0,
+                                &mut vmap,
+                            ) == VK_SUCCESS
+                                && (self.dd.map_memory)(
+                                    self.device,
+                                    ib.mem,
+                                    0,
+                                    total_ibytes as VkDeviceSize,
+                                    0,
+                                    &mut imap,
+                                ) == VK_SUCCESS
                         };
                         if mapped_ok {
                             let mut voff = 0usize;
                             let mut ioff = 0usize;
                             for m in &frame.meshes {
                                 if !m.vertices.is_empty() {
-                                    unsafe { ptr::copy_nonoverlapping(m.vertices.as_ptr(), vmap.cast::<u8>().add(voff), m.vertices.len()) };
+                                    unsafe {
+                                        ptr::copy_nonoverlapping(
+                                            m.vertices.as_ptr(),
+                                            vmap.cast::<u8>().add(voff),
+                                            m.vertices.len(),
+                                        )
+                                    };
                                     voff += m.vertices.len();
                                 }
                                 if !m.indices.is_empty() {
                                     let bytes = m.indices.len() * 4;
-                                    unsafe { ptr::copy_nonoverlapping(m.indices.as_ptr().cast::<u8>(), imap.cast::<u8>().add(ioff), bytes) };
+                                    unsafe {
+                                        ptr::copy_nonoverlapping(
+                                            m.indices.as_ptr().cast::<u8>(),
+                                            imap.cast::<u8>().add(ioff),
+                                            bytes,
+                                        )
+                                    };
                                     ioff += bytes;
                                 }
                             }
@@ -1272,7 +1516,10 @@ impl OverlayRenderer {
                             framebuffer: fb,
                             renderArea: VkRect2D {
                                 offset: VkOffset2D { x: 0, y: 0 },
-                                extent: VkExtent2D { width: self.width, height: self.height },
+                                extent: VkExtent2D {
+                                    width: self.width,
+                                    height: self.height,
+                                },
                             },
                             clearValueCount: 0,
                             pClearValues: ptr::null(),
@@ -1294,8 +1541,16 @@ impl OverlayRenderer {
                         let zero_off: VkDeviceSize = 0;
 
                         unsafe {
-                            (self.dd.cmd_begin_render_pass)(cmd, &rp_bi, VK_SUBPASS_CONTENTS_INLINE);
-                            (self.dd.cmd_bind_pipeline)(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, self.pipeline);
+                            (self.dd.cmd_begin_render_pass)(
+                                cmd,
+                                &rp_bi,
+                                VK_SUBPASS_CONTENTS_INLINE,
+                            );
+                            (self.dd.cmd_bind_pipeline)(
+                                cmd,
+                                VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                self.pipeline,
+                            );
                             (self.dd.cmd_set_viewport)(cmd, 0, 1, &vp);
                             (self.dd.cmd_push_constants)(
                                 cmd,
@@ -1316,14 +1571,25 @@ impl OverlayRenderer {
                             let icount = m.indices.len() as u32;
                             if vcount > 0 && icount > 0 {
                                 if let Some(tex) = self.textures.get(&m.texture) {
-                                    let min_x = (m.clip[0] * ppp).floor().clamp(0.0, self.width as f32) as i32;
-                                    let min_y = (m.clip[1] * ppp).floor().clamp(0.0, self.height as f32) as i32;
-                                    let max_x = (m.clip[2] * ppp).ceil().clamp(0.0, self.width as f32) as i32;
-                                    let max_y = (m.clip[3] * ppp).ceil().clamp(0.0, self.height as f32) as i32;
+                                    let min_x =
+                                        (m.clip[0] * ppp).floor().clamp(0.0, self.width as f32)
+                                            as i32;
+                                    let min_y =
+                                        (m.clip[1] * ppp).floor().clamp(0.0, self.height as f32)
+                                            as i32;
+                                    let max_x =
+                                        (m.clip[2] * ppp).ceil().clamp(0.0, self.width as f32)
+                                            as i32;
+                                    let max_y =
+                                        (m.clip[3] * ppp).ceil().clamp(0.0, self.height as f32)
+                                            as i32;
                                     if max_x > min_x && max_y > min_y {
                                         let sc = VkRect2D {
                                             offset: VkOffset2D { x: min_x, y: min_y },
-                                            extent: VkExtent2D { width: (max_x - min_x) as u32, height: (max_y - min_y) as u32 },
+                                            extent: VkExtent2D {
+                                                width: (max_x - min_x) as u32,
+                                                height: (max_y - min_y) as u32,
+                                            },
                                         };
                                         unsafe {
                                             (self.dd.cmd_set_scissor)(cmd, 0, 1, &sc);
@@ -1337,7 +1603,9 @@ impl OverlayRenderer {
                                                 0,
                                                 ptr::null(),
                                             );
-                                            (self.dd.cmd_draw_indexed)(cmd, icount, 1, idx_base, vtx_base, 0);
+                                            (self.dd.cmd_draw_indexed)(
+                                                cmd, icount, 1, idx_base, vtx_base, 0,
+                                            );
                                         }
                                     }
                                 }
@@ -1360,7 +1628,8 @@ impl OverlayRenderer {
             return (None, take_shot.then_some(Err(())));
         }
 
-        const STAGE_MASK: VkFlags = VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+        const STAGE_MASK: VkFlags =
+            VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
         let wait_stages_stack = [STAGE_MASK; 8];
         let wait_stages_heap: Vec<VkFlags>;
         let wait_stages_ptr = if wait_sems.is_empty() {
@@ -1375,7 +1644,11 @@ impl OverlayRenderer {
             sType: VK_STRUCTURE_TYPE_SUBMIT_INFO,
             pNext: ptr::null(),
             waitSemaphoreCount: wait_sems.len() as u32,
-            pWaitSemaphores: if wait_sems.is_empty() { ptr::null() } else { wait_sems.as_ptr() },
+            pWaitSemaphores: if wait_sems.is_empty() {
+                ptr::null()
+            } else {
+                wait_sems.as_ptr()
+            },
             pWaitDstStageMask: wait_stages_ptr,
             commandBufferCount: 1,
             pCommandBuffers: &cmd,
@@ -1394,9 +1667,21 @@ impl OverlayRenderer {
 
         let shot_res = if let Some((buf, kind)) = capture {
             let mut rgb_res = Err(());
-            if unsafe { (self.dd.wait_for_fences)(self.device, 1, &fence, VK_TRUE, 2_000_000_000) } == VK_SUCCESS {
+            if unsafe { (self.dd.wait_for_fences)(self.device, 1, &fence, VK_TRUE, 2_000_000_000) }
+                == VK_SUCCESS
+            {
                 let mut mapped: *mut c_void = ptr::null_mut();
-                if unsafe { (self.dd.map_memory)(self.device, buf.mem, 0, buf.cap as VkDeviceSize, 0, &mut mapped) } == VK_SUCCESS {
+                if unsafe {
+                    (self.dd.map_memory)(
+                        self.device,
+                        buf.mem,
+                        0,
+                        buf.cap as VkDeviceSize,
+                        0,
+                        &mut mapped,
+                    )
+                } == VK_SUCCESS
+                {
                     let slice = unsafe { std::slice::from_raw_parts(mapped.cast::<u8>(), buf.cap) };
                     let rgb = vk_pixels_to_rgb(kind, slice, self.width, self.height);
                     unsafe { (self.dd.unmap_memory)(self.device, buf.mem) };

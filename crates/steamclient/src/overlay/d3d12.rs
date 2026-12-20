@@ -20,13 +20,16 @@ use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, RECT};
 use windows::Win32::Graphics::Direct3D::{D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST, ID3DBlob};
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
-use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory2, IDXGISwapChain, IDXGISwapChain3};
+use windows::Win32::Graphics::Dxgi::{
+    CreateDXGIFactory1, IDXGIFactory2, IDXGISwapChain, IDXGISwapChain3,
+};
 use windows::Win32::System::Threading::{CreateEventW, INFINITE, WaitForSingleObject};
 use windows::core::{HRESULT, Interface, s, w};
 
 type Raw = *mut c_void;
 const MAX_SRVS: usize = 256;
-const QUEUE_KEY: windows::core::GUID = windows::core::GUID::from_u128(0xa72ab65f_51bb_460f_af69_86a63ffc7349);
+const QUEUE_KEY: windows::core::GUID =
+    windows::core::GUID::from_u128(0xa72ab65f_51bb_460f_af69_86a63ffc7349);
 static RENDERER: Mutex<Option<D3d12Renderer>> = Mutex::new(None);
 
 macro_rules! creation_hook {
@@ -51,8 +54,12 @@ creation_hook!(create_core, CORE_CREATE, window, desc, output);
 creation_hook!(create_composition, COMPOSITION_CREATE, desc, output);
 
 unsafe fn associate(chain: Raw, device: Raw) {
-    let Some(sc) = (unsafe { IDXGISwapChain::from_raw_borrowed(&chain) }) else { return };
-    let Some(dev) = (unsafe { windows::core::IUnknown::from_raw_borrowed(&device) }) else { return };
+    let Some(sc) = (unsafe { IDXGISwapChain::from_raw_borrowed(&chain) }) else {
+        return;
+    };
+    let Some(dev) = (unsafe { windows::core::IUnknown::from_raw_borrowed(&device) }) else {
+        return;
+    };
     if let Ok(q) = dev.cast::<ID3D12CommandQueue>()
         && unsafe { q.GetDesc() }.Type == D3D12_COMMAND_LIST_TYPE_DIRECT
     {
@@ -63,15 +70,26 @@ unsafe fn associate(chain: Raw, device: Raw) {
 pub fn install_if_loaded() -> bool {
     static INSTALLED: Mutex<bool> = Mutex::new(false);
     let mut installed = INSTALLED.lock().unwrap_or_else(|e| e.into_inner());
-    if *installed { return true; }
+    if *installed {
+        return true;
+    }
     unsafe {
-        if windows::Win32::System::LibraryLoader::GetModuleHandleW(w!("dxgi.dll")).is_err() { return false; }
-        let Ok(factory) = CreateDXGIFactory1::<IDXGIFactory2>() else { return false };
+        if windows::Win32::System::LibraryLoader::GetModuleHandleW(w!("dxgi.dll")).is_err() {
+            return false;
+        }
+        let Ok(factory) = CreateDXGIFactory1::<IDXGIFactory2>() else {
+            return false;
+        };
         let vt = *(factory.as_raw() as *mut *mut usize);
         *installed = util::patch_vtable(vt, 10, create_chain as *const () as usize, &CREATE)
             & util::patch_vtable(vt, 15, create_hwnd as *const () as usize, &HWND_CREATE)
             & util::patch_vtable(vt, 16, create_core as *const () as usize, &CORE_CREATE)
-            & util::patch_vtable(vt, 24, create_composition as *const () as usize, &COMPOSITION_CREATE);
+            & util::patch_vtable(
+                vt,
+                24,
+                create_composition as *const () as usize,
+                &COMPOSITION_CREATE,
+            );
     }
     *installed
 }
@@ -83,7 +101,9 @@ pub unsafe fn invalidate_queue(this: Raw) {
     }
     if let Ok(mut guard) = RENDERER.lock()
         && guard.as_ref().is_some_and(|r| r.swapchain == this as usize)
-    { *guard = None; }
+    {
+        *guard = None;
+    }
 }
 
 /// Called from `d3d11.rs` when `ResizeBuffers` / `ResizeBuffers1` is invoked.
@@ -108,9 +128,15 @@ unsafe fn present_inner(this: *mut c_void) {
         return;
     }
     install_if_loaded();
-    let Some(sc) = (unsafe { IDXGISwapChain::from_raw_borrowed(&this) }) else { return };
-    let Ok(sc3) = sc.cast::<IDXGISwapChain3>() else { return };
-    let Ok(mut guard) = RENDERER.lock() else { return };
+    let Some(sc) = (unsafe { IDXGISwapChain::from_raw_borrowed(&this) }) else {
+        return;
+    };
+    let Ok(sc3) = sc.cast::<IDXGISwapChain3>() else {
+        return;
+    };
+    let Ok(mut guard) = RENDERER.lock() else {
+        return;
+    };
 
     if let Some(r) = guard.as_ref() {
         if r.swapchain != this as usize {
@@ -128,18 +154,26 @@ unsafe fn present_inner(this: *mut c_void) {
         };
         let mut raw = std::ptr::null_mut::<c_void>();
         let mut len = size_of::<Raw>() as u32;
-        if unsafe { sc.GetPrivateData(&QUEUE_KEY, &mut len, (&raw mut raw).cast()) }.is_err() || raw.is_null() {
+        if unsafe { sc.GetPrivateData(&QUEUE_KEY, &mut len, (&raw mut raw).cast()) }.is_err()
+            || raw.is_null()
+        {
             return;
         }
         // GetPrivateData returns an owned IUnknown reference for interface data.
         let unknown = unsafe { windows::core::IUnknown::from_raw(raw) };
-        let Ok(queue) = unknown.cast::<ID3D12CommandQueue>() else { return };
+        let Ok(queue) = unknown.cast::<ID3D12CommandQueue>() else {
+            return;
+        };
         match unsafe { D3d12Renderer::new(&sc3, this as usize, device, queue) } {
             Ok(r) => {
                 if !util::claim_backend(Backend::D3d12) {
                     return;
                 }
-                crate::log!("overlay: drawing into the game's D3D12 swap chain ({}x{})", r.size.0, r.size.1);
+                crate::log!(
+                    "overlay: drawing into the game's D3D12 swap chain ({}x{})",
+                    r.size.0,
+                    r.size.1
+                );
                 super::input::attach(r.hwnd);
                 super::hooked(r.size);
                 *guard = Some(r);
@@ -267,12 +301,18 @@ fn concrete_rtv_format(f: DXGI_FORMAT) -> (DXGI_FORMAT, bool) {
         DXGI_FORMAT_B8G8R8A8_TYPELESS => (DXGI_FORMAT_B8G8R8A8_UNORM, false),
         DXGI_FORMAT_R10G10B10A2_TYPELESS => (DXGI_FORMAT_R10G10B10A2_UNORM, false),
         DXGI_FORMAT_R16G16B16A16_TYPELESS => (DXGI_FORMAT_R16G16B16A16_FLOAT, true),
-        DXGI_FORMAT_R8G8B8A8_UNORM_SRGB | DXGI_FORMAT_B8G8R8A8_UNORM_SRGB | DXGI_FORMAT_R16G16B16A16_FLOAT => (f, true),
+        DXGI_FORMAT_R8G8B8A8_UNORM_SRGB
+        | DXGI_FORMAT_B8G8R8A8_UNORM_SRGB
+        | DXGI_FORMAT_R16G16B16A16_FLOAT => (f, true),
         _ => (f, false),
     }
 }
 
-fn transition_barrier(res: &ID3D12Resource, before: D3D12_RESOURCE_STATES, after: D3D12_RESOURCE_STATES) -> D3D12_RESOURCE_BARRIER {
+fn transition_barrier(
+    res: &ID3D12Resource,
+    before: D3D12_RESOURCE_STATES,
+    after: D3D12_RESOURCE_STATES,
+) -> D3D12_RESOURCE_BARRIER {
     D3D12_RESOURCE_BARRIER {
         Type: D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
         Flags: D3D12_RESOURCE_BARRIER_FLAG_NONE,
@@ -297,7 +337,12 @@ unsafe fn drop_barrier(mut b: D3D12_RESOURCE_BARRIER) {
 }
 
 impl D3d12Renderer {
-    unsafe fn new(sc3: &IDXGISwapChain3, raw: usize, device: ID3D12Device, queue: ID3D12CommandQueue) -> windows::core::Result<Self> {
+    unsafe fn new(
+        sc3: &IDXGISwapChain3,
+        raw: usize,
+        device: ID3D12Device,
+        queue: ID3D12CommandQueue,
+    ) -> windows::core::Result<Self> {
         unsafe {
             let desc = sc3.GetDesc()?;
             let buffer_count = desc.BufferCount.max(1) as usize;
@@ -306,32 +351,52 @@ impl D3d12Renderer {
             let root_sig = Self::create_root_signature(&device)?;
             let pso = Self::create_pso(&device, &root_sig, rtv_format)?;
 
-            let rtv_heap: ID3D12DescriptorHeap = device.CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
-                Type: D3D12_DESCRIPTOR_HEAP_TYPE_RTV,
-                NumDescriptors: buffer_count as u32,
-                Flags: D3D12_DESCRIPTOR_HEAP_FLAG_NONE,
-                NodeMask: 0,
-            })?;
-            let rtv_stride = device.GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV) as usize;
+            let rtv_heap: ID3D12DescriptorHeap =
+                device.CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
+                    Type: D3D12_DESCRIPTOR_HEAP_TYPE_RTV,
+                    NumDescriptors: buffer_count as u32,
+                    Flags: D3D12_DESCRIPTOR_HEAP_FLAG_NONE,
+                    NodeMask: 0,
+                })?;
+            let rtv_stride =
+                device.GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV) as usize;
 
-            let srv_heap: ID3D12DescriptorHeap = device.CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
-                Type: D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
-                NumDescriptors: MAX_SRVS as u32,
-                Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
-                NodeMask: 0,
-            })?;
-            let srv_stride = device.GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV) as usize;
+            let srv_heap: ID3D12DescriptorHeap =
+                device.CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
+                    Type: D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
+                    NumDescriptors: MAX_SRVS as u32,
+                    Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
+                    NodeMask: 0,
+                })?;
+            let srv_stride = device
+                .GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV)
+                as usize;
 
             let rtv_start = rtv_heap.GetCPUDescriptorHandleForHeapStart();
             let mut frames = Vec::with_capacity(buffer_count);
             for i in 0..buffer_count {
-                let allocator: ID3D12CommandAllocator = device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)?;
-                let rtv = D3D12_CPU_DESCRIPTOR_HANDLE { ptr: rtv_start.ptr + i * rtv_stride };
-                frames.push(FrameSlot { allocator, back_buffer: None, rtv, vb: None, ib: None, garbage: Vec::new(), fence_value: 0 });
+                let allocator: ID3D12CommandAllocator =
+                    device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)?;
+                let rtv = D3D12_CPU_DESCRIPTOR_HANDLE {
+                    ptr: rtv_start.ptr + i * rtv_stride,
+                };
+                frames.push(FrameSlot {
+                    allocator,
+                    back_buffer: None,
+                    rtv,
+                    vb: None,
+                    ib: None,
+                    garbage: Vec::new(),
+                    fence_value: 0,
+                });
             }
 
-            let cmd_list: ID3D12GraphicsCommandList =
-                device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &frames[0].allocator, Some(&pso))?;
+            let cmd_list: ID3D12GraphicsCommandList = device.CreateCommandList(
+                0,
+                D3D12_COMMAND_LIST_TYPE_DIRECT,
+                &frames[0].allocator,
+                Some(&pso),
+            )?;
             cmd_list.Close()?;
 
             let fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE)?;
@@ -367,7 +432,9 @@ impl D3d12Renderer {
         }
     }
 
-    unsafe fn create_root_signature(device: &ID3D12Device) -> windows::core::Result<ID3D12RootSignature> {
+    unsafe fn create_root_signature(
+        device: &ID3D12Device,
+    ) -> windows::core::Result<ID3D12RootSignature> {
         use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
         type SerializeFn = unsafe extern "system" fn(
             *const D3D12_ROOT_SIGNATURE_DESC,
@@ -393,14 +460,21 @@ impl D3d12Renderer {
                 D3D12_ROOT_PARAMETER {
                     ParameterType: D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
                     Anonymous: D3D12_ROOT_PARAMETER_0 {
-                        Constants: D3D12_ROOT_CONSTANTS { ShaderRegister: 0, RegisterSpace: 0, Num32BitValues: 4 },
+                        Constants: D3D12_ROOT_CONSTANTS {
+                            ShaderRegister: 0,
+                            RegisterSpace: 0,
+                            Num32BitValues: 4,
+                        },
                     },
                     ShaderVisibility: D3D12_SHADER_VISIBILITY_ALL,
                 },
                 D3D12_ROOT_PARAMETER {
                     ParameterType: D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
                     Anonymous: D3D12_ROOT_PARAMETER_0 {
-                        DescriptorTable: D3D12_ROOT_DESCRIPTOR_TABLE { NumDescriptorRanges: 1, pDescriptorRanges: &range },
+                        DescriptorTable: D3D12_ROOT_DESCRIPTOR_TABLE {
+                            NumDescriptorRanges: 1,
+                            pDescriptorRanges: &range,
+                        },
                     },
                     ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
                 },
@@ -438,12 +512,19 @@ impl D3d12Renderer {
             }
             hr.ok()?;
             let blob = ID3DBlob::from_raw(blob);
-            let bytes = std::slice::from_raw_parts(blob.GetBufferPointer() as *const u8, blob.GetBufferSize());
+            let bytes = std::slice::from_raw_parts(
+                blob.GetBufferPointer() as *const u8,
+                blob.GetBufferSize(),
+            );
             device.CreateRootSignature(0, bytes)
         }
     }
 
-    unsafe fn create_pso(device: &ID3D12Device, root_sig: &ID3D12RootSignature, rtv_format: DXGI_FORMAT) -> windows::core::Result<ID3D12PipelineState> {
+    unsafe fn create_pso(
+        device: &ID3D12Device,
+        root_sig: &ID3D12RootSignature,
+        rtv_format: DXGI_FORMAT,
+    ) -> windows::core::Result<ID3D12PipelineState> {
         unsafe {
             let vs = util::compile_hlsl(D3D12_SHADER, s!("vs"), s!("vs_5_0"))?;
             let ps = util::compile_hlsl(D3D12_SHADER, s!("ps"), s!("ps_5_0"))?;
@@ -513,17 +594,29 @@ impl D3d12Renderer {
             rtv_formats[0] = rtv_format;
             let mut desc = D3D12_GRAPHICS_PIPELINE_STATE_DESC {
                 pRootSignature: ManuallyDrop::new(Some(root_sig.clone())),
-                VS: D3D12_SHADER_BYTECODE { pShaderBytecode: vs.as_ptr().cast(), BytecodeLength: vs.len() },
-                PS: D3D12_SHADER_BYTECODE { pShaderBytecode: ps.as_ptr().cast(), BytecodeLength: ps.len() },
+                VS: D3D12_SHADER_BYTECODE {
+                    pShaderBytecode: vs.as_ptr().cast(),
+                    BytecodeLength: vs.len(),
+                },
+                PS: D3D12_SHADER_BYTECODE {
+                    pShaderBytecode: ps.as_ptr().cast(),
+                    BytecodeLength: ps.len(),
+                },
                 BlendState: blend,
                 SampleMask: u32::MAX,
                 RasterizerState: raster,
                 DepthStencilState: depth,
-                InputLayout: D3D12_INPUT_LAYOUT_DESC { pInputElementDescs: elements.as_ptr(), NumElements: elements.len() as u32 },
+                InputLayout: D3D12_INPUT_LAYOUT_DESC {
+                    pInputElementDescs: elements.as_ptr(),
+                    NumElements: elements.len() as u32,
+                },
                 PrimitiveTopologyType: D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE,
                 NumRenderTargets: 1,
                 RTVFormats: rtv_formats,
-                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
                 ..Default::default()
             };
             let res = device.CreateGraphicsPipelineState(&desc);
@@ -538,7 +631,11 @@ impl D3d12Renderer {
         }
         unsafe {
             if self.fence.GetCompletedValue() < value {
-                if self.fence.SetEventOnCompletion(value, self.fence_event).is_ok() {
+                if self
+                    .fence
+                    .SetEventOnCompletion(value, self.fence_event)
+                    .is_ok()
+                {
                     WaitForSingleObject(self.fence_event, INFINITE);
                 } else {
                     while self.fence.GetCompletedValue() < value {
@@ -584,20 +681,36 @@ impl D3d12Renderer {
             self.linear_out = linear_out;
             self.size = (desc.BufferDesc.Width, desc.BufferDesc.Height);
             if count > self.frames.len() {
-                self.rtv_heap = self.device.CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
-                    Type: D3D12_DESCRIPTOR_HEAP_TYPE_RTV,
-                    NumDescriptors: count as u32,
-                    Flags: D3D12_DESCRIPTOR_HEAP_FLAG_NONE,
-                    NodeMask: 0,
-                })?;
+                self.rtv_heap = self
+                    .device
+                    .CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
+                        Type: D3D12_DESCRIPTOR_HEAP_TYPE_RTV,
+                        NumDescriptors: count as u32,
+                        Flags: D3D12_DESCRIPTOR_HEAP_FLAG_NONE,
+                        NodeMask: 0,
+                    })?;
                 let start = self.rtv_heap.GetCPUDescriptorHandleForHeapStart();
                 for (i, f) in self.frames.iter_mut().enumerate() {
-                    f.rtv = D3D12_CPU_DESCRIPTOR_HANDLE { ptr: start.ptr + i * self.rtv_stride };
+                    f.rtv = D3D12_CPU_DESCRIPTOR_HANDLE {
+                        ptr: start.ptr + i * self.rtv_stride,
+                    };
                 }
                 for i in self.frames.len()..count {
-                    let allocator: ID3D12CommandAllocator = self.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)?;
-                    let rtv = D3D12_CPU_DESCRIPTOR_HANDLE { ptr: start.ptr + i * self.rtv_stride };
-                    self.frames.push(FrameSlot { allocator, back_buffer: None, rtv, vb: None, ib: None, garbage: Vec::new(), fence_value: 0 });
+                    let allocator: ID3D12CommandAllocator = self
+                        .device
+                        .CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)?;
+                    let rtv = D3D12_CPU_DESCRIPTOR_HANDLE {
+                        ptr: start.ptr + i * self.rtv_stride,
+                    };
+                    self.frames.push(FrameSlot {
+                        allocator,
+                        back_buffer: None,
+                        rtv,
+                        vb: None,
+                        ib: None,
+                        garbage: Vec::new(),
+                        fence_value: 0,
+                    });
                 }
             }
             let rtv_desc = D3D12_RENDER_TARGET_VIEW_DESC {
@@ -607,16 +720,23 @@ impl D3d12Renderer {
             };
             for (i, f) in self.frames.iter_mut().take(count).enumerate() {
                 let bb: ID3D12Resource = sc3.GetBuffer(i as u32)?;
-                self.device.CreateRenderTargetView(&bb, Some(&rtv_desc), f.rtv);
+                self.device
+                    .CreateRenderTargetView(&bb, Some(&rtv_desc), f.rtv);
                 f.back_buffer = Some(bb);
             }
             Ok(())
         }
     }
 
-    unsafe fn create_upload_buffer(&self, bytes: usize) -> windows::core::Result<(ID3D12Resource, *mut u8)> {
+    unsafe fn create_upload_buffer(
+        &self,
+        bytes: usize,
+    ) -> windows::core::Result<(ID3D12Resource, *mut u8)> {
         unsafe {
-            let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_UPLOAD, ..Default::default() };
+            let heap = D3D12_HEAP_PROPERTIES {
+                Type: D3D12_HEAP_TYPE_UPLOAD,
+                ..Default::default()
+            };
             let desc = D3D12_RESOURCE_DESC {
                 Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
                 Alignment: 0,
@@ -625,13 +745,25 @@ impl D3d12Renderer {
                 DepthOrArraySize: 1,
                 MipLevels: 1,
                 Format: DXGI_FORMAT_UNKNOWN,
-                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
                 Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
                 Flags: D3D12_RESOURCE_FLAG_NONE,
             };
             let mut res: Option<ID3D12Resource> = None;
-            self.device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, None, &mut res)?;
-            let res = res.ok_or_else(|| windows::core::Error::from_hresult(windows::Win32::Foundation::E_FAIL))?;
+            self.device.CreateCommittedResource(
+                &heap,
+                D3D12_HEAP_FLAG_NONE,
+                &desc,
+                D3D12_RESOURCE_STATE_GENERIC_READ,
+                None,
+                &mut res,
+            )?;
+            let res = res.ok_or_else(|| {
+                windows::core::Error::from_hresult(windows::Win32::Foundation::E_FAIL)
+            })?;
             let mut ptr = std::ptr::null_mut();
             let empty_read = D3D12_RANGE { Begin: 0, End: 0 };
             res.Map(0, Some(&empty_read), Some(&mut ptr))?;
@@ -649,7 +781,9 @@ impl D3d12Renderer {
             return Ok((unsafe { res.GetGPUVirtualAddress() }, *ptr));
         }
         let Some(cap) = util::checked_grow_capacity(bytes, 64 * 1024) else {
-            return Err(windows::core::Error::from(windows::Win32::Foundation::E_INVALIDARG));
+            return Err(windows::core::Error::from(
+                windows::Win32::Foundation::E_INVALIDARG,
+            ));
         };
         let (res, ptr) = unsafe { device_ref.create_upload_buffer(cap)? };
         if let Some((old, _, _)) = slot.take() {
@@ -675,7 +809,12 @@ impl D3d12Renderer {
     }
 
     fn retire_fence(&self) -> u64 {
-        self.frames.iter().map(|f| f.fence_value).max().unwrap_or(0).max(self.next_fence)
+        self.frames
+            .iter()
+            .map(|f| f.fence_value)
+            .max()
+            .unwrap_or(0)
+            .max(self.next_fence)
     }
 
     unsafe fn apply_tex_op(&mut self, op: TexOp, garbage: &mut Vec<ID3D12Resource>) {
@@ -693,7 +832,8 @@ impl D3d12Renderer {
                     return;
                 };
                 let align = D3D12_TEXTURE_DATA_PITCH_ALIGNMENT as usize;
-                let Some(row_pitch) = row_bytes.checked_add(align - 1).map(|v| v & !(align - 1)) else {
+                let Some(row_pitch) = row_bytes.checked_add(align - 1).map(|v| v & !(align - 1))
+                else {
                     return;
                 };
                 if u32::try_from(row_pitch).is_err() {
@@ -703,28 +843,43 @@ impl D3d12Renderer {
                     return;
                 };
                 if let Some([px, py]) = t.pos {
-                    let Some(tex) = self.textures.get(&t.id) else { return };
+                    let Some(tex) = self.textures.get(&t.id) else {
+                        return;
+                    };
                     if !util::validate_tex_subrect([px, py], t.size, tex.size) {
                         return;
                     }
                 }
-                let Ok((staging, ptr)) = self.create_upload_buffer(upload_size) else { return };
+                let Ok((staging, ptr)) = self.create_upload_buffer(upload_size) else {
+                    return;
+                };
                 for row in 0..h as usize {
-                    std::ptr::copy_nonoverlapping(t.rgba.as_ptr().add(row * row_bytes), ptr.add(row * row_pitch), row_bytes);
+                    std::ptr::copy_nonoverlapping(
+                        t.rgba.as_ptr().add(row * row_bytes),
+                        ptr.add(row * row_pitch),
+                        row_bytes,
+                    );
                 }
                 staging.Unmap(0, None);
 
                 let (dst_res, dst_x, dst_y, was_srv) = match t.pos {
                     Some([px, py]) => {
-                        let Some(tex) = self.textures.get_mut(&t.id) else { return };
+                        let Some(tex) = self.textures.get_mut(&t.id) else {
+                            return;
+                        };
                         tex.linear = t.linear;
                         (tex.resource.clone(), px, py, true)
                     }
                     None => {
                         // Allocate a fresh SRV slot so we never overwrite a descriptor
                         // that another in-flight command list is still reading.
-                        let Some(slot) = self.free_srvs.pop() else { return };
-                        let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
+                        let Some(slot) = self.free_srvs.pop() else {
+                            return;
+                        };
+                        let heap = D3D12_HEAP_PROPERTIES {
+                            Type: D3D12_HEAP_TYPE_DEFAULT,
+                            ..Default::default()
+                        };
                         let desc = D3D12_RESOURCE_DESC {
                             Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
                             Alignment: 0,
@@ -733,12 +888,26 @@ impl D3d12Renderer {
                             DepthOrArraySize: 1,
                             MipLevels: 1,
                             Format: DXGI_FORMAT_R8G8B8A8_UNORM,
-                            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                            SampleDesc: DXGI_SAMPLE_DESC {
+                                Count: 1,
+                                Quality: 0,
+                            },
                             Layout: D3D12_TEXTURE_LAYOUT_UNKNOWN,
                             Flags: D3D12_RESOURCE_FLAG_NONE,
                         };
                         let mut res: Option<ID3D12Resource> = None;
-                        if self.device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, None, &mut res).is_err() {
+                        if self
+                            .device
+                            .CreateCommittedResource(
+                                &heap,
+                                D3D12_HEAP_FLAG_NONE,
+                                &desc,
+                                D3D12_RESOURCE_STATE_COPY_DEST,
+                                None,
+                                &mut res,
+                            )
+                            .is_err()
+                        {
                             self.free_srvs.push(slot);
                             return;
                         }
@@ -751,12 +920,29 @@ impl D3d12Renderer {
                             ViewDimension: D3D12_SRV_DIMENSION_TEXTURE2D,
                             Shader4ComponentMapping: D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
                             Anonymous: D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
-                                Texture2D: D3D12_TEX2D_SRV { MostDetailedMip: 0, MipLevels: 1, PlaneSlice: 0, ResourceMinLODClamp: 0.0 },
+                                Texture2D: D3D12_TEX2D_SRV {
+                                    MostDetailedMip: 0,
+                                    MipLevels: 1,
+                                    PlaneSlice: 0,
+                                    ResourceMinLODClamp: 0.0,
+                                },
                             },
                         };
-                        let cpu = D3D12_CPU_DESCRIPTOR_HANDLE { ptr: self.srv_heap.GetCPUDescriptorHandleForHeapStart().ptr + slot * self.srv_stride };
-                        self.device.CreateShaderResourceView(&res, Some(&srv_desc), cpu);
-                        if let Some(old) = self.textures.insert(t.id, D3d12Tex { resource: res.clone(), srv_slot: slot, size: t.size, linear: t.linear }) {
+                        let cpu = D3D12_CPU_DESCRIPTOR_HANDLE {
+                            ptr: self.srv_heap.GetCPUDescriptorHandleForHeapStart().ptr
+                                + slot * self.srv_stride,
+                        };
+                        self.device
+                            .CreateShaderResourceView(&res, Some(&srv_desc), cpu);
+                        if let Some(old) = self.textures.insert(
+                            t.id,
+                            D3d12Tex {
+                                resource: res.clone(),
+                                srv_slot: slot,
+                                size: t.size,
+                                linear: t.linear,
+                            },
+                        ) {
                             let rf = self.retire_fence();
                             self.retired_resources.push((rf, old.resource));
                             self.retired_srvs.push((rf, old.srv_slot));
@@ -766,7 +952,11 @@ impl D3d12Renderer {
                 };
 
                 if was_srv {
-                    let b = transition_barrier(&dst_res, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
+                    let b = transition_barrier(
+                        &dst_res,
+                        D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                        D3D12_RESOURCE_STATE_COPY_DEST,
+                    );
                     self.cmd_list.ResourceBarrier(std::slice::from_ref(&b));
                     drop_barrier(b);
                 }
@@ -774,7 +964,9 @@ impl D3d12Renderer {
                 let mut dst_loc = D3D12_TEXTURE_COPY_LOCATION {
                     pResource: ManuallyDrop::new(Some(dst_res.clone())),
                     Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-                    Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
+                    Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
+                        SubresourceIndex: 0,
+                    },
                 };
                 let mut src_loc = D3D12_TEXTURE_COPY_LOCATION {
                     pResource: ManuallyDrop::new(Some(staging.clone())),
@@ -792,11 +984,16 @@ impl D3d12Renderer {
                         },
                     },
                 };
-                self.cmd_list.CopyTextureRegion(&dst_loc, dst_x, dst_y, 0, &src_loc, None);
+                self.cmd_list
+                    .CopyTextureRegion(&dst_loc, dst_x, dst_y, 0, &src_loc, None);
                 ManuallyDrop::drop(&mut dst_loc.pResource);
                 ManuallyDrop::drop(&mut src_loc.pResource);
 
-                let b = transition_barrier(&dst_res, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+                let b = transition_barrier(
+                    &dst_res,
+                    D3D12_RESOURCE_STATE_COPY_DEST,
+                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,
+                );
                 self.cmd_list.ResourceBarrier(std::slice::from_ref(&b));
                 drop_barrier(b);
 
@@ -805,7 +1002,12 @@ impl D3d12Renderer {
         }
     }
 
-    unsafe fn render(&mut self, sc3: &IDXGISwapChain3, ops: Vec<TexOp>, frame: Option<&Frame>) -> windows::core::Result<()> {
+    unsafe fn render(
+        &mut self,
+        sc3: &IDXGISwapChain3,
+        ops: Vec<TexOp>,
+        frame: Option<&Frame>,
+    ) -> windows::core::Result<()> {
         unsafe {
             self.ensure_back_buffers(sc3)?;
             let idx = (sc3.GetCurrentBackBufferIndex() as usize) % self.frames.len();
@@ -814,7 +1016,8 @@ impl D3d12Renderer {
             self.reclaim_retired();
             self.frames[idx].garbage.clear();
             self.frames[idx].allocator.Reset()?;
-            self.cmd_list.Reset(&self.frames[idx].allocator, Some(&self.pso))?;
+            self.cmd_list
+                .Reset(&self.frames[idx].allocator, Some(&self.pso))?;
 
             let mut garbage = std::mem::take(&mut self.frames[idx].garbage);
             for op in ops {
@@ -822,7 +1025,8 @@ impl D3d12Renderer {
             }
 
             if let Some(frame) = frame.filter(|f| !f.meshes.is_empty())
-                && let Some((vbytes, ibytes)) = util::validate_mesh_totals(&frame.meshes, VERTEX_SIZE)
+                && let Some((vbytes, ibytes)) =
+                    util::validate_mesh_totals(&frame.meshes, VERTEX_SIZE)
                 && vbytes > 0
                 && ibytes > 0
             {
@@ -844,12 +1048,20 @@ impl D3d12Renderer {
                         std::ptr::copy_nonoverlapping(m.vertices.as_ptr(), v_at, m.vertices.len());
                         v_at = v_at.add(m.vertices.len());
                         let ib_len = m.indices.len() * 4;
-                        std::ptr::copy_nonoverlapping(m.indices.as_ptr() as *const u8, i_at, ib_len);
+                        std::ptr::copy_nonoverlapping(
+                            m.indices.as_ptr() as *const u8,
+                            i_at,
+                            ib_len,
+                        );
                         i_at = i_at.add(ib_len);
                     }
                     let rtv = self.frames[idx].rtv;
 
-                    let b_in = transition_barrier(&bb, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET);
+                    let b_in = transition_barrier(
+                        &bb,
+                        D3D12_RESOURCE_STATE_PRESENT,
+                        D3D12_RESOURCE_STATE_RENDER_TARGET,
+                    );
                     self.cmd_list.ResourceBarrier(std::slice::from_ref(&b_in));
                     drop_barrier(b_in);
 
@@ -866,8 +1078,10 @@ impl D3d12Renderer {
                     }]);
                     self.cmd_list.SetPipelineState(&self.pso);
                     self.cmd_list.SetGraphicsRootSignature(&self.root_sig);
-                    self.cmd_list.SetDescriptorHeaps(&[Some(self.srv_heap.clone())]);
-                    self.cmd_list.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+                    self.cmd_list
+                        .SetDescriptorHeaps(&[Some(self.srv_heap.clone())]);
+                    self.cmd_list
+                        .IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
                     let vbv = D3D12_VERTEX_BUFFER_VIEW {
                         BufferLocation: vb_gpu,
                         SizeInBytes: vbytes as u32,
@@ -886,7 +1100,9 @@ impl D3d12Renderer {
                     for m in &frame.meshes {
                         let count = m.indices.len() as u32;
                         let verts = (m.vertices.len() / VERTEX_SIZE) as i32;
-                        if let Some([left, top, right, bottom]) = util::clip_rect_pixels(m.clip, ppp, self.size.0, self.size.1) {
+                        if let Some([left, top, right, bottom]) =
+                            util::clip_rect_pixels(m.clip, ppp, self.size.0, self.size.1)
+                        {
                             if let Some(tex) = self.textures.get(&m.texture).filter(|_| count > 0) {
                                 let constants = [
                                     w / ppp,
@@ -894,18 +1110,40 @@ impl D3d12Renderer {
                                     if self.linear_out { 1.0 } else { 0.0 },
                                     if tex.linear { 1.0 } else { 0.0 },
                                 ];
-                                self.cmd_list.RSSetScissorRects(&[RECT { left, top, right, bottom }]);
-                                self.cmd_list.SetGraphicsRoot32BitConstants(0, 4, constants.as_ptr().cast(), 0);
-                                let gpu_handle = D3D12_GPU_DESCRIPTOR_HANDLE { ptr: srv_gpu_start + (tex.srv_slot * self.srv_stride) as u64 };
+                                self.cmd_list.RSSetScissorRects(&[RECT {
+                                    left,
+                                    top,
+                                    right,
+                                    bottom,
+                                }]);
+                                self.cmd_list.SetGraphicsRoot32BitConstants(
+                                    0,
+                                    4,
+                                    constants.as_ptr().cast(),
+                                    0,
+                                );
+                                let gpu_handle = D3D12_GPU_DESCRIPTOR_HANDLE {
+                                    ptr: srv_gpu_start + (tex.srv_slot * self.srv_stride) as u64,
+                                };
                                 self.cmd_list.SetGraphicsRootDescriptorTable(1, gpu_handle);
-                                self.cmd_list.DrawIndexedInstanced(count, 1, first_index, base_vertex, 0);
+                                self.cmd_list.DrawIndexedInstanced(
+                                    count,
+                                    1,
+                                    first_index,
+                                    base_vertex,
+                                    0,
+                                );
                             }
                         }
                         first_index += count;
                         base_vertex += verts;
                     }
 
-                    let b_out = transition_barrier(&bb, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
+                    let b_out = transition_barrier(
+                        &bb,
+                        D3D12_RESOURCE_STATE_RENDER_TARGET,
+                        D3D12_RESOURCE_STATE_PRESENT,
+                    );
                     self.cmd_list.ResourceBarrier(std::slice::from_ref(&b_out));
                     drop_barrier(b_out);
                 }

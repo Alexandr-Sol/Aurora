@@ -13,15 +13,25 @@ pub struct ReadCache<K, V, const LIMIT: usize> {
 
 impl<K, V, const LIMIT: usize> Default for ReadCache<K, V, LIMIT> {
     fn default() -> Self {
-        Self { entries: HashMap::new(), clock: AtomicU64::new(0) }
+        Self {
+            entries: HashMap::new(),
+            clock: AtomicU64::new(0),
+        }
     }
 }
 
 impl<K: Clone + Eq + Hash, V: Clone, const LIMIT: usize> Clone for ReadCache<K, V, LIMIT> {
     fn clone(&self) -> Self {
         Self {
-            entries: self.entries.iter()
-                .map(|(key, (value, touched))| (key.clone(), (value.clone(), AtomicU64::new(touched.load(Relaxed)))))
+            entries: self
+                .entries
+                .iter()
+                .map(|(key, (value, touched))| {
+                    (
+                        key.clone(),
+                        (value.clone(), AtomicU64::new(touched.load(Relaxed))),
+                    )
+                })
                 .collect(),
             clock: AtomicU64::new(self.clock.load(Relaxed)),
         }
@@ -30,14 +40,18 @@ impl<K: Clone + Eq + Hash, V: Clone, const LIMIT: usize> Clone for ReadCache<K, 
 
 impl<K: Clone + Eq + Hash, V, const LIMIT: usize> ReadCache<K, V, LIMIT> {
     pub fn get<Q: Hash + Eq + ?Sized>(&self, key: &Q) -> Option<&V>
-    where K: Borrow<Q> {
+    where
+        K: Borrow<Q>,
+    {
         let (value, touched) = self.entries.get(key)?;
         touched.store(self.clock.fetch_add(1, Relaxed), Relaxed);
         Some(value)
     }
 
     pub fn contains_key<Q: Hash + Eq + ?Sized>(&self, key: &Q) -> bool
-    where K: Borrow<Q> {
+    where
+        K: Borrow<Q>,
+    {
         self.get(key).is_some()
     }
 
@@ -49,18 +63,25 @@ impl<K: Clone + Eq + Hash, V, const LIMIT: usize> ReadCache<K, V, LIMIT> {
 
     pub fn insert(&mut self, key: K, value: V) {
         if !self.entries.contains_key(&key) && self.entries.len() >= LIMIT {
-            if let Some(oldest) = self.entries.iter()
+            if let Some(oldest) = self
+                .entries
+                .iter()
                 .min_by_key(|(_, (_, touched))| touched.load(Relaxed))
                 .map(|(key, _)| key.clone())
             {
                 self.entries.remove(&oldest);
             }
         }
-        self.entries.insert(key, (value, AtomicU64::new(self.clock.fetch_add(1, Relaxed))));
+        self.entries.insert(
+            key,
+            (value, AtomicU64::new(self.clock.fetch_add(1, Relaxed))),
+        );
     }
 
     pub fn get_or_default(&mut self, key: K) -> &mut V
-    where V: Default {
+    where
+        V: Default,
+    {
         if !self.entries.contains_key(&key) {
             self.insert(key.clone(), V::default());
         }

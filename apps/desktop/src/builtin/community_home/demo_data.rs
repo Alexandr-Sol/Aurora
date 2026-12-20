@@ -18,20 +18,26 @@ const fn friend(i: u64) -> u64 {
 }
 
 pub fn events() -> Vec<Event> {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
     let lang = i18n::language().steam_name().to_string();
     let avatar = Some(art::avatar(None));
-    let post = |kind, author: u64, app: u32, action: &str, text: &str, images: Vec<String>, when: &str| Post {
-        kind,
-        author,
-        avatar: avatar.clone(),
-        app_id: app,
-        action: action.into(),
-        text: text.into(),
-        images,
-        when: when.into(),
-        ..Default::default()
-    };
+    let post =
+        |kind, author: u64, app: u32, action: &str, text: &str, images: Vec<String>, when: &str| {
+            Post {
+                kind,
+                author,
+                avatar: avatar.clone(),
+                app_id: app,
+                action: action.into(),
+                text: text.into(),
+                images,
+                when: when.into(),
+                ..Default::default()
+            }
+        };
     let today: &str = t!("Today");
     let yesterday: &str = t!("Yesterday");
     let friends = vec![
@@ -148,7 +154,14 @@ pub fn events() -> Vec<Event> {
                 .map(|(i, (title, body, days))| News {
                     id: format!("{app}-{i}"),
                     title: (*title).into(),
-                    contents: format!("[img]{}[/img]\n{body}", if i == 0 { art::hero(app) } else { art::header(app) }),
+                    contents: format!(
+                        "[img]{}[/img]\n{body}",
+                        if i == 0 {
+                            art::hero(app)
+                        } else {
+                            art::header(app)
+                        }
+                    ),
                     feed: "Community Announcements".into(),
                     time: now - 86_400 * days,
                     ..Default::default()
@@ -156,9 +169,22 @@ pub fn events() -> Vec<Event> {
                 .collect()),
         })
     };
-    let game = |app_id, name: &str, total, recent, ago| model::PlayerGame { app_id, name: name.into(), playtime_minutes: total, playtime_2weeks: recent, last_played: Some(now - ago), icon: None };
+    let game = |app_id, name: &str, total, recent, ago| model::PlayerGame {
+        app_id,
+        name: name.into(),
+        playtime_minutes: total,
+        playtime_2weeks: recent,
+        last_played: Some(now - ago),
+        icon: None,
+    };
 
-    let mut out = vec![Event::Hub(Response::Activity { start: 0, result: Ok(Feed { posts: friends, next: 0 }) })];
+    let mut out = vec![Event::Hub(Response::Activity {
+        start: 0,
+        result: Ok(Feed {
+            posts: friends,
+            next: 0,
+        }),
+    })];
     for section in Section::ALL {
         let filtered: Vec<Post> = explore_posts
             .iter()
@@ -178,16 +204,58 @@ pub fn events() -> Vec<Event> {
         recent_posts.sort_by_key(|p| std::cmp::Reverse(p.time));
         for (recent, posts) in [(false, filtered), (true, recent_posts)] {
             out.push(Event::Hub(Response::Explore {
-                key: ExploreQuery { section, recent, page: 1, language: lang.clone(), ..Default::default() }.key(),
+                key: ExploreQuery {
+                    section,
+                    recent,
+                    page: 1,
+                    language: lang.clone(),
+                    ..Default::default()
+                }
+                .key(),
                 result: Ok(Feed { posts, next: 0 }),
             }));
         }
     }
     out.extend([
-        news(620, &[("Portal 2 turns another year older", "Thank you for testing with us. A weekend of free co-op maps starts Friday.", 2)]),
-        news(570, &[("Gameplay update 7.40", "Map changes, a new neutral item tier and balance changes for most heroes.", 1), ("The International: tickets", "Tickets go on sale next week.", 12)]),
-        news(413150, &[("Version 1.7 is in the works", "A first look at what's coming to the valley.", 4)]),
-        news(440, &[("Summer event", "New maps, new cosmetics and a returning game mode.", 6)]),
+        news(
+            620,
+            &[(
+                "Portal 2 turns another year older",
+                "Thank you for testing with us. A weekend of free co-op maps starts Friday.",
+                2,
+            )],
+        ),
+        news(
+            570,
+            &[
+                (
+                    "Gameplay update 7.40",
+                    "Map changes, a new neutral item tier and balance changes for most heroes.",
+                    1,
+                ),
+                (
+                    "The International: tickets",
+                    "Tickets go on sale next week.",
+                    12,
+                ),
+            ],
+        ),
+        news(
+            413150,
+            &[(
+                "Version 1.7 is in the works",
+                "A first look at what's coming to the valley.",
+                4,
+            )],
+        ),
+        news(
+            440,
+            &[(
+                "Summer event",
+                "New maps, new cosmetics and a returning game mode.",
+                6,
+            )],
+        ),
         Event::PlayerGames {
             steam_id: BASE + 1,
             result: Ok(vec![

@@ -30,7 +30,16 @@ use windows::core::{HRESULT, Interface, PCSTR, s, w};
 type PresentFn = unsafe extern "system" fn(*mut c_void, u32, u32) -> HRESULT;
 type Present1Fn = unsafe extern "system" fn(*mut c_void, u32, u32, *const c_void) -> HRESULT;
 type ResizeFn = unsafe extern "system" fn(*mut c_void, u32, u32, u32, i32, u32) -> HRESULT;
-type Resize1Fn = unsafe extern "system" fn(*mut c_void, u32, u32, u32, i32, u32, *const u32, *const *mut c_void) -> HRESULT;
+type Resize1Fn = unsafe extern "system" fn(
+    *mut c_void,
+    u32,
+    u32,
+    u32,
+    i32,
+    u32,
+    *const u32,
+    *const *mut c_void,
+) -> HRESULT;
 
 static REAL_PRESENT: AtomicUsize = AtomicUsize::new(0);
 static REAL_PRESENT1: AtomicUsize = AtomicUsize::new(0);
@@ -50,14 +59,34 @@ pub fn install() -> bool {
     }
     match unsafe { find_vtable() } {
         Some((vtable, has1, has3)) => unsafe {
-            util::patch_vtable(vtable, SLOT_RESIZE, resize as *const () as usize, &REAL_RESIZE);
+            util::patch_vtable(
+                vtable,
+                SLOT_RESIZE,
+                resize as *const () as usize,
+                &REAL_RESIZE,
+            );
             if has3 {
-                util::patch_vtable(vtable, SLOT_RESIZE1, resize1 as *const () as usize, &REAL_RESIZE1);
+                util::patch_vtable(
+                    vtable,
+                    SLOT_RESIZE1,
+                    resize1 as *const () as usize,
+                    &REAL_RESIZE1,
+                );
             }
             if has1 {
-                util::patch_vtable(vtable, SLOT_PRESENT1, present1 as *const () as usize, &REAL_PRESENT1);
+                util::patch_vtable(
+                    vtable,
+                    SLOT_PRESENT1,
+                    present1 as *const () as usize,
+                    &REAL_PRESENT1,
+                );
             }
-            util::patch_vtable(vtable, SLOT_PRESENT, present as *const () as usize, &REAL_PRESENT);
+            util::patch_vtable(
+                vtable,
+                SLOT_PRESENT,
+                present as *const () as usize,
+                &REAL_PRESENT,
+            );
             crate::log!("overlay: DXGI (D3D11/D3D12) hooks in");
             true
         },
@@ -72,15 +101,53 @@ pub fn install() -> bool {
 /// IDXGISwapChain1 and IDXGISwapChain3 (so those slots exist).
 unsafe fn find_vtable() -> Option<(*mut usize, bool, bool)> {
     use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
-    use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_OVERLAPPED};
-    type CreateFn = unsafe extern "system" fn(*mut c_void, D3D_DRIVER_TYPE, HMODULE, u32, *const D3D_FEATURE_LEVEL, u32, u32, *const DXGI_SWAP_CHAIN_DESC, *mut *mut c_void, *mut *mut c_void, *mut D3D_FEATURE_LEVEL, *mut *mut c_void) -> HRESULT;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_OVERLAPPED,
+    };
+    type CreateFn = unsafe extern "system" fn(
+        *mut c_void,
+        D3D_DRIVER_TYPE,
+        HMODULE,
+        u32,
+        *const D3D_FEATURE_LEVEL,
+        u32,
+        u32,
+        *const DXGI_SWAP_CHAIN_DESC,
+        *mut *mut c_void,
+        *mut *mut c_void,
+        *mut D3D_FEATURE_LEVEL,
+        *mut *mut c_void,
+    ) -> HRESULT;
     unsafe {
         let module = LoadLibraryW(w!("d3d11.dll")).ok()?;
-        let create: CreateFn = std::mem::transmute(GetProcAddress(module, s!("D3D11CreateDeviceAndSwapChain"))?);
-        let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!("Aurora overlay probe"), WS_OVERLAPPED, 0, 0, 64, 64, None, None, None, None).ok()?;
+        let create: CreateFn =
+            std::mem::transmute(GetProcAddress(module, s!("D3D11CreateDeviceAndSwapChain"))?);
+        let hwnd = CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            w!("STATIC"),
+            w!("Aurora overlay probe"),
+            WS_OVERLAPPED,
+            0,
+            0,
+            64,
+            64,
+            None,
+            None,
+            None,
+            None,
+        )
+        .ok()?;
         let desc = DXGI_SWAP_CHAIN_DESC {
-            BufferDesc: DXGI_MODE_DESC { Width: 64, Height: 64, Format: DXGI_FORMAT_R8G8B8A8_UNORM, ..Default::default() },
-            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            BufferDesc: DXGI_MODE_DESC {
+                Width: 64,
+                Height: 64,
+                Format: DXGI_FORMAT_R8G8B8A8_UNORM,
+                ..Default::default()
+            },
+            SampleDesc: DXGI_SAMPLE_DESC {
+                Count: 1,
+                Quality: 0,
+            },
             BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
             BufferCount: 1,
             OutputWindow: hwnd,
@@ -90,8 +157,25 @@ unsafe fn find_vtable() -> Option<(*mut usize, bool, bool)> {
         };
         let mut found = None;
         for driver in [D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP] {
-            let (mut sc, mut dev, mut ctx) = (std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
-            let hr = create(std::ptr::null_mut(), driver, HMODULE::default(), 0, std::ptr::null(), 0, D3D11_SDK_VERSION, &desc, &mut sc, &mut dev, std::ptr::null_mut(), &mut ctx);
+            let (mut sc, mut dev, mut ctx) = (
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            );
+            let hr = create(
+                std::ptr::null_mut(),
+                driver,
+                HMODULE::default(),
+                0,
+                std::ptr::null(),
+                0,
+                D3D11_SDK_VERSION,
+                &desc,
+                &mut sc,
+                &mut dev,
+                std::ptr::null_mut(),
+                &mut ctx,
+            );
             if hr.is_ok() && !sc.is_null() {
                 let sc = IDXGISwapChain::from_raw(sc);
                 let _dev = (!dev.is_null()).then(|| ID3D11Device::from_raw(dev));
@@ -116,7 +200,12 @@ unsafe extern "system" fn present(this: *mut c_void, sync: u32, flags: u32) -> H
     unsafe { real(this, sync, flags) }
 }
 
-unsafe extern "system" fn present1(this: *mut c_void, sync: u32, flags: u32, params: *const c_void) -> HRESULT {
+unsafe extern "system" fn present1(
+    this: *mut c_void,
+    sync: u32,
+    flags: u32,
+    params: *const c_void,
+) -> HRESULT {
     if flags & DXGI_PRESENT_TEST.0 == 0 {
         on_present(this);
     }
@@ -124,16 +213,34 @@ unsafe extern "system" fn present1(this: *mut c_void, sync: u32, flags: u32, par
     unsafe { real(this, sync, flags, params) }
 }
 
-unsafe extern "system" fn resize(this: *mut c_void, count: u32, w: u32, h: u32, format: i32, flags: u32) -> HRESULT {
+unsafe extern "system" fn resize(
+    this: *mut c_void,
+    count: u32,
+    w: u32,
+    h: u32,
+    format: i32,
+    flags: u32,
+) -> HRESULT {
     before_resize(this);
     let real: ResizeFn = unsafe { std::mem::transmute(REAL_RESIZE.load(Ordering::Acquire)) };
     unsafe { real(this, count, w, h, format, flags) }
 }
 
-unsafe extern "system" fn resize1(this: *mut c_void, count: u32, w: u32, h: u32, format: i32, flags: u32, mask: *const u32, queues: *const *mut c_void) -> HRESULT {
+unsafe extern "system" fn resize1(
+    this: *mut c_void,
+    count: u32,
+    w: u32,
+    h: u32,
+    format: i32,
+    flags: u32,
+    mask: *const u32,
+    queues: *const *mut c_void,
+) -> HRESULT {
     before_resize(this);
     let real: Resize1Fn = unsafe { std::mem::transmute(REAL_RESIZE1.load(Ordering::Acquire)) };
-    if !queues.is_null() { unsafe { super::d3d12::invalidate_queue(this) }; }
+    if !queues.is_null() {
+        unsafe { super::d3d12::invalidate_queue(this) };
+    }
     unsafe { real(this, count, w, h, format, flags, mask, queues) }
 }
 
@@ -192,8 +299,12 @@ fn on_present(this: *mut c_void) {
 }
 
 unsafe fn present_inner(this: *mut c_void) {
-    let Some(sc) = (unsafe { IDXGISwapChain::from_raw_borrowed(&this) }) else { return };
-    let Ok(mut guard) = RENDERER.lock() else { return };
+    let Some(sc) = (unsafe { IDXGISwapChain::from_raw_borrowed(&this) }) else {
+        return;
+    };
+    let Ok(mut guard) = RENDERER.lock() else {
+        return;
+    };
     if let Some(r) = guard.as_ref() {
         if r.swapchain != this as usize {
             // Another swap chain: only take over once ours went quiet (the
@@ -206,7 +317,11 @@ unsafe fn present_inner(this: *mut c_void) {
         }
     }
     if guard.is_none() {
-        if NOT_D3D11.lock().map(|l| l.contains(&(this as usize))).unwrap_or(true) {
+        if NOT_D3D11
+            .lock()
+            .map(|l| l.contains(&(this as usize)))
+            .unwrap_or(true)
+        {
             drop(guard);
             super::d3d12::on_present(this);
             return;
@@ -224,7 +339,11 @@ unsafe fn present_inner(this: *mut c_void) {
                 if !util::claim_backend(Backend::D3d11) {
                     return;
                 }
-                crate::log!("overlay: drawing into the game's D3D11 swap chain ({}x{})", r.size.0, r.size.1);
+                crate::log!(
+                    "overlay: drawing into the game's D3D11 swap chain ({}x{})",
+                    r.size.0,
+                    r.size.1
+                );
                 super::input::attach(r.hwnd);
                 super::hooked(r.size);
                 *guard = Some(r);
@@ -288,13 +407,43 @@ impl Renderer {
             let mut ps = None;
             device.CreatePixelShader(&ps_code, None, Some(&mut ps))?;
             let elements = [
-                D3D11_INPUT_ELEMENT_DESC { SemanticName: s!("POSITION"), SemanticIndex: 0, Format: DXGI_FORMAT_R32G32_FLOAT, InputSlot: 0, AlignedByteOffset: 0, InputSlotClass: D3D11_INPUT_PER_VERTEX_DATA, InstanceDataStepRate: 0 },
-                D3D11_INPUT_ELEMENT_DESC { SemanticName: s!("TEXCOORD"), SemanticIndex: 0, Format: DXGI_FORMAT_R32G32_FLOAT, InputSlot: 0, AlignedByteOffset: 8, InputSlotClass: D3D11_INPUT_PER_VERTEX_DATA, InstanceDataStepRate: 0 },
-                D3D11_INPUT_ELEMENT_DESC { SemanticName: s!("COLOR"), SemanticIndex: 0, Format: DXGI_FORMAT_R8G8B8A8_UNORM, InputSlot: 0, AlignedByteOffset: 16, InputSlotClass: D3D11_INPUT_PER_VERTEX_DATA, InstanceDataStepRate: 0 },
+                D3D11_INPUT_ELEMENT_DESC {
+                    SemanticName: s!("POSITION"),
+                    SemanticIndex: 0,
+                    Format: DXGI_FORMAT_R32G32_FLOAT,
+                    InputSlot: 0,
+                    AlignedByteOffset: 0,
+                    InputSlotClass: D3D11_INPUT_PER_VERTEX_DATA,
+                    InstanceDataStepRate: 0,
+                },
+                D3D11_INPUT_ELEMENT_DESC {
+                    SemanticName: s!("TEXCOORD"),
+                    SemanticIndex: 0,
+                    Format: DXGI_FORMAT_R32G32_FLOAT,
+                    InputSlot: 0,
+                    AlignedByteOffset: 8,
+                    InputSlotClass: D3D11_INPUT_PER_VERTEX_DATA,
+                    InstanceDataStepRate: 0,
+                },
+                D3D11_INPUT_ELEMENT_DESC {
+                    SemanticName: s!("COLOR"),
+                    SemanticIndex: 0,
+                    Format: DXGI_FORMAT_R8G8B8A8_UNORM,
+                    InputSlot: 0,
+                    AlignedByteOffset: 16,
+                    InputSlotClass: D3D11_INPUT_PER_VERTEX_DATA,
+                    InstanceDataStepRate: 0,
+                },
             ];
             let mut layout = None;
             device.CreateInputLayout(&elements, &vs_code, Some(&mut layout))?;
-            let cb_desc = D3D11_BUFFER_DESC { ByteWidth: 16, Usage: D3D11_USAGE_DYNAMIC, BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32, CPUAccessFlags: D3D11_CPU_ACCESS_WRITE.0 as u32, ..Default::default() };
+            let cb_desc = D3D11_BUFFER_DESC {
+                ByteWidth: 16,
+                Usage: D3D11_USAGE_DYNAMIC,
+                BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
+                CPUAccessFlags: D3D11_CPU_ACCESS_WRITE.0 as u32,
+                ..Default::default()
+            };
             let mut constants = None;
             device.CreateBuffer(&cb_desc, None, Some(&mut constants))?;
             // Premultiplied alpha, like egui's own backends.
@@ -311,10 +460,22 @@ impl Renderer {
             };
             let mut blend = None;
             device.CreateBlendState(&bd, Some(&mut blend))?;
-            let rd = D3D11_RASTERIZER_DESC { FillMode: D3D11_FILL_SOLID, CullMode: D3D11_CULL_NONE, ScissorEnable: true.into(), DepthClipEnable: true.into(), ..Default::default() };
+            let rd = D3D11_RASTERIZER_DESC {
+                FillMode: D3D11_FILL_SOLID,
+                CullMode: D3D11_CULL_NONE,
+                ScissorEnable: true.into(),
+                DepthClipEnable: true.into(),
+                ..Default::default()
+            };
             let mut raster = None;
             device.CreateRasterizerState(&rd, Some(&mut raster))?;
-            let dd = D3D11_DEPTH_STENCIL_DESC { DepthEnable: false.into(), DepthWriteMask: D3D11_DEPTH_WRITE_MASK_ALL, DepthFunc: D3D11_COMPARISON_ALWAYS, StencilEnable: false.into(), ..Default::default() };
+            let dd = D3D11_DEPTH_STENCIL_DESC {
+                DepthEnable: false.into(),
+                DepthWriteMask: D3D11_DEPTH_WRITE_MASK_ALL,
+                DepthFunc: D3D11_COMPARISON_ALWAYS,
+                StencilEnable: false.into(),
+                ..Default::default()
+            };
             let mut depth = None;
             device.CreateDepthStencilState(&dd, Some(&mut depth))?;
             let sampler = |filter| -> windows::core::Result<ID3D11SamplerState> {
@@ -368,17 +529,33 @@ impl Renderer {
                 }
                 match t.pos {
                     Some([x, y]) => {
-                        let Some(tex) = self.textures.get_mut(&t.id) else { return };
+                        let Some(tex) = self.textures.get_mut(&t.id) else {
+                            return;
+                        };
                         if x + w > tex.size[0] || y + h > tex.size[1] {
                             return;
                         }
                         tex.linear = t.linear;
-                        let b = D3D11_BOX { left: x, top: y, front: 0, right: x + w, bottom: y + h, back: 1 };
+                        let b = D3D11_BOX {
+                            left: x,
+                            top: y,
+                            front: 0,
+                            right: x + w,
+                            bottom: y + h,
+                            back: 1,
+                        };
                         let res: ID3D11Resource = match tex._texture.cast() {
                             Ok(r) => r,
                             Err(_) => return,
                         };
-                        self.ctx.UpdateSubresource(&res, 0, Some(&b), t.rgba.as_ptr().cast(), w * 4, 0);
+                        self.ctx.UpdateSubresource(
+                            &res,
+                            0,
+                            Some(&b),
+                            t.rgba.as_ptr().cast(),
+                            w * 4,
+                            0,
+                        );
                     }
                     None => {
                         let desc = D3D11_TEXTURE2D_DESC {
@@ -387,23 +564,46 @@ impl Renderer {
                             MipLevels: 1,
                             ArraySize: 1,
                             Format: DXGI_FORMAT_R8G8B8A8_UNORM,
-                            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                            SampleDesc: DXGI_SAMPLE_DESC {
+                                Count: 1,
+                                Quality: 0,
+                            },
                             Usage: D3D11_USAGE_DEFAULT,
                             BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32,
                             ..Default::default()
                         };
-                        let data = D3D11_SUBRESOURCE_DATA { pSysMem: t.rgba.as_ptr().cast(), SysMemPitch: w * 4, SysMemSlicePitch: 0 };
+                        let data = D3D11_SUBRESOURCE_DATA {
+                            pSysMem: t.rgba.as_ptr().cast(),
+                            SysMemPitch: w * 4,
+                            SysMemSlicePitch: 0,
+                        };
                         let mut texture = None;
-                        if self.device.CreateTexture2D(&desc, Some(&data), Some(&mut texture)).is_err() {
+                        if self
+                            .device
+                            .CreateTexture2D(&desc, Some(&data), Some(&mut texture))
+                            .is_err()
+                        {
                             return;
                         }
                         let Some(texture) = texture else { return };
                         let mut view = None;
-                        if self.device.CreateShaderResourceView(&texture, None, Some(&mut view)).is_err() {
+                        if self
+                            .device
+                            .CreateShaderResourceView(&texture, None, Some(&mut view))
+                            .is_err()
+                        {
                             return;
                         }
                         let Some(view) = view else { return };
-                        self.textures.insert(t.id, Tex { _texture: texture, view, size: t.size, linear: t.linear });
+                        self.textures.insert(
+                            t.id,
+                            Tex {
+                                _texture: texture,
+                                view,
+                                size: t.size,
+                                linear: t.linear,
+                            },
+                        );
                     }
                 }
             },
@@ -426,7 +626,9 @@ impl Renderer {
                 DXGI_FORMAT_B8G8R8A8_TYPELESS => (Some(DXGI_FORMAT_B8G8R8A8_UNORM), false),
                 DXGI_FORMAT_R10G10B10A2_TYPELESS => (Some(DXGI_FORMAT_R10G10B10A2_UNORM), false),
                 DXGI_FORMAT_R16G16B16A16_TYPELESS => (Some(DXGI_FORMAT_R16G16B16A16_FLOAT), true),
-                DXGI_FORMAT_R8G8B8A8_UNORM_SRGB | DXGI_FORMAT_B8G8R8A8_UNORM_SRGB | DXGI_FORMAT_R16G16B16A16_FLOAT => (None, true),
+                DXGI_FORMAT_R8G8B8A8_UNORM_SRGB
+                | DXGI_FORMAT_B8G8R8A8_UNORM_SRGB
+                | DXGI_FORMAT_R16G16B16A16_FLOAT => (None, true),
                 _ => (None, false),
             };
             let mut rtv = None;
@@ -435,12 +637,19 @@ impl Renderer {
                     let multi = desc.SampleDesc.Count > 1;
                     let vd = D3D11_RENDER_TARGET_VIEW_DESC {
                         Format: format,
-                        ViewDimension: if multi { D3D11_RTV_DIMENSION_TEXTURE2DMS } else { D3D11_RTV_DIMENSION_TEXTURE2D },
+                        ViewDimension: if multi {
+                            D3D11_RTV_DIMENSION_TEXTURE2DMS
+                        } else {
+                            D3D11_RTV_DIMENSION_TEXTURE2D
+                        },
                         ..Default::default()
                     };
-                    self.device.CreateRenderTargetView(&bb, Some(&vd), Some(&mut rtv))?;
+                    self.device
+                        .CreateRenderTargetView(&bb, Some(&vd), Some(&mut rtv))?;
                 }
-                None => self.device.CreateRenderTargetView(&bb, None, Some(&mut rtv))?,
+                None => self
+                    .device
+                    .CreateRenderTargetView(&bb, None, Some(&mut rtv))?,
             }
             self.rtv = Some(out(rtv)?);
             self.linear_out = linear;
@@ -450,13 +659,24 @@ impl Renderer {
     }
 
     /// A dynamic buffer at least `bytes` big.
-    unsafe fn buffer(device: &ID3D11Device, slot: &mut Option<(ID3D11Buffer, usize)>, bytes: usize, bind: D3D11_BIND_FLAG) -> windows::core::Result<ID3D11Buffer> {
+    unsafe fn buffer(
+        device: &ID3D11Device,
+        slot: &mut Option<(ID3D11Buffer, usize)>,
+        bytes: usize,
+        bind: D3D11_BIND_FLAG,
+    ) -> windows::core::Result<ID3D11Buffer> {
         if let Some((b, cap)) = slot.as_ref().filter(|(_, cap)| *cap >= bytes) {
             let _ = cap;
             return Ok(b.clone());
         }
         let cap = bytes.next_power_of_two().max(64 * 1024);
-        let desc = D3D11_BUFFER_DESC { ByteWidth: cap as u32, Usage: D3D11_USAGE_DYNAMIC, BindFlags: bind.0 as u32, CPUAccessFlags: D3D11_CPU_ACCESS_WRITE.0 as u32, ..Default::default() };
+        let desc = D3D11_BUFFER_DESC {
+            ByteWidth: cap as u32,
+            Usage: D3D11_USAGE_DYNAMIC,
+            BindFlags: bind.0 as u32,
+            CPUAccessFlags: D3D11_CPU_ACCESS_WRITE.0 as u32,
+            ..Default::default()
+        };
         let mut b = None;
         unsafe { device.CreateBuffer(&desc, None, Some(&mut b))? };
         let b = out(b)?;
@@ -464,10 +684,15 @@ impl Renderer {
         Ok(b)
     }
 
-    unsafe fn upload(&self, buffer: &ID3D11Buffer, parts: &mut dyn Iterator<Item = &[u8]>) -> windows::core::Result<()> {
+    unsafe fn upload(
+        &self,
+        buffer: &ID3D11Buffer,
+        parts: &mut dyn Iterator<Item = &[u8]>,
+    ) -> windows::core::Result<()> {
         unsafe {
             let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
-            self.ctx.Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut mapped))?;
+            self.ctx
+                .Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut mapped))?;
             let mut at = mapped.pData as *mut u8;
             for p in parts {
                 std::ptr::copy_nonoverlapping(p.as_ptr(), at, p.len());
@@ -489,18 +714,36 @@ impl Renderer {
             let vb = Self::buffer(&self.device, &mut self.vb, vbytes, D3D11_BIND_VERTEX_BUFFER)?;
             let ib = Self::buffer(&self.device, &mut self.ib, ibytes, D3D11_BIND_INDEX_BUFFER)?;
             self.upload(&vb, &mut frame.meshes.iter().map(|m| m.vertices.as_slice()))?;
-            let idx: Vec<&[u8]> = frame.meshes.iter().map(|m| std::slice::from_raw_parts(m.indices.as_ptr() as *const u8, m.indices.len() * 4)).collect();
+            let idx: Vec<&[u8]> = frame
+                .meshes
+                .iter()
+                .map(|m| {
+                    std::slice::from_raw_parts(m.indices.as_ptr() as *const u8, m.indices.len() * 4)
+                })
+                .collect();
             self.upload(&ib, &mut idx.into_iter())?;
             let ppp = frame.pixels_per_point.max(0.1);
             let (w, h) = (self.size.0 as f32, self.size.1 as f32);
-            let constants = [w / ppp, h / ppp, if self.linear_out { 1.0 } else { 0.0 }, 0.0f32];
+            let constants = [
+                w / ppp,
+                h / ppp,
+                if self.linear_out { 1.0 } else { 0.0 },
+                0.0f32,
+            ];
             let cb_bytes = std::slice::from_raw_parts(constants.as_ptr() as *const u8, 16);
             self.upload(&self.constants, &mut std::iter::once(cb_bytes))?;
 
             let saved = Saved::take(&self.ctx);
             let c = &self.ctx;
             c.OMSetRenderTargets(Some(&[self.rtv.clone()]), None);
-            c.RSSetViewports(Some(&[D3D11_VIEWPORT { TopLeftX: 0.0, TopLeftY: 0.0, Width: w, Height: h, MinDepth: 0.0, MaxDepth: 1.0 }]));
+            c.RSSetViewports(Some(&[D3D11_VIEWPORT {
+                TopLeftX: 0.0,
+                TopLeftY: 0.0,
+                Width: w,
+                Height: h,
+                MinDepth: 0.0,
+                MaxDepth: 1.0,
+            }]));
             c.RSSetState(&self.raster);
             c.OMSetBlendState(&self.blend, Some(&[0.0; 4]), 0xffff_ffff);
             c.OMSetDepthStencilState(&self.depth, 0);
@@ -528,10 +771,21 @@ impl Renderer {
                     right: (m.clip[2] * ppp).round().clamp(0.0, w) as i32,
                     bottom: (m.clip[3] * ppp).round().clamp(0.0, h) as i32,
                 };
-                if let Some(tex) = self.textures.get(&m.texture).filter(|_| clip.right > clip.left && clip.bottom > clip.top && count > 0) {
+                if let Some(tex) = self
+                    .textures
+                    .get(&m.texture)
+                    .filter(|_| clip.right > clip.left && clip.bottom > clip.top && count > 0)
+                {
                     c.RSSetScissorRects(Some(&[clip]));
                     c.PSSetShaderResources(0, Some(&[Some(tex.view.clone())]));
-                    c.PSSetSamplers(0, Some(&[Some(if tex.linear { self.linear_sampler.clone() } else { self.nearest_sampler.clone() })]));
+                    c.PSSetSamplers(
+                        0,
+                        Some(&[Some(if tex.linear {
+                            self.linear_sampler.clone()
+                        } else {
+                            self.nearest_sampler.clone()
+                        })]),
+                    );
                     c.DrawIndexed(count, first_index, base_vertex);
                 }
                 first_index += count;
@@ -627,7 +881,11 @@ impl Saved {
             let mut n = MAX_RECTS as u32;
             c.RSGetViewports(&mut n, Some(s.viewports.as_mut_ptr()));
             s.viewports_len = (n as usize).min(MAX_RECTS);
-            c.OMGetBlendState(Some(&mut s.blend), Some(&mut s.blend_factor), Some(&mut s.sample_mask));
+            c.OMGetBlendState(
+                Some(&mut s.blend),
+                Some(&mut s.blend_factor),
+                Some(&mut s.sample_mask),
+            );
             c.OMGetDepthStencilState(Some(&mut s.depth), Some(&mut s.stencil_ref));
             c.PSGetShaderResources(0, Some(&mut s.ps_srv));
             c.PSGetSamplers(0, Some(&mut s.ps_sampler));
@@ -642,8 +900,18 @@ impl Saved {
             c.GSGetShader(&mut s.gs, None, None);
             c.HSGetShader(&mut s.hs, None, None);
             c.DSGetShader(&mut s.ds, None, None);
-            c.IAGetIndexBuffer(Some(&mut s.ib), Some(&mut s.ib_format), Some(&mut s.ib_offset));
-            c.IAGetVertexBuffers(0, 1, Some(&mut s.vb), Some(&mut s.vb_stride), Some(&mut s.vb_offset));
+            c.IAGetIndexBuffer(
+                Some(&mut s.ib),
+                Some(&mut s.ib_format),
+                Some(&mut s.ib_offset),
+            );
+            c.IAGetVertexBuffers(
+                0,
+                1,
+                Some(&mut s.vb),
+                Some(&mut s.vb_stride),
+                Some(&mut s.vb_offset),
+            );
             c.OMGetRenderTargets(Some(&mut s.rtvs), Some(&mut s.dsv));
             s
         }
@@ -654,7 +922,11 @@ impl Saved {
             c.RSSetScissorRects(Some(&self.scissors[..self.scissors_len]));
             c.RSSetViewports(Some(&self.viewports[..self.viewports_len]));
             c.RSSetState(self.raster.as_ref());
-            c.OMSetBlendState(self.blend.as_ref(), Some(&self.blend_factor), self.sample_mask);
+            c.OMSetBlendState(
+                self.blend.as_ref(),
+                Some(&self.blend_factor),
+                self.sample_mask,
+            );
             c.OMSetDepthStencilState(self.depth.as_ref(), self.stencil_ref);
             c.PSSetShaderResources(0, Some(&self.ps_srv));
             c.PSSetSamplers(0, Some(&self.ps_sampler));
@@ -667,7 +939,13 @@ impl Saved {
             c.DSSetShader(self.ds.as_ref(), None);
             c.IASetPrimitiveTopology(self.topology);
             c.IASetIndexBuffer(self.ib.as_ref(), self.ib_format, self.ib_offset);
-            c.IASetVertexBuffers(0, 1, Some(&self.vb), Some(&self.vb_stride), Some(&self.vb_offset));
+            c.IASetVertexBuffers(
+                0,
+                1,
+                Some(&self.vb),
+                Some(&self.vb_stride),
+                Some(&self.vb_offset),
+            );
             c.IASetInputLayout(self.layout.as_ref());
             c.OMSetRenderTargets(Some(&self.rtvs), self.dsv.as_ref());
         }

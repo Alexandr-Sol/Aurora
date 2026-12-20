@@ -23,7 +23,9 @@ use std::path::{Path, PathBuf};
 pub const SEND_TO_STEAM: bool = true;
 
 pub(crate) fn dir(steam_id: SteamId) -> PathBuf {
-    crate::store::config_dir().join("offline").join(model::account_id(steam_id).to_string())
+    crate::store::config_dir()
+        .join("offline")
+        .join(model::account_id(steam_id).to_string())
 }
 
 pub(crate) fn read<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
@@ -32,14 +34,19 @@ pub(crate) fn read<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
 
 /// Write through a private (0600) unique temporary file so a crash never leaves half a file.
 pub(crate) fn write<T: Serialize>(path: &Path, value: &T) {
-    let Ok(json) = serde_json::to_string(value) else { return };
+    let Ok(json) = serde_json::to_string(value) else {
+        return;
+    };
     if let Err(e) = crate::store::write_private(path, json.as_bytes()) {
         tracing::warn!("couldn't save {}: {e}", path.display());
     }
 }
 
 fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// The last successful sign-in, enough to show the library offline.
@@ -117,7 +124,12 @@ pub fn mark_reported(steam_id: SteamId, sent: &[PlaySession]) {
 fn mark_reported_at(path: &Path, sent: &[PlaySession]) {
     let mut list = play_sessions_at(path);
     for s in list.iter_mut() {
-        if sent.iter().any(|x| x.app_id == s.app_id && x.start == s.start && x.seconds == s.seconds && x.offline == s.offline) {
+        if sent.iter().any(|x| {
+            x.app_id == s.app_id
+                && x.start == s.start
+                && x.seconds == s.seconds
+                && x.offline == s.offline
+        }) {
             s.reported = true;
         }
     }
@@ -134,7 +146,10 @@ pub fn playtime_totals(sessions: &[PlaySession]) -> Vec<(AppId, u64, u64)> {
             e.1 += s.seconds;
         }
     }
-    by_app.into_iter().map(|(a, (total, pending))| (a, total, pending)).collect()
+    by_app
+        .into_iter()
+        .map(|(a, (total, pending))| (a, total, pending))
+        .collect()
 }
 
 /// Games whose saves changed while offline: (app, install folder).
@@ -237,7 +252,9 @@ pub fn offline_view(g: &GameStats) -> Option<Stats> {
 
 /// Every game with stats waiting to be sent.
 pub fn stats_pending(steam_id: SteamId) -> Vec<AppId> {
-    let Ok(entries) = std::fs::read_dir(dir(steam_id).join("stats")) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(dir(steam_id).join("stats")) else {
+        return Vec::new();
+    };
     entries
         .flatten()
         .filter_map(|e| e.path().file_stem()?.to_str()?.parse::<AppId>().ok())
@@ -263,7 +280,13 @@ mod tests {
 
     #[test]
     fn totals_split_reported() {
-        let s = |app, secs, reported| PlaySession { app_id: app, start: 1, seconds: secs, offline: true, reported };
+        let s = |app, secs, reported| PlaySession {
+            app_id: app,
+            start: 1,
+            seconds: secs,
+            offline: true,
+            reported,
+        };
         let t = playtime_totals(&[s(10, 60, true), s(10, 120, false), s(20, 30, false)]);
         assert_eq!(t, vec![(10, 180, 120), (20, 30, 30)]);
     }
@@ -275,11 +298,32 @@ mod tests {
         let p = dir.join("playtime.json");
 
         // Zero-second sessions are ignored.
-        record_play_at(&p, PlaySession { app_id: 440, start: 1000, seconds: 0, offline: true, reported: false });
+        record_play_at(
+            &p,
+            PlaySession {
+                app_id: 440,
+                start: 1000,
+                seconds: 0,
+                offline: true,
+                reported: false,
+            },
+        );
         assert!(play_sessions_at(&p).is_empty());
 
-        let s1 = PlaySession { app_id: 440, start: 1000, seconds: 180, offline: true, reported: false };
-        let s2 = PlaySession { app_id: 730, start: 2000, seconds: 90, offline: false, reported: false };
+        let s1 = PlaySession {
+            app_id: 440,
+            start: 1000,
+            seconds: 180,
+            offline: true,
+            reported: false,
+        };
+        let s2 = PlaySession {
+            app_id: 730,
+            start: 2000,
+            seconds: 90,
+            offline: false,
+            reported: false,
+        };
         record_play_at(&p, s1.clone());
         record_play_at(&p, s2.clone());
         assert_eq!(play_sessions_at(&p), vec![s1.clone(), s2.clone()]);
@@ -299,8 +343,26 @@ mod tests {
         let g = GameStats {
             stats: Some(Stats {
                 crc: 1,
-                stats: vec![Stat { id: 1, name: "Wins".into(), kind: 1, value: 3, ..Default::default() }, Stat { id: 21, kind: 4, ..Default::default() }],
-                achievements: vec![Achievement { name: "A".into(), block: 21, bit: 1, ..Default::default() }],
+                stats: vec![
+                    Stat {
+                        id: 1,
+                        name: "Wins".into(),
+                        kind: 1,
+                        value: 3,
+                        ..Default::default()
+                    },
+                    Stat {
+                        id: 21,
+                        kind: 4,
+                        ..Default::default()
+                    },
+                ],
+                achievements: vec![Achievement {
+                    name: "A".into(),
+                    block: 21,
+                    bit: 1,
+                    ..Default::default()
+                }],
             }),
             pending: [(1, 5), (21, 0b10)].into_iter().collect(),
             reset: false,

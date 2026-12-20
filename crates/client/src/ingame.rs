@@ -73,7 +73,9 @@ impl Outbound {
         let next_bytes = s.reliable_bytes.saturating_add(body.len());
         // Allow a single wire-valid message on an empty queue even if large;
         // enforce queue depth and cumulative byte cap when backlog builds up.
-        if s.reliable.len() >= MAX_RELIABLE_QUEUE || (!s.reliable.is_empty() && next_bytes > MAX_OUTBOUND_BYTES) {
+        if s.reliable.len() >= MAX_RELIABLE_QUEUE
+            || (!s.reliable.is_empty() && next_bytes > MAX_OUTBOUND_BYTES)
+        {
             // Game stalled and stopped draining the overlay pipe: close both
             // directions cleanly so the game sees EOF and can reconnect instead
             // of growing memory unboundedly or dropping texture deltas.
@@ -213,7 +215,11 @@ pub async fn accept(pipe: String, app_for: impl Fn(&str) -> Option<AppId> + Send
     let app_for: Arc<dyn Fn(&str) -> Option<AppId> + Send + Sync> = Arc::new(app_for);
     let mut first = true;
     loop {
-        let server = match ServerOptions::new().first_pipe_instance(first).reject_remote_clients(true).create(&name) {
+        let server = match ServerOptions::new()
+            .first_pipe_instance(first)
+            .reject_remote_clients(true)
+            .create(&name)
+        {
             Ok(s) => s,
             Err(e) => {
                 tracing::warn!("overlay pipe {name}: {e}");
@@ -231,7 +237,10 @@ pub async fn accept(pipe: String, app_for: impl Fn(&str) -> Option<AppId> + Send
 
 /// Accept overlay connections from Proton games on a loopback socket.
 #[cfg(not(windows))]
-pub async fn accept_tcp(listener: tokio::net::TcpListener, app_for: impl Fn(&str) -> Option<AppId> + Send + Sync + 'static) {
+pub async fn accept_tcp(
+    listener: tokio::net::TcpListener,
+    app_for: impl Fn(&str) -> Option<AppId> + Send + Sync + 'static,
+) {
     let app_for: Arc<dyn Fn(&str) -> Option<AppId> + Send + Sync> = Arc::new(app_for);
     loop {
         match listener.accept().await {
@@ -251,11 +260,17 @@ pub async fn accept_tcp(listener: tokio::net::TcpListener, app_for: impl Fn(&str
 const MAX_HELLO_BYTES: usize = 512;
 const MAX_FROM_GAME_BYTES: usize = 64 * 1024;
 
-async fn read_message(r: &mut (impl tokio::io::AsyncRead + Unpin), max_bytes: usize) -> std::io::Result<Vec<u8>> {
+async fn read_message(
+    r: &mut (impl tokio::io::AsyncRead + Unpin),
+    max_bytes: usize,
+) -> std::io::Result<Vec<u8>> {
     use tokio::io::AsyncReadExt;
     let n = r.read_u32_le().await? as usize;
     if n == 0 || n > max_bytes {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "bad overlay message"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "bad overlay message",
+        ));
     }
     let mut body = vec![0u8; n];
     r.read_exact(&mut body).await?;
@@ -268,8 +283,20 @@ where
 {
     use tokio::io::AsyncWriteExt;
     let (mut r, mut w) = tokio::io::split(pipe);
-    let hello = tokio::time::timeout(std::time::Duration::from_secs(10), read_message(&mut r, MAX_HELLO_BYTES)).await;
-    let Ok(Ok(Ok(FromGame::Hello { token, pid, width, height }))) = hello.map(|m| m.map(|b| FromGame::decode(&b))) else { return };
+    let hello = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        read_message(&mut r, MAX_HELLO_BYTES),
+    )
+    .await;
+    let Ok(Ok(Ok(FromGame::Hello {
+        token,
+        pid,
+        width,
+        height,
+    }))) = hello.map(|m| m.map(|b| FromGame::decode(&b)))
+    else {
+        return;
+    };
     let Some(app_id) = app_for(&token) else {
         tracing::warn!("overlay: connection with an unknown launch token");
         return;
@@ -277,7 +304,13 @@ where
     tracing::info!("in-game overlay: app {app_id} (pid {pid}) draws it, {width}x{height}");
     let (in_tx, in_rx) = std::sync::mpsc::channel();
     let outbound = Outbound::new();
-    NEW.lock().unwrap().push(Conn { app_id, pid, size: (width, height), from_game: in_rx, to_game: outbound.clone() });
+    NEW.lock().unwrap().push(Conn {
+        app_id,
+        pid,
+        size: (width, height),
+        from_game: in_rx,
+        to_game: outbound.clone(),
+    });
     wake();
     let writer_out = outbound.clone();
     let writer = tokio::spawn(async move {
@@ -329,7 +362,11 @@ pub struct LocalScreenshot {
 
 /// Folder where screenshots for `app_id` live (Steam's `userdata` folder when
 /// available, otherwise Aurora's own config data folder).
-pub fn screenshots_dir(steam_root: &std::path::Path, account_id: u32, app_id: AppId) -> std::path::PathBuf {
+pub fn screenshots_dir(
+    steam_root: &std::path::Path,
+    account_id: u32,
+    app_id: AppId,
+) -> std::path::PathBuf {
     if !steam_root.as_os_str().is_empty() && account_id != 0 {
         steam_root
             .join("userdata")
@@ -339,24 +376,37 @@ pub fn screenshots_dir(steam_root: &std::path::Path, account_id: u32, app_id: Ap
             .join(app_id.to_string())
             .join("screenshots")
     } else {
-        crate::store::config_dir().join("screenshots").join(app_id.to_string())
+        crate::store::config_dir()
+            .join("screenshots")
+            .join(app_id.to_string())
     }
 }
 
-fn screenshot_dirs_for(steam_root: &std::path::Path, account_id: u32, app_id: AppId) -> Vec<std::path::PathBuf> {
+fn screenshot_dirs_for(
+    steam_root: &std::path::Path,
+    account_id: u32,
+    app_id: AppId,
+) -> Vec<std::path::PathBuf> {
     let mut dirs = Vec::new();
     if !steam_root.as_os_str().is_empty() && account_id != 0 {
         dirs.push(screenshots_dir(steam_root, account_id, app_id));
     }
-    let fallback = crate::store::config_dir().join("screenshots").join(app_id.to_string());
+    let fallback = crate::store::config_dir()
+        .join("screenshots")
+        .join(app_id.to_string());
     if !dirs.contains(&fallback) {
         dirs.push(fallback);
     }
     dirs
 }
 
-fn reserve_screenshot_file(dir: &std::path::Path) -> Result<(std::path::PathBuf, std::fs::File), String> {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+fn reserve_screenshot_file(
+    dir: &std::path::Path,
+) -> Result<(std::path::PathBuf, std::fs::File), String> {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
     let (days, rem) = (secs.div_euclid(86400), secs.rem_euclid(86400));
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
@@ -367,10 +417,19 @@ fn reserve_screenshot_file(dir: &std::path::Path) -> Result<(std::path::PathBuf,
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + (m <= 2) as i64;
-    let stamp = format!("{y:04}{m:02}{d:02}{:02}{:02}{:02}", rem / 3600, rem / 60 % 60, rem % 60);
+    let stamp = format!(
+        "{y:04}{m:02}{d:02}{:02}{:02}{:02}",
+        rem / 3600,
+        rem / 60 % 60,
+        rem % 60
+    );
     for n in 1..=10_000u32 {
         let path = dir.join(format!("{stamp}_{n}.jpg"));
-        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
             Ok(file) => return Ok((path, file)),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e.to_string()),
@@ -380,26 +439,50 @@ fn reserve_screenshot_file(dir: &std::path::Path) -> Result<(std::path::PathBuf,
 }
 
 /// Encode an RGB frame as JPEG + 200px wide thumbnail into Steam's screenshot library.
-pub fn save_screenshot_rgb(steam_root: &std::path::Path, account_id: u32, app_id: AppId, width: u32, height: u32, rgb: Vec<u8>) -> Result<std::path::PathBuf, String> {
-    save_screenshot_rgb_in(&screenshots_dir(steam_root, account_id, app_id), width, height, rgb)
+pub fn save_screenshot_rgb(
+    steam_root: &std::path::Path,
+    account_id: u32,
+    app_id: AppId,
+    width: u32,
+    height: u32,
+    rgb: Vec<u8>,
+) -> Result<std::path::PathBuf, String> {
+    save_screenshot_rgb_in(
+        &screenshots_dir(steam_root, account_id, app_id),
+        width,
+        height,
+        rgb,
+    )
 }
 
-fn save_screenshot_rgb_in(dir: &std::path::Path, width: u32, height: u32, rgb: Vec<u8>) -> Result<std::path::PathBuf, String> {
+fn save_screenshot_rgb_in(
+    dir: &std::path::Path,
+    width: u32,
+    height: u32,
+    rgb: Vec<u8>,
+) -> Result<std::path::PathBuf, String> {
     use std::io::Write;
     const THUMB_WIDTH: u32 = 200;
     if width == 0 || height == 0 {
         return Err("empty screenshot dimensions".into());
     }
-    let expected = (width as usize).checked_mul(height as usize).and_then(|px| px.checked_mul(3)).ok_or("screenshot dimensions overflow")?;
+    let expected = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|px| px.checked_mul(3))
+        .ok_or("screenshot dimensions overflow")?;
     if rgb.len() != expected {
-        return Err(format!("bad screenshot buffer size: {} != {expected}", rgb.len()));
+        return Err(format!(
+            "bad screenshot buffer size: {} != {expected}",
+            rgb.len()
+        ));
     }
     std::fs::create_dir_all(dir.join("thumbnails")).map_err(|e| e.to_string())?;
     let img = image::RgbImage::from_raw(width, height, rgb).ok_or("bad image size")?;
     let (path, file) = reserve_screenshot_file(dir)?;
     let write_res = (|| -> Result<(), String> {
         let mut writer = std::io::BufWriter::new(file);
-        img.write_to(&mut writer, image::ImageFormat::Jpeg).map_err(|e| e.to_string())?;
+        img.write_to(&mut writer, image::ImageFormat::Jpeg)
+            .map_err(|e| e.to_string())?;
         writer.flush().map_err(|e| e.to_string())
     })();
     if let Err(e) = write_res {
@@ -407,76 +490,148 @@ fn save_screenshot_rgb_in(dir: &std::path::Path, width: u32, height: u32, rgb: V
         return Err(e);
     }
     let th = THUMB_WIDTH.min(width).max(1);
-    let thumb = image::imageops::thumbnail(&img, th, (height as u64 * th as u64 / width.max(1) as u64).max(1) as u32);
-    let _ = thumb.save_with_format(dir.join("thumbnails").join(path.file_name().unwrap_or_default()), image::ImageFormat::Jpeg);
+    let thumb = image::imageops::thumbnail(
+        &img,
+        th,
+        (height as u64 * th as u64 / width.max(1) as u64).max(1) as u32,
+    );
+    let _ = thumb.save_with_format(
+        dir.join("thumbnails")
+            .join(path.file_name().unwrap_or_default()),
+        image::ImageFormat::Jpeg,
+    );
     Ok(path)
 }
 
 /// List local screenshots for `app_id` (newest first).
-pub fn list_screenshots(steam_root: &std::path::Path, account_id: u32, app_id: AppId) -> Vec<LocalScreenshot> {
+pub fn list_screenshots(
+    steam_root: &std::path::Path,
+    account_id: u32,
+    app_id: AppId,
+) -> Vec<LocalScreenshot> {
     let mut out = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
     for dir in screenshot_dirs_for(steam_root, account_id, app_id) {
         collect_screenshots_in(&dir, &mut seen, &mut out);
     }
-    out.sort_by(|a, b| b.modified.cmp(&a.modified).then_with(|| b.name.cmp(&a.name)));
+    out.sort_by(|a, b| {
+        b.modified
+            .cmp(&a.modified)
+            .then_with(|| b.name.cmp(&a.name))
+    });
     out
 }
 
-fn collect_screenshots_in(dir: &std::path::Path, seen: &mut std::collections::BTreeSet<std::path::PathBuf>, out: &mut Vec<LocalScreenshot>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+fn collect_screenshots_in(
+    dir: &std::path::Path,
+    seen: &mut std::collections::BTreeSet<std::path::PathBuf>,
+    out: &mut Vec<LocalScreenshot>,
+) {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in rd.flatten() {
         let path = entry.path();
         if !path.is_file() {
             continue;
         }
-        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
         if !matches!(ext.as_str(), "jpg" | "jpeg" | "png") {
             continue;
         }
         if !seen.insert(path.clone()) {
             continue;
         }
-        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
         let thumb_path = dir.join("thumbnails").join(&name);
         let thumb = thumb_path.is_file().then_some(thumb_path);
-        let modified = entry.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
-        out.push(LocalScreenshot { path, thumb, name, modified });
+        let modified = entry
+            .metadata()
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        out.push(LocalScreenshot {
+            path,
+            thumb,
+            name,
+            modified,
+        });
     }
 }
 
 /// List all local screenshots recorded across every game on this machine (newest first).
 pub fn list_all_screenshots() -> Vec<(AppId, LocalScreenshot)> {
     let mut out = Vec::new();
-    collect_screenshot_library(&crate::store::config_dir().join("screenshots"), false, &mut out);
-    out.sort_by(|a, b| b.1.modified.cmp(&a.1.modified).then_with(|| b.1.name.cmp(&a.1.name)));
+    collect_screenshot_library(
+        &crate::store::config_dir().join("screenshots"),
+        false,
+        &mut out,
+    );
+    out.sort_by(|a, b| {
+        b.1.modified
+            .cmp(&a.1.modified)
+            .then_with(|| b.1.name.cmp(&a.1.name))
+    });
     out
 }
 
-pub(crate) fn last_screenshot(steam_root: Option<&std::path::Path>, account_id: u32) -> Option<LocalScreenshot> {
+pub(crate) fn last_screenshot(
+    steam_root: Option<&std::path::Path>,
+    account_id: u32,
+) -> Option<LocalScreenshot> {
     let mut shots = list_all_screenshots();
     if let Some(root) = steam_root.filter(|root| !root.as_os_str().is_empty() && account_id != 0) {
-        let remote = root.join("userdata").join(account_id.to_string()).join("760").join("remote");
+        let remote = root
+            .join("userdata")
+            .join(account_id.to_string())
+            .join("760")
+            .join("remote");
         collect_screenshot_library(&remote, true, &mut shots);
     }
     shots.into_iter().map(|(_, s)| s).max_by(|a, b| {
-        a.modified.cmp(&b.modified).then_with(|| a.name.cmp(&b.name))
+        a.modified
+            .cmp(&b.modified)
+            .then_with(|| a.name.cmp(&b.name))
     })
 }
 
-fn collect_screenshot_library(base: &std::path::Path, steam_layout: bool, out: &mut Vec<(AppId, LocalScreenshot)>) {
-    let Ok(rd) = std::fs::read_dir(base) else { return };
+fn collect_screenshot_library(
+    base: &std::path::Path,
+    steam_layout: bool,
+    out: &mut Vec<(AppId, LocalScreenshot)>,
+) {
+    let Ok(rd) = std::fs::read_dir(base) else {
+        return;
+    };
     let mut seen = std::collections::BTreeSet::new();
     for entry in rd.flatten() {
         let Ok(ft) = entry.file_type() else { continue };
         if ft.is_symlink() || !ft.is_dir() {
             continue;
         }
-        let Some(app_id) = entry.file_name().to_str().and_then(|s| s.parse::<AppId>().ok()) else {
+        let Some(app_id) = entry
+            .file_name()
+            .to_str()
+            .and_then(|s| s.parse::<AppId>().ok())
+        else {
             continue;
         };
         let mut per_app = Vec::new();
-        let dir = if steam_layout { entry.path().join("screenshots") } else { entry.path() };
+        let dir = if steam_layout {
+            entry.path().join("screenshots")
+        } else {
+            entry.path()
+        };
         collect_screenshots_in(&dir, &mut seen, &mut per_app);
         for s in per_app {
             out.push((app_id, s));
@@ -501,7 +656,10 @@ mod tests {
 
     #[test]
     fn caps_pre_hello_to_512_and_post_hello_to_64k() {
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         rt.block_on(async {
             use tokio::io::AsyncWriteExt;
 
@@ -509,11 +667,20 @@ mod tests {
             let (mut client, server) = tokio::io::duplex(4096);
             let seen = Arc::new(std::sync::atomic::AtomicBool::new(false));
             let seen2 = seen.clone();
-            let task = tokio::spawn(serve(server, Arc::new(move |_| {
-                seen2.store(true, std::sync::atomic::Ordering::SeqCst);
-                Some(480)
-            })));
-            let big_hello = FromGame::Hello { token: "t".repeat(600), pid: 1, width: 800, height: 600 }.encode();
+            let task = tokio::spawn(serve(
+                server,
+                Arc::new(move |_| {
+                    seen2.store(true, std::sync::atomic::Ordering::SeqCst);
+                    Some(480)
+                }),
+            ));
+            let big_hello = FromGame::Hello {
+                token: "t".repeat(600),
+                pid: 1,
+                width: 800,
+                height: 600,
+            }
+            .encode();
             assert!(big_hello.len() > 512);
             let mut framed = Vec::new();
             framed.extend_from_slice(&(big_hello.len() as u32).to_le_bytes());
@@ -521,12 +688,24 @@ mod tests {
             let _ = client.write_all(&framed).await;
             drop(client);
             task.await.unwrap();
-            assert!(!seen.load(std::sync::atomic::Ordering::SeqCst), "oversized pre-Hello must be rejected before token lookup");
+            assert!(
+                !seen.load(std::sync::atomic::Ordering::SeqCst),
+                "oversized pre-Hello must be rejected before token lookup"
+            );
 
             // 2. Valid Hello (<= 512 bytes) followed by > 64 KiB FromGame frame must fail closed.
             let (mut client2, server2) = tokio::io::duplex(128 * 1024);
-            let task2 = tokio::spawn(serve(server2, Arc::new(|tok| (tok == "ok-tok").then_some(730))));
-            let ok_hello = FromGame::Hello { token: "ok-tok".into(), pid: 42, width: 1280, height: 720 }.encode();
+            let task2 = tokio::spawn(serve(
+                server2,
+                Arc::new(|tok| (tok == "ok-tok").then_some(730)),
+            ));
+            let ok_hello = FromGame::Hello {
+                token: "ok-tok".into(),
+                pid: 42,
+                width: 1280,
+                height: 720,
+            }
+            .encode();
             assert!(ok_hello.len() <= 512);
             let mut framed2 = Vec::new();
             framed2.extend_from_slice(&(ok_hello.len() as u32).to_le_bytes());
@@ -537,7 +716,10 @@ mod tests {
             framed2.extend_from_slice(&(too_big as u32).to_le_bytes());
             let _ = client2.write_all(&framed2).await;
             let finished = tokio::time::timeout(std::time::Duration::from_millis(300), task2).await;
-            assert!(finished.is_ok(), "serve must terminate immediately on >64KiB post-Hello frame");
+            assert!(
+                finished.is_ok(),
+                "serve must terminate immediately on >64KiB post-Hello frame"
+            );
         });
     }
 
@@ -548,7 +730,8 @@ mod tests {
         let dir = screenshots_dir(&root, 12345, 553850);
         assert!(dir.ends_with("userdata/12345/760/remote/553850/screenshots"));
 
-        let saved = save_screenshot_rgb(&root, 12345, 553850, 320, 180, vec![180; 320 * 180 * 3]).unwrap();
+        let saved =
+            save_screenshot_rgb(&root, 12345, 553850, 320, 180, vec![180; 320 * 180 * 3]).unwrap();
         assert!(saved.is_file());
         let list = list_screenshots(&root, 12345, 553850);
         assert_eq!(list.len(), 1);
@@ -562,7 +745,10 @@ mod tests {
 
     #[test]
     fn outbound_coalesces_mesh_frames_and_preserves_reliable_order() {
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         rt.block_on(async {
             let out = Outbound::new();
             assert!(out.push_reliable(b"ctrl-1".to_vec(), false));

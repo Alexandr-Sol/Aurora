@@ -5,14 +5,25 @@ use egui::Color32;
 /// Convert an NV12 picture (limited range) to opaque RGBA pixels.
 /// `stride` is the byte pitch of both planes, `uv` starts the chroma plane.
 /// BT.709 for HD, BT.601 for SD, like players do when the stream says nothing.
-pub fn nv12_to_rgba(y: &[u8], uv: &[u8], stride: usize, width: usize, height: usize, out: &mut Vec<Color32>) {
+pub fn nv12_to_rgba(
+    y: &[u8],
+    uv: &[u8],
+    stride: usize,
+    width: usize,
+    height: usize,
+    out: &mut Vec<Color32>,
+) {
     let total = width * height;
     out.resize(total, Color32::BLACK);
     if total == 0 {
         return;
     }
     // Fixed-point coefficients (<< 13).
-    let (rv, gu, gv, bu) = if height >= 600 { (14686, 1747, 4366, 17305) } else { (13074, 3203, 6660, 16531) };
+    let (rv, gu, gv, bu) = if height >= 600 {
+        (14686, 1747, 4366, 17305)
+    } else {
+        (13074, 3203, 6660, 16531)
+    };
     const YS: i32 = 9539; // 255/219 << 13
     #[inline(always)]
     fn clamp_u8(v: i32) -> u8 {
@@ -21,7 +32,11 @@ pub fn nv12_to_rgba(y: &[u8], uv: &[u8], stride: usize, width: usize, height: us
     #[inline(always)]
     fn pixel(yy: u8, r_off: i32, g_off: i32, b_off: i32) -> Color32 {
         let l = (yy as i32 - 16) * YS;
-        Color32::from_rgb(clamp_u8(l + r_off), clamp_u8(l + g_off), clamp_u8(l + b_off))
+        Color32::from_rgb(
+            clamp_u8(l + r_off),
+            clamp_u8(l + g_off),
+            clamp_u8(l + b_off),
+        )
     }
 
     let pairs = width / 2;

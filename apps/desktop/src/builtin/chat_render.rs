@@ -4,7 +4,9 @@
 
 use crate::links;
 use crate::sized_images;
-use egui::{Align, Align2, Color32, CornerRadius, Key, Layout, Margin, Rect, Sense, Stroke, Ui, vec2};
+use egui::{
+    Align, Align2, Color32, CornerRadius, Key, Layout, Margin, Rect, Sense, Stroke, Ui, vec2,
+};
 use i18n::t;
 use model::{ChatMedia, ChatMediaKind};
 use std::collections::HashSet;
@@ -95,17 +97,25 @@ pub(crate) fn open_lightbox(ctx: &egui::Context, url: String, label: Option<Stri
 }
 
 pub(crate) fn is_lightbox_open(ctx: &egui::Context) -> bool {
-    ctx.data(|d| d.get_temp::<Option<ChatLightbox>>(lightbox_id())).flatten().is_some()
+    ctx.data(|d| d.get_temp::<Option<ChatLightbox>>(lightbox_id()))
+        .flatten()
+        .is_some()
 }
 
 fn media_context_menu(resp: egui::Response, url: &str) {
     let url_owned = url.to_string();
     resp.context_menu(move |ui| {
-        if ui.button(format!("{}  {}", icons::LINK, t!("Copy link"))).clicked() {
+        if ui
+            .button(format!("{}  {}", icons::LINK, t!("Copy link")))
+            .clicked()
+        {
             ui.ctx().copy_text(url_owned.clone());
             ui.close();
         }
-        if ui.button(format!("{}  {}", icons::EXTERNAL, t!("Open in browser"))).clicked() {
+        if ui
+            .button(format!("{}  {}", icons::EXTERNAL, t!("Open in browser")))
+            .clicked()
+        {
             links::open_http(&url_owned);
             ui.close();
         }
@@ -170,24 +180,29 @@ pub fn render_message_text(
             let full_text = hit_job.text.clone();
             let galley = ui.painter().layout_job(hit_job);
             let c = galley.cursor_from_pos(pos - resp.rect.min);
-            let hovered_url = full_text.char_indices().nth(c.index.0).and_then(|(byte, _)| {
-                link_spans
-                    .iter()
-                    .find(|(range, _)| range.contains(&byte))
-                    .map(|(_, u)| u.clone())
-            });
-            if let Some(url) = hovered_url {
-                let no_drag = ui.input(|i| {
-                    match (i.pointer.press_origin(), i.pointer.interact_pos()) {
-                        (Some(a), Some(b)) => a.distance(b) <= 4.0,
-                        _ => true,
-                    }
+            let hovered_url = full_text
+                .char_indices()
+                .nth(c.index.0)
+                .and_then(|(byte, _)| {
+                    link_spans
+                        .iter()
+                        .find(|(range, _)| range.contains(&byte))
+                        .map(|(_, u)| u.clone())
                 });
+            if let Some(url) = hovered_url {
+                let no_drag =
+                    ui.input(
+                        |i| match (i.pointer.press_origin(), i.pointer.interact_pos()) {
+                            (Some(a), Some(b)) => a.distance(b) <= 4.0,
+                            _ => true,
+                        },
+                    );
                 let link_resp = resp
                     .clone()
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
                     .on_hover_text(&url);
-                if no_drag && link_resp.clicked()
+                if no_drag
+                    && link_resp.clicked()
                     && let Some(url) = links::validate_http_url(&url)
                 {
                     ui.ctx().open_url(egui::OpenUrl::new_tab(url.as_str()));
@@ -226,7 +241,12 @@ pub fn context_menu_items(ui: &mut Ui, _t: &Theme, text: &str, media: &[ChatMedi
             ui.close();
         }
         if ui
-            .button(format!("{}  {}{}", icons::EXTERNAL, t!("Open in browser"), suffix))
+            .button(format!(
+                "{}  {}{}",
+                icons::EXTERNAL,
+                t!("Open in browser"),
+                suffix
+            ))
             .clicked()
         {
             links::open_http(&url);
@@ -280,16 +300,39 @@ pub fn render_media(ui: &mut Ui, t: &Theme, text: &str, media: &[ChatMedia]) {
                                 ui.label(w::text(icons::IMAGE, 16.0, t.text_dim));
                                 ui.vertical(|ui| {
                                     ui.spacing_mut().item_spacing.y = 2.0;
-                                    ui.add(egui::Label::new(w::text_medium(host, 13.0, t.text)).truncate());
+                                    ui.add(
+                                        egui::Label::new(w::text_medium(host, 13.0, t.text))
+                                            .truncate(),
+                                    );
                                     ui.horizontal(|ui| {
-                                        if w::button(ui, t, None, t!("Load image"), w::Kind::Secondary, w::Size::Sm).clicked() {
+                                        if w::button(
+                                            ui,
+                                            t,
+                                            None,
+                                            t!("Load image"),
+                                            w::Kind::Secondary,
+                                            w::Size::Sm,
+                                        )
+                                        .clicked()
+                                        {
                                             ui.ctx().data_mut(|d| {
-                                                let mut set = d.get_temp::<HashSet<String>>(revealed_id()).unwrap_or_default();
+                                                let mut set = d
+                                                    .get_temp::<HashSet<String>>(revealed_id())
+                                                    .unwrap_or_default();
                                                 set.insert(m.url.clone());
                                                 d.insert_temp(revealed_id(), set);
                                             });
                                         }
-                                        if w::button(ui, t, Some(icons::EXTERNAL), t!("Open in browser"), w::Kind::Ghost, w::Size::Sm).clicked() {
+                                        if w::button(
+                                            ui,
+                                            t,
+                                            Some(icons::EXTERNAL),
+                                            t!("Open in browser"),
+                                            w::Kind::Ghost,
+                                            w::Size::Sm,
+                                        )
+                                        .clicked()
+                                        {
                                             links::open_http(&m.url);
                                         }
                                     });
@@ -311,7 +354,11 @@ pub fn render_media(ui: &mut Ui, t: &Theme, text: &str, media: &[ChatMedia]) {
                         ui.painter().circle_filled(
                             rect.center(),
                             22.0,
-                            if hover { t.accent } else { Color32::from_black_alpha(180) },
+                            if hover {
+                                t.accent
+                            } else {
+                                Color32::from_black_alpha(180)
+                            },
                         );
                         ui.painter().text(
                             rect.center(),
@@ -338,10 +385,14 @@ pub fn render_media(ui: &mut Ui, t: &Theme, text: &str, media: &[ChatMedia]) {
                         ui.add_space(3.0);
                         let chip = ui
                             .add(
-                                egui::Button::new(w::text(format!("{}  {label}", icons::LINK), 12.5, t.accent_text()))
-                                    .fill(t.surface)
-                                    .stroke(Stroke::new(1.0, t.border))
-                                    .corner_radius(t.corner_small()),
+                                egui::Button::new(w::text(
+                                    format!("{}  {label}", icons::LINK),
+                                    12.5,
+                                    t.accent_text(),
+                                ))
+                                .fill(t.surface)
+                                .stroke(Stroke::new(1.0, t.border))
+                                .corner_radius(t.corner_small()),
                             )
                             .on_hover_cursor(egui::CursorIcon::PointingHand)
                             .on_hover_text(&m.url);
@@ -398,21 +449,55 @@ pub fn show_lightbox(ctx: &egui::Context, t: &Theme) {
                             ui.set_width(card_w - 28.0);
                             ui.horizontal(|ui| {
                                 if let Some(label) = &lb.label {
-                                    ui.add(egui::Label::new(w::text_semibold(label, 14.0, t.text)).truncate());
+                                    ui.add(
+                                        egui::Label::new(w::text_semibold(label, 14.0, t.text))
+                                            .truncate(),
+                                    );
                                 } else {
                                     ui.add(
-                                        egui::Label::new(w::text_medium(short_url_label(&lb.url), 13.5, t.text_dim))
-                                            .truncate(),
+                                        egui::Label::new(w::text_medium(
+                                            short_url_label(&lb.url),
+                                            13.5,
+                                            t.text_dim,
+                                        ))
+                                        .truncate(),
                                     );
                                 }
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    if w::button(ui, t, Some(icons::X), t!("Close"), w::Kind::Secondary, w::Size::Sm).clicked() {
+                                    if w::button(
+                                        ui,
+                                        t,
+                                        Some(icons::X),
+                                        t!("Close"),
+                                        w::Kind::Secondary,
+                                        w::Size::Sm,
+                                    )
+                                    .clicked()
+                                    {
                                         close = true;
                                     }
-                                    if w::button(ui, t, Some(icons::COPY), t!("Copy link"), w::Kind::Secondary, w::Size::Sm).clicked() {
+                                    if w::button(
+                                        ui,
+                                        t,
+                                        Some(icons::COPY),
+                                        t!("Copy link"),
+                                        w::Kind::Secondary,
+                                        w::Size::Sm,
+                                    )
+                                    .clicked()
+                                    {
                                         ui.ctx().copy_text(lb.url.clone());
                                     }
-                                    if w::button(ui, t, Some(icons::EXTERNAL), t!("Open in browser"), w::Kind::Primary, w::Size::Sm).clicked() {
+                                    if w::button(
+                                        ui,
+                                        t,
+                                        Some(icons::EXTERNAL),
+                                        t!("Open in browser"),
+                                        w::Kind::Primary,
+                                        w::Size::Sm,
+                                    )
+                                    .clicked()
+                                    {
                                         links::open_http(&lb.url);
                                     }
                                 });
@@ -420,7 +505,13 @@ pub fn show_lightbox(ctx: &egui::Context, t: &Theme) {
                             ui.add_space(10.0);
                             let avail = vec2(ui.available_width(), (card_h - 84.0).max(120.0));
                             let (img_rect, _) = ui.allocate_exact_size(avail, Sense::hover());
-                            if !w::paint_contain_animated(ui, img_rect, &lb.url, Align2::CENTER_CENTER, IMAGE_PREVIEW_FPS) {
+                            if !w::paint_contain_animated(
+                                ui,
+                                img_rect,
+                                &lb.url,
+                                Align2::CENTER_CENTER,
+                                IMAGE_PREVIEW_FPS,
+                            ) {
                                 ui.put(
                                     Rect::from_center_size(img_rect.center(), vec2(32.0, 32.0)),
                                     egui::Spinner::new().size(28.0).color(t.accent),
@@ -502,14 +593,21 @@ mod tests {
             label: Some("Store page".into()),
             trusted: true,
         }];
-        open_lightbox(&ctx, "https://images.steamusercontent.com/ugc/1/shot.png".into(), None);
+        open_lightbox(
+            &ctx,
+            "https://images.steamusercontent.com/ugc/1/shot.png".into(),
+            None,
+        );
         let raw = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(800.0, 600.0))),
             ..Default::default()
         };
         let mut out = ctx.run_ui(raw, |ui| {
-            let r = render_message_text(ui, &t, "see https://example.com/a for info", &media, t.text);
-            r.context_menu(|ui| context_menu_items(ui, &t, "see https://example.com/a for info", &media));
+            let r =
+                render_message_text(ui, &t, "see https://example.com/a for info", &media, t.text);
+            r.context_menu(|ui| {
+                context_menu_items(ui, &t, "see https://example.com/a for info", &media)
+            });
             render_media(ui, &t, "see https://example.com/a for info", &media);
             show_lightbox(ui.ctx(), &t);
         });

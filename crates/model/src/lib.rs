@@ -241,7 +241,11 @@ impl DepotInfo {
     }
 
     pub fn manifest(&self, branch: &str) -> Option<(u64, u64)> {
-        self.manifests.iter().find(|m| m.0 == branch).or_else(|| self.manifests.iter().find(|m| m.0 == "public")).map(|m| (m.1, m.2))
+        self.manifests
+            .iter()
+            .find(|m| m.0 == branch)
+            .or_else(|| self.manifests.iter().find(|m| m.0 == "public"))
+            .map(|m| (m.1, m.2))
     }
 }
 
@@ -331,7 +335,10 @@ impl DownloadStatus {
         if self.phase == DownloadPhase::Verifying || self.download_total == 0 {
             (self.disk_done.min(self.disk_total), self.disk_total)
         } else {
-            (self.downloaded.min(self.download_total), self.download_total)
+            (
+                self.downloaded.min(self.download_total),
+                self.download_total,
+            )
         }
     }
 
@@ -418,7 +425,9 @@ impl LaunchOption {
 
     /// True if this launch option is specifically targeted at a non-public beta branch.
     pub fn is_beta_specific(&self, branch: &str) -> bool {
-        !self.beta_key.is_empty() && !branch.eq_ignore_ascii_case("public") && self.beta_key.eq_ignore_ascii_case(branch)
+        !self.beta_key.is_empty()
+            && !branch.eq_ignore_ascii_case("public")
+            && self.beta_key.eq_ignore_ascii_case(branch)
     }
 }
 
@@ -536,10 +545,20 @@ impl Persona {
 
     /// Launch arguments that join them in their game, if Steam says how.
     pub fn join_args(&self) -> Option<String> {
-        if let Some(tokens) = self.connect.as_deref().and_then(|c| safe_connect_tokens(c).ok()).filter(|t| !t.is_empty()) {
+        if let Some(tokens) = self
+            .connect
+            .as_deref()
+            .and_then(|c| safe_connect_tokens(c).ok())
+            .filter(|t| !t.is_empty())
+        {
             return Some(tokens.join(" "));
         }
-        if let Some(s) = self.server.as_deref().map(str::trim).filter(|s| is_safe_host_port(s)) {
+        if let Some(s) = self
+            .server
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| is_safe_host_port(s))
+        {
             return Some(format!("+connect {s}"));
         }
         self.lobby.map(|l| format!("+connect_lobby {l}"))
@@ -555,7 +574,9 @@ pub fn is_safe_host_port(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 255
         && !s.starts_with(['-', '+'])
-        && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'[' | b']' | b'-'))
+        && s.bytes().all(|b| {
+            b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'[' | b']' | b'-')
+        })
 }
 
 fn is_u64_digits(s: &str) -> bool {
@@ -567,7 +588,9 @@ fn is_safe_connect_password(s: &str) -> bool {
         && s.len() <= 128
         && !s.starts_with(['-', '+'])
         && !s.to_ascii_lowercase().contains("%command%")
-        && !s.chars().any(|c| c.is_control() || c.is_whitespace() || matches!(c, '"' | '\'' | ';' | '\\'))
+        && !s
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '"' | '\'' | ';' | '\\'))
 }
 
 /// Validate an untrusted remote join/invite `connect` string into argv tokens.
@@ -582,11 +605,22 @@ pub fn safe_connect_tokens(connect: &str) -> Result<Vec<String>, &'static str> {
     }
     let tokens: Vec<&str> = trimmed.split_whitespace().collect();
     match tokens.as_slice() {
-        ["+connect_lobby", id] if is_u64_digits(id) => Ok(vec!["+connect_lobby".into(), (*id).into()]),
+        ["+connect_lobby", id] if is_u64_digits(id) => {
+            Ok(vec!["+connect_lobby".into(), (*id).into()])
+        }
         ["+invite", id] if is_u64_digits(id) => Ok(vec!["+invite".into(), (*id).into()]),
-        ["+connect", addr] if is_safe_host_port(addr) => Ok(vec!["+connect".into(), (*addr).into()]),
-        ["+connect", addr, "+password", pw] if is_safe_host_port(addr) && is_safe_connect_password(pw) => {
-            Ok(vec!["+connect".into(), (*addr).into(), "+password".into(), (*pw).into()])
+        ["+connect", addr] if is_safe_host_port(addr) => {
+            Ok(vec!["+connect".into(), (*addr).into()])
+        }
+        ["+connect", addr, "+password", pw]
+            if is_safe_host_port(addr) && is_safe_connect_password(pw) =>
+        {
+            Ok(vec![
+                "+connect".into(),
+                (*addr).into(),
+                "+password".into(),
+                (*pw).into(),
+            ])
         }
         _ => Err("unsafe connect arguments"),
     }
@@ -1290,7 +1324,12 @@ pub struct ReviewFilter {
 
 impl Default for ReviewFilter {
     fn default() -> Self {
-        Self { kind: ReviewKind::All, order: ReviewOrder::Helpful, window: ReviewWindow::Month, all_languages: false }
+        Self {
+            kind: ReviewKind::All,
+            order: ReviewOrder::Helpful,
+            window: ReviewWindow::Month,
+            all_languages: false,
+        }
     }
 }
 
@@ -1430,7 +1469,11 @@ impl DownloadRegion {
             Some(p) if p < 160 => 1,
             _ => 0,
         };
-        if self.load > 85 { base.saturating_sub(1) } else { base }
+        if self.load > 85 {
+            base.saturating_sub(1)
+        } else {
+            base
+        }
     }
 }
 
@@ -1551,7 +1594,9 @@ pub struct Family {
 
 impl Family {
     fn shareable_app(&self, app_id: AppId) -> Option<&SharedApp> {
-        self.shared.iter().find(|a| a.app_id == app_id && !a.excluded)
+        self.shared
+            .iter()
+            .find(|a| a.app_id == app_id && !a.excluded)
     }
 
     /// The copy Steam has saved as preferred, if it is still shareable.
@@ -1566,7 +1611,9 @@ impl Family {
     /// The saved preference, or the sole owner when there is no choice.
     pub fn active_copy(&self, app_id: AppId) -> Option<SteamId> {
         self.preferred_copy(app_id).or_else(|| {
-            let [owner] = self.shareable_app(app_id)?.owners.as_slice() else { return None };
+            let [owner] = self.shareable_app(app_id)?.owners.as_slice() else {
+                return None;
+            };
             Some(*owner)
         })
     }
@@ -1579,7 +1626,9 @@ impl Family {
 
     /// Every selectable copy of the game in the family, yours first.
     pub fn copies(&self, app_id: AppId, me: SteamId) -> Vec<SteamId> {
-        let Some(app) = self.shareable_app(app_id) else { return Vec::new() };
+        let Some(app) = self.shareable_app(app_id) else {
+            return Vec::new();
+        };
         let mut v = app.owners.clone();
         v.sort_by_key(|o| *o != me);
         v
@@ -1587,7 +1636,11 @@ impl Family {
 
     /// DLC for `app_id` that `owner` has, sorted by name.
     pub fn dlc_of(&self, app_id: AppId, owner: SteamId) -> Vec<&SharedDlc> {
-        let mut v: Vec<&SharedDlc> = self.shared_dlc.iter().filter(|d| d.parent == app_id && d.owners.contains(&owner)).collect();
+        let mut v: Vec<&SharedDlc> = self
+            .shared_dlc
+            .iter()
+            .filter(|d| d.parent == app_id && d.owners.contains(&owner))
+            .collect();
         v.sort_by_key(|d| d.name.to_lowercase());
         v
     }
@@ -1707,14 +1760,23 @@ pub mod fees {
 
     impl Default for Rules {
         fn default() -> Self {
-            Self { minimum: 1, percent: 0.05, base: 0, game_default: DEFAULT_GAME }
+            Self {
+                minimum: 1,
+                percent: 0.05,
+                base: 0,
+                game_default: DEFAULT_GAME,
+            }
         }
     }
 
     /// (Steam fee, game fee) when you receive `receive`.
     pub fn split(receive: u64, game_fee: f64, r: &Rules) -> (u64, u64) {
         let steam = (receive as f64 * r.percent).floor().max(r.minimum as f64) as u64 + r.base;
-        let game = if game_fee > 0.0 { (receive as f64 * game_fee).floor().max(r.minimum as f64) as u64 } else { 0 };
+        let game = if game_fee > 0.0 {
+            (receive as f64 * game_fee).floor().max(r.minimum as f64) as u64
+        } else {
+            0
+        };
         (steam, game)
     }
 
@@ -1730,9 +1792,14 @@ pub mod fees {
     /// The most you receive while the buyer pays at most `pays`.
     pub fn you_receive(pays: u64, game_fee: f64, r: &Rules) -> u64 {
         if pays <= buyer_pays(1, game_fee, r) {
-            return if pays == buyer_pays(1, game_fee, r) { 1 } else { 0 };
+            return if pays == buyer_pays(1, game_fee, r) {
+                1
+            } else {
+                0
+            };
         }
-        let mut x = ((pays.saturating_sub(r.base)) as f64 / (1.0 + r.percent + game_fee)).floor() as u64;
+        let mut x =
+            ((pays.saturating_sub(r.base)) as f64 / (1.0 + r.percent + game_fee)).floor() as u64;
         while x > 0 && buyer_pays(x, game_fee, r) > pays {
             x -= 1;
         }
@@ -1759,7 +1826,10 @@ pub mod fees {
         #[test]
         fn matches_steam_with_a_currency_minimum() {
             // Real tenge listings: receive 5.00 -> buyer pays 13.00; 21.00 -> 29.00.
-            let r = Rules { minimum: 400, ..Rules::default() };
+            let r = Rules {
+                minimum: 400,
+                ..Rules::default()
+            };
             assert_eq!(buyer_pays(500, 0.1, &r), 1300);
             assert_eq!(buyer_pays(2100, 0.1, &r), 2900);
             assert_eq!(you_receive(2900, 0.1, &r), 2100);
@@ -1769,7 +1839,10 @@ pub mod fees {
 
 /// "$1,234.56", "1 234,56€", "¥ 120" -> cents (for currencies with cents).
 pub fn parse_money(s: &str) -> Option<u64> {
-    let digits: String = s.chars().filter(|c| c.is_ascii_digit() || *c == '.' || *c == ',').collect();
+    let digits: String = s
+        .chars()
+        .filter(|c| c.is_ascii_digit() || *c == '.' || *c == ',')
+        .collect();
     let digits = digits.trim_matches(|c| c == '.' || c == ',');
     if digits.is_empty() {
         return None;
@@ -1836,7 +1909,11 @@ pub fn parse_trade_url(url: &str) -> Option<(SteamId, Option<String>)> {
         }
     }
     let account = partner?;
-    let steam_id = if account > u32::MAX as u64 { account } else { 76561197960265728 + account };
+    let steam_id = if account > u32::MAX as u64 {
+        account
+    } else {
+        76561197960265728 + account
+    };
     Some((steam_id, token))
 }
 
@@ -1948,7 +2025,9 @@ pub fn currency_country(code: i32) -> Option<&'static str> {
 /// sign-in) is only a fallback for accounts without a wallet. `None` = not
 /// known yet.
 pub fn store_country(wallet_currency: Option<i32>, ip_country: &str) -> Option<String> {
-    let wallet = wallet_currency.and_then(currency_country).map(str::to_string);
+    let wallet = wallet_currency
+        .and_then(currency_country)
+        .map(str::to_string);
     wallet.or_else(|| Some(ip_country.to_lowercase()).filter(|c| !c.is_empty()))
 }
 
@@ -2039,8 +2118,15 @@ pub fn format_price(cents: i64, iso: &str) -> String {
         grouped.push(ch);
     }
     // Whole-number currencies still show kopecks/tiyn if a price has them.
-    let frac = if whole && minor == 0 { String::new() } else { format!("{dec}{minor:02}") };
-    format!("{}{pre}{grouped}{frac}{post}", if negative { "-" } else { "" })
+    let frac = if whole && minor == 0 {
+        String::new()
+    } else {
+        format!("{dec}{minor:02}")
+    };
+    format!(
+        "{}{pre}{grouped}{frac}{post}",
+        if negative { "-" } else { "" }
+    )
 }
 
 #[cfg(test)]
@@ -2048,10 +2134,24 @@ mod family_tests {
     use super::*;
 
     fn family() -> Family {
-        let dlc = |app_id, name: &str, owners: Vec<SteamId>| SharedDlc { app_id, parent: 10, name: name.into(), owners };
+        let dlc = |app_id, name: &str, owners: Vec<SteamId>| SharedDlc {
+            app_id,
+            parent: 10,
+            name: name.into(),
+            owners,
+        };
         Family {
-            shared: vec![SharedApp { app_id: 10, name: "Game".into(), owners: vec![1, 2, 3], excluded: false }],
-            shared_dlc: vec![dlc(12, "b pack", vec![2]), dlc(11, "A pack", vec![2, 3]), dlc(13, "Other", vec![1])],
+            shared: vec![SharedApp {
+                app_id: 10,
+                name: "Game".into(),
+                owners: vec![1, 2, 3],
+                excluded: false,
+            }],
+            shared_dlc: vec![
+                dlc(12, "b pack", vec![2]),
+                dlc(11, "A pack", vec![2, 3]),
+                dlc(13, "Other", vec![1]),
+            ],
             ..Default::default()
         }
     }
@@ -2170,8 +2270,13 @@ pub struct ChatMessage {
 /// Reference to a group chat invitation embedded in a message.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GroupInviteRef {
-    Direct { group_id: GroupChatId, chat_id: ChatRoomId },
-    Link { code: String },
+    Direct {
+        group_id: GroupChatId,
+        chat_id: ChatRoomId,
+    },
+    Link {
+        code: String,
+    },
 }
 
 impl GroupInviteRef {
@@ -2281,7 +2386,9 @@ pub struct ChatRoomChannel {
 
 impl ChatRoomChannel {
     pub fn has_unread(&self) -> bool {
-        !self.unread_muted && (self.unread > 0 || (self.time_last_message > self.time_last_ack && self.time_last_message > 0))
+        !self.unread_muted
+            && (self.unread > 0
+                || (self.time_last_message > self.time_last_ack && self.time_last_message > 0))
     }
 
     pub fn unread_badge(&self) -> usize {
@@ -2365,7 +2472,11 @@ impl ChatGroup {
     }
 
     pub fn default_text_channel_id(&self) -> Option<ChatRoomId> {
-        if self.rooms.iter().any(|r| r.id == self.default_chat_id && !r.voice_allowed) {
+        if self
+            .rooms
+            .iter()
+            .any(|r| r.id == self.default_chat_id && !r.voice_allowed)
+        {
             return Some(self.default_chat_id);
         }
         self.rooms
@@ -2383,7 +2494,9 @@ impl ChatGroup {
     }
 
     pub fn effective_permissions(&self, me_account: u32) -> ChatRoleActions {
-        if self.my_rank >= 50 || (me_account != 0 && self.owner_id == account_to_steam_id(me_account)) {
+        if self.my_rank >= 50
+            || (me_account != 0 && self.owner_id == account_to_steam_id(me_account))
+        {
             return ChatRoleActions::all();
         }
         let mut perms = ChatRoleActions::default();
@@ -2396,7 +2509,8 @@ impl ChatGroup {
             Vec::new()
         };
         for act in &self.role_actions {
-            if ids.contains(&act.role_id) || (ids.is_empty() && act.role_id == self.default_role_id) {
+            if ids.contains(&act.role_id) || (ids.is_empty() && act.role_id == self.default_role_id)
+            {
                 perms.merge(act);
                 matched = true;
             }
@@ -2420,7 +2534,12 @@ impl ChatGroup {
             return self.name.clone();
         }
         let mut seen = Vec::new();
-        for id in self.top_members.iter().copied().chain(self.members.iter().map(|m| m.steam_id)) {
+        for id in self
+            .top_members
+            .iter()
+            .copied()
+            .chain(self.members.iter().map(|m| m.steam_id))
+        {
             if id == 0 || id == me || seen.contains(&id) {
                 continue;
             }
@@ -2434,7 +2553,9 @@ impl ChatGroup {
         if names.is_empty() {
             return format!("Group #{}", self.id);
         }
-        let extra = self.active_member_count.saturating_sub(1 + names.len() as u32);
+        let extra = self
+            .active_member_count
+            .saturating_sub(1 + names.len() as u32);
         if extra > 0 && names.len() >= 2 {
             format!("{} + {extra}", names[..2].join(", "))
         } else {
@@ -2525,7 +2646,9 @@ impl GameInvite {
         let mut args = String::new();
         for b in self.connect.bytes() {
             match b {
-                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'+' | b':' => args.push(b as char),
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'+' | b':' => {
+                    args.push(b as char)
+                }
                 _ => args.push_str(&format!("%{b:02X}")),
             }
         }
@@ -2579,9 +2702,14 @@ pub mod chat {
         if s.chars().any(char::is_control) {
             return None;
         }
-        if s.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("https://")) {
+        if s.get(..8)
+            .is_some_and(|p| p.eq_ignore_ascii_case("https://"))
+        {
             Some(&s[8..])
-        } else if s.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("http://")) {
+        } else if s
+            .get(..7)
+            .is_some_and(|p| p.eq_ignore_ascii_case("http://"))
+        {
             Some(&s[7..])
         } else {
             None
@@ -2592,10 +2720,16 @@ pub mod chat {
     pub fn url_host(raw: &str) -> Option<&str> {
         let rest = http_rest(raw)?;
         let authority = rest.split(['/', '?', '#']).next()?;
-        if authority.is_empty() || authority.contains('\\') || authority.chars().any(char::is_whitespace) {
+        if authority.is_empty()
+            || authority.contains('\\')
+            || authority.chars().any(char::is_whitespace)
+        {
             return None;
         }
-        let host_port = authority.rsplit_once('@').map(|(_, h)| h).unwrap_or(authority);
+        let host_port = authority
+            .rsplit_once('@')
+            .map(|(_, h)| h)
+            .unwrap_or(authority);
         if host_port.is_empty() {
             return None;
         }
@@ -2622,10 +2756,17 @@ pub mod chat {
     /// Steam screenshots and uploaded chat images use a UGC ID and hash in place of an extension.
     fn is_steam_ugc_image(url: &str, host: &str) -> bool {
         let host = host.trim_end_matches('.').to_ascii_lowercase();
-        if !matches!(host.as_str(), "images.steamusercontent.com" | "steamusercontent-a.akamaihd.net" | "steamuserimages-a.akamaihd.net") {
+        if !matches!(
+            host.as_str(),
+            "images.steamusercontent.com"
+                | "steamusercontent-a.akamaihd.net"
+                | "steamuserimages-a.akamaihd.net"
+        ) {
             return false;
         }
-        let Some((_, path)) = http_rest(url).and_then(|rest| rest.split(['?', '#']).next()?.split_once('/')) else {
+        let Some((_, path)) =
+            http_rest(url).and_then(|rest| rest.split(['?', '#']).next()?.split_once('/'))
+        else {
             return false;
         };
         let mut segments = path.trim_end_matches('/').split('/');
@@ -2638,13 +2779,19 @@ pub mod chat {
     }
 
     fn valid_yt_id(id: &str) -> bool {
-        id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        id.len() == 11
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
     }
 
     /// Extract a validated 11-character YouTube video ID from common watch/short/embed URLs.
     pub fn youtube_id_from_url(url: &str) -> Option<String> {
         let host = url_host(url)?.to_ascii_lowercase();
-        let host = host.strip_prefix("www.").or_else(|| host.strip_prefix("m.")).unwrap_or(&host);
+        let host = host
+            .strip_prefix("www.")
+            .or_else(|| host.strip_prefix("m."))
+            .unwrap_or(&host);
         let rest = http_rest(url)?;
         let path_and_query = match rest.find('/') {
             Some(i) => &rest[i..],
@@ -2657,7 +2804,11 @@ pub mod chat {
             return valid_yt_id(seg).then(|| seg.to_string());
         }
         if host == "youtube.com" || host == "youtube-nocookie.com" {
-            let segs: Vec<&str> = path.trim_matches('/').split('/').filter(|s| !s.is_empty()).collect();
+            let segs: Vec<&str> = path
+                .trim_matches('/')
+                .split('/')
+                .filter(|s| !s.is_empty())
+                .collect();
             if segs.first() == Some(&"watch") || segs.is_empty() {
                 for pair in query.split('&') {
                     if let Some(v) = pair.strip_prefix("v=") {
@@ -2681,8 +2832,14 @@ pub mod chat {
         while let Some(last) = s.chars().last() {
             let strip = match last {
                 '.' | ',' | '!' | '?' | ';' | ':' | '"' | '\'' | '>' => true,
-                ')' => s.chars().filter(|&c| c == ')').count() > s.chars().filter(|&c| c == '(').count(),
-                ']' => s.chars().filter(|&c| c == ']').count() > s.chars().filter(|&c| c == '[').count(),
+                ')' => {
+                    s.chars().filter(|&c| c == ')').count()
+                        > s.chars().filter(|&c| c == '(').count()
+                }
+                ']' => {
+                    s.chars().filter(|&c| c == ']').count()
+                        > s.chars().filter(|&c| c == '[').count()
+                }
                 _ => false,
             };
             if strip {
@@ -2735,12 +2892,19 @@ pub mod chat {
         find_http_urls(text).into_iter().map(|(_, u)| u).collect()
     }
 
-    fn push_media_classified(media: &mut Vec<ChatMedia>, url: &str, label: Option<String>, force_image: bool) {
+    fn push_media_classified(
+        media: &mut Vec<ChatMedia>,
+        url: &str,
+        label: Option<String>,
+        force_image: bool,
+    ) {
         if media.len() >= MAX_CHAT_MEDIA {
             return;
         }
         let trimmed = url.trim();
-        let Some(host) = url_host(trimmed) else { return };
+        let Some(host) = url_host(trimmed) else {
+            return;
+        };
         if media.iter().any(|m| m.url == trimmed) {
             return;
         }
@@ -2767,13 +2931,19 @@ pub mod chat {
         while let Some(i) = tag[from..].find(name).map(|i| i + from) {
             from = i + name.len();
             let starts_word = tag[..i].chars().last().is_none_or(|c| c.is_whitespace());
-            let Some(v) = tag[from..].strip_prefix('=') else { continue };
+            let Some(v) = tag[from..].strip_prefix('=') else {
+                continue;
+            };
             if !starts_word {
                 continue;
             }
             return Some(match v.strip_prefix('"') {
                 Some(q) => q.split('"').next().unwrap_or("").to_string(),
-                None => v.split(char::is_whitespace).next().unwrap_or("").to_string(),
+                None => v
+                    .split(char::is_whitespace)
+                    .next()
+                    .unwrap_or("")
+                    .to_string(),
             });
         }
         None
@@ -2795,12 +2965,19 @@ pub mod chat {
             return Some(GroupInviteRef::Link { code });
         }
         let group_id = attr(tag, "chatgroupid")?.parse().ok()?;
-        let chat_id = attr(tag, "chatid").and_then(|c| c.parse().ok()).unwrap_or(0);
+        let chat_id = attr(tag, "chatid")
+            .and_then(|c| c.parse().ok())
+            .unwrap_or(0);
         Some(GroupInviteRef::Direct { group_id, chat_id })
     }
 
     fn link_group_invite(text: &str) -> Option<GroupInviteRef> {
-        for prefix in ["https://s.team/chat/", "http://s.team/chat/", "https://steamcommunity.com/chat/invite/", "http://steamcommunity.com/chat/invite/"] {
+        for prefix in [
+            "https://s.team/chat/",
+            "http://s.team/chat/",
+            "https://steamcommunity.com/chat/invite/",
+            "http://steamcommunity.com/chat/invite/",
+        ] {
             if let Some(at) = text.find(prefix) {
                 let code: String = text[at + prefix.len()..]
                     .chars()
@@ -2825,7 +3002,10 @@ pub mod chat {
         let mut rest = raw;
         while let Some(c) = rest.chars().next() {
             // Steam escapes a literal "[" as "\[".
-            if let Some(after) = rest.strip_prefix("\\[").or_else(|| rest.strip_prefix("\\\\")) {
+            if let Some(after) = rest
+                .strip_prefix("\\[")
+                .or_else(|| rest.strip_prefix("\\\\"))
+            {
                 let ch = rest.as_bytes()[1] as char;
                 if let Some((_, buf)) = &mut open_img {
                     buf.push(ch);
@@ -2839,14 +3019,27 @@ pub mod chat {
                 if let Some(end) = rest.find(']') {
                     let tag = &rest[1..end];
                     let closing = tag.starts_with('/');
-                    let name = tag.trim_start_matches('/').split(|c: char| c.is_whitespace() || c == '=').next().unwrap_or("");
-                    if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                    let name = tag
+                        .trim_start_matches('/')
+                        .split(|c: char| c.is_whitespace() || c == '=')
+                        .next()
+                        .unwrap_or("");
+                    if !name.is_empty()
+                        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    {
                         let lower_name = name.to_ascii_lowercase();
                         match lower_name.as_str() {
-                            "gameinvite" | "lobbyinvite" if !closing => invite = invite.or_else(|| invite_from(tag)),
-                            "invite" | "inviteurl" if !closing => group_invite = group_invite.or_else(|| group_invite_from(tag)),
+                            "gameinvite" | "lobbyinvite" if !closing => {
+                                invite = invite.or_else(|| invite_from(tag))
+                            }
+                            "invite" | "inviteurl" if !closing => {
+                                group_invite = group_invite.or_else(|| group_invite_from(tag))
+                            }
                             "emoticon" => out.push(':'),
-                            "sticker" if !closing => out.push_str(&format!("[{}]", attr(tag, "type").unwrap_or_else(|| "sticker".into()))),
+                            "sticker" if !closing => out.push_str(&format!(
+                                "[{}]",
+                                attr(tag, "type").unwrap_or_else(|| "sticker".into())
+                            )),
                             "img" if !closing => {
                                 let src = tag
                                     .strip_prefix(name)
@@ -2875,7 +3068,10 @@ pub mod chat {
                                 if let Some((href_opt, start)) = open_url.take() {
                                     let label = out[start..].trim().to_string();
                                     let href = href_opt.unwrap_or_else(|| label.clone());
-                                    if label.is_empty() && !href.is_empty() && is_safe_http_url(&href) {
+                                    if label.is_empty()
+                                        && !href.is_empty()
+                                        && is_safe_http_url(&href)
+                                    {
                                         out.push_str(&href);
                                     }
                                     push_media_classified(&mut media, &href, Some(label), false);
@@ -2920,7 +3116,12 @@ pub mod chat {
             }
             push_media_classified(&mut media, &url, None, false);
         }
-        ParsedChat { text, invite, group_invite, media }
+        ParsedChat {
+            text,
+            invite,
+            group_invite,
+            media,
+        }
     }
 
     /// Plain text for display, and the game invite in it.
@@ -2931,7 +3132,11 @@ pub mod chat {
 
     /// Convert `@all`, `@here`, and `@name` tokens into Steam `[mention=...]` BBCode.
     pub fn encode_mentions(raw: &str, members: &[(u32, &str)]) -> String {
-        let mut sorted: Vec<(u32, &str)> = members.iter().copied().filter(|(_, n)| !n.trim().is_empty()).collect();
+        let mut sorted: Vec<(u32, &str)> = members
+            .iter()
+            .copied()
+            .filter(|(_, n)| !n.trim().is_empty())
+            .collect();
         sorted.sort_by_key(|(_, n)| std::cmp::Reverse(n.len()));
         let mut out = String::with_capacity(raw.len());
         let mut rest = raw;
@@ -2947,7 +3152,10 @@ pub mod chat {
             let kw = ["all", "here"].into_iter().find(|k| {
                 after.len() >= k.len()
                     && after[..k.len()].eq_ignore_ascii_case(k)
-                    && after[k.len()..].chars().next().is_none_or(|c| !c.is_alphanumeric() && c != '_')
+                    && after[k.len()..]
+                        .chars()
+                        .next()
+                        .is_none_or(|c| !c.is_alphanumeric() && c != '_')
             });
             if let Some(k) = kw {
                 out.push_str(&format!("[mention={k}]@{k}[/mention]"));
@@ -2957,7 +3165,10 @@ pub mod chat {
             let matched = sorted.iter().find(|(_, name)| {
                 after.len() >= name.len()
                     && after[..name.len()].eq_ignore_ascii_case(name)
-                    && after[name.len()..].chars().next().is_none_or(|c| c.is_whitespace() || ",.!?;:)]}".contains(c))
+                    && after[name.len()..]
+                        .chars()
+                        .next()
+                        .is_none_or(|c| c.is_whitespace() || ",.!?;:)]}".contains(c))
             });
             if let Some((acct, name)) = matched {
                 let exact = &after[..name.len()];
@@ -2985,7 +3196,12 @@ pub mod chat {
         let raw = args.as_bytes();
         let mut i = 0;
         while i < raw.len() {
-            match (raw[i], raw.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok())) {
+            match (
+                raw[i],
+                raw.get(i + 1..i + 3)
+                    .and_then(|h| std::str::from_utf8(h).ok())
+                    .and_then(|h| u8::from_str_radix(h, 16).ok()),
+            ) {
                 (b'%', Some(b)) => {
                     bytes.push(b);
                     i += 3;
@@ -2996,7 +3212,10 @@ pub mod chat {
                 }
             }
         }
-        Some(GameInvite { app_id, connect: String::from_utf8_lossy(&bytes).into_owned() })
+        Some(GameInvite {
+            app_id,
+            connect: String::from_utf8_lossy(&bytes).into_owned(),
+        })
     }
 
     #[cfg(test)]
@@ -3005,10 +3224,19 @@ pub mod chat {
 
         #[test]
         fn steam_invites() {
-            let (text, inv) = parse(r#"[gameinvite  appid="570" connect="+invite 30095787509687845 -launchsource2"][/gameinvite]"#);
+            let (text, inv) = parse(
+                r#"[gameinvite  appid="570" connect="+invite 30095787509687845 -launchsource2"][/gameinvite]"#,
+            );
             assert_eq!(text, "");
-            assert_eq!(inv, Some(GameInvite { app_id: 570, connect: "+invite 30095787509687845 -launchsource2".into() }));
-            let (_, inv) = parse(r#"[lobbyinvite appid="477160" lobbyid="109775241000000001"][/lobbyinvite]"#);
+            assert_eq!(
+                inv,
+                Some(GameInvite {
+                    app_id: 570,
+                    connect: "+invite 30095787509687845 -launchsource2".into()
+                })
+            );
+            let (_, inv) =
+                parse(r#"[lobbyinvite appid="477160" lobbyid="109775241000000001"][/lobbyinvite]"#);
             assert_eq!(inv.unwrap().connect, "+connect_lobby 109775241000000001");
         }
 
@@ -3016,41 +3244,83 @@ pub mod chat {
         fn group_invites_and_mentions() {
             let p = parse_message(r#"[invite chatgroupid="12345" chatid="67890"][/invite]"#);
             assert_eq!(p.text, "");
-            assert_eq!(p.group_invite, Some(GroupInviteRef::Direct { group_id: 12345, chat_id: 67890 }));
+            assert_eq!(
+                p.group_invite,
+                Some(GroupInviteRef::Direct {
+                    group_id: 12345,
+                    chat_id: 67890
+                })
+            );
 
             let p2 = parse_message(r#"[inviteurl invitecode="AbCdEf12"][/inviteurl]"#);
-            assert_eq!(p2.group_invite, Some(GroupInviteRef::Link { code: "AbCdEf12".into() }));
+            assert_eq!(
+                p2.group_invite,
+                Some(GroupInviteRef::Link {
+                    code: "AbCdEf12".into()
+                })
+            );
 
             let p3 = parse_message("join us at https://s.team/chat/XyZ987 tonight!");
-            assert_eq!(p3.group_invite, Some(GroupInviteRef::Link { code: "XyZ987".into() }));
+            assert_eq!(
+                p3.group_invite,
+                Some(GroupInviteRef::Link {
+                    code: "XyZ987".into()
+                })
+            );
 
-            let p4 = parse_message("hey [mention=42]@Ferris[/mention] check [mention=all]@all[/mention]");
+            let p4 = parse_message(
+                "hey [mention=42]@Ferris[/mention] check [mention=all]@all[/mention]",
+            );
             assert_eq!(p4.text, "hey @Ferris check @all");
 
             let encoded = encode_mentions("hi @Ferris and @all! email@test.com", &[(42, "Ferris")]);
-            assert_eq!(encoded, "hi [mention=42]@Ferris[/mention] and [mention=all]@all[/mention]! email@test.com");
+            assert_eq!(
+                encoded,
+                "hi [mention=42]@Ferris[/mention] and [mention=all]@all[/mention]! email@test.com"
+            );
         }
 
         #[test]
         fn links() {
-            let me = GameInvite { app_id: 10, connect: "+connect_lobby 1234 -x \"a b\"".into() };
-            assert_eq!(me.link(), "steam://run/10//+connect_lobby%201234%20-x%20%22a%20b%22");
+            let me = GameInvite {
+                app_id: 10,
+                connect: "+connect_lobby 1234 -x \"a b\"".into(),
+            };
+            assert_eq!(
+                me.link(),
+                "steam://run/10//+connect_lobby%201234%20-x%20%22a%20b%22"
+            );
             assert_eq!(parse(&format!("Join me! {}", me.link())).1, Some(me));
-            let plain = GameInvite { app_id: 477160, connect: String::new() };
+            let plain = GameInvite {
+                app_id: 477160,
+                connect: String::new(),
+            };
             assert_eq!(plain.link(), "steam://run/477160");
-            assert_eq!(parse("Play it with me! steam://run/477160 now").1, Some(plain));
+            assert_eq!(
+                parse("Play it with me! steam://run/477160 now").1,
+                Some(plain)
+            );
         }
 
         #[test]
         fn plain_text() {
-            assert_eq!(parse("hi [emoticon]steamhappy[/emoticon] there").0, "hi :steamhappy: there");
+            assert_eq!(
+                parse("hi [emoticon]steamhappy[/emoticon] there").0,
+                "hi :steamhappy: there"
+            );
             assert_eq!(parse(r"a \[b] c").0, "a [b] c");
             assert_eq!(parse("[url=https://x.y]link[/url]").0, "link");
             assert_eq!(parse("1 [ 2").0, "1 [ 2");
             assert_eq!(parse("no tags").1, None);
             let (text, inv) = parse("Сыграем в Human Fall Flat? steam://run/477160");
             assert_eq!(text, "Сыграем в Human Fall Flat? steam://run/477160");
-            assert_eq!(inv, Some(GameInvite { app_id: 477160, connect: String::new() }));
+            assert_eq!(
+                inv,
+                Some(GameInvite {
+                    app_id: 477160,
+                    connect: String::new()
+                })
+            );
         }
 
         #[test]
@@ -3065,7 +3335,9 @@ pub mod chat {
                 assert_eq!(parsed.media[0].url, url);
                 assert!(parsed.media[0].trusted);
             }
-            let lookalike = parse_message(&format!("https://images.steamusercontent.com.example{path}"));
+            let lookalike = parse_message(&format!(
+                "https://images.steamusercontent.com.example{path}"
+            ));
             assert_eq!(lookalike.media[0].kind, ChatMediaKind::Link);
             assert!(!lookalike.media[0].trusted);
 
@@ -3076,7 +3348,8 @@ pub mod chat {
 
         #[test]
         fn media_links_images_and_youtube() {
-            let p_img = parse_message("[img]https://images.steamusercontent.com/ugc/1234/shot.png[/img]");
+            let p_img =
+                parse_message("[img]https://images.steamusercontent.com/ugc/1234/shot.png[/img]");
             assert_eq!(p_img.text, "");
             assert_eq!(p_img.media.len(), 1);
             assert_eq!(p_img.media[0].kind, ChatMediaKind::Image);
@@ -3100,10 +3373,14 @@ pub mod chat {
             let p_yt = parse_message("watch https://youtu.be/dQw4w9WgXcQ!");
             assert_eq!(p_yt.media[0].kind, ChatMediaKind::Video);
             assert_eq!(p_yt.media[0].url, "https://youtu.be/dQw4w9WgXcQ");
-            assert_eq!(youtube_id_from_url(&p_yt.media[0].url).as_deref(), Some("dQw4w9WgXcQ"));
+            assert_eq!(
+                youtube_id_from_url(&p_yt.media[0].url).as_deref(),
+                Some("dQw4w9WgXcQ")
+            );
 
             // Bad schemes ignored
-            let p_bad = parse_message("[img]file:///etc/passwd[/img] [url=javascript:alert(1)]bad[/url]");
+            let p_bad =
+                parse_message("[img]file:///etc/passwd[/img] [url=javascript:alert(1)]bad[/url]");
             assert!(p_bad.media.is_empty());
 
             // Deduplicates and caps at MAX_CHAT_MEDIA
@@ -3127,20 +3404,27 @@ pub mod art {
     /// Art paths from app info, for apps whose art moved to Steam's newer
     /// store asset folders (`<hash>/header.jpg`, `<hash>/library_600x900.jpg`…).
     /// Newer games and DLC only have it there; the old fixed address is a 404.
-    static PATHS: std::sync::RwLock<Option<std::collections::HashMap<(AppId, String), String>>> = std::sync::RwLock::new(None);
+    static PATHS: std::sync::RwLock<Option<std::collections::HashMap<(AppId, String), String>>> =
+        std::sync::RwLock::new(None);
     const ASSETS: &str = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps";
 
     /// Remember an art path from an app's info, like "<hash>/header.jpg".
     pub fn remember(id: AppId, path: &str) {
-        let Some((_, file)) = path.rsplit_once('/') else { return };
+        let Some((_, file)) = path.rsplit_once('/') else {
+            return;
+        };
         if let Ok(mut map) = PATHS.write() {
-            map.get_or_insert_with(Default::default).insert((id, file.to_string()), path.to_string());
+            map.get_or_insert_with(Default::default)
+                .insert((id, file.to_string()), path.to_string());
         }
     }
 
     /// The newer address when app info gave one, else the classic one.
     fn url(id: AppId, file: &str) -> String {
-        let known = PATHS.read().ok().and_then(|m| m.as_ref()?.get(&(id, file.to_string())).cloned());
+        let known = PATHS
+            .read()
+            .ok()
+            .and_then(|m| m.as_ref()?.get(&(id, file.to_string())).cloned());
         match known {
             Some(path) => format!("{ASSETS}/{id}/{path}"),
             None => format!("{CDN}/{id}/{file}"),
@@ -3160,7 +3444,9 @@ pub mod art {
         url(id, "logo.png")
     }
     pub fn icon(id: AppId, hash: &str) -> String {
-        format!("https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/{id}/{hash}.jpg")
+        format!(
+            "https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/{id}/{hash}.jpg"
+        )
     }
     pub fn avatar_full(hash: Option<&str>) -> String {
         avatar(hash).replace("_medium.jpg", "_full.jpg")
@@ -3201,20 +3487,43 @@ pub mod art {
 mod trade_url_tests {
     #[test]
     fn reads_trade_urls() {
-        let (id, token) = super::parse_trade_url("https://steamcommunity.com/tradeoffer/new/?partner=12345&token=AbC-12").unwrap();
+        let (id, token) = super::parse_trade_url(
+            "https://steamcommunity.com/tradeoffer/new/?partner=12345&token=AbC-12",
+        )
+        .unwrap();
         assert_eq!(id, 76561197960265728 + 12345);
         assert_eq!(token.as_deref(), Some("AbC-12"));
-        assert_eq!(super::parse_trade_url("https://steamcommunity.com/tradeoffer/new/?partner=76561197960278073"), Some((76561197960278073, None)));
-        assert_eq!(super::parse_trade_url("https://steamcommunity.com/id/someone"), None);
+        assert_eq!(
+            super::parse_trade_url(
+                "https://steamcommunity.com/tradeoffer/new/?partner=76561197960278073"
+            ),
+            Some((76561197960278073, None))
+        );
+        assert_eq!(
+            super::parse_trade_url("https://steamcommunity.com/id/someone"),
+            None
+        );
     }
 
     #[test]
     fn persona_join_args_hardens_server_and_connect() {
         use super::Persona;
-        let ok_srv = Persona { server: Some("192.168.1.5:27015".into()), ..Default::default() };
-        assert_eq!(ok_srv.join_args().as_deref(), Some("+connect 192.168.1.5:27015"));
-        let ok_v6 = Persona { server: Some("[2001:db8::1]:27015".into()), ..Default::default() };
-        assert_eq!(ok_v6.join_args().as_deref(), Some("+connect [2001:db8::1]:27015"));
+        let ok_srv = Persona {
+            server: Some("192.168.1.5:27015".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            ok_srv.join_args().as_deref(),
+            Some("+connect 192.168.1.5:27015")
+        );
+        let ok_v6 = Persona {
+            server: Some("[2001:db8::1]:27015".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            ok_v6.join_args().as_deref(),
+            Some("+connect [2001:db8::1]:27015")
+        );
 
         for bad in [
             "1.2.3.4:27015 --gpu-launcher=/bin/sh",
@@ -3224,8 +3533,15 @@ mod trade_url_tests {
             "1.2.3.4:27015\n+quit",
             "",
         ] {
-            let p = Persona { server: Some(bad.into()), ..Default::default() };
-            assert_eq!(p.join_args(), None, "unsafe server must be rejected: {bad:?}");
+            let p = Persona {
+                server: Some(bad.into()),
+                ..Default::default()
+            };
+            assert_eq!(
+                p.join_args(),
+                None,
+                "unsafe server must be rejected: {bad:?}"
+            );
         }
 
         for bad_connect in [
@@ -3235,8 +3551,15 @@ mod trade_url_tests {
             "--gpu-launcher=/bin/sh",
             "+exec autoexec.cfg",
         ] {
-            let p = Persona { connect: Some(bad_connect.into()), ..Default::default() };
-            assert_eq!(p.join_args(), None, "unsafe connect must be rejected: {bad_connect:?}");
+            let p = Persona {
+                connect: Some(bad_connect.into()),
+                ..Default::default()
+            };
+            assert_eq!(
+                p.join_args(),
+                None,
+                "unsafe connect must be rejected: {bad_connect:?}"
+            );
         }
 
         let fallback = Persona {
@@ -3289,7 +3612,8 @@ pub struct RecentPlayer {
 /// Compare names as lowercase text, with no allocation for ASCII names.
 pub fn cmp_ignore_case(a: &str, b: &str) -> std::cmp::Ordering {
     if a.is_ascii() && b.is_ascii() {
-        a.bytes().map(|c| c.to_ascii_lowercase())
+        a.bytes()
+            .map(|c| c.to_ascii_lowercase())
             .cmp(b.bytes().map(|c| c.to_ascii_lowercase()))
     } else {
         a.to_lowercase().cmp(&b.to_lowercase())
@@ -3301,7 +3625,9 @@ pub fn contains_ignore_case(text: &str, lowercase_query: &str) -> bool {
     if lowercase_query.is_empty() {
         true
     } else if text.is_ascii() {
-        text.as_bytes().windows(lowercase_query.len()).any(|w| w.eq_ignore_ascii_case(lowercase_query.as_bytes()))
+        text.as_bytes()
+            .windows(lowercase_query.len())
+            .any(|w| w.eq_ignore_ascii_case(lowercase_query.as_bytes()))
     } else {
         text.to_lowercase().contains(lowercase_query)
     }

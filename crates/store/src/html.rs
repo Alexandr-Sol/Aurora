@@ -26,7 +26,14 @@ pub fn text(s: &str) -> String {
     }
     decode(&out)
         .chars()
-        .filter(|c| !matches!(c, '\u{200B}'..='\u{200F}' | '\u{FEFF}' | '\u{2028}' | '\u{2029}') && !c.is_control() || *c == ' ' || *c == '\n')
+        .filter(|c| {
+            !matches!(
+                c,
+                '\u{200B}'..='\u{200F}' | '\u{FEFF}' | '\u{2028}' | '\u{2029}'
+            ) && !c.is_control()
+                || *c == ' '
+                || *c == '\n'
+        })
         .collect::<String>()
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -97,9 +104,15 @@ pub fn valid_http_url(raw: &str) -> Option<String> {
     if s.chars().any(|c| c.is_control()) {
         return None;
     }
-    let rest = if s.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("https://")) {
+    let rest = if s
+        .get(..8)
+        .is_some_and(|p| p.eq_ignore_ascii_case("https://"))
+    {
         &s[8..]
-    } else if s.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("http://")) {
+    } else if s
+        .get(..7)
+        .is_some_and(|p| p.eq_ignore_ascii_case("http://"))
+    {
         &s[7..]
     } else {
         return None;
@@ -120,7 +133,12 @@ pub fn valid_http_url(raw: &str) -> Option<String> {
 
 pub fn valid_youtube_id(raw: &str) -> Option<&str> {
     let id = raw.trim();
-    (!id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')).then_some(id)
+    (!id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+    .then_some(id)
 }
 
 pub fn parse(html: &str) -> Vec<Block> {
@@ -164,7 +182,11 @@ pub fn parse(html: &str) -> Vec<Block> {
     fn flush(blocks: &mut Vec<Block>, runs: &mut Vec<(String, bool)>, li: bool) {
         if runs.iter().any(|(t, _)| !t.trim().is_empty()) {
             let r = std::mem::take(runs);
-            blocks.push(if li { Block::Bullet(r) } else { Block::Paragraph(r) });
+            blocks.push(if li {
+                Block::Bullet(r)
+            } else {
+                Block::Paragraph(r)
+            });
         }
         runs.clear();
     }
@@ -173,11 +195,17 @@ pub fn parse(html: &str) -> Vec<Block> {
     while !rest.is_empty() {
         if let Some(start) = rest.find('<') {
             buf.push_str(&rest[..start]);
-            let Some(end) = rest[start..].find('>') else { break };
+            let Some(end) = rest[start..].find('>') else {
+                break;
+            };
             let tag = &rest[start + 1..start + end];
             rest = &rest[start + end + 1..];
             let lower = tag.to_ascii_lowercase();
-            let name = lower.trim_start_matches('/').split(|c: char| c.is_whitespace() || c == '/').next().unwrap_or("");
+            let name = lower
+                .trim_start_matches('/')
+                .split(|c: char| c.is_whitespace() || c == '/')
+                .next()
+                .unwrap_or("");
             let closing = lower.starts_with('/');
             match name {
                 "b" | "strong" => {
@@ -233,11 +261,23 @@ mod tests {
 
     #[test]
     fn parses_store_html() {
-        let b = parse(r#"<h2 class="x">About</h2>Fight <strong>gods</strong> &amp; more.<br><img src="https://a/b.gif" /><ul><li><strong>OS:</strong> Windows 10</li></ul>"#);
+        let b = parse(
+            r#"<h2 class="x">About</h2>Fight <strong>gods</strong> &amp; more.<br><img src="https://a/b.gif" /><ul><li><strong>OS:</strong> Windows 10</li></ul>"#,
+        );
         assert_eq!(b[0], Block::Heading("About".into()));
-        assert_eq!(b[1], Block::Paragraph(vec![("Fight".into(), false), ("gods".into(), true), ("& more.".into(), false)]));
+        assert_eq!(
+            b[1],
+            Block::Paragraph(vec![
+                ("Fight".into(), false),
+                ("gods".into(), true),
+                ("& more.".into(), false)
+            ])
+        );
         assert_eq!(b[2], Block::Image("https://a/b.gif".into()));
-        assert_eq!(b[3], Block::Bullet(vec![("OS:".into(), true), ("Windows 10".into(), false)]));
+        assert_eq!(
+            b[3],
+            Block::Bullet(vec![("OS:".into(), true), ("Windows 10".into(), false)])
+        );
     }
 
     #[test]

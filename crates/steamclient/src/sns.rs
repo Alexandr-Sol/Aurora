@@ -175,7 +175,11 @@ fn steam_id_of(p: *const u8) -> u64 {
         return 0;
     }
     let d = slice(p, 16);
-    if i32_at(d, 0) == Some(16) { u64::from_le_bytes(d[8..16].try_into().unwrap()) } else { 0 }
+    if i32_at(d, 0) == Some(16) {
+        u64::from_le_bytes(d[8..16].try_into().unwrap())
+    } else {
+        0
+    }
 }
 
 fn app_state(s: PState) -> i32 {
@@ -213,9 +217,16 @@ fn put_addr(b: &mut Bytes, a: Option<SocketAddr>) {
 /// SteamNetConnectionInfo_t for a session (ISteamNetworkingMessages).
 fn session_info(peer: u64, state: i32, reason: i32, debug: &str, p: Option<&Proto>) -> Vec<u8> {
     let mut b = Bytes::new(INFO);
-    b.put_bytes(0, &identity(peer)).i32(176, state).i32(180, reason).str(184, 128, debug);
+    b.put_bytes(0, &identity(peer))
+        .i32(176, state)
+        .i32(180, reason)
+        .str(184, 128, debug);
     if let Some(p) = p {
-        b.str(312, 128, &format!("#{} P2P steamid:{} (messages)", p.local_id, peer));
+        b.str(
+            312,
+            128,
+            &format!("#{} P2P steamid:{} (messages)", p.local_id, peer),
+        );
         put_addr(&mut b, p.remote_addr());
         b.i32(440, if p.remote_trusted { 0 } else { 2 });
     }
@@ -252,7 +263,9 @@ impl Net {
         if let Some(c) = self.conns.get(&h) {
             b.put_bytes(0, &identity(c.peer));
             b.u64(136, c.user_data as u64).u32(144, c.listen);
-            b.i32(176, c.state).i32(180, c.end_reason).str(184, 128, &c.end_debug);
+            b.i32(176, c.state)
+                .i32(180, c.end_reason)
+                .str(184, 128, &c.end_debug);
             let desc = if !c.name.is_empty() {
                 c.name.clone()
             } else if let Some(p) = &c.proto {
@@ -274,7 +287,9 @@ impl Net {
     }
 
     fn set_state(&mut self, h: u32, state: i32, reason: i32, debug: &str) {
-        let Some(c) = self.conns.get_mut(&h) else { return };
+        let Some(c) = self.conns.get_mut(&h) else {
+            return;
+        };
         let old = c.state;
         if old == state {
             return;
@@ -287,26 +302,46 @@ impl Net {
         let callback = c.callback;
         let mut b = Bytes::new(STATUS_CHANGED);
         b.u32(0, h).put_bytes(8, &self.info(h)).i32(704, old);
-        let f = if callback != 0 { callback } else { self.callbacks.conn_status };
+        let f = if callback != 0 {
+            callback
+        } else {
+            self.callbacks.conn_status
+        };
         self.events.push((CB_CONN_STATUS, b.0, f));
     }
 
     fn session_failed(&mut self, peer: u64, reason: i32, debug: &str) {
         let info = session_info(peer, PROBLEM, reason, debug, None);
-        self.events.push((CB_SESSION_FAILED, info, self.callbacks.session_failed));
+        self.events
+            .push((CB_SESSION_FAILED, info, self.callbacks.session_failed));
     }
 
     /// Pass a protocol connection's news (state, messages) to the app.
     fn sync(&mut self, h: u32) {
-        let Some(c) = self.conns.get_mut(&h) else { return };
+        let Some(c) = self.conns.get_mut(&h) else {
+            return;
+        };
         let Some(p) = c.proto.as_mut() else { return };
         let msgs: Vec<_> = p.snp.inbox.drain(..).collect();
-        let news = std::mem::take(&mut p.changed).then(|| (app_state(p.state), p.end_reason as i32, p.end_debug.clone()));
+        let news = std::mem::take(&mut p.changed)
+            .then(|| (app_state(p.state), p.end_reason as i32, p.end_debug.clone()));
         for m in msgs {
             self.arrival += 1;
             c.received += 1;
             if c.inbox.len() < 65536 {
-                c.inbox.push(c.peer, m.data.capacity(), Received { conn: h, peer: c.peer, data: m.data, number: m.num, channel: 0, user_data: c.user_data, arrival: self.arrival });
+                c.inbox.push(
+                    c.peer,
+                    m.data.capacity(),
+                    Received {
+                        conn: h,
+                        peer: c.peer,
+                        data: m.data,
+                        number: m.num,
+                        channel: 0,
+                        user_data: c.user_data,
+                        arrival: self.arrival,
+                    },
+                );
             }
         }
         if let Some((state, reason, debug)) = news {
@@ -315,7 +350,9 @@ impl Net {
     }
 
     fn sync_session(&mut self, peer: u64) {
-        let Some(s) = self.sessions.get_mut(&peer) else { return };
+        let Some(s) = self.sessions.get_mut(&peer) else {
+            return;
+        };
         let Some(p) = s.proto.as_mut() else { return };
         for m in p.snp.inbox.drain(..) {
             if m.data.len() < 5 {
@@ -324,13 +361,28 @@ impl Net {
             let ch = i32::from_le_bytes(m.data[1..5].try_into().unwrap());
             self.arrival += 1;
             s.received += 1;
-            if s.inbox.len() >= crate::recv_queue::CHANNEL_LIMIT && !s.inbox.contains_key(&ch) { continue; }
+            if s.inbox.len() >= crate::recv_queue::CHANNEL_LIMIT && !s.inbox.contains_key(&ch) {
+                continue;
+            }
             let q = s.inbox.entry(ch).or_default();
             if q.len() < 65536 {
-                q.push(peer, m.data.len() - 5, Received { conn: 0, peer, data: m.data[5..].to_vec(), number: m.num, channel: ch, user_data: 0, arrival: self.arrival });
+                q.push(
+                    peer,
+                    m.data.len() - 5,
+                    Received {
+                        conn: 0,
+                        peer,
+                        data: m.data[5..].to_vec(),
+                        number: m.num,
+                        channel: ch,
+                        user_data: 0,
+                        arrival: self.arrival,
+                    },
+                );
             }
         }
-        let ended = std::mem::take(&mut p.changed) && matches!(p.state, PState::ClosedByPeer | PState::Problem);
+        let ended = std::mem::take(&mut p.changed)
+            && matches!(p.state, PState::ClosedByPeer | PState::Problem);
         let (r, d) = (p.end_reason as i32, p.end_debug.clone());
         let ask = !s.accepted && !s.asked && p.state == PState::Connecting && !p.client;
         let fail = ended && !s.failed;
@@ -345,14 +397,25 @@ impl Net {
             self.session_failed(peer, r, &d);
         }
         if ask {
-            self.events.push((CB_SESSION_REQUEST, identity(peer), self.callbacks.session_request));
+            self.events.push((
+                CB_SESSION_REQUEST,
+                identity(peer),
+                self.callbacks.session_request,
+            ));
         }
     }
 
     /// Run a protocol step on connection `h` with the network at hand.
     fn on_proto(&mut self, h: u32, f: impl FnOnce(&mut Proto, &mut dyn Io)) {
-        let Net { conns, engine, signals, .. } = self;
-        let (Some(c), Some(e)) = (conns.get_mut(&h), engine.as_ref()) else { return };
+        let Net {
+            conns,
+            engine,
+            signals,
+            ..
+        } = self;
+        let (Some(c), Some(e)) = (conns.get_mut(&h), engine.as_ref()) else {
+            return;
+        };
         if let Some(p) = c.proto.as_mut() {
             f(p, &mut e.io(signals));
         }
@@ -360,8 +423,15 @@ impl Net {
     }
 
     fn on_session(&mut self, peer: u64, f: impl FnOnce(&mut Proto, &mut dyn Io)) {
-        let Net { sessions, engine, signals, .. } = self;
-        let (Some(s), Some(e)) = (sessions.get_mut(&peer), engine.as_ref()) else { return };
+        let Net {
+            sessions,
+            engine,
+            signals,
+            ..
+        } = self;
+        let (Some(s), Some(e)) = (sessions.get_mut(&peer), engine.as_ref()) else {
+            return;
+        };
         if let Some(p) = s.proto.as_mut() {
             f(p, &mut e.io(signals));
         }
@@ -376,7 +446,13 @@ impl Net {
         h
     }
 
-    pub fn connect(&mut self, peer: u64, vport: i32, callback: usize, cert: Option<Arc<LocalCert>>) -> u32 {
+    pub fn connect(
+        &mut self,
+        peer: u64,
+        vport: i32,
+        callback: usize,
+        cert: Option<Arc<LocalCert>>,
+    ) -> u32 {
         let h = self.handle();
         if peer == self.me {
             return self.connect_self(h, vport, callback);
@@ -384,7 +460,16 @@ impl Net {
         let now = Instant::now();
         let proto = cert.map(|c| Box::new(Proto::connect(self.me, peer, vport, vport, c, now)));
         let has = proto.is_some();
-        self.conns.insert(h, Conn { peer, vport, callback, proto, ..Default::default() });
+        self.conns.insert(
+            h,
+            Conn {
+                peer,
+                vport,
+                callback,
+                proto,
+                ..Default::default()
+            },
+        );
         self.set_state(h, CONNECTING, 0, "");
         if !has || self.engine.is_none() {
             self.set_state(h, PROBLEM, END_MISC_GENERIC, "networking isn't available");
@@ -397,7 +482,15 @@ impl Net {
     /// A host connecting to its own listen socket: two linked local ends.
     fn connect_self(&mut self, h: u32, vport: i32, callback: usize) -> u32 {
         let me = self.me;
-        self.conns.insert(h, Conn { peer: me, vport, callback, ..Default::default() });
+        self.conns.insert(
+            h,
+            Conn {
+                peer: me,
+                vport,
+                callback,
+                ..Default::default()
+            },
+        );
         self.set_state(h, CONNECTING, 0, "");
         let Some((&lh, l)) = self.listens.iter().find(|(_, l)| l.vport == vport) else {
             self.set_state(h, PROBLEM, 5010, "no listen socket on that virtual port");
@@ -405,7 +498,17 @@ impl Net {
         };
         let lcb = l.callback;
         let other = self.handle();
-        self.conns.insert(other, Conn { peer: me, vport, listen: lh, callback: lcb, local: h, ..Default::default() });
+        self.conns.insert(
+            other,
+            Conn {
+                peer: me,
+                vport,
+                listen: lh,
+                callback: lcb,
+                local: h,
+                ..Default::default()
+            },
+        );
         self.conns.get_mut(&h).unwrap().local = other;
         self.set_state(other, CONNECTING, 0, "");
         h
@@ -414,14 +517,22 @@ impl Net {
     /// A connection that can't work (by IP address): reports and fails.
     pub fn connect_unsupported(&mut self, callback: usize, why: &str) -> u32 {
         let h = self.handle();
-        self.conns.insert(h, Conn { callback, ..Default::default() });
+        self.conns.insert(
+            h,
+            Conn {
+                callback,
+                ..Default::default()
+            },
+        );
         self.set_state(h, CONNECTING, 0, "");
         self.set_state(h, PROBLEM, END_MISC_GENERIC, why);
         h
     }
 
     pub fn accept(&mut self, h: u32) -> i32 {
-        let Some(c) = self.conns.get(&h) else { return INVALID_PARAM };
+        let Some(c) = self.conns.get(&h) else {
+            return INVALID_PARAM;
+        };
         if c.listen == 0 || c.state != CONNECTING {
             return INVALID_STATE;
         }
@@ -444,7 +555,9 @@ impl Net {
     }
 
     pub fn close(&mut self, h: u32, reason: i32, debug: &str) -> bool {
-        let Some(mut c) = self.conns.remove(&h) else { return false };
+        let Some(mut c) = self.conns.remove(&h) else {
+            return false;
+        };
         let reason = if reason == 0 { END_APP } else { reason };
         if c.local != 0 {
             self.set_state(c.local, CLOSED_BY_PEER, reason, debug);
@@ -461,7 +574,12 @@ impl Net {
         if self.listens.remove(&h).is_none() {
             return false;
         }
-        let accepted: Vec<u32> = self.conns.iter().filter(|(_, c)| c.listen == h).map(|(h, _)| *h).collect();
+        let accepted: Vec<u32> = self
+            .conns
+            .iter()
+            .filter(|(_, c)| c.listen == h)
+            .map(|(h, _)| *h)
+            .collect();
         for c in accepted {
             self.close(c, END_APP, "listen socket closed");
         }
@@ -472,8 +590,24 @@ impl Net {
     pub fn pair(&mut self) -> (u32, u32) {
         let (a, b) = (self.handle(), self.handle());
         let me = self.me;
-        self.conns.insert(a, Conn { peer: me, state: CONNECTED, local: b, ..Default::default() });
-        self.conns.insert(b, Conn { peer: me, state: CONNECTED, local: a, ..Default::default() });
+        self.conns.insert(
+            a,
+            Conn {
+                peer: me,
+                state: CONNECTED,
+                local: b,
+                ..Default::default()
+            },
+        );
+        self.conns.insert(
+            b,
+            Conn {
+                peer: me,
+                state: CONNECTED,
+                local: a,
+                ..Default::default()
+            },
+        );
         (a, b)
     }
 
@@ -481,7 +615,9 @@ impl Net {
         if data.len() > MAX_MESSAGE {
             return (INVALID_PARAM, 0);
         }
-        let Some(c) = self.conns.get_mut(&h) else { return (INVALID_PARAM, 0) };
+        let Some(c) = self.conns.get_mut(&h) else {
+            return (INVALID_PARAM, 0);
+        };
         match c.state {
             CONNECTING | FINDING_ROUTE | CONNECTED => {}
             CLOSED_BY_PEER | PROBLEM => return (NO_CONNECTION, 0),
@@ -496,7 +632,9 @@ impl Net {
             self.deliver(to, data.to_vec());
             return (OK, n);
         }
-        let Some(p) = c.proto.as_mut() else { return (INVALID_STATE, 0) };
+        let Some(p) = c.proto.as_mut() else {
+            return (INVALID_STATE, 0);
+        };
         match p.send(data, reliable(flags)) {
             Ok(n) => {
                 let now = Instant::now();
@@ -511,10 +649,24 @@ impl Net {
     fn deliver(&mut self, h: u32, data: Vec<u8>) {
         self.arrival += 1;
         let arrival = self.arrival;
-        let Some(c) = self.conns.get_mut(&h) else { return };
+        let Some(c) = self.conns.get_mut(&h) else {
+            return;
+        };
         c.received += 1;
         if c.inbox.len() < 65536 {
-            c.inbox.push(c.peer, data.capacity(), Received { conn: h, peer: c.peer, data, number: c.received, channel: 0, user_data: c.user_data, arrival });
+            c.inbox.push(
+                c.peer,
+                data.capacity(),
+                Received {
+                    conn: h,
+                    peer: c.peer,
+                    data,
+                    number: c.received,
+                    channel: 0,
+                    user_data: c.user_data,
+                    arrival,
+                },
+            );
         }
     }
 
@@ -528,7 +680,12 @@ impl Net {
         self.groups.get(&g)?;
         let mut out = Vec::new();
         while out.len() < max {
-            let next = self.conns.iter().filter(|(_, c)| c.poll_group == g).filter_map(|(h, c)| c.inbox.front().map(|m| (m.arrival, *h))).min();
+            let next = self
+                .conns
+                .iter()
+                .filter(|(_, c)| c.poll_group == g)
+                .filter_map(|(h, c)| c.inbox.front().map(|m| (m.arrival, *h)))
+                .min();
             let Some((_, h)) = next else { break };
             out.extend(self.conns.get_mut(&h).and_then(|c| c.inbox.pop_front()));
         }
@@ -557,7 +714,14 @@ impl Net {
 
     // ----------------------------------------------------------- messages
 
-    pub fn send_to_user(&mut self, peer: u64, data: &[u8], flags: i32, channel: i32, cert: Option<Arc<LocalCert>>) -> i32 {
+    pub fn send_to_user(
+        &mut self,
+        peer: u64,
+        data: &[u8],
+        flags: i32,
+        channel: i32,
+        cert: Option<Arc<LocalCert>>,
+    ) -> i32 {
         if peer == 0 {
             return INVALID_PARAM;
         }
@@ -571,9 +735,27 @@ impl Net {
             let s = self.sessions.entry(peer).or_default();
             s.accepted = true;
             s.received += 1;
-            if s.inbox.len() >= crate::recv_queue::CHANNEL_LIMIT && !s.inbox.contains_key(&channel) { return LIMIT_EXCEEDED; }
-            let m = Received { conn: 0, peer, data: data.to_vec(), number: s.received, channel, user_data: 0, arrival };
-            if !s.inbox.entry(channel).or_default().push(peer, m.data.capacity(), m) { return LIMIT_EXCEEDED; }
+            if s.inbox.len() >= crate::recv_queue::CHANNEL_LIMIT && !s.inbox.contains_key(&channel)
+            {
+                return LIMIT_EXCEEDED;
+            }
+            let m = Received {
+                conn: 0,
+                peer,
+                data: data.to_vec(),
+                number: s.received,
+                channel,
+                user_data: 0,
+                arrival,
+            };
+            if !s
+                .inbox
+                .entry(channel)
+                .or_default()
+                .push(peer, m.data.capacity(), m)
+            {
+                return LIMIT_EXCEEDED;
+            }
             return OK;
         }
         let now = Instant::now();
@@ -584,9 +766,18 @@ impl Net {
             if s.failed && flags & SEND_AUTO_RESTART == 0 {
                 return NO_CONNECTION;
             }
-            let Some(cert) = cert else { return NO_CONNECTION };
+            let Some(cert) = cert else {
+                return NO_CONNECTION;
+            };
             s.failed = false;
-            s.proto = Some(Box::new(Proto::connect(me, peer, VPORT_MESSAGES, VPORT_MESSAGES, cert, now)));
+            s.proto = Some(Box::new(Proto::connect(
+                me,
+                peer,
+                VPORT_MESSAGES,
+                VPORT_MESSAGES,
+                cert,
+                now,
+            )));
         }
         s.accepted = true;
         let p = s.proto.as_mut().unwrap();
@@ -605,10 +796,15 @@ impl Net {
     }
 
     pub fn accept_session(&mut self, peer: u64) -> bool {
-        let Some(s) = self.sessions.get_mut(&peer) else { return false };
+        let Some(s) = self.sessions.get_mut(&peer) else {
+            return false;
+        };
         s.accepted = true;
         let now = Instant::now();
-        let pending = s.proto.as_ref().is_some_and(|p| !p.client && p.state == PState::Connecting);
+        let pending = s
+            .proto
+            .as_ref()
+            .is_some_and(|p| !p.client && p.state == PState::Connecting);
         if pending {
             self.on_session(peer, |p, io| {
                 if let Err(e) = p.accept(now) {
@@ -621,27 +817,41 @@ impl Net {
     }
 
     pub fn close_session(&mut self, peer: u64) -> bool {
-        let Some(mut s) = self.sessions.remove(&peer) else { return false };
+        let Some(mut s) = self.sessions.remove(&peer) else {
+            return false;
+        };
         if let (Some(p), Some(e)) = (s.proto.as_mut(), self.engine.as_ref()) {
-            p.close(END_APP as u32, "session closed", &mut e.io(&mut self.signals));
+            p.close(
+                END_APP as u32,
+                "session closed",
+                &mut e.io(&mut self.signals),
+            );
         }
         true
     }
 
     pub fn close_channel(&mut self, peer: u64, channel: i32) -> bool {
-        self.sessions.get_mut(&peer).is_some_and(|s| s.inbox.remove(&channel).is_some())
+        self.sessions
+            .get_mut(&peer)
+            .is_some_and(|s| s.inbox.remove(&channel).is_some())
     }
 
     pub fn receive_channel(&mut self, channel: i32, max: usize) -> Vec<Received> {
         let mut out = Vec::new();
         while out.len() < max {
-            let next = self.sessions.iter().filter(|(_, s)| s.accepted)
-                .filter_map(|(&peer, s)| Some((s.inbox.get(&channel)?.front()?.arrival, peer))).min();
+            let next = self
+                .sessions
+                .iter()
+                .filter(|(_, s)| s.accepted)
+                .filter_map(|(&peer, s)| Some((s.inbox.get(&channel)?.front()?.arrival, peer)))
+                .min();
             let Some((_, peer)) = next else { break };
             let inbox = &mut self.sessions.get_mut(&peer).unwrap().inbox;
             let queue = inbox.get_mut(&channel).unwrap();
             out.push(queue.pop_front().unwrap());
-            if queue.is_empty() { inbox.remove(&channel); }
+            if queue.is_empty() {
+                inbox.remove(&channel);
+            }
         }
         out
     }
@@ -664,25 +874,49 @@ impl Net {
         let id_to = m.to_connection_id();
         let id_from = m.from_connection_id();
         // A connection we know, by our id or theirs.
-        let find = |p: &Proto| p.peer == from && ((id_to != 0 && p.local_id == id_to) || (id_to == 0 && id_from != 0 && p.remote_id == id_from));
-        if let Some(h) = self.conns.iter().find(|(_, c)| c.proto.as_deref().is_some_and(find)).map(|(h, _)| *h) {
+        let find = |p: &Proto| {
+            p.peer == from
+                && ((id_to != 0 && p.local_id == id_to)
+                    || (id_to == 0 && id_from != 0 && p.remote_id == id_from))
+        };
+        if let Some(h) = self
+            .conns
+            .iter()
+            .find(|(_, c)| c.proto.as_deref().is_some_and(find))
+            .map(|(h, _)| *h)
+        {
             self.on_proto(h, |p, io| p.on_signal(m, now, io));
             return;
         }
-        if self.sessions.get(&from).and_then(|s| s.proto.as_deref()).is_some_and(find) {
+        if self
+            .sessions
+            .get(&from)
+            .and_then(|s| s.proto.as_deref())
+            .is_some_and(find)
+        {
             self.on_session(from, |p, io| p.on_signal(m, now, io));
             return;
         }
         if id_to != 0 || m.connect_request.is_none() {
-            crate::log!("sns: signal from {from} for unknown connection #{id_to} (theirs #{id_from}), ignored");
+            crate::log!(
+                "sns: signal from {from} for unknown connection #{id_to} (theirs #{id_from}), ignored"
+            );
             return;
         }
         let Some(cert) = cert else {
             crate::log!("sns: connect request from {from} before our cert is ready; they'll retry");
             return;
         };
-        let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let vport = m.connect_request.as_ref().and_then(|r| r.to_virtual_port).map(|v| v as i32).unwrap_or(-1);
+        let unix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let vport = m
+            .connect_request
+            .as_ref()
+            .and_then(|r| r.to_virtual_port)
+            .map(|v| v as i32)
+            .unwrap_or(-1);
         if vport == VPORT_MESSAGES {
             let s = self.sessions.entry(from).or_default();
             if let Some(p) = s.proto.as_mut().filter(|p| p.state.active()) {
@@ -715,15 +949,31 @@ impl Net {
             }
             return;
         }
-        let Some((&lh, l)) = self.listens.iter().find(|(_, l)| l.vport == vport || l.vport == -1) else {
-            crate::log!("sns: connect request from {from} to port {vport}, but we don't listen there");
+        let Some((&lh, l)) = self
+            .listens
+            .iter()
+            .find(|(_, l)| l.vport == vport || l.vport == -1)
+        else {
+            crate::log!(
+                "sns: connect request from {from} to port {vport}, but we don't listen there"
+            );
             return;
         };
         let lcb = l.callback;
         match Proto::incoming(self.me, m, cert, now, unix) {
             Ok(p) => {
                 let h = self.handle();
-                self.conns.insert(h, Conn { peer: from, vport, listen: lh, callback: lcb, proto: Some(Box::new(p)), ..Default::default() });
+                self.conns.insert(
+                    h,
+                    Conn {
+                        peer: from,
+                        vport,
+                        listen: lh,
+                        callback: lcb,
+                        proto: Some(Box::new(p)),
+                        ..Default::default()
+                    },
+                );
                 self.set_state(h, CONNECTING, 0, "");
                 self.on_proto(h, |p, io| p.on_signal(m, now, io));
             }
@@ -738,9 +988,19 @@ impl Net {
             if self.engine.as_mut().is_some_and(|e| e.on_stun(&m)) {
                 return;
             }
-            if let Some(h) = self.conns.iter().find(|(_, c)| c.proto.as_ref().is_some_and(|p| p.ice.owns(&m))).map(|(h, _)| *h) {
+            if let Some(h) = self
+                .conns
+                .iter()
+                .find(|(_, c)| c.proto.as_ref().is_some_and(|p| p.ice.owns(&m)))
+                .map(|(h, _)| *h)
+            {
                 self.on_proto(h, |p, io| p.on_stun(d, &m, from, io));
-            } else if let Some(peer) = self.sessions.iter().find(|(_, s)| s.proto.as_ref().is_some_and(|p| p.ice.owns(&m))).map(|(k, _)| *k) {
+            } else if let Some(peer) = self
+                .sessions
+                .iter()
+                .find(|(_, s)| s.proto.as_ref().is_some_and(|p| p.ice.owns(&m)))
+                .map(|(k, _)| *k)
+            {
                 self.on_session(peer, |p, io| p.on_stun(d, &m, from, io));
             }
             return;
@@ -750,11 +1010,31 @@ impl Net {
         }
         // Data packets name our connection; closed / no-connection ones are
         // matched by where they came from.
-        let to = if d[0] & 0x80 != 0 { u32::from_le_bytes(d[1..5].try_into().unwrap()) } else { 0 };
-        let target = |p: &Proto| if to != 0 { p.local_id == to } else { p.remote_addr() == Some(from) };
-        if let Some(h) = self.conns.iter().find(|(_, c)| c.proto.as_deref().is_some_and(target)).map(|(h, _)| *h) {
+        let to = if d[0] & 0x80 != 0 {
+            u32::from_le_bytes(d[1..5].try_into().unwrap())
+        } else {
+            0
+        };
+        let target = |p: &Proto| {
+            if to != 0 {
+                p.local_id == to
+            } else {
+                p.remote_addr() == Some(from)
+            }
+        };
+        if let Some(h) = self
+            .conns
+            .iter()
+            .find(|(_, c)| c.proto.as_deref().is_some_and(target))
+            .map(|(h, _)| *h)
+        {
             self.on_proto(h, |p, io| p.on_packet(d, from, now, io));
-        } else if let Some(peer) = self.sessions.iter().find(|(_, s)| s.proto.as_deref().is_some_and(target)).map(|(k, _)| *k) {
+        } else if let Some(peer) = self
+            .sessions
+            .iter()
+            .find(|(_, s)| s.proto.as_deref().is_some_and(target))
+            .map(|(k, _)| *k)
+        {
             self.on_session(peer, |p, io| p.on_packet(d, from, now, io));
         }
     }
@@ -765,11 +1045,21 @@ impl Net {
         if let Some(e) = self.engine.as_mut() {
             e.poll_stun(now);
         }
-        let hs: Vec<u32> = self.conns.iter().filter(|(_, c)| c.proto.is_some()).map(|(h, _)| *h).collect();
+        let hs: Vec<u32> = self
+            .conns
+            .iter()
+            .filter(|(_, c)| c.proto.is_some())
+            .map(|(h, _)| *h)
+            .collect();
         for h in hs {
             self.on_proto(h, |p, io| p.poll(now, io));
         }
-        let peers: Vec<u64> = self.sessions.iter().filter(|(_, s)| s.proto.is_some()).map(|(k, _)| *k).collect();
+        let peers: Vec<u64> = self
+            .sessions
+            .iter()
+            .filter(|(_, s)| s.proto.is_some())
+            .map(|(k, _)| *k)
+            .collect();
         for peer in peers {
             self.on_session(peer, |p, io| p.poll(now, io));
         }
@@ -778,8 +1068,16 @@ impl Net {
     /// Set a config callback by ESteamNetworkingConfigValue and scope.
     pub fn set_callback(&mut self, value: i32, scope: i32, object: usize, f: usize) -> bool {
         match (value, scope) {
-            (CFG_CONN_STATUS, SCOPE_CONNECTION) => self.conns.get_mut(&(object as u32)).map(|c| c.callback = f).is_some(),
-            (CFG_CONN_STATUS, SCOPE_LISTEN) => self.listens.get_mut(&(object as u32)).map(|l| l.callback = f).is_some(),
+            (CFG_CONN_STATUS, SCOPE_CONNECTION) => self
+                .conns
+                .get_mut(&(object as u32))
+                .map(|c| c.callback = f)
+                .is_some(),
+            (CFG_CONN_STATUS, SCOPE_LISTEN) => self
+                .listens
+                .get_mut(&(object as u32))
+                .map(|l| l.callback = f)
+                .is_some(),
             (CFG_CONN_STATUS, _) => {
                 self.callbacks.conn_status = f;
                 true
@@ -805,11 +1103,19 @@ impl Net {
     }
 
     fn ping(&self, h: u32) -> i32 {
-        self.conns.get(&h).and_then(|c| c.proto.as_ref()).map(|p| p.ping_ms()).unwrap_or(0)
+        self.conns
+            .get(&h)
+            .and_then(|c| c.proto.as_ref())
+            .map(|p| p.ping_ms())
+            .unwrap_or(0)
     }
 
     fn pending(&self, h: u32) -> usize {
-        self.conns.get(&h).and_then(|c| c.proto.as_ref()).map(|p| p.snp.pending_bytes).unwrap_or(0)
+        self.conns
+            .get(&h)
+            .and_then(|c| c.proto.as_ref())
+            .map(|p| p.snp.pending_bytes)
+            .unwrap_or(0)
     }
 }
 
@@ -895,7 +1201,11 @@ fn finish(n: &mut Net) {
     let mut g = crate::state::lock();
     let mut pending = PENDING.lock().unwrap_or_else(|e| e.into_inner());
     for (id, data, f) in events {
-        if f != 0 { pending.push((f, data)) } else { g.post(id, data) }
+        if f != 0 {
+            pending.push((f, data))
+        } else {
+            g.post(id, data)
+        }
     }
 }
 
@@ -925,7 +1235,11 @@ pub fn rendezvous(from: u64, data: &[u8]) {
         crate::log!("sns: unreadable rendezvous from {from}");
         return;
     };
-    let cert = if m.connect_request.is_some() && m.to_connection_id.is_none() { Some(my_cert()) } else { None };
+    let cert = if m.connect_request.is_some() && m.to_connection_id.is_none() {
+        Some(my_cert())
+    } else {
+        None
+    };
     with(|n| n.on_signal(from, &m, cert));
 }
 
@@ -977,7 +1291,12 @@ pub struct Message {
 extern "C" fn free_buffer(m: *mut Message) {
     let m = unsafe { &mut *m };
     if !m.data.is_null() {
-        drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(m.data, m.size.max(0) as usize)) });
+        drop(unsafe {
+            Box::from_raw(std::ptr::slice_from_raw_parts_mut(
+                m.data,
+                m.size.max(0) as usize,
+            ))
+        });
         m.data = std::ptr::null_mut();
     }
 }
@@ -1116,7 +1435,10 @@ fn option_callback(n: i32, options: *const u8) -> usize {
         return 0;
     }
     let d = slice(options, n as usize * 16);
-    d.chunks(16).find(|o| i32_at(o, 0) == Some(CFG_CONN_STATUS) && i32_at(o, 4) == Some(TYPE_PTR)).map(|o| usize::from_le_bytes(o[8..8 + size_of::<usize>()].try_into().unwrap())).unwrap_or(0)
+    d.chunks(16)
+        .find(|o| i32_at(o, 0) == Some(CFG_CONN_STATUS) && i32_at(o, 4) == Some(TYPE_PTR))
+        .map(|o| usize::from_le_bytes(o[8..8 + size_of::<usize>()].try_into().unwrap()))
+        .unwrap_or(0)
 }
 
 extern "C" fn s_listen_ip(_t: This, _addr: *const u8, n: i32, options: *const u8) -> u32 {
@@ -1128,7 +1450,9 @@ extern "C" fn s_listen_ip(_t: This, _addr: *const u8, n: i32, options: *const u8
 
 extern "C" fn s_connect_ip(_t: This, _addr: *const u8, n: i32, options: *const u8) -> u32 {
     crate::log!("sns: connect by IP isn't possible");
-    with(|net| net.connect_unsupported(option_callback(n, options), "connecting by IP address needs Valve's UDP connect protocol; Aurora connects players over P2P only"))
+    with(|net| {
+        net.connect_unsupported(option_callback(n, options), "connecting by IP address needs Valve's UDP connect protocol; Aurora connects players over P2P only")
+    })
 }
 
 extern "C" fn s_listen_p2p(_t: This, vport: i32, n: i32, options: *const u8) -> u32 {
@@ -1136,11 +1460,22 @@ extern "C" fn s_listen_p2p(_t: This, vport: i32, n: i32, options: *const u8) -> 
     with(|net| net.listen(vport, option_callback(n, options)))
 }
 
-extern "C" fn s_connect_p2p(_t: This, who: *const u8, vport: i32, n: i32, options: *const u8) -> u32 {
+extern "C" fn s_connect_p2p(
+    _t: This,
+    who: *const u8,
+    vport: i32,
+    n: i32,
+    options: *const u8,
+) -> u32 {
     let peer = steam_id_of(who);
     crate::log!("sns: connect to {peer} port {vport}");
     if peer == 0 {
-        return with(|net| net.connect_unsupported(option_callback(n, options), "only Steam ID identities are supported"));
+        return with(|net| {
+            net.connect_unsupported(
+                option_callback(n, options),
+                "only Steam ID identities are supported",
+            )
+        });
     }
     let cert = my_cert();
     with(|net| net.connect(peer, vport, option_callback(n, options), Some(cert)))
@@ -1176,12 +1511,21 @@ extern "C" fn s_set_name(_t: This, h: u32, name: *const c_char) {
 
 extern "C" fn s_name(_t: This, h: u32, buf: *mut c_char, len: i32) -> bool {
     let n = net();
-    let Some(c) = n.conns.get(&h) else { return false };
+    let Some(c) = n.conns.get(&h) else {
+        return false;
+    };
     copy_out(&c.name, buf, len.max(0) as usize);
     true
 }
 
-extern "C" fn s_send(_t: This, h: u32, data: *const u8, len: u32, flags: i32, number: *mut i64) -> i32 {
+extern "C" fn s_send(
+    _t: This,
+    h: u32,
+    data: *const u8,
+    len: u32,
+    flags: i32,
+    number: *mut i64,
+) -> i32 {
     let data = slice(data, len as usize).to_vec();
     let (r, num) = with(|n| n.send(h, &data, flags));
     put(number, num);
@@ -1194,7 +1538,13 @@ extern "C" fn s_send_messages(_t: This, count: i32, msgs: *const *mut Message, r
         if m.is_null() {
             continue;
         }
-        let (conn, data, flags) = unsafe { ((*m).conn, slice((*m).data, (*m).size.max(0) as usize).to_vec(), (*m).flags) };
+        let (conn, data, flags) = unsafe {
+            (
+                (*m).conn,
+                slice((*m).data, (*m).size.max(0) as usize).to_vec(),
+                (*m).flags,
+            )
+        };
         let (r, num) = with(|n| n.send(conn, &data, flags));
         if !results.is_null() {
             unsafe { *results.add(i) = if r == OK { num } else { -(r as i64) } };
@@ -1205,7 +1555,11 @@ extern "C" fn s_send_messages(_t: This, count: i32, msgs: *const *mut Message, r
 }
 
 extern "C" fn s_flush(_t: This, h: u32) -> i32 {
-    if net().conns.contains_key(&h) { OK } else { INVALID_PARAM }
+    if net().conns.contains_key(&h) {
+        OK
+    } else {
+        INVALID_PARAM
+    }
 }
 
 extern "C" fn s_receive(_t: This, h: u32, out: *mut *mut Message, max: i32) -> i32 {
@@ -1258,9 +1612,19 @@ extern "C" fn s_status(_t: This, h: u32, out: *mut u8) -> i32 {
 extern "C" fn s_detailed(_t: This, h: u32, buf: *mut c_char, len: i32) -> i32 {
     let n = net();
     let Some(c) = n.conns.get(&h) else { return -1 };
-    let route = c.proto.as_ref().and_then(|p| p.remote_addr()).map(|a| a.to_string()).unwrap_or_else(|| "none".into());
-    let text = format!("Aurora P2P to {} (state {}, ping {} ms, route {route})
-", c.peer, c.state, n.ping(h));
+    let route = c
+        .proto
+        .as_ref()
+        .and_then(|p| p.remote_addr())
+        .map(|a| a.to_string())
+        .unwrap_or_else(|| "none".into());
+    let text = format!(
+        "Aurora P2P to {} (state {}, ping {} ms, route {route})
+",
+        c.peer,
+        c.state,
+        n.ping(h)
+    );
     if buf.is_null() || (len as usize) < text.len() + 1 {
         return text.len() as i32 + 1;
     }
@@ -1268,7 +1632,14 @@ extern "C" fn s_detailed(_t: This, h: u32, buf: *mut c_char, len: i32) -> i32 {
     0
 }
 
-extern "C" fn s_pair(_t: This, a: *mut u32, b: *mut u32, _loopback: bool, _id1: *const u8, _id2: *const u8) -> bool {
+extern "C" fn s_pair(
+    _t: This,
+    a: *mut u32,
+    b: *mut u32,
+    _loopback: bool,
+    _id1: *const u8,
+    _id2: *const u8,
+) -> bool {
     let (x, y) = net().pair();
     put(a, x);
     put(b, y);
@@ -1276,7 +1647,11 @@ extern "C" fn s_pair(_t: This, a: *mut u32, b: *mut u32, _loopback: bool, _id1: 
 }
 
 extern "C" fn s_lanes(_t: This, h: u32) -> i32 {
-    if net().conns.contains_key(&h) { OK } else { INVALID_PARAM }
+    if net().conns.contains_key(&h) {
+        OK
+    } else {
+        INVALID_PARAM
+    }
 }
 
 extern "C" fn s_identity(_t: This, out: *mut u8) -> bool {
@@ -1296,7 +1671,10 @@ fn auth_status() -> Vec<u8> {
 extern "C" fn s_init_auth(_t: This) -> i32 {
     let f = net().callbacks.auth_status;
     if f != 0 {
-        PENDING.lock().unwrap_or_else(|e| e.into_inner()).push((f, auth_status()));
+        PENDING
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push((f, auth_status()));
     } else {
         crate::state::lock().post(CB_AUTH_STATUS, auth_status());
     }
@@ -1336,7 +1714,14 @@ extern "C" fn s_run_callbacks(_t: This) {
     run_callbacks();
 }
 
-extern "C" fn m_send(_t: This, who: *const u8, data: *const u8, len: u32, flags: i32, channel: i32) -> i32 {
+extern "C" fn m_send(
+    _t: This,
+    who: *const u8,
+    data: *const u8,
+    len: u32,
+    flags: i32,
+    channel: i32,
+) -> i32 {
     let peer = steam_id_of(who);
     let data = slice(data, len as usize).to_vec();
     let cert = (peer != 0).then(my_cert);
@@ -1369,14 +1754,22 @@ extern "C" fn m_info(_t: This, who: *const u8, info: *mut u8, status: *mut u8) -
     let state = n.session_state(peer);
     let p = n.sessions.get(&peer).and_then(|s| s.proto.as_deref());
     if !info.is_null() {
-        let (r, d) = p.map(|p| (p.end_reason as i32, p.end_debug.clone())).unwrap_or_default();
+        let (r, d) = p
+            .map(|p| (p.end_reason as i32, p.end_debug.clone()))
+            .unwrap_or_default();
         let b = session_info(peer, state, r, &d, p);
         unsafe { std::ptr::copy_nonoverlapping(b.as_ptr(), info, INFO) };
     }
     if !status.is_null() {
         let ping = p.map(|p| p.ping_ms()).unwrap_or(-1);
         let pending = p.map(|p| p.snp.pending_bytes).unwrap_or(0);
-        unsafe { std::ptr::copy_nonoverlapping(realtime(state, ping, pending).as_ptr(), status, REALTIME_STATUS) };
+        unsafe {
+            std::ptr::copy_nonoverlapping(
+                realtime(state, ping, pending).as_ptr(),
+                status,
+                REALTIME_STATUS,
+            )
+        };
     }
     state
 }
@@ -1416,7 +1809,10 @@ extern "C" fn u_check_ping(_t: This, _max_age: f32) -> bool {
     if !RELAY_ANNOUNCED.swap(true, std::sync::atomic::Ordering::SeqCst) {
         let f = net().callbacks.relay_status;
         if f != 0 {
-            PENDING.lock().unwrap_or_else(|e| e.into_inner()).push((f, relay_status()));
+            PENDING
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push((f, relay_status()));
         } else {
             crate::state::lock().post(CB_RELAY_STATUS, relay_status());
         }
@@ -1454,9 +1850,20 @@ extern "C" fn u_parse_ping(_t: This, _s: *const c_char, out: *mut u8) -> bool {
 }
 
 /// Config values: callbacks are kept, everything else is accepted as is.
-extern "C" fn u_set_config(_t: This, value: i32, scope: i32, object: isize, kind: i32, arg: *const usize) -> bool {
+extern "C" fn u_set_config(
+    _t: This,
+    value: i32,
+    scope: i32,
+    object: isize,
+    kind: i32,
+    arg: *const usize,
+) -> bool {
     if (CFG_CONN_STATUS..=CFG_SESSION_FAILED).contains(&value) && kind == TYPE_PTR {
-        let f = if arg.is_null() { 0 } else { unsafe { arg.read_unaligned() } };
+        let f = if arg.is_null() {
+            0
+        } else {
+            unsafe { arg.read_unaligned() }
+        };
         return net().set_callback(value, scope, object as usize, f);
     }
     true
@@ -1470,7 +1877,13 @@ mod tests {
         n.events
             .drain(..)
             .filter(|e| e.0 == CB_CONN_STATUS)
-            .map(|(_, d, _)| (u32_at(&d, 0).unwrap(), i32_at(&d, 8 + 176).unwrap(), i32_at(&d, 704).unwrap()))
+            .map(|(_, d, _)| {
+                (
+                    u32_at(&d, 0).unwrap(),
+                    i32_at(&d, 8 + 176).unwrap(),
+                    i32_at(&d, 704).unwrap(),
+                )
+            })
             .collect()
     }
 
@@ -1491,9 +1904,17 @@ mod tests {
         n.close(c, 0, "");
         assert_eq!(states(&mut n), vec![(theirs, CLOSED_BY_PEER, CONNECTED)]);
         let h = n.connect_unsupported(0, "no");
-        assert_eq!(states(&mut n), vec![(h, CONNECTING, NONE), (h, PROBLEM, CONNECTING)]);
+        assert_eq!(
+            states(&mut n),
+            vec![(h, CONNECTING, NONE), (h, PROBLEM, CONNECTING)]
+        );
         // Without a network, remote connections fail cleanly.
-        let r = n.connect(5, 1, 0, Some(Arc::new(LocalCert::unsigned(LocalCert::new_key(), me, 480))));
+        let r = n.connect(
+            5,
+            1,
+            0,
+            Some(Arc::new(LocalCert::unsigned(LocalCert::new_key(), me, 480))),
+        );
         assert_eq!(states(&mut n).last().unwrap().1, PROBLEM);
         assert!(n.conns.contains_key(&r));
     }
@@ -1525,7 +1946,10 @@ mod tests {
             }
             ((*m).release)(m);
         }
-        assert_eq!(steam_id_of(identity(76561197960287930).as_ptr()), 76561197960287930);
+        assert_eq!(
+            steam_id_of(identity(76561197960287930).as_ptr()),
+            76561197960287930
+        );
         // Remote address lands in SteamNetConnectionInfo_t.m_addrRemote.
         let mut b = Bytes::new(INFO);
         put_addr(&mut b, Some("1.2.3.4:27015".parse().unwrap()));

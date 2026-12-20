@@ -89,11 +89,20 @@ const fn hex(rgb: u32) -> Color32 {
 
 impl Theme {
     pub fn presets() -> Vec<Theme> {
-        vec![Self::nevko(), Self::midnight(), Self::aurora(), Self::classic(), Self::oled(), Self::daylight()]
+        vec![
+            Self::nevko(),
+            Self::midnight(),
+            Self::aurora(),
+            Self::classic(),
+            Self::oled(),
+            Self::daylight(),
+        ]
     }
 
     pub fn preset_by_name(name: &str) -> Option<Theme> {
-        Self::presets().into_iter().find(|p| p.name.eq_ignore_ascii_case(name))
+        Self::presets()
+            .into_iter()
+            .find(|p| p.name.eq_ignore_ascii_case(name))
     }
 
     /// After the NEVKO-UI Steam skin (github.com/dotFelixan/NEVKO-UI): one
@@ -258,7 +267,11 @@ impl Theme {
     /// is supplied by the application's theme resolver.
     pub fn adwaita(dark: bool) -> Self {
         let bg = if dark { hex(0x222226) } else { hex(0xfafafb) };
-        let text = if dark { Color32::WHITE } else { Color32::from_rgba_unmultiplied(0, 0, 6, 204) };
+        let text = if dark {
+            Color32::WHITE
+        } else {
+            Color32::from_rgba_unmultiplied(0, 0, 6, 204)
+        };
         Self {
             name: "Adwaita".into(),
             dark,
@@ -325,13 +338,18 @@ impl Theme {
     /// A standalone accent for text on neutral surfaces. Libadwaita's accent
     /// fill is paired with white text and is deliberately a different color.
     pub fn accent_text(&self) -> Color32 {
-        if let Some(native) = self.native_metrics.filter(|native| native.accent == self.accent) {
+        if let Some(native) = self
+            .native_metrics
+            .filter(|native| native.accent == self.accent)
+        {
             return native.accent_text;
         }
         if self.widget_style != WidgetStyle::Adwaita {
             return self.accent;
         }
-        let rgb = (u32::from(self.accent.r()) << 16) | (u32::from(self.accent.g()) << 8) | u32::from(self.accent.b());
+        let rgb = (u32::from(self.accent.r()) << 16)
+            | (u32::from(self.accent.g()) << 8)
+            | u32::from(self.accent.b());
         let (light, dark) = match rgb {
             0x3584e4 => (0x0461be, 0x81d0ff),
             0x2190a4 => (0x007184, 0x7bdff4),
@@ -351,12 +369,19 @@ impl Theme {
 
     /// Color for hyperlinks on neutral surfaces.
     pub fn link_color(&self) -> Color32 {
-        if self.name.eq_ignore_ascii_case("Metro") && self.dark { Color32::WHITE } else { self.accent_text() }
+        if self.name.eq_ignore_ascii_case("Metro") && self.dark {
+            Color32::WHITE
+        } else {
+            self.accent_text()
+        }
     }
 
     /// Background paired with white text for a destructive action or badge.
     pub fn danger_fill(&self) -> Color32 {
-        if let Some(native) = self.native_metrics.filter(|native| native.danger == self.danger) {
+        if let Some(native) = self
+            .native_metrics
+            .filter(|native| native.danger == self.danger)
+        {
             return native.danger_fill;
         }
         if self.widget_style == WidgetStyle::Adwaita {
@@ -368,8 +393,14 @@ impl Theme {
 
     /// Top header background, visually distinct from side panels (`chrome`) and content (`bg`).
     pub fn header_bg(&self) -> Color32 {
-        let luma = |c: Color32| 0.2126 * f32::from(c.r()) + 0.7152 * f32::from(c.g()) + 0.0722 * f32::from(c.b());
-        let base = if luma(self.bg) < luma(self.chrome) { self.bg } else { self.chrome };
+        let luma = |c: Color32| {
+            0.2126 * f32::from(c.r()) + 0.7152 * f32::from(c.g()) + 0.0722 * f32::from(c.b())
+        };
+        let base = if luma(self.bg) < luma(self.chrome) {
+            self.bg
+        } else {
+            self.chrome
+        };
         let c = crate::widgets::mix(base, Color32::BLACK, if self.dark { 0.24 } else { 0.06 });
         if c == self.chrome || c == self.bg {
             crate::widgets::mix(self.chrome, Color32::WHITE, 0.06)
@@ -380,14 +411,28 @@ impl Theme {
 
     /// Push these tokens into egui's global style.
     pub fn apply(&self, ctx: &egui::Context) {
-        let mut v = if self.dark { Visuals::dark() } else { Visuals::light() };
+        let mut v = if self.dark {
+            Visuals::dark()
+        } else {
+            Visuals::light()
+        };
         v.override_text_color = Some(self.text);
         v.panel_fill = self.bg;
         v.window_fill = self.raised;
         v.window_stroke = Stroke::new(1.0, self.border);
         v.window_corner_radius = self.corner();
-        v.window_shadow = egui::Shadow { offset: [0, 12], blur: 32, spread: 0, color: Color32::from_black_alpha(140) };
-        v.popup_shadow = egui::Shadow { offset: [0, 8], blur: 24, spread: 0, color: Color32::from_black_alpha(120) };
+        v.window_shadow = egui::Shadow {
+            offset: [0, 12],
+            blur: 32,
+            spread: 0,
+            color: Color32::from_black_alpha(140),
+        };
+        v.popup_shadow = egui::Shadow {
+            offset: [0, 8],
+            blur: 24,
+            spread: 0,
+            color: Color32::from_black_alpha(120),
+        };
         v.menu_corner_radius = self.corner_small();
         v.extreme_bg_color = self.raised;
         v.faint_bg_color = self.surface;
@@ -402,14 +447,19 @@ impl Theme {
             // Linux: egui's dark default (2c - c²) thickens every edge pixel,
             // which reads as jagged at 1x; a gentle gamma keeps text smooth.
             // Other systems keep egui's defaults.
-            v.text_options.color_transfer_function = egui::epaint::FontColorTransferFunction::Gamma(0.75);
+            v.text_options.color_transfer_function =
+                egui::epaint::FontColorTransferFunction::Gamma(0.75);
         }
 
         let r = self.corner_small();
         let w = &mut v.widgets;
         let [br, bg_c, bb, ba] = self.border.to_srgba_unmultiplied();
         let opaque_border = if ba < 255 {
-            crate::widgets::mix(self.bg, Color32::from_rgb(br, bg_c, bb), f32::from(ba) / 255.0)
+            crate::widgets::mix(
+                self.bg,
+                Color32::from_rgb(br, bg_c, bb),
+                f32::from(ba) / 255.0,
+            )
         } else {
             self.border
         };
@@ -435,7 +485,14 @@ impl Theme {
         w.open.bg_stroke = Stroke::new(1.0, self.border);
         if self.widget_style == WidgetStyle::Adwaita {
             v.menu_corner_radius = self.corner();
-            v.window_stroke = Stroke::new(1.0, if self.dark { Color32::from_white_alpha(18) } else { Color32::from_black_alpha(18) });
+            v.window_stroke = Stroke::new(
+                1.0,
+                if self.dark {
+                    Color32::from_white_alpha(18)
+                } else {
+                    Color32::from_black_alpha(18)
+                },
+            );
             w.inactive.bg_fill = self.chrome;
             w.inactive.weak_bg_fill = self.chrome;
             w.inactive.bg_stroke = Stroke::NONE;
@@ -444,9 +501,21 @@ impl Theme {
             w.active.weak_bg_fill = self.surface_hover;
             w.active.fg_stroke = Stroke::new(1.0, self.text);
             w.open.bg_fill = self.surface_hover;
-            v.extreme_bg_color = self.native_metrics.map(|m| m.view).unwrap_or_else(|| if self.dark { hex(0x1d1d20) } else { Color32::WHITE });
+            v.extreme_bg_color = self.native_metrics.map(|m| m.view).unwrap_or_else(|| {
+                if self.dark {
+                    hex(0x1d1d20)
+                } else {
+                    Color32::WHITE
+                }
+            });
         }
-        for s in [&mut w.noninteractive, &mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
+        for s in [
+            &mut w.noninteractive,
+            &mut w.inactive,
+            &mut w.hovered,
+            &mut w.active,
+            &mut w.open,
+        ] {
             s.corner_radius = r;
         }
 
@@ -455,7 +524,11 @@ impl Theme {
         ctx.global_style_mut(|s| {
             s.spacing.item_spacing = egui::vec2(8.0, 8.0);
             s.spacing.button_padding = egui::vec2(14.0, 7.0);
-            s.spacing.interact_size.y = if self.widget_style == WidgetStyle::Adwaita { self.native_metrics.map(|m| m.min_height).unwrap_or(34.0) } else { 32.0 };
+            s.spacing.interact_size.y = if self.widget_style == WidgetStyle::Adwaita {
+                self.native_metrics.map(|m| m.min_height).unwrap_or(34.0)
+            } else {
+                32.0
+            };
             s.spacing.menu_margin = egui::Margin::same(10);
             s.spacing.scroll = egui::style::ScrollStyle::default();
             // ScrollArea edge fade paints an unrounded mesh that bleeds into rounded bottom window corners.
@@ -529,7 +602,11 @@ fn text_tweak() -> egui::epaint::text::FontTweak {
     }
     FontTweak {
         hinting: Some(true),
-        hinting_target: HintingTarget::Smooth(SmoothHinting { light: true, symmetric_rendering: true, preserve_linear_metrics: true }),
+        hinting_target: HintingTarget::Smooth(SmoothHinting {
+            light: true,
+            symmetric_rendering: true,
+            preserve_linear_metrics: true,
+        }),
         ..Default::default()
     }
 }
@@ -599,7 +676,10 @@ mod linux_fonts {
         FONTS.get_or_init(|| {
             let mut fonts = dedup_and_cap(query_fc_match(), MAX_FALLBACK_FONTS);
             if fonts.len() < MAX_FALLBACK_FONTS {
-                fonts.extend(discover_fonts_in_dirs(&standard_font_dirs(), MAX_FALLBACK_FONTS));
+                fonts.extend(discover_fonts_in_dirs(
+                    &standard_font_dirs(),
+                    MAX_FALLBACK_FONTS,
+                ));
             }
             dedup_and_cap(fonts, MAX_FALLBACK_FONTS)
         })
@@ -622,7 +702,11 @@ mod linux_fonts {
     }
 
     /// Mask away Fontconfig's named-instance high bits (upper 16 bits); TTC face index is lower 16 bits.
-    pub fn parse_fc_match_line(line: &str, expected_families: Option<&[&str]>, is_emoji: bool) -> Option<DiscoveredFont> {
+    pub fn parse_fc_match_line(
+        line: &str,
+        expected_families: Option<&[&str]>,
+        is_emoji: bool,
+    ) -> Option<DiscoveredFont> {
         let mut parts = line.trim().split('\t');
         let path_str = parts.next()?.trim();
         let index_str = parts.next()?.trim();
@@ -637,7 +721,9 @@ mod linux_fonts {
                 .and_then(|n| n.to_str())
                 .unwrap_or_default()
                 .to_ascii_lowercase();
-            let matches = expected.iter().any(|e| fam_lower.contains(e) || file_lower.contains(&e.replace(' ', "")));
+            let matches = expected
+                .iter()
+                .any(|e| fam_lower.contains(e) || file_lower.contains(&e.replace(' ', "")));
             if !matches {
                 return None;
             }
@@ -706,7 +792,10 @@ mod linux_fonts {
                     let line = stdout.lines().next()?;
                     parse_fc_match_line(line, None, false)
                 };
-                match std::thread::Builder::new().name("aurora-fc-match".into()).spawn_scoped(s, job) {
+                match std::thread::Builder::new()
+                    .name("aurora-fc-match".into())
+                    .spawn_scoped(s, job)
+                {
                     Ok(h) => slots.push(Slot::Pending(h)),
                     Err(_) => slots.push(Slot::Ready(job())),
                 }
@@ -717,7 +806,10 @@ mod linux_fonts {
                     let line = stdout.lines().next()?;
                     parse_fc_match_line(line, Some(expected), is_emoji)
                 };
-                match std::thread::Builder::new().name("aurora-fc-match".into()).spawn_scoped(s, job) {
+                match std::thread::Builder::new()
+                    .name("aurora-fc-match".into())
+                    .spawn_scoped(s, job)
+                {
                     Ok(h) => slots.push(Slot::Pending(h)),
                     Err(_) => slots.push(Slot::Ready(job())),
                 }
@@ -735,7 +827,10 @@ mod linux_fonts {
 
     fn is_font_ext(path: &Path) -> bool {
         matches!(
-            path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(),
+            path.extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_ascii_lowercase())
+                .as_deref(),
             Some("ttf" | "otf" | "ttc")
         )
     }
@@ -952,7 +1047,14 @@ pub fn install_fonts_for_theme(
                 ("geist-extrabold", GEIST_EXTRABOLD),
                 ("inter-bold", INTER_BOLD),
             ] {
-                fonts.font_data.insert(name.into(), Arc::new(egui::FontData::from_static(bytes).tweak(text_tweak()).lcd(lcd)));
+                fonts.font_data.insert(
+                    name.into(),
+                    Arc::new(
+                        egui::FontData::from_static(bytes)
+                            .tweak(text_tweak())
+                            .lcd(lcd),
+                    ),
+                );
             }
         }
         WeightPreset::Balanced => {
@@ -962,7 +1064,14 @@ pub fn install_fonts_for_theme(
                 ("inter-semibold", INTER_SEMIBOLD),
                 ("inter-bold", INTER_BOLD),
             ] {
-                fonts.font_data.insert(name.into(), Arc::new(egui::FontData::from_static(bytes).tweak(text_tweak()).lcd(lcd)));
+                fonts.font_data.insert(
+                    name.into(),
+                    Arc::new(
+                        egui::FontData::from_static(bytes)
+                            .tweak(text_tweak())
+                            .lcd(lcd),
+                    ),
+                );
             }
         }
     }
@@ -972,28 +1081,68 @@ pub fn install_fonts_for_theme(
     let mut custom_mono = None;
     if let Some(cf) = custom {
         if let Some(bytes) = cf.regular.as_ref().filter(|bytes| valid_custom_font(bytes)) {
-            fonts.font_data.insert("custom-regular".into(), Arc::new(egui::FontData::from_owned(bytes.clone()).tweak(text_tweak()).lcd(lcd)));
+            fonts.font_data.insert(
+                "custom-regular".into(),
+                Arc::new(
+                    egui::FontData::from_owned(bytes.clone())
+                        .tweak(text_tweak())
+                        .lcd(lcd),
+                ),
+            );
             custom_regular = Some("custom-regular");
         }
         if let Some(bytes) = cf.bold.as_ref().filter(|bytes| valid_custom_font(bytes)) {
-            fonts.font_data.insert("custom-bold".into(), Arc::new(egui::FontData::from_owned(bytes.clone()).tweak(text_tweak()).lcd(lcd)));
+            fonts.font_data.insert(
+                "custom-bold".into(),
+                Arc::new(
+                    egui::FontData::from_owned(bytes.clone())
+                        .tweak(text_tweak())
+                        .lcd(lcd),
+                ),
+            );
             custom_bold = Some("custom-bold");
         }
         if let Some(bytes) = cf.mono.as_ref().filter(|bytes| valid_custom_font(bytes)) {
-            fonts.font_data.insert("custom-mono".into(), Arc::new(egui::FontData::from_owned(bytes.clone()).tweak(text_tweak()).lcd(lcd)));
+            fonts.font_data.insert(
+                "custom-mono".into(),
+                Arc::new(
+                    egui::FontData::from_owned(bytes.clone())
+                        .tweak(text_tweak())
+                        .lcd(lcd),
+                ),
+            );
             custom_mono = Some("custom-mono");
         }
     }
 
     // Icons are drawn from their outlines unhinted, exactly as the SVGs
     // would be: the auto-hinter otherwise bends them onto the pixel grid.
-    let icon_tweak = if cfg!(target_os = "linux") { FontTweak { hinting: Some(false), ..Default::default() } } else { FontTweak::default() };
+    let icon_tweak = if cfg!(target_os = "linux") {
+        FontTweak {
+            hinting: Some(false),
+            ..Default::default()
+        }
+    } else {
+        FontTweak::default()
+    };
     let mut custom_icons = None;
-    if let Some(bytes) = custom.and_then(|cf| cf.icons.as_ref()).filter(|bytes| valid_custom_font(bytes)) {
-        fonts.font_data.insert("custom-icons".into(), Arc::new(egui::FontData::from_owned(bytes.clone()).tweak(icon_tweak.clone()).lcd(lcd)));
+    if let Some(bytes) = custom
+        .and_then(|cf| cf.icons.as_ref())
+        .filter(|bytes| valid_custom_font(bytes))
+    {
+        fonts.font_data.insert(
+            "custom-icons".into(),
+            Arc::new(
+                egui::FontData::from_owned(bytes.clone())
+                    .tweak(icon_tweak.clone())
+                    .lcd(lcd),
+            ),
+        );
         custom_icons = Some("custom-icons");
     }
-    let icons = egui::FontData::from_static(PHOSPHOR).tweak(icon_tweak).lcd(lcd);
+    let icons = egui::FontData::from_static(PHOSPHOR)
+        .tweak(icon_tweak)
+        .lcd(lcd);
     fonts.font_data.insert("phosphor".into(), Arc::new(icons));
     // System fonts for scripts Geist and Inter don't cover, so game names in Chinese,
     // Japanese, Korean, Thai, Arabic, Hindi… show instead of empty boxes.
@@ -1001,11 +1150,21 @@ pub fn install_fonts_for_theme(
     #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
     let mut system_emoji: Vec<String> = Vec::new();
     #[cfg(windows)]
-    if let Some(dir) = std::env::var_os("WINDIR").map(|w| std::path::PathBuf::from(w).join("Fonts")) {
-        for file in ["msyh.ttc", "YuGothM.ttc", "malgun.ttf", "Nirmala.ttc", "tahoma.ttf", "seguisym.ttf"] {
+    if let Some(dir) = std::env::var_os("WINDIR").map(|w| std::path::PathBuf::from(w).join("Fonts"))
+    {
+        for file in [
+            "msyh.ttc",
+            "YuGothM.ttc",
+            "malgun.ttf",
+            "Nirmala.ttc",
+            "tahoma.ttf",
+            "seguisym.ttf",
+        ] {
             if let Some(bytes) = map_font(&dir.join(file)) {
                 let name = format!("system-{file}");
-                fonts.font_data.insert(name.clone(), Arc::new(egui::FontData::from_static(bytes)));
+                fonts
+                    .font_data
+                    .insert(name.clone(), Arc::new(egui::FontData::from_static(bytes)));
                 system.push(name);
             }
         }
@@ -1016,7 +1175,11 @@ pub fn install_fonts_for_theme(
             if !valid_font_header(bytes, f.index) {
                 continue;
             }
-            let file_name = f.path.file_name().and_then(|n| n.to_str()).unwrap_or("font");
+            let file_name = f
+                .path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("font");
             let name = format!("system-{i}-{file_name}");
             let mut data = egui::FontData::from_static(bytes);
             data.index = f.index;
@@ -1033,7 +1196,13 @@ pub fn install_fonts_for_theme(
     }
     // egui's bundled fonts stay as fallbacks for emoji and rare scripts.
     let mut fallbacks: Vec<String> = system.clone();
-    fallbacks.extend(fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default());
+    fallbacks.extend(
+        fonts
+            .families
+            .get(&FontFamily::Proportional)
+            .cloned()
+            .unwrap_or_default(),
+    );
     fallbacks.extend(system_emoji.iter().cloned());
     // Phosphor has only private-use glyphs and Inter none, so the icon font
     // can sit right after the text fonts. (Geist's one private-use glyph,
@@ -1056,16 +1225,37 @@ pub fn install_fonts_for_theme(
     let bold_primary = custom_bold.or(custom_regular);
     match weight {
         WeightPreset::Heavy => {
-            fonts.families.insert(FontFamily::Proportional, family(custom_regular, &["geist-bold", "inter-bold"]));
-            fonts.families.insert(medium(), family(custom_regular, &["geist-bold", "inter-bold"]));
-            fonts.families.insert(semibold(), family(bold_primary, &["geist-extrabold", "inter-bold"]));
-            fonts.families.insert(bold(), family(bold_primary, &["geist-extrabold", "inter-bold"]));
+            fonts.families.insert(
+                FontFamily::Proportional,
+                family(custom_regular, &["geist-bold", "inter-bold"]),
+            );
+            fonts.families.insert(
+                medium(),
+                family(custom_regular, &["geist-bold", "inter-bold"]),
+            );
+            fonts.families.insert(
+                semibold(),
+                family(bold_primary, &["geist-extrabold", "inter-bold"]),
+            );
+            fonts.families.insert(
+                bold(),
+                family(bold_primary, &["geist-extrabold", "inter-bold"]),
+            );
         }
         WeightPreset::Balanced => {
-            fonts.families.insert(FontFamily::Proportional, family(custom_regular, &["inter-regular"]));
-            fonts.families.insert(medium(), family(custom_regular, &["inter-medium"]));
-            fonts.families.insert(semibold(), family(bold_primary, &["inter-semibold"]));
-            fonts.families.insert(bold(), family(bold_primary, &["inter-bold"]));
+            fonts.families.insert(
+                FontFamily::Proportional,
+                family(custom_regular, &["inter-regular"]),
+            );
+            fonts
+                .families
+                .insert(medium(), family(custom_regular, &["inter-medium"]));
+            fonts
+                .families
+                .insert(semibold(), family(bold_primary, &["inter-semibold"]));
+            fonts
+                .families
+                .insert(bold(), family(bold_primary, &["inter-bold"]));
         }
     }
     let mono = fonts.families.entry(FontFamily::Monospace).or_default();
@@ -1086,7 +1276,11 @@ mod tests {
 
     #[test]
     fn only_dark_metro_uses_white_links() {
-        let mut metro = Theme { name: "Metro".into(), dark: true, ..Theme::default() };
+        let mut metro = Theme {
+            name: "Metro".into(),
+            dark: true,
+            ..Theme::default()
+        };
         assert_eq!(metro.link_color(), Color32::WHITE);
         metro.dark = false;
         assert_eq!(metro.link_color(), metro.accent_text());
@@ -1122,7 +1316,10 @@ mod tests {
             false,
         )
         .unwrap();
-        assert_eq!(f.path, std::path::Path::new("/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc"));
+        assert_eq!(
+            f.path,
+            std::path::Path::new("/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc")
+        );
         assert_eq!(f.index, 2);
         assert!(!f.is_emoji);
 
@@ -1136,18 +1333,22 @@ mod tests {
         assert_eq!(vf.index, 0);
 
         // Family filter rejects mismatched fallback for explicit family queries.
-        assert!(linux_fonts::parse_fc_match_line(
-            "/usr/share/fonts/TTF/DejaVuSans.ttf\t0\tDejaVu Sans",
-            Some(&["noto color emoji"]),
-            true,
-        )
-        .is_none());
-        assert!(linux_fonts::parse_fc_match_line(
-            "/usr/share/fonts/noto/NotoColorEmoji.ttf\t0\tNoto Color Emoji",
-            Some(&["noto color emoji"]),
-            true,
-        )
-        .is_some());
+        assert!(
+            linux_fonts::parse_fc_match_line(
+                "/usr/share/fonts/TTF/DejaVuSans.ttf\t0\tDejaVu Sans",
+                Some(&["noto color emoji"]),
+                true,
+            )
+            .is_none()
+        );
+        assert!(
+            linux_fonts::parse_fc_match_line(
+                "/usr/share/fonts/noto/NotoColorEmoji.ttf\t0\tNoto Color Emoji",
+                Some(&["noto color emoji"]),
+                true,
+            )
+            .is_some()
+        );
     }
 
     #[cfg(target_os = "linux")]
@@ -1178,17 +1379,38 @@ mod tests {
         make(&tmp.join("NotoSansTamil-Regular.ttf"));
         make(&tmp.join("NotoSansSymbols-Regular.ttf"));
         // Symlink duplicate should be deduplicated by canonical path.
-        let _ = std::os::unix::fs::symlink(tmp.join("DejaVuSans.ttf"), tmp.join("DejaVuSans-Regular.ttf"));
+        let _ = std::os::unix::fs::symlink(
+            tmp.join("DejaVuSans.ttf"),
+            tmp.join("DejaVuSans-Regular.ttf"),
+        );
 
         let discovered = linux_fonts::discover_fonts_in_dirs(&[tmp.clone()], 8);
         assert_eq!(discovered.len(), 8);
         // NotoSansCJK-Regular.ttc chosen over Bold/Italic.
-        assert!(discovered.iter().any(|f| f.path.ends_with("NotoSansCJK-Regular.ttc")));
-        assert!(!discovered.iter().any(|f| f.path.ends_with("NotoSansCJK-Bold.ttc")));
-        assert!(!discovered.iter().any(|f| f.path.ends_with("NotoSansCJK-Italic.ttc")));
+        assert!(
+            discovered
+                .iter()
+                .any(|f| f.path.ends_with("NotoSansCJK-Regular.ttc"))
+        );
+        assert!(
+            !discovered
+                .iter()
+                .any(|f| f.path.ends_with("NotoSansCJK-Bold.ttc"))
+        );
+        assert!(
+            !discovered
+                .iter()
+                .any(|f| f.path.ends_with("NotoSansCJK-Italic.ttc"))
+        );
         // Emoji stays last so it never shadows symbol/text fonts.
         assert!(discovered.last().unwrap().is_emoji);
-        assert!(discovered.last().unwrap().path.ends_with("NotoColorEmoji.ttf"));
+        assert!(
+            discovered
+                .last()
+                .unwrap()
+                .path
+                .ends_with("NotoColorEmoji.ttf")
+        );
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
@@ -1208,11 +1430,22 @@ mod tests {
             );
             assert!(galley.size().x > 0.0);
             assert_eq!(galley.rows.len(), 1);
-            assert!(galley.rows[0].glyphs.iter().all(|g| g.advance_width > 0.0 || g.chr == ' '));
+            assert!(
+                galley.rows[0]
+                    .glyphs
+                    .iter()
+                    .all(|g| g.advance_width > 0.0 || g.chr == ' ')
+            );
             if !discovered.is_empty() {
                 ui.fonts(|f| {
                     let defs = f.definitions();
-                    for fam in [FontFamily::Proportional, medium(), semibold(), bold(), FontFamily::Monospace] {
+                    for fam in [
+                        FontFamily::Proportional,
+                        medium(),
+                        semibold(),
+                        bold(),
+                        FontFamily::Monospace,
+                    ] {
                         assert!(
                             defs.families[&fam].iter().any(|n| n.starts_with("system-")),
                             "missing Linux fallback font in {fam:?}"
@@ -1247,7 +1480,11 @@ mod tests {
 
     #[test]
     fn malformed_custom_fonts_fall_back_without_crashing_text_layout() {
-        for bytes in [Vec::new(), b"not a font".to_vec(), INTER_REGULAR[..128].to_vec()] {
+        for bytes in [
+            Vec::new(),
+            b"not a font".to_vec(),
+            INTER_REGULAR[..128].to_vec(),
+        ] {
             let ctx = egui::Context::default();
             let custom = CustomFonts {
                 regular: Some(bytes.clone()),
@@ -1271,7 +1508,11 @@ mod tests {
         let luminance = |color: Color32| {
             let linear = |channel: u8| {
                 let channel = channel as f32 / 255.0;
-                if channel <= 0.04045 { channel / 12.92 } else { ((channel + 0.055) / 1.055).powf(2.4) }
+                if channel <= 0.04045 {
+                    channel / 12.92
+                } else {
+                    ((channel + 0.055) / 1.055).powf(2.4)
+                }
             };
             0.2126 * linear(color.r()) + 0.7152 * linear(color.g()) + 0.0722 * linear(color.b())
         };
@@ -1284,11 +1525,17 @@ mod tests {
         let ctx = egui::Context::default();
         for dark in [false, true] {
             let mut theme = Theme::adwaita(dark);
-            for accent in [0x3584e4, 0x2190a4, 0x3a944a, 0xc88800, 0xed5b00, 0xe62d42, 0xd56199, 0x9141ac, 0x6f8396] {
+            for accent in [
+                0x3584e4, 0x2190a4, 0x3a944a, 0xc88800, 0xed5b00, 0xe62d42, 0xd56199, 0x9141ac,
+                0x6f8396,
+            ] {
                 theme.accent = hex(accent);
                 theme.apply(&ctx);
                 let color = ctx.global_style().visuals.hyperlink_color;
-                assert!(contrast(color, theme.bg) >= 4.5, "accent {accent:x}, dark={dark}");
+                assert!(
+                    contrast(color, theme.bg) >= 4.5,
+                    "accent {accent:x}, dark={dark}"
+                );
             }
         }
     }
@@ -1312,9 +1559,15 @@ mod tests {
             assert_eq!(style.visuals.dark_mode, dark);
             assert_eq!(style.visuals.panel_fill, hex(bg));
             assert_eq!(style.visuals.widgets.inactive.bg_fill, hex(chrome));
-            assert_eq!(style.visuals.widgets.noninteractive.bg_stroke.color.a(), 255);
+            assert_eq!(
+                style.visuals.widgets.noninteractive.bg_stroke.color.a(),
+                255
+            );
             assert_eq!(style.spacing.interact_size.y, 34.0);
-            assert_eq!(style.visuals.widgets.inactive.corner_radius, CornerRadius::same(6));
+            assert_eq!(
+                style.visuals.widgets.inactive.corner_radius,
+                CornerRadius::same(6)
+            );
             assert!(style.spacing.scroll.floating);
             assert_eq!(style.spacing.scroll.dormant_handle_opacity, 0.0);
             assert_eq!(style.spacing.scroll.dormant_background_opacity, 0.0);
@@ -1345,15 +1598,27 @@ mod tests {
         let style = ctx.global_style();
         assert_eq!(style.spacing.interact_size.y, 32.0);
         assert_eq!(style.visuals.panel_fill, hex(0x0a0d12));
-        assert_eq!(style.visuals.widgets.inactive.corner_radius, CornerRadius::same(8));
+        assert_eq!(
+            style.visuals.widgets.inactive.corner_radius,
+            CornerRadius::same(8)
+        );
         assert_eq!(style.spacing.scroll.bar_width, 8.0);
-        assert_eq!(style.spacing.scroll.dormant_handle_opacity, egui::style::ScrollStyle::default().dormant_handle_opacity);
+        assert_eq!(
+            style.spacing.scroll.dormant_handle_opacity,
+            egui::style::ScrollStyle::default().dormant_handle_opacity
+        );
     }
 
     #[test]
     fn preset_by_name_is_case_insensitive() {
-        assert_eq!(Theme::preset_by_name("nevko").map(|t| t.name), Some("NEVKO".into()));
-        assert_eq!(Theme::preset_by_name("OLED").map(|t| t.name), Some("OLED".into()));
+        assert_eq!(
+            Theme::preset_by_name("nevko").map(|t| t.name),
+            Some("NEVKO".into())
+        );
+        assert_eq!(
+            Theme::preset_by_name("OLED").map(|t| t.name),
+            Some("OLED".into())
+        );
         assert!(Theme::preset_by_name("custom-unknown").is_none());
     }
 

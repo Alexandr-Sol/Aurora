@@ -60,9 +60,17 @@ impl StoreClient {
             "context": { "language": self.language, "country_code": self.country.to_uppercase() },
             "data_request": { "include_reviews": true, "include_tag_count": 12, "include_trailers": true }
         });
-        let req = self.http.get(format!("{API}/IStoreBrowseService/GetItems/v1/")).query(&[("input_json", input.to_string())]);
+        let req = self
+            .http
+            .get(format!("{API}/IStoreBrowseService/GetItems/v1/"))
+            .query(&[("input_json", input.to_string())]);
         let resp: Envelope<RawItems> = self.cached_json(req, crate::DETAILS_FOR).await?;
-        Ok(resp.response.store_items.into_iter().map(BrowseInfo::from).collect())
+        Ok(resp
+            .response
+            .store_items
+            .into_iter()
+            .map(BrowseInfo::from)
+            .collect())
     }
 
     /// Localized names for all store tags.
@@ -73,7 +81,8 @@ impl StoreClient {
         if self.language == "english" {
             return self.tag_list("english").await;
         }
-        let (local, english) = tokio::join!(self.tag_list(&self.language), self.tag_list("english"));
+        let (local, english) =
+            tokio::join!(self.tag_list(&self.language), self.tag_list("english"));
         let mut names = english.unwrap_or_default();
         match local {
             Ok(l) => names.extend(l),
@@ -84,7 +93,10 @@ impl StoreClient {
     }
 
     async fn tag_list(&self, language: &str) -> Result<HashMap<u32, String>> {
-        let req = self.http.get(format!("{API}/IStoreService/GetTagList/v1/")).query(&[("language", language)]);
+        let req = self
+            .http
+            .get(format!("{API}/IStoreService/GetTagList/v1/"))
+            .query(&[("language", language)]);
         let resp: Envelope<RawTags> = self.cached_json(req, crate::TAGS_FOR).await?;
         Ok(parse_tags(resp.response.tags))
     }
@@ -101,14 +113,19 @@ impl StoreClient {
         }
         let resp: Envelope<Raw> = self
             .http
-            .get(format!("{API}/ISteamUserStats/GetNumberOfCurrentPlayers/v1/"))
+            .get(format!(
+                "{API}/ISteamUserStats/GetNumberOfCurrentPlayers/v1/"
+            ))
             .query(&[("appid", id.to_string())])
             .send()
             .await?
             .error_for_status()?
             .json()
             .await?;
-        Ok(resp.response.player_count.filter(|_| resp.response.result == 1))
+        Ok(resp
+            .response
+            .player_count
+            .filter(|_| resp.response.result == 1))
     }
 
     /// Latest news and patch notes for a game.
@@ -116,7 +133,11 @@ impl StoreClient {
         let req = self
             .http
             .get(format!("{API}/ISteamNews/GetNewsForApp/v2/"))
-            .query(&[("appid", id.to_string()), ("count", count.to_string()), ("maxlength", "400".into())]);
+            .query(&[
+                ("appid", id.to_string()),
+                ("count", count.to_string()),
+                ("maxlength", "400".into()),
+            ]);
         let resp: RawNewsEnvelope = self.cached_json(req, crate::NEWS_FOR).await?;
         Ok(resp
             .appnews
@@ -226,24 +247,41 @@ impl From<RawItem> for BrowseInfo {
     fn from(r: RawItem) -> Self {
         let trailers = r
             .trailers
-            .map(|t| t.highlights.into_iter().chain(t.other_trailers).collect::<Vec<_>>())
+            .map(|t| {
+                t.highlights
+                    .into_iter()
+                    .chain(t.other_trailers)
+                    .collect::<Vec<_>>()
+            })
             .unwrap_or_default()
             .into_iter()
             .map(|t| Trailer {
                 name: t.trailer_name,
                 thumbnail: format!("{IMAGES}/{}", t.screenshot_full),
-                micro_mp4: t.microtrailer.iter().find(|f| f.kind == "video/mp4").map(|f| format!("{VIDEO}/{}", f.filename)),
-                hls: t.adaptive_trailers.iter().find(|a| a.encoding == "hls_h264").map(|a| format!("{VIDEO}/{}", a.cdn_path)),
+                micro_mp4: t
+                    .microtrailer
+                    .iter()
+                    .find(|f| f.kind == "video/mp4")
+                    .map(|f| format!("{VIDEO}/{}", f.filename)),
+                hls: t
+                    .adaptive_trailers
+                    .iter()
+                    .find(|a| a.encoding == "hls_h264")
+                    .map(|a| format!("{VIDEO}/{}", a.cdn_path)),
             })
             .collect();
         BrowseInfo {
             app_id: r.appid,
-            reviews: r.reviews.and_then(|r| r.summary_filtered).filter(|s| s.review_count > 0).map(|s| Reviews {
-                label: s.review_score_label,
-                percent_positive: s.percent_positive,
-                count: s.review_count,
-                score: s.review_score,
-            }),
+            reviews: r
+                .reviews
+                .and_then(|r| r.summary_filtered)
+                .filter(|s| s.review_count > 0)
+                .map(|s| Reviews {
+                    label: s.review_score_label,
+                    percent_positive: s.percent_positive,
+                    count: s.review_count,
+                    score: s.review_score,
+                }),
             tags: r.tagids,
             trailers,
             content_descriptors: r.content_descriptorids,
@@ -264,7 +302,10 @@ struct RawTag {
 }
 
 fn parse_tags(tags: Vec<RawTag>) -> HashMap<u32, String> {
-    tags.into_iter().filter(|t| !t.name.trim().is_empty()).map(|t| (t.tagid, t.name)).collect()
+    tags.into_iter()
+        .filter(|t| !t.name.trim().is_empty())
+        .map(|t| (t.tagid, t.name))
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -300,12 +341,24 @@ mod tests {
 
     #[test]
     fn strips_bbcode() {
-        assert_eq!(super::strip_bbcode("[b]Patch[/b] notes [url=x]here[/url]"), "Patch notes here");
+        assert_eq!(
+            super::strip_bbcode("[b]Patch[/b] notes [url=x]here[/url]"),
+            "Patch notes here"
+        );
     }
 
     #[test]
     fn drops_blank_tag_names() {
-        let map = parse_tags(vec![RawTag { tagid: 19, name: "Action".into() }, RawTag { tagid: 21, name: "  ".into() }]);
+        let map = parse_tags(vec![
+            RawTag {
+                tagid: 19,
+                name: "Action".into(),
+            },
+            RawTag {
+                tagid: 21,
+                name: "  ".into(),
+            },
+        ]);
         assert_eq!(map.get(&19).map(String::as_str), Some("Action"));
         assert!(!map.contains_key(&21));
     }

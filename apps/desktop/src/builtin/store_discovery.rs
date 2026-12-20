@@ -39,7 +39,10 @@ impl Store {
         self.discovery_wait = true;
         self.discovery_late = false;
         self.discovery_asked = Some(std::time::Instant::now());
-        ctx.send(Command::LoadDiscoveryQueue { country: ctx.state.country.clone(), rebuild });
+        ctx.send(Command::LoadDiscoveryQueue {
+            country: ctx.state.country.clone(),
+            rebuild,
+        });
     }
 
     fn queue_state(&mut self, ctx: &Ctx) -> Option<Result<Vec<AppId>, String>> {
@@ -47,9 +50,12 @@ impl Store {
             self.ask_queue(ctx, false);
         }
         if self.discovery_wait {
-            let asked = self.discovery_asked.get_or_insert_with(std::time::Instant::now);
+            let asked = self
+                .discovery_asked
+                .get_or_insert_with(std::time::Instant::now);
             if asked.elapsed() < QUEUE_WAIT {
-                self.egui.request_repaint_after(std::time::Duration::from_secs(1));
+                self.egui
+                    .request_repaint_after(std::time::Duration::from_secs(1));
                 return None;
             }
             self.discovery_wait = false;
@@ -57,7 +63,9 @@ impl Store {
             self.discovery_late = true;
         }
         if self.discovery_late {
-            return Some(Err(t!("Steam didn't send a queue. Try again in a moment.").to_string()));
+            return Some(Err(
+                t!("Steam didn't send a queue. Try again in a moment.").to_string()
+            ));
         }
         self.discovery.clone()
     }
@@ -85,15 +93,32 @@ impl Store {
         let queue: Vec<AppId> = match self.queue_state(ctx) {
             Some(Ok(q)) => q,
             Some(Err(e)) => {
-                egui::Frame::new().inner_margin(Margin::same(32)).show(ui, |ui| {
-                    w::empty(ui, t, icons::WARNING, t!("Couldn't load your discovery queue"), &e);
-                    ui.add_space(10.0);
-                    ui.vertical_centered(|ui| {
-                        if w::button(ui, t, Some(icons::REFRESH), t!("Try again"), w::Kind::Primary, w::Size::Md).clicked() {
-                            self.ask_queue(ctx, false);
-                        }
+                egui::Frame::new()
+                    .inner_margin(Margin::same(32))
+                    .show(ui, |ui| {
+                        w::empty(
+                            ui,
+                            t,
+                            icons::WARNING,
+                            t!("Couldn't load your discovery queue"),
+                            &e,
+                        );
+                        ui.add_space(10.0);
+                        ui.vertical_centered(|ui| {
+                            if w::button(
+                                ui,
+                                t,
+                                Some(icons::REFRESH),
+                                t!("Try again"),
+                                w::Kind::Primary,
+                                w::Size::Md,
+                            )
+                            .clicked()
+                            {
+                                self.ask_queue(ctx, false);
+                            }
+                        });
                     });
-                });
                 return;
             }
             None => {
@@ -121,13 +146,30 @@ impl Store {
                         ui.label(w::text(icons::STACK, 18.0, t.accent));
                         ui.vertical(|ui| {
                             ui.label(w::text_semibold(t!("Your discovery queue"), 15.0, t.text));
-                            ui.label(w::text(t!("{n} of {total}", n = pos + 1, total = queue.len()), 12.5, t.text_dim));
+                            ui.label(w::text(
+                                t!("{n} of {total}", n = pos + 1, total = queue.len()),
+                                12.5,
+                                t.text_dim,
+                            ));
                         });
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             ui.spacing_mut().item_spacing = egui::vec2(8.0, 6.0);
                             let last = pos + 1 == queue.len();
-                            let label = if last { t!("Finish queue") } else { t!("Next in queue") };
-                            if w::button(ui, t, Some(icons::ARROW_RIGHT), label, w::Kind::Primary, w::Size::Md).clicked() {
+                            let label = if last {
+                                t!("Finish queue")
+                            } else {
+                                t!("Next in queue")
+                            };
+                            if w::button(
+                                ui,
+                                t,
+                                Some(icons::ARROW_RIGHT),
+                                label,
+                                w::Kind::Primary,
+                                w::Size::Md,
+                            )
+                            .clicked()
+                            {
                                 if !demo {
                                     ctx.send(Command::SkipDiscoveryQueueItem { app_id: id });
                                 }
@@ -136,27 +178,58 @@ impl Store {
                             let wished = self.is_wishlisted(ctx, id);
                             let owned = self.owned.contains(&id);
                             if !owned {
-                                let (icon, label) = if wished { (icons::CHECK, t!("On wishlist")) } else { (icons::HEART, t!("Add to wishlist")) };
-                                if w::button(ui, t, Some(icon), label, w::Kind::Secondary, w::Size::Md).clicked() {
+                                let (icon, label) = if wished {
+                                    (icons::CHECK, t!("On wishlist"))
+                                } else {
+                                    (icons::HEART, t!("Add to wishlist"))
+                                };
+                                if w::button(
+                                    ui,
+                                    t,
+                                    Some(icon),
+                                    label,
+                                    w::Kind::Secondary,
+                                    w::Size::Md,
+                                )
+                                .clicked()
+                                {
                                     self.toggle_wishlist(ctx, id, wished);
                                 }
                             }
                             let followed = self.is_followed(ctx, id);
-                            let (icon, label) = if followed { (icons::CHECK, t!("Following")) } else { (icons::BELL, t!("Follow")) };
-                            if w::button(ui, t, Some(icon), label, w::Kind::Secondary, w::Size::Md).clicked() {
+                            let (icon, label) = if followed {
+                                (icons::CHECK, t!("Following"))
+                            } else {
+                                (icons::BELL, t!("Follow"))
+                            };
+                            if w::button(ui, t, Some(icon), label, w::Kind::Secondary, w::Size::Md)
+                                .clicked()
+                            {
                                 if demo {
                                     self.demo_followed.insert(id, !followed);
                                 } else {
-                                    ctx.send(Command::FollowApp { app_id: id, follow: !followed });
+                                    ctx.send(Command::FollowApp {
+                                        app_id: id,
+                                        follow: !followed,
+                                    });
                                 }
                             }
                             let ignored = self.is_ignored(ctx, id);
-                            let (icon, label) = if ignored { (icons::EYE, t!("Interested again")) } else { (icons::EYE_SLASH, t!("Not interested")) };
-                            if w::button(ui, t, Some(icon), label, w::Kind::Ghost, w::Size::Md).clicked() {
+                            let (icon, label) = if ignored {
+                                (icons::EYE, t!("Interested again"))
+                            } else {
+                                (icons::EYE_SLASH, t!("Not interested"))
+                            };
+                            if w::button(ui, t, Some(icon), label, w::Kind::Ghost, w::Size::Md)
+                                .clicked()
+                            {
                                 if demo {
                                     self.demo_ignored.insert(id, !ignored);
                                 } else {
-                                    ctx.send(Command::IgnoreApp { app_id: id, ignore: !ignored });
+                                    ctx.send(Command::IgnoreApp {
+                                        app_id: id,
+                                        ignore: !ignored,
+                                    });
                                     if !ignored {
                                         ctx.send(Command::SkipDiscoveryQueueItem { app_id: id });
                                     }
@@ -165,7 +238,17 @@ impl Store {
                                     self.open(View::Discovery(pos + 1));
                                 }
                             }
-                            if pos > 0 && w::button(ui, t, Some(icons::ARROW_LEFT), t!("Previous"), w::Kind::Ghost, w::Size::Md).clicked() {
+                            if pos > 0
+                                && w::button(
+                                    ui,
+                                    t,
+                                    Some(icons::ARROW_LEFT),
+                                    t!("Previous"),
+                                    w::Kind::Ghost,
+                                    w::Size::Md,
+                                )
+                                .clicked()
+                            {
                                 self.open(View::Discovery(pos - 1));
                             }
                         });
@@ -190,18 +273,44 @@ impl Store {
                     ui.add_space(10.0);
                     ui.label(w::text(icons::CHECK, 34.0, t.play));
                     ui.add_space(6.0);
-                    let title = if count == 0 { t!("Your discovery queue is empty") } else { t!("You've been through your queue") };
+                    let title = if count == 0 {
+                        t!("Your discovery queue is empty")
+                    } else {
+                        t!("You've been through your queue")
+                    };
                     ui.label(w::text_bold(title, 20.0, t.text));
                     ui.add_space(4.0);
-                    ui.label(w::text(t!("Steam picks a new set of games for you each time."), 13.5, t.text_dim));
+                    ui.label(w::text(
+                        t!("Steam picks a new set of games for you each time."),
+                        13.5,
+                        t.text_dim,
+                    ));
                     ui.add_space(16.0);
                     ui.horizontal(|ui| {
                         ui.add_space((ui.available_width() - 360.0).max(0.0) / 2.0);
-                        if w::button(ui, t, Some(icons::REFRESH), t!("Start another queue"), w::Kind::Primary, w::Size::Md).clicked() {
+                        if w::button(
+                            ui,
+                            t,
+                            Some(icons::REFRESH),
+                            t!("Start another queue"),
+                            w::Kind::Primary,
+                            w::Size::Md,
+                        )
+                        .clicked()
+                        {
                             self.ask_queue(ctx, true);
                             self.open(View::Discovery(0));
                         }
-                        if w::button(ui, t, Some(icons::ARROW_LEFT), t!("Back to the store"), w::Kind::Ghost, w::Size::Md).clicked() {
+                        if w::button(
+                            ui,
+                            t,
+                            Some(icons::ARROW_LEFT),
+                            t!("Back to the store"),
+                            w::Kind::Ghost,
+                            w::Size::Md,
+                        )
+                        .clicked()
+                        {
                             self.open(View::Home);
                         }
                     });

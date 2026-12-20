@@ -34,28 +34,59 @@ pub enum Request {
     /// A page of what someone shared (their screenshots, Workshop items…)
     /// or favorited, for one game or all, in the order asked for.
     /// Answered as [`Response::Files`] with [`user_files_key`].
-    UserFiles { steam_id: SteamId, kind: FileKind, filter: UserFilter, page: u32, language: String },
+    UserFiles {
+        steam_id: SteamId,
+        kind: FileKind,
+        filter: UserFilter,
+        page: u32,
+        language: String,
+    },
     /// The games someone has shared files of (Steam's "All games" menu on
     /// their screenshots page), read from that page.
-    UserFileGames { steam_id: SteamId, kind: FileKind, language: String },
+    UserFileGames {
+        steam_id: SteamId,
+        kind: FileKind,
+        language: String,
+    },
     /// A guide's sections, read from its page.
     Guide { file_id: u64, language: String },
     /// Comments under a Workshop item or guide.
-    FileComments { file_id: u64, creator: SteamId, start: u32 },
+    FileComments {
+        file_id: u64,
+        creator: SteamId,
+        start: u32,
+    },
     /// A page of a discussion forum. `forum` is the forum's path after
     /// `/app/<id>/` (`discussions/0/`, `tradingforum/`); empty = the game's
     /// main forum. Also lists the game's other forums.
-    Topics { app_id: AppId, forum: String, page: u32, language: String },
+    Topics {
+        app_id: AppId,
+        forum: String,
+        page: u32,
+        language: String,
+    },
     /// A page of a discussion thread (`url` is the thread's Steam link).
-    Thread { url: String, page: u32, language: String },
+    Thread {
+        url: String,
+        page: u32,
+        language: String,
+    },
     /// A game's news posts.
     News { app_id: AppId, count: u32 },
     /// Someone's achievements in a game (to compare with yours).
-    Achievements { steam_id: SteamId, app_id: AppId, language: String },
+    Achievements {
+        steam_id: SteamId,
+        app_id: AppId,
+        language: String,
+    },
     /// Rate an item or guide up or down.
     Vote { file_id: u64, up: bool },
     /// Add an item or guide to your favorites, or take it out.
-    Favorite { app_id: AppId, file_id: u64, add: bool },
+    Favorite {
+        app_id: AppId,
+        file_id: u64,
+        add: bool,
+    },
     /// Your friends' activity feed (`start` = 0 for the newest, else the
     /// `next` time of the page before). Read-only (madonchik123 PR #101).
     Activity { start: u64, language: String },
@@ -68,20 +99,65 @@ pub enum Request {
 
 #[derive(Debug, Clone)]
 pub enum Response {
-    Item { file_id: u64, result: Result<Item, String> },
-    Files { key: String, result: Result<FilePage, String> },
-    UserFileGames { steam_id: SteamId, kind: FileKind, result: Result<Vec<(AppId, String)>, String> },
-    Guide { file_id: u64, result: Result<Guide, String> },
-    FileComments { file_id: u64, result: Result<model::Comments, String> },
-    Topics { key: String, result: Result<TopicPage, String> },
-    Thread { key: String, result: Result<Thread, String> },
-    News { app_id: AppId, result: Result<Vec<News>, String> },
-    Achievements { steam_id: SteamId, app_id: AppId, result: Result<Vec<model::Achievement>, String> },
-    Voted { file_id: u64, up: bool, result: Result<(), String> },
-    Favorited { file_id: u64, add: bool, result: Result<(), String> },
-    Activity { start: u64, result: Result<crate::feed::Feed, String> },
-    Explore { key: String, result: Result<crate::feed::Feed, String> },
-    StatusPosted { result: Result<(), String> },
+    Item {
+        file_id: u64,
+        result: Result<Item, String>,
+    },
+    Files {
+        key: String,
+        result: Result<FilePage, String>,
+    },
+    UserFileGames {
+        steam_id: SteamId,
+        kind: FileKind,
+        result: Result<Vec<(AppId, String)>, String>,
+    },
+    Guide {
+        file_id: u64,
+        result: Result<Guide, String>,
+    },
+    FileComments {
+        file_id: u64,
+        result: Result<model::Comments, String>,
+    },
+    Topics {
+        key: String,
+        result: Result<TopicPage, String>,
+    },
+    Thread {
+        key: String,
+        result: Result<Thread, String>,
+    },
+    News {
+        app_id: AppId,
+        result: Result<Vec<News>, String>,
+    },
+    Achievements {
+        steam_id: SteamId,
+        app_id: AppId,
+        result: Result<Vec<model::Achievement>, String>,
+    },
+    Voted {
+        file_id: u64,
+        up: bool,
+        result: Result<(), String>,
+    },
+    Favorited {
+        file_id: u64,
+        add: bool,
+        result: Result<(), String>,
+    },
+    Activity {
+        start: u64,
+        result: Result<crate::feed::Feed, String>,
+    },
+    Explore {
+        key: String,
+        result: Result<crate::feed::Feed, String>,
+    },
+    StatusPosted {
+        result: Result<(), String>,
+    },
 }
 
 /// Kinds of shared files a game can have.
@@ -332,7 +408,10 @@ pub struct News {
 }
 
 pub fn user_files_key(steam_id: SteamId, kind: FileKind, filter: UserFilter, page: u32) -> String {
-    format!("user{steam_id}/{kind:?}/{}/{}/{:?}#{page}", filter.app_id, filter.favorites, filter.sort)
+    format!(
+        "user{steam_id}/{kind:?}/{}/{}/{:?}#{page}",
+        filter.app_id, filter.favorites, filter.sort
+    )
 }
 
 /// Someone's page of this kind of file on steamcommunity.com.
@@ -344,7 +423,11 @@ fn user_files_url(steam_id: SteamId, kind: FileKind, language: &str) -> String {
         FileKind::Guides => ("myworkshopfiles", "&section=guides"),
         FileKind::Items | FileKind::Collections => ("myworkshopfiles", ""),
     };
-    let lang = if language.is_empty() { "english" } else { language };
+    let lang = if language.is_empty() {
+        "english"
+    } else {
+        language
+    };
     format!("{COMMUNITY}/profiles/{steam_id}/{path}/?l={lang}{section}")
 }
 
@@ -357,8 +440,19 @@ fn parse_user_file_games(html: &str) -> Vec<(AppId, String)> {
     let mut rest = html;
     while let Some(i) = rest.find(MARK) {
         rest = &rest[i + MARK.len()..];
-        let Some(app) = rest.split('\'').next().and_then(|a| a.parse::<AppId>().ok()) else { continue };
-        let name = rest.split_once("\">").map(|x| x.1).and_then(|s| s.split("</div>").next()).map(|s| decode(s.trim())).unwrap_or_default();
+        let Some(app) = rest
+            .split('\'')
+            .next()
+            .and_then(|a| a.parse::<AppId>().ok())
+        else {
+            continue;
+        };
+        let name = rest
+            .split_once("\">")
+            .map(|x| x.1)
+            .and_then(|s| s.split("</div>").next())
+            .map(|s| decode(s.trim()))
+            .unwrap_or_default();
         if app != 0 && !name.is_empty() && !out.iter().any(|(a, _)| *a == app) {
             out.push((app, name));
         }
@@ -380,13 +474,15 @@ pub struct Cache {
     pub items: crate::read_cache::ReadCache<u64, Result<Item, String>, 64>,
     pub files: crate::read_cache::ReadCache<String, Result<FilePage, String>, 64>,
     /// The games someone has shared each kind of file of.
-    pub user_file_games: crate::read_cache::ReadCache<(SteamId, FileKind), Result<Vec<(AppId, String)>, String>, 32>,
+    pub user_file_games:
+        crate::read_cache::ReadCache<(SteamId, FileKind), Result<Vec<(AppId, String)>, String>, 32>,
     pub guides: crate::read_cache::ReadCache<u64, Result<Guide, String>, 32>,
     pub comments: crate::read_cache::ReadCache<u64, Result<model::Comments, String>, 64>,
     pub topics: crate::read_cache::ReadCache<String, Result<TopicPage, String>, 64>,
     pub threads: crate::read_cache::ReadCache<String, Result<Thread, String>, 64>,
     pub news: crate::read_cache::ReadCache<AppId, Result<Vec<News>, String>, 64>,
-    pub achievements: crate::read_cache::ReadCache<(SteamId, AppId), Result<Vec<model::Achievement>, String>, 32>,
+    pub achievements:
+        crate::read_cache::ReadCache<(SteamId, AppId), Result<Vec<model::Achievement>, String>, 32>,
     /// Favorites you changed this session.
     pub favorites: HashMap<u64, bool>,
     /// Pages of your friends' activity by their start time.
@@ -404,8 +500,13 @@ impl Cache {
             Response::Files { key, result } => {
                 self.files.insert(key.clone(), result.clone());
             }
-            Response::UserFileGames { steam_id, kind, result } => {
-                self.user_file_games.insert((*steam_id, *kind), result.clone());
+            Response::UserFileGames {
+                steam_id,
+                kind,
+                result,
+            } => {
+                self.user_file_games
+                    .insert((*steam_id, *kind), result.clone());
             }
             Response::Guide { file_id, result } => {
                 self.guides.insert(*file_id, result.clone());
@@ -422,15 +523,26 @@ impl Cache {
             Response::News { app_id, result } => {
                 self.news.insert(*app_id, result.clone());
             }
-            Response::Achievements { steam_id, app_id, result } => {
-                self.achievements.insert((*steam_id, *app_id), result.clone());
+            Response::Achievements {
+                steam_id,
+                app_id,
+                result,
+            } => {
+                self.achievements
+                    .insert((*steam_id, *app_id), result.clone());
             }
-            Response::Voted { file_id, up, result: Ok(()) } => {
+            Response::Voted {
+                file_id,
+                up,
+                result: Ok(()),
+            } => {
                 if let Some(Ok(item)) = self.items.get_mut(file_id) {
                     // Move our vote over in the counts.
                     match item.my_vote {
                         Some(true) => item.entry.votes_up = item.entry.votes_up.saturating_sub(1),
-                        Some(false) => item.entry.votes_down = item.entry.votes_down.saturating_sub(1),
+                        Some(false) => {
+                            item.entry.votes_down = item.entry.votes_down.saturating_sub(1)
+                        }
                         None => {}
                     }
                     if *up {
@@ -441,7 +553,11 @@ impl Cache {
                     item.my_vote = Some(*up);
                 }
             }
-            Response::Favorited { file_id, add, result: Ok(()) } => {
+            Response::Favorited {
+                file_id,
+                add,
+                result: Ok(()),
+            } => {
                 self.favorites.insert(*file_id, *add);
             }
             Response::Activity { start, result } => {
@@ -491,12 +607,19 @@ fn want_personas(conn: &Connection, ids: Vec<SteamId>) {
     ids.sort_unstable();
     ids.dedup();
     if !ids.is_empty() {
-        let _ = conn.send(net::emsg::CLIENT_REQUEST_FRIEND_DATA, &CMsgClientRequestFriendData { persona_state_requested: Some(PERSONA_FLAGS), friends: ids });
+        let _ = conn.send(
+            net::emsg::CLIENT_REQUEST_FRIEND_DATA,
+            &CMsgClientRequestFriendData {
+                persona_state_requested: Some(PERSONA_FLAGS),
+                friends: ids,
+            },
+        );
     }
 }
 
 fn guide_url(file_id: u64, language: &str) -> String {
-    let mut url = reqwest::Url::parse(&format!("{COMMUNITY}/sharedfiles/filedetails/")).expect("static Steam URL");
+    let mut url = reqwest::Url::parse(&format!("{COMMUNITY}/sharedfiles/filedetails/"))
+        .expect("static Steam URL");
     url.query_pairs_mut()
         .append_pair("id", &file_id.to_string())
         .append_pair("l", language);
@@ -504,12 +627,24 @@ fn guide_url(file_id: u64, language: &str) -> String {
 }
 
 fn topics_url(app_id: AppId, forum: &str, page: u32, language: &str) -> Result<String, String> {
-    let path = if forum.is_empty() { "discussions/" } else { forum };
-    if path.starts_with('/') || path.contains('?') || path.contains('#') || path.contains("://") || path.contains('\\') {
+    let path = if forum.is_empty() {
+        "discussions/"
+    } else {
+        forum
+    };
+    if path.starts_with('/')
+        || path.contains('?')
+        || path.contains('#')
+        || path.contains("://")
+        || path.contains('\\')
+    {
         return Err("not a forum".to_string());
     }
-    let mut url = crate::market::validate_steam_url(&format!("{COMMUNITY}/app/{app_id}/{path}"), "steamcommunity.com")
-        .map_err(|_| "not a forum".to_string())?;
+    let mut url = crate::market::validate_steam_url(
+        &format!("{COMMUNITY}/app/{app_id}/{path}"),
+        "steamcommunity.com",
+    )
+    .map_err(|_| "not a forum".to_string())?;
     if url.query().is_some() || url.fragment().is_some() {
         return Err("not a forum".to_string());
     }
@@ -533,7 +668,13 @@ fn thread_url(url: &str, page: u32, language: &str) -> Result<String, String> {
 }
 
 /// Run one request; called by the session with the signed-in web session.
-pub(crate) async fn handle(conn: Connection, me: SteamId, web: Result<Arc<Web>, String>, req: Request, sink: Sink) {
+pub(crate) async fn handle(
+    conn: Connection,
+    me: SteamId,
+    web: Result<Arc<Web>, String>,
+    req: Request,
+    sink: Sink,
+) {
     let anon = Arc::new(Web::anonymous());
     let web_or_anon = web.clone().unwrap_or(anon);
     let out = |r: Response| sink(Event::Hub(r));
@@ -555,18 +696,42 @@ pub(crate) async fn handle(conn: Connection, me: SteamId, web: Result<Arc<Web>, 
             }
             out(Response::Files { key, result });
         }
-        Request::UserFileGames { steam_id, kind, language } => {
-            let result = crate::market::page(&web_or_anon, &user_files_url(steam_id, kind, &language)).await.map(|b| parse_user_file_games(&b));
-            out(Response::UserFileGames { steam_id, kind, result });
+        Request::UserFileGames {
+            steam_id,
+            kind,
+            language,
+        } => {
+            let result =
+                crate::market::page(&web_or_anon, &user_files_url(steam_id, kind, &language))
+                    .await
+                    .map(|b| parse_user_file_games(&b));
+            out(Response::UserFileGames {
+                steam_id,
+                kind,
+                result,
+            });
         }
-        Request::UserFiles { steam_id, kind, filter, page, language } => {
+        Request::UserFiles {
+            steam_id,
+            kind,
+            filter,
+            page,
+            language,
+        } => {
             let key = user_files_key(steam_id, kind, filter, page);
             let req = CPublishedFileGetUserFilesRequest {
                 steamid: Some(steam_id),
                 appid: Some(filter.app_id),
                 page: Some(page.max(1)),
                 numperpage: Some(USER_PAGE),
-                r#type: Some(if filter.favorites { "myfavorites" } else { "myfiles" }.into()),
+                r#type: Some(
+                    if filter.favorites {
+                        "myfavorites"
+                    } else {
+                        "myfiles"
+                    }
+                    .into(),
+                ),
                 sortmethod: Some(filter.sort.method().into()),
                 filetype: Some(kind.matching()),
                 language: Some(language_id(&language)),
@@ -577,55 +742,119 @@ pub(crate) async fn handle(conn: Connection, me: SteamId, web: Result<Arc<Web>, 
                 return_short_description: Some(true),
                 ..Default::default()
             };
-            let result = match conn.call::<_, CPublishedFileGetUserFilesResponse>("PublishedFile.GetUserFiles#1", &req).await {
-                Ok(r) => Ok(FilePage { total: r.total() as u64, items: r.publishedfiledetails.iter().filter(|d| d.result() == 1).map(entry).filter(|e| !e.mature).collect() }),
-                Err(net::Error::EResult(code, _)) if code == net::eresult::ACCESS_DENIED => Err("private".to_string()),
+            let result = match conn
+                .call::<_, CPublishedFileGetUserFilesResponse>("PublishedFile.GetUserFiles#1", &req)
+                .await
+            {
+                Ok(r) => Ok(FilePage {
+                    total: r.total() as u64,
+                    items: r
+                        .publishedfiledetails
+                        .iter()
+                        .filter(|d| d.result() == 1)
+                        .map(entry)
+                        .filter(|e| !e.mature)
+                        .collect(),
+                }),
+                Err(net::Error::EResult(code, _)) if code == net::eresult::ACCESS_DENIED => {
+                    Err("private".to_string())
+                }
                 Err(e) => Err(e.to_string()),
             };
             out(Response::Files { key, result });
         }
         Request::Guide { file_id, language } => {
             let url = guide_url(file_id, &language);
-            let result = crate::market::page(&web_or_anon, &url).await.and_then(|b| parse_guide(&b));
+            let result = crate::market::page(&web_or_anon, &url)
+                .await
+                .and_then(|b| parse_guide(&b));
             out(Response::Guide { file_id, result });
         }
-        Request::FileComments { file_id, creator, start } => {
+        Request::FileComments {
+            file_id,
+            creator,
+            start,
+        } => {
             let result = file_comments(&web_or_anon, file_id, creator, start).await;
             out(Response::FileComments { file_id, result });
         }
-        Request::Topics { app_id, forum, page, language } => {
+        Request::Topics {
+            app_id,
+            forum,
+            page,
+            language,
+        } => {
             let key = topics_key(app_id, &forum, page);
             let result = match topics_url(app_id, &forum, page, &language) {
-                Ok(url) => crate::market::page(&web_or_anon, &url).await.and_then(|b| parse_topics(&b, app_id)),
+                Ok(url) => crate::market::page(&web_or_anon, &url)
+                    .await
+                    .and_then(|b| parse_topics(&b, app_id)),
                 Err(e) => Err(e),
             };
             out(Response::Topics { key, result });
         }
-        Request::Thread { url, page, language } => {
+        Request::Thread {
+            url,
+            page,
+            language,
+        } => {
             let key = thread_key(&url, page);
             let result = match thread_url(&url, page, &language) {
-                Ok(full) => crate::market::page(&web_or_anon, &full).await.and_then(|b| parse_thread(&b)),
+                Ok(full) => crate::market::page(&web_or_anon, &full)
+                    .await
+                    .and_then(|b| parse_thread(&b)),
                 Err(e) => Err(e),
             };
             out(Response::Thread { key, result });
         }
         Request::News { app_id, count } => {
-            out(Response::News { app_id, result: news(app_id, count).await });
+            out(Response::News {
+                app_id,
+                result: news(app_id, count).await,
+            });
         }
-        Request::Achievements { steam_id, app_id, language } => {
+        Request::Achievements {
+            steam_id,
+            app_id,
+            language,
+        } => {
             let result = achievements(&conn, steam_id, app_id, &language).await;
-            out(Response::Achievements { steam_id, app_id, result });
+            out(Response::Achievements {
+                steam_id,
+                app_id,
+                result,
+            });
         }
         Request::Vote { file_id, up } => {
-            let r: Result<CPublishedFileVoteResponse, _> = conn.call("PublishedFile.Vote#1", &CPublishedFileVoteRequest { publishedfileid: Some(file_id), vote_up: Some(up) }).await;
-            out(Response::Voted { file_id, up, result: r.map(|_| ()).map_err(|e| e.to_string()) });
+            let r: Result<CPublishedFileVoteResponse, _> = conn
+                .call(
+                    "PublishedFile.Vote#1",
+                    &CPublishedFileVoteRequest {
+                        publishedfileid: Some(file_id),
+                        vote_up: Some(up),
+                    },
+                )
+                .await;
+            out(Response::Voted {
+                file_id,
+                up,
+                result: r.map(|_| ()).map_err(|e| e.to_string()),
+            });
         }
-        Request::Favorite { app_id, file_id, add } => {
+        Request::Favorite {
+            app_id,
+            file_id,
+            add,
+        } => {
             let result = match web {
                 Ok(w) => favorite(&w, app_id, file_id, add).await,
                 Err(e) => Err(e),
             };
-            out(Response::Favorited { file_id, add, result });
+            out(Response::Favorited {
+                file_id,
+                add,
+                result,
+            });
         }
         Request::Activity { start, language } => {
             let result = match web {
@@ -644,12 +873,27 @@ pub(crate) async fn handle(conn: Connection, me: SteamId, web: Result<Arc<Web>, 
             // out, and only its label (in the reader's language) tells a
             // screenshot from artwork.
             if let Ok(f) = &mut result {
-                let ids: Vec<u64> = f.posts.iter().filter(|p| p.file_id != 0).map(|p| p.file_id).collect();
+                let ids: Vec<u64> = f
+                    .posts
+                    .iter()
+                    .filter(|p| p.file_id != 0)
+                    .map(|p| p.file_id)
+                    .collect();
                 if !ids.is_empty() {
                     if let Ok(found) = details(&conn, ids, &q.language, false).await {
                         for d in found.iter().filter(|d| d.result() == 1) {
-                            for p in f.posts.iter_mut().filter(|p| p.file_id == d.publishedfileid()) {
-                                crate::feed::fill_from_details(p, d.creator(), d.file_type(), d.title(), d.time_created() as u64);
+                            for p in f
+                                .posts
+                                .iter_mut()
+                                .filter(|p| p.file_id == d.publishedfileid())
+                            {
+                                crate::feed::fill_from_details(
+                                    p,
+                                    d.creator(),
+                                    d.file_type(),
+                                    d.title(),
+                                    d.time_created() as u64,
+                                );
                             }
                         }
                     }
@@ -673,9 +917,15 @@ fn valid_http_url(raw: &str) -> Option<String> {
     if s.chars().any(|c| c.is_control()) {
         return None;
     }
-    let rest = if s.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("https://")) {
+    let rest = if s
+        .get(..8)
+        .is_some_and(|p| p.eq_ignore_ascii_case("https://"))
+    {
         &s[8..]
-    } else if s.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("http://")) {
+    } else if s
+        .get(..7)
+        .is_some_and(|p| p.eq_ignore_ascii_case("http://"))
+    {
         &s[7..]
     } else {
         return None;
@@ -685,7 +935,9 @@ fn valid_http_url(raw: &str) -> Option<String> {
         return None;
     }
     let parsed = reqwest::Url::parse(s).ok()?;
-    if !matches!(parsed.scheme(), "https" | "http") || parsed.host_str().is_none_or(|h| h.is_empty()) {
+    if !matches!(parsed.scheme(), "https" | "http")
+        || parsed.host_str().is_none_or(|h| h.is_empty())
+    {
         return None;
     }
     Some(s.to_string())
@@ -693,7 +945,12 @@ fn valid_http_url(raw: &str) -> Option<String> {
 
 fn valid_youtube_id(raw: &str) -> Option<String> {
     let id = raw.trim();
-    (!id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')).then(|| id.to_string())
+    (!id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+    .then(|| id.to_string())
 }
 
 fn entry(d: &PublishedFileDetails) -> FileEntry {
@@ -704,7 +961,11 @@ fn entry(d: &PublishedFileDetails) -> FileEntry {
         app_id: d.consumer_appid(),
         title: d.title().to_string(),
         preview: valid_http_url(d.preview_url()),
-        image: valid_http_url(d.image_url()).or_else(|| (d.file_type() == 5).then(|| valid_http_url(d.file_url())).flatten()),
+        image: valid_http_url(d.image_url()).or_else(|| {
+            (d.file_type() == 5)
+                .then(|| valid_http_url(d.file_url()))
+                .flatten()
+        }),
         youtube,
         description: d.short_description().to_string(),
         creator: d.creator(),
@@ -718,8 +979,22 @@ fn entry(d: &PublishedFileDetails) -> FileEntry {
         votes_down: votes.map(|v| v.votes_down()).unwrap_or(0),
         score: votes.map(|v| v.score()).unwrap_or(0.0),
         comments: d.num_comments_public().max(0) as u32,
-        tags: d.tags.iter().filter(|t| !t.adminonly()).map(|t| if t.display_name().is_empty() { t.tag() } else { t.display_name() }.to_string()).filter(|t| !t.is_empty()).collect(),
-        mature: d.maybe_inappropriate_sex() || d.content_descriptorids.iter().any(|c| MATURE.contains(c)),
+        tags: d
+            .tags
+            .iter()
+            .filter(|t| !t.adminonly())
+            .map(|t| {
+                if t.display_name().is_empty() {
+                    t.tag()
+                } else {
+                    t.display_name()
+                }
+                .to_string()
+            })
+            .filter(|t| !t.is_empty())
+            .collect(),
+        mature: d.maybe_inappropriate_sex()
+            || d.content_descriptorids.iter().any(|c| MATURE.contains(c)),
         spoiler: d.spoiler_tag(),
     }
 }
@@ -747,12 +1022,29 @@ async fn files(conn: &Connection, q: &FileQuery) -> Result<FilePage, String> {
         return_details: Some(true),
         ..Default::default()
     };
-    let r: CPublishedFileQueryFilesResponse = conn.call("PublishedFile.QueryFiles#1", &req).await.map_err(|e| e.to_string())?;
-    let items = r.publishedfiledetails.iter().filter(|d| d.result() == 1 || d.result == None).map(entry).filter(|e| q.mature || !e.mature).collect();
-    Ok(FilePage { total: r.total() as u64, items })
+    let r: CPublishedFileQueryFilesResponse = conn
+        .call("PublishedFile.QueryFiles#1", &req)
+        .await
+        .map_err(|e| e.to_string())?;
+    let items = r
+        .publishedfiledetails
+        .iter()
+        .filter(|d| d.result() == 1 || d.result == None)
+        .map(entry)
+        .filter(|e| q.mature || !e.mature)
+        .collect();
+    Ok(FilePage {
+        total: r.total() as u64,
+        items,
+    })
 }
 
-async fn details(conn: &Connection, ids: Vec<u64>, language: &str, full: bool) -> Result<Vec<PublishedFileDetails>, String> {
+async fn details(
+    conn: &Connection,
+    ids: Vec<u64>,
+    language: &str,
+    full: bool,
+) -> Result<Vec<PublishedFileDetails>, String> {
     let req = CPublishedFileGetDetailsRequest {
         publishedfileids: ids,
         includetags: Some(true),
@@ -763,12 +1055,24 @@ async fn details(conn: &Connection, ids: Vec<u64>, language: &str, full: bool) -
         language: Some(language_id(language)),
         ..Default::default()
     };
-    let r: CPublishedFileGetDetailsResponse = conn.call("PublishedFile.GetDetails#1", &req).await.map_err(|e| e.to_string())?;
+    let r: CPublishedFileGetDetailsResponse = conn
+        .call("PublishedFile.GetDetails#1", &req)
+        .await
+        .map_err(|e| e.to_string())?;
     Ok(r.publishedfiledetails)
 }
 
-async fn item(conn: &Connection, me: SteamId, file_id: u64, language: &str) -> Result<Item, String> {
-    let d = details(conn, vec![file_id], language, true).await?.into_iter().next().ok_or("Steam didn't find this item")?;
+async fn item(
+    conn: &Connection,
+    me: SteamId,
+    file_id: u64,
+    language: &str,
+) -> Result<Item, String> {
+    let d = details(conn, vec![file_id], language, true)
+        .await?
+        .into_iter()
+        .next()
+        .ok_or("Steam didn't find this item")?;
     if d.result() != 1 {
         return Err(match d.result() {
             9 => "This item doesn't exist or was removed.".to_string(),
@@ -790,7 +1094,10 @@ async fn item(conn: &Connection, me: SteamId, file_id: u64, language: &str) -> R
     let mut previews: Vec<_> = d.previews.clone();
     previews.sort_by_key(|p| p.sortorder());
     if let Some(p) = &it.entry.preview {
-        it.previews.push(Preview { url: Some(p.clone()), youtube: None });
+        it.previews.push(Preview {
+            url: Some(p.clone()),
+            youtube: None,
+        });
     }
     for p in previews {
         let yt = valid_youtube_id(p.youtubevideoid());
@@ -813,43 +1120,98 @@ async fn item(conn: &Connection, me: SteamId, file_id: u64, language: &str) -> R
         if it.file_type != 0 {
             return None;
         }
-        let req = CPublishedFileGetChangeHistoryRequest { publishedfileid: Some(file_id), total_only: Some(false), startindex: Some(0), count: Some(10), language: Some(language_id(language)) };
-        conn.call::<_, CPublishedFileGetChangeHistoryResponse>("PublishedFile.GetChangeHistory#1", &req).await.ok()
+        let req = CPublishedFileGetChangeHistoryRequest {
+            publishedfileid: Some(file_id),
+            total_only: Some(false),
+            startindex: Some(0),
+            count: Some(10),
+            language: Some(language_id(language)),
+        };
+        conn.call::<_, CPublishedFileGetChangeHistoryResponse>(
+            "PublishedFile.GetChangeHistory#1",
+            &req,
+        )
+        .await
+        .ok()
     };
     let vote_fut = async {
         if me == 0 {
             return None;
         }
-        conn.call::<_, CPublishedFileGetUserVoteSummaryResponse>("PublishedFile.GetUserVoteSummary#1", &CPublishedFileGetUserVoteSummaryRequest { publishedfileids: vec![file_id] }).await.ok()
+        conn.call::<_, CPublishedFileGetUserVoteSummaryResponse>(
+            "PublishedFile.GetUserVoteSummary#1",
+            &CPublishedFileGetUserVoteSummaryRequest {
+                publishedfileids: vec![file_id],
+            },
+        )
+        .await
+        .ok()
     };
     let (req_list, changes, vote) = tokio::join!(req_fut, changes_fut, vote_fut);
     if let Some(list) = req_list {
-        let by_id: HashMap<u64, FileEntry> = list.iter().filter(|c| c.result() == 1).map(|c| (c.publishedfileid(), entry(c))).collect();
+        let by_id: HashMap<u64, FileEntry> = list
+            .iter()
+            .filter(|c| c.result() == 1)
+            .map(|c| (c.publishedfileid(), entry(c)))
+            .collect();
         it.required = ids.iter().filter_map(|i| by_id.get(i).cloned()).collect();
     }
     if let Some(r) = changes {
         it.change_total = r.total();
-        it.change_notes = r.changes.iter().map(|c| ChangeNote { time: c.timestamp() as u64, text: c.change_description().to_string() }).collect();
+        it.change_notes = r
+            .changes
+            .iter()
+            .map(|c| ChangeNote {
+                time: c.timestamp() as u64,
+                text: c.change_description().to_string(),
+            })
+            .collect();
     }
     if let Some(r) = vote {
         if let Some(s) = r.summaries.first() {
-            it.my_vote = if s.vote_for() { Some(true) } else if s.vote_against() { Some(false) } else { None };
+            it.my_vote = if s.vote_for() {
+                Some(true)
+            } else if s.vote_against() {
+                Some(false)
+            } else {
+                None
+            };
         }
     }
     Ok(it)
 }
 
-async fn achievements(conn: &Connection, steam_id: SteamId, app_id: AppId, language: &str) -> Result<Vec<model::Achievement>, String> {
-    let schema_req = CPlayerGetGameAchievementsRequest { appid: Some(app_id), language: Some(language.to_string()), hash_only: Some(false) };
-    let user_req = CPlayerGetUserAchievementsRequest { steamid: Some(steam_id), appid: Some(app_id) };
+async fn achievements(
+    conn: &Connection,
+    steam_id: SteamId,
+    app_id: AppId,
+    language: &str,
+) -> Result<Vec<model::Achievement>, String> {
+    let schema_req = CPlayerGetGameAchievementsRequest {
+        appid: Some(app_id),
+        language: Some(language.to_string()),
+        hash_only: Some(false),
+    };
+    let user_req = CPlayerGetUserAchievementsRequest {
+        steamid: Some(steam_id),
+        appid: Some(app_id),
+    };
     let (schema, theirs) = tokio::join!(
-        conn.call::<_, CPlayerGetGameAchievementsResponse>("Player.GetGameAchievements#1", &schema_req),
-        conn.call::<_, CPlayerGetUserAchievementsResponse>("Player.GetUserAchievements#1", &user_req),
+        conn.call::<_, CPlayerGetGameAchievementsResponse>(
+            "Player.GetGameAchievements#1",
+            &schema_req
+        ),
+        conn.call::<_, CPlayerGetUserAchievementsResponse>(
+            "Player.GetUserAchievements#1",
+            &user_req
+        ),
     );
     let schema = schema.map_err(|e| e.to_string())?;
     let theirs = match theirs {
         Ok(r) => r,
-        Err(net::Error::EResult(code, _)) if code == net::eresult::ACCESS_DENIED => return Err("private".into()),
+        Err(net::Error::EResult(code, _)) if code == net::eresult::ACCESS_DENIED => {
+            return Err("private".into());
+        }
         Err(e) => return Err(e.to_string()),
     };
     if theirs.achievements.is_empty() && !schema.achievements.is_empty() {
@@ -857,8 +1219,21 @@ async fn achievements(conn: &Connection, steam_id: SteamId, app_id: AppId, langu
         // or hide their game details.
         return Err("none".into());
     }
-    let unlocked: HashMap<u32, u64> = theirs.achievements.iter().filter(|a| a.unlocked()).map(|a| (a.internal_key(), a.unlock_time() as u64)).collect();
-    let image = |file: &str| if file.is_empty() { String::new() } else { format!("https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/{app_id}/{file}") };
+    let unlocked: HashMap<u32, u64> = theirs
+        .achievements
+        .iter()
+        .filter(|a| a.unlocked())
+        .map(|a| (a.internal_key(), a.unlock_time() as u64))
+        .collect();
+    let image = |file: &str| {
+        if file.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/{app_id}/{file}"
+            )
+        }
+    };
     Ok(schema
         .achievements
         .iter()
@@ -881,18 +1256,36 @@ async fn favorite(web: &Web, app_id: AppId, file_id: u64, add: bool) -> Result<(
     let r = web
         .http
         .post(format!("{COMMUNITY}/sharedfiles/{what}"))
-        .header("Referer", format!("{COMMUNITY}/sharedfiles/filedetails/?id={file_id}"))
-        .form(&[("id", file_id.to_string()), ("appid", app_id.to_string()), ("sessionid", web.session_id.clone())])
+        .header(
+            "Referer",
+            format!("{COMMUNITY}/sharedfiles/filedetails/?id={file_id}"),
+        )
+        .form(&[
+            ("id", file_id.to_string()),
+            ("appid", app_id.to_string()),
+            ("sessionid", web.session_id.clone()),
+        ])
         .send()
         .await
         .map_err(|e| e.to_string())?;
-    if r.status().is_success() { Ok(()) } else { Err(format!("Steam answered {}", r.status())) }
+    if r.status().is_success() {
+        Ok(())
+    } else {
+        Err(format!("Steam answered {}", r.status()))
+    }
 }
 
-async fn file_comments(web: &Web, file_id: u64, creator: SteamId, start: u32) -> Result<model::Comments, String> {
+async fn file_comments(
+    web: &Web,
+    file_id: u64,
+    creator: SteamId,
+    start: u32,
+) -> Result<model::Comments, String> {
     let v: serde_json::Value = web
         .http
-        .get(format!("{COMMUNITY}/comment/PublishedFile_Public/render/{creator}/{file_id}/"))
+        .get(format!(
+            "{COMMUNITY}/comment/PublishedFile_Public/render/{creator}/{file_id}/"
+        ))
         .query(&[("start", start.to_string()), ("count", "10".to_string())])
         .send()
         .await
@@ -901,25 +1294,52 @@ async fn file_comments(web: &Web, file_id: u64, creator: SteamId, start: u32) ->
         .await
         .map_err(|_| "Comments aren't available".to_string())?;
     if v.get("success").and_then(|s| s.as_bool()) != Some(true) {
-        return Err(v.get("error").and_then(|e| e.as_str()).unwrap_or("Comments aren't available").to_string());
+        return Err(v
+            .get("error")
+            .and_then(|e| e.as_str())
+            .unwrap_or("Comments aren't available")
+            .to_string());
     }
-    let html = v.get("comments_html").and_then(|h| h.as_str()).unwrap_or_default();
-    let total = v.get("total_count").and_then(|n| n.as_u64().or_else(|| n.as_str()?.parse().ok())).unwrap_or(0) as u32;
-    Ok(model::Comments { items: crate::social::parse_comments(html), total })
+    let html = v
+        .get("comments_html")
+        .and_then(|h| h.as_str())
+        .unwrap_or_default();
+    let total = v
+        .get("total_count")
+        .and_then(|n| n.as_u64().or_else(|| n.as_str()?.parse().ok()))
+        .unwrap_or(0) as u32;
+    Ok(model::Comments {
+        items: crate::social::parse_comments(html),
+        total,
+    })
 }
 
 async fn news(app_id: AppId, count: u32) -> Result<Vec<News>, String> {
     let v: serde_json::Value = crate::http()
         .get("https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/")
-        .query(&[("appid", app_id.to_string()), ("count", count.to_string()), ("maxlength", "0".into()), ("format", "json".into())])
+        .query(&[
+            ("appid", app_id.to_string()),
+            ("count", count.to_string()),
+            ("maxlength", "0".into()),
+            ("format", "json".into()),
+        ])
         .send()
         .await
         .map_err(|e| e.to_string())?
         .json()
         .await
         .map_err(|e| e.to_string())?;
-    let items = v.pointer("/appnews/newsitems").and_then(|n| n.as_array()).cloned().unwrap_or_default();
-    let s = |i: &serde_json::Value, k: &str| i.get(k).and_then(|x| x.as_str()).unwrap_or_default().to_string();
+    let items = v
+        .pointer("/appnews/newsitems")
+        .and_then(|n| n.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let s = |i: &serde_json::Value, k: &str| {
+        i.get(k)
+            .and_then(|x| x.as_str())
+            .unwrap_or_default()
+            .to_string()
+    };
     Ok(items
         .iter()
         .map(|i| News {
@@ -927,10 +1347,16 @@ async fn news(app_id: AppId, count: u32) -> Result<Vec<News>, String> {
             title: s(i, "title"),
             url: s(i, "url"),
             author: s(i, "author"),
-            contents: s(i, "contents").replace("{STEAM_CLAN_IMAGE}", "https://clan.akamai.steamstatic.com/images/"),
+            contents: s(i, "contents").replace(
+                "{STEAM_CLAN_IMAGE}",
+                "https://clan.akamai.steamstatic.com/images/",
+            ),
             feed: s(i, "feedlabel"),
             time: i.get("date").and_then(|d| d.as_u64()).unwrap_or(0),
-            external: i.get("is_external_url").and_then(|d| d.as_bool()).unwrap_or(false),
+            external: i
+                .get("is_external_url")
+                .and_then(|d| d.as_bool())
+                .unwrap_or(false),
         })
         .collect())
 }
@@ -945,12 +1371,25 @@ fn between<'a>(s: &'a str, start: &str, end: &str) -> Option<&'a str> {
 
 /// Decode the HTML entities Steam uses.
 pub fn decode(s: &str) -> String {
-    let mut out = s.replace("&quot;", "\"").replace("&#39;", "'").replace("&apos;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ");
+    let mut out = s
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&nbsp;", " ");
     // Numeric entities (&#8217;).
     while let Some(i) = out.find("&#") {
-        let Some(end) = out[i..].find(';').map(|e| e + i) else { break };
+        let Some(end) = out[i..].find(';').map(|e| e + i) else {
+            break;
+        };
         let num = &out[i + 2..end];
-        let c = if let Some(hex) = num.strip_prefix('x') { u32::from_str_radix(hex, 16).ok() } else { num.parse().ok() }.and_then(char::from_u32);
+        let c = if let Some(hex) = num.strip_prefix('x') {
+            u32::from_str_radix(hex, 16).ok()
+        } else {
+            num.parse().ok()
+        }
+        .and_then(char::from_u32);
         match c {
             Some(c) if end - i < 10 => out.replace_range(i..=end, &c.to_string()),
             _ => break,
@@ -974,14 +1413,21 @@ pub fn strip_tags(html: &str) -> String {
             _ => {}
         }
     }
-    decode(&out).split_whitespace().collect::<Vec<_>>().join(" ")
+    decode(&out)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The inside of the element whose opening tag starts at `at`, matching
 /// nested tags of the same name.
 fn inner(s: &str, at: usize) -> Option<&str> {
     let rest = &s[at..];
-    let name: String = rest.get(1..)?.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+    let name: String = rest
+        .get(1..)?
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric())
+        .collect();
     let body_start = at + rest.find('>')? + 1;
     let (open, close) = (format!("<{name}"), format!("</{name}>"));
     let mut depth = 1;
@@ -989,7 +1435,10 @@ fn inner(s: &str, at: usize) -> Option<&str> {
     while depth > 0 {
         let next_close = s[i..].find(&close)? + i;
         // An opening tag only counts if the name ends there (`<div` not `<divider`).
-        let next_open = s[i..next_close].match_indices(&open).map(|(p, _)| p + i).find(|p| s[p + open.len()..].starts_with([' ', '>', '\n', '\t', '/']));
+        let next_open = s[i..next_close]
+            .match_indices(&open)
+            .map(|(p, _)| p + i)
+            .find(|p| s[p + open.len()..].starts_with([' ', '>', '\n', '\t', '/']));
         match next_open {
             Some(o) => {
                 depth += 1;
@@ -1020,22 +1469,36 @@ pub fn parse_guide(body: &str) -> Result<Guide, String> {
         }
         return Err("Steam didn't send the guide".into());
     }
-    let text = |open: &str| element(body, open).map(|h| decode(h.trim())).unwrap_or_default();
+    let text = |open: &str| {
+        element(body, open)
+            .map(|h| decode(h.trim()))
+            .unwrap_or_default()
+    };
     let mut sections = Vec::new();
     if let Some(list) = element(body, "<div class=\"guide subSections\"") {
         let mut rest = list;
         while let Some(at) = rest.find("<div class=\"subSection detailBox\"") {
             let block = inner(rest, at).unwrap_or_default();
-            let title = element(block, "<div class=\"subSectionTitle\"").map(strip_tags).unwrap_or_default();
-            let html = element(block, "<div class=\"subSectionDesc\"").unwrap_or_default().trim().to_string();
+            let title = element(block, "<div class=\"subSectionTitle\"")
+                .map(strip_tags)
+                .unwrap_or_default();
+            let html = element(block, "<div class=\"subSectionDesc\"")
+                .unwrap_or_default()
+                .trim()
+                .to_string();
             sections.push(Section { title, html });
             rest = &rest[at + 10..];
         }
     }
     Ok(Guide {
         title: strip_tags(&text("<div class=\"workshopItemTitle\"")),
-        authors: strip_tags(&text("<div class=\"guideAuthors\"")).trim_start_matches("By ").to_string(),
-        overview: element(body, "<div class=\"guideTopDescription\"").unwrap_or_default().trim().to_string(),
+        authors: strip_tags(&text("<div class=\"guideAuthors\""))
+            .trim_start_matches("By ")
+            .to_string(),
+        overview: element(body, "<div class=\"guideTopDescription\"")
+            .unwrap_or_default()
+            .trim()
+            .to_string(),
         sections,
     })
 }
@@ -1081,29 +1544,52 @@ pub fn parse_topics(body: &str, app_id: AppId) -> Result<TopicPage, String> {
     let mut forums = Vec::new();
     if let Some(list) = element(body, "<div class=\"rightbox forum_list\"") {
         for block in list.split("<div class=\"rightbox_list_option").skip(1) {
-            let threads = between(block, "<div class=\"forum_list_postcount\">", "</div>").map(|n| n.trim().replace([',', '.', ' ', '\u{a0}'], "")).and_then(|n| n.parse().ok()).unwrap_or(0);
-            let Some(href) = between(block, "href=\"", "\"") else { continue };
+            let threads = between(block, "<div class=\"forum_list_postcount\">", "</div>")
+                .map(|n| n.trim().replace([',', '.', ' ', '\u{a0}'], ""))
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(0);
+            let Some(href) = between(block, "href=\"", "\"") else {
+                continue;
+            };
             if crate::market::validate_steam_url(href, "steamcommunity.com").is_err() {
                 continue;
             }
-            let Some(path) = href.strip_prefix(&base) else { continue };
+            let Some(path) = href.strip_prefix(&base) else {
+                continue;
+            };
             if path.contains('?') || path.contains('#') {
                 continue;
             }
-            let name = between(block, "\">", "</a>").map(strip_tags).unwrap_or_default();
-            let name = block.find("<a ").and_then(|i| between(&block[i..], ">", "</a>")).map(strip_tags).unwrap_or(name);
-            forums.push(Forum { name, path: path.to_string(), threads });
+            let name = between(block, "\">", "</a>")
+                .map(strip_tags)
+                .unwrap_or_default();
+            let name = block
+                .find("<a ")
+                .and_then(|i| between(&block[i..], ">", "</a>"))
+                .map(strip_tags)
+                .unwrap_or(name);
+            forums.push(Forum {
+                name,
+                path: path.to_string(),
+                threads,
+            });
         }
     }
-    let forum = between(body, "\"forum_display_name\":\"", "\"").map(|s| decode(&s.replace("\\/", "/"))).unwrap_or_else(|| {
-        // The forum page's breadcrumb as a fallback.
-        between(body, "<div class=\"forum_breadcrumbs\">", "</div>").map(strip_tags).unwrap_or_default()
-    });
+    let forum = between(body, "\"forum_display_name\":\"", "\"")
+        .map(|s| decode(&s.replace("\\/", "/")))
+        .unwrap_or_else(|| {
+            // The forum page's breadcrumb as a fallback.
+            between(body, "<div class=\"forum_breadcrumbs\">", "</div>")
+                .map(strip_tags)
+                .unwrap_or_default()
+        });
     let mut topics = Vec::new();
     let mut rest = body;
     while let Some(at) = rest.find("class=\"forum_topic ") {
         let start = rest[..at].rfind("<div").unwrap_or(at);
-        let Some(open_end) = rest[at..].find('>').map(|e| e + at) else { break };
+        let Some(open_end) = rest[at..].find('>').map(|e| e + at) else {
+            break;
+        };
         let open = &rest[start..open_end];
         let block = inner(rest, start).unwrap_or_default();
         rest = &rest[open_end..];
@@ -1111,21 +1597,37 @@ pub fn parse_topics(body: &str, app_id: AppId) -> Result<TopicPage, String> {
             continue;
         }
         let classes = between(open, "class=\"", "\"").unwrap_or_default();
-        let Some(id) = between(open, "data-gidforumtopic=\"", "\"").and_then(|i| i.parse().ok()) else { continue };
-        let url = between(block, "class=\"forum_topic_overlay\" href=\"", "\"").unwrap_or_default().to_string();
+        let Some(id) = between(open, "data-gidforumtopic=\"", "\"").and_then(|i| i.parse().ok())
+        else {
+            continue;
+        };
+        let url = between(block, "class=\"forum_topic_overlay\" href=\"", "\"")
+            .unwrap_or_default()
+            .to_string();
         let name_html = element(block, "<div class=\"forum_topic_name").unwrap_or_default();
         let name_html = match name_html.find("</span>") {
             Some(i) if name_html.contains("forum_topic_label") => &name_html[i + 7..],
             _ => name_html,
         };
-        let tooltip = between(open, "data-tooltip-forum=\"", "\"").map(decode).unwrap_or_default();
-        let preview = element(&tooltip, "<div class=\"topic_hover_text\"").map(strip_tags).unwrap_or_default();
+        let tooltip = between(open, "data-tooltip-forum=\"", "\"")
+            .map(decode)
+            .unwrap_or_default();
+        let preview = element(&tooltip, "<div class=\"topic_hover_text\"")
+            .map(strip_tags)
+            .unwrap_or_default();
         topics.push(Topic {
             id,
             title: strip_tags(name_html),
-            author: element(block, "<div class=\"forum_topic_op\"").map(strip_tags).unwrap_or_default(),
-            replies: element(block, "<div class=\"forum_topic_reply_count\"").map(strip_tags).and_then(|n| n.replace([',', '.', ' '], "").parse().ok()).unwrap_or(0),
-            last_post: between(block, "data-timestamp=\"", "\"").and_then(|t| t.parse().ok()).unwrap_or(0),
+            author: element(block, "<div class=\"forum_topic_op\"")
+                .map(strip_tags)
+                .unwrap_or_default(),
+            replies: element(block, "<div class=\"forum_topic_reply_count\"")
+                .map(strip_tags)
+                .and_then(|n| n.replace([',', '.', ' '], "").parse().ok())
+                .unwrap_or(0),
+            last_post: between(block, "data-timestamp=\"", "\"")
+                .and_then(|t| t.parse().ok())
+                .unwrap_or(0),
             pinned: classes.split_whitespace().any(|c| c == "sticky"),
             locked: classes.split_whitespace().any(|c| c == "locked"),
             preview,
@@ -1133,14 +1635,24 @@ pub fn parse_topics(body: &str, app_id: AppId) -> Result<TopicPage, String> {
         });
     }
     let total = paging_total(body).unwrap_or(topics.len() as u64);
-    Ok(TopicPage { forum, total, page_size: 15, topics, forums })
+    Ok(TopicPage {
+        forum,
+        total,
+        page_size: 15,
+        topics,
+        forums,
+    })
 }
 
 fn post(block: &str, author_class: &str, content_open: &str) -> Post {
     let author_at = block.find(author_class).unwrap_or(0);
     let author_block = &block[author_at..];
-    let account: u64 = between(author_block, "data-miniprofile=\"", "\"").and_then(|a| a.parse().ok()).unwrap_or(0);
-    let name = between(author_block, ">", "</a>").map(strip_tags).unwrap_or_default();
+    let account: u64 = between(author_block, "data-miniprofile=\"", "\"")
+        .and_then(|a| a.parse().ok())
+        .unwrap_or(0);
+    let name = between(author_block, ">", "</a>")
+        .map(strip_tags)
+        .unwrap_or_default();
     // The avatar is the image inside the profile link (after any frame).
     let avatar = block.find("Avatar").and_then(|i| {
         let rest = &block[i..];
@@ -1153,8 +1665,13 @@ fn post(block: &str, author_class: &str, content_open: &str) -> Post {
         author: if account > 0 { account + BASE_ID } else { 0 },
         name,
         avatar,
-        time: between(block, "data-timestamp=\"", "\"").and_then(|t| t.parse().ok()).unwrap_or(0),
-        html: element(block, content_open).unwrap_or_default().trim().to_string(),
+        time: between(block, "data-timestamp=\"", "\"")
+            .and_then(|t| t.parse().ok())
+            .unwrap_or(0),
+        html: element(block, content_open)
+            .unwrap_or_default()
+            .trim()
+            .to_string(),
     }
 }
 
@@ -1168,27 +1685,59 @@ pub fn parse_thread(body: &str) -> Result<Thread, String> {
     let op_start = body[..op_at].rfind("<div").unwrap_or(op_at);
     let op_block = inner(body, op_start).unwrap_or_default();
     let mut op = post(op_block, "forum_op_author", "<div class=\"content\"");
-    op.id = between(op_block, "id=\"forum_op_", "\"").and_then(|i| i.parse().ok()).unwrap_or(0);
-    let title = element(op_block, "<div class=\"topic\"").map(strip_tags).unwrap_or_default();
+    op.id = between(op_block, "id=\"forum_op_", "\"")
+        .and_then(|i| i.parse().ok())
+        .unwrap_or(0);
+    let title = element(op_block, "<div class=\"topic\"")
+        .map(strip_tags)
+        .unwrap_or_default();
     let json = between(body, "InitializeCommentThread(", "</script>").unwrap_or_default();
-    let total = between(json, "\"total_count\":", ",").and_then(|n| n.trim().parse().ok()).unwrap_or(0);
-    let page_size = between(json, "\"pagesize\":", ",").and_then(|n| n.trim().parse().ok()).unwrap_or(15);
-    let forum = between(body, "\"forum_display_name\":\"", "\"").map(|s| decode(&s.replace("\\/", "/"))).unwrap_or_default();
-    let forum_url = between(body, "\"forum_url\":\"", "\"").map(|s| s.replace("\\/", "/")).unwrap_or_default();
-    let can_reply = between(body, "\"can_reply\":", ",").map(|v| v.trim() == "1").unwrap_or(true);
+    let total = between(json, "\"total_count\":", ",")
+        .and_then(|n| n.trim().parse().ok())
+        .unwrap_or(0);
+    let page_size = between(json, "\"pagesize\":", ",")
+        .and_then(|n| n.trim().parse().ok())
+        .unwrap_or(15);
+    let forum = between(body, "\"forum_display_name\":\"", "\"")
+        .map(|s| decode(&s.replace("\\/", "/")))
+        .unwrap_or_default();
+    let forum_url = between(body, "\"forum_url\":\"", "\"")
+        .map(|s| s.replace("\\/", "/"))
+        .unwrap_or_default();
+    let can_reply = between(body, "\"can_reply\":", ",")
+        .map(|v| v.trim() == "1")
+        .unwrap_or(true);
     let mut posts = Vec::new();
-    if let Some(list) = body.find("class=\"commentthread_comments\"").map(|i| &body[i..]) {
+    if let Some(list) = body
+        .find("class=\"commentthread_comments\"")
+        .map(|i| &body[i..])
+    {
         let mut rest = list;
         while let Some(at) = rest.find("class=\"commentthread_comment ") {
             let start = rest[..at].rfind("<div").unwrap_or(at);
             let block = inner(rest, start).unwrap_or_default();
-            let mut p = post(block, "commentthread_author_link", "<div class=\"commentthread_comment_text\"");
-            p.id = between(&rest[start..], "id=\"comment_", "\"").and_then(|i| i.parse().ok()).unwrap_or(0);
+            let mut p = post(
+                block,
+                "commentthread_author_link",
+                "<div class=\"commentthread_comment_text\"",
+            );
+            p.id = between(&rest[start..], "id=\"comment_", "\"")
+                .and_then(|i| i.parse().ok())
+                .unwrap_or(0);
             posts.push(p);
             rest = &rest[at + 10..];
         }
     }
-    Ok(Thread { title, forum, forum_url, op, posts, total, page_size, locked: !can_reply || op_block.contains("forum_icon_Locked") })
+    Ok(Thread {
+        title,
+        forum,
+        forum_url,
+        op,
+        posts,
+        total,
+        page_size,
+        locked: !can_reply || op_block.contains("forum_icon_Locked"),
+    })
 }
 
 #[cfg(test)]
@@ -1206,13 +1755,28 @@ mod tests {
 </div>"#;
         assert_eq!(
             parse_user_file_games(html),
-            [(730, "Counter-Strike 2".to_string()), (3489700, "Stellar Blade™".to_string()), (1, "Tom & Jerry".to_string())]
+            [
+                (730, "Counter-Strike 2".to_string()),
+                (3489700, "Stellar Blade™".to_string()),
+                (1, "Tom & Jerry".to_string())
+            ]
         );
         assert!(parse_user_file_games("<html></html>").is_empty());
-        assert_eq!(user_files_url(5, FileKind::Guides, "french"), "https://steamcommunity.com/profiles/5/myworkshopfiles/?l=french&section=guides");
+        assert_eq!(
+            user_files_url(5, FileKind::Guides, "french"),
+            "https://steamcommunity.com/profiles/5/myworkshopfiles/?l=french&section=guides"
+        );
         // Each filter is its own page in the cache.
         let a = user_files_key(5, FileKind::Screenshots, UserFilter::default(), 1);
-        let b = user_files_key(5, FileKind::Screenshots, UserFilter { sort: UserSort::Oldest, ..Default::default() }, 1);
+        let b = user_files_key(
+            5,
+            FileKind::Screenshots,
+            UserFilter {
+                sort: UserSort::Oldest,
+                ..Default::default()
+            },
+            1,
+        );
         assert_ne!(a, b);
     }
 
@@ -1253,13 +1817,27 @@ mod tests {
         let p = parse_topics(TOPICS, 413150).unwrap();
         assert_eq!(p.total, 247);
         assert_eq!(p.forum, "General Discussions");
-        assert_eq!(p.forums, vec![
-            Forum { name: "General Discussions".into(), path: "discussions/0/".into(), threads: 50411 },
-            Forum { name: "Trading".into(), path: "tradingforum/".into(), threads: 1203 },
-        ]);
+        assert_eq!(
+            p.forums,
+            vec![
+                Forum {
+                    name: "General Discussions".into(),
+                    path: "discussions/0/".into(),
+                    threads: 50411
+                },
+                Forum {
+                    name: "Trading".into(),
+                    path: "tradingforum/".into(),
+                    threads: 1203
+                },
+            ]
+        );
         assert_eq!(p.topics.len(), 2);
         let t = &p.topics[0];
-        assert_eq!((t.id, t.title.as_str(), t.author.as_str(), t.replies), (582806854239890446, "Community Guidelines", "ChrillBill", 0));
+        assert_eq!(
+            (t.id, t.title.as_str(), t.author.as_str(), t.replies),
+            (582806854239890446, "Community Guidelines", "ChrillBill", 0)
+        );
         assert!(t.pinned && t.locked);
         assert_eq!(t.preview, "Welcome to Stardew Valley!");
         assert_eq!(p.topics[1].replies, 2);
@@ -1303,12 +1881,21 @@ mod tests {
         let t = parse_thread(THREAD).unwrap();
         assert_eq!(t.title, "how do i delete old tools?");
         assert_eq!(t.forum, "General Discussions");
-        assert_eq!(t.forum_url, "https://steamcommunity.com/app/413150/discussions/0/");
+        assert_eq!(
+            t.forum_url,
+            "https://steamcommunity.com/app/413150/discussions/0/"
+        );
         assert_eq!((t.total, t.page_size), (2, 15));
         assert_eq!(t.op.name, "Asker");
         assert_eq!(t.op.author, 76561197960265731);
-        assert_eq!(t.op.avatar.as_deref(), Some("https://avatars.example/op.jpg"));
-        assert_eq!(t.op.html, "I have <b>too many</b><div class=\"bb_h1\">tools</div> help");
+        assert_eq!(
+            t.op.avatar.as_deref(),
+            Some("https://avatars.example/op.jpg")
+        );
+        assert_eq!(
+            t.op.html,
+            "I have <b>too many</b><div class=\"bb_h1\">tools</div> help"
+        );
         assert_eq!(t.posts.len(), 2);
         assert_eq!(t.posts[0].name, "Aluvard");
         assert_eq!(t.posts[0].id, 564798618066956854);
@@ -1333,13 +1920,19 @@ mod tests {
         assert_eq!(g.overview, "The basics &amp; more");
         assert_eq!(g.sections.len(), 2);
         assert_eq!(g.sections[0].title, "Getting started");
-        assert_eq!(g.sections[0].html, "Plant <b>seeds</b>.<div class=\"bb_h2\">Water</div>");
+        assert_eq!(
+            g.sections[0].html,
+            "Plant <b>seeds</b>.<div class=\"bb_h2\">Water</div>"
+        );
         assert_eq!(g.sections[1].html, "<img src=\"https://img/1.png\">");
     }
 
     #[test]
     fn decodes_entities() {
-        assert_eq!(decode("Tom&#39;s &amp; Jerry&#8217;s &lt;3"), "Tom's & Jerry\u{2019}s <3");
+        assert_eq!(
+            decode("Tom&#39;s &amp; Jerry&#8217;s &lt;3"),
+            "Tom's & Jerry\u{2019}s <3"
+        );
         assert_eq!(strip_tags("<b>a</b>   b\n<br>c"), "a b c");
     }
 
@@ -1383,17 +1976,36 @@ fn real_pages() {
     let dir = std::env::var("HUB_HTML").expect("HUB_HTML");
     let read = |f: &str| std::fs::read_to_string(format!("{dir}/{f}")).unwrap();
     let p = parse_topics(&read("forums.html"), 413150).unwrap();
-    println!("forum {:?} total {} forums {:?}", p.forum, p.total, p.forums);
+    println!(
+        "forum {:?} total {} forums {:?}",
+        p.forum, p.total, p.forums
+    );
     for t in p.topics.iter().take(4) {
-        println!("  {:?} by {} replies {} pinned {} locked {} at {} | {:.60}", t.title, t.author, t.replies, t.pinned, t.locked, t.last_post, t.preview);
+        println!(
+            "  {:?} by {} replies {} pinned {} locked {} at {} | {:.60}",
+            t.title, t.author, t.replies, t.pinned, t.locked, t.last_post, t.preview
+        );
     }
     let t = parse_thread(&read("thread.html")).unwrap();
-    println!("thread {:?} in {:?} total {} op {:?} {:?} posts {}", t.title, t.forum, t.total, t.op.name, t.op.avatar, t.posts.len());
+    println!(
+        "thread {:?} in {:?} total {} op {:?} {:?} posts {}",
+        t.title,
+        t.forum,
+        t.total,
+        t.op.name,
+        t.op.avatar,
+        t.posts.len()
+    );
     for p in &t.posts {
         println!("  {} {} {:?} {:?}", p.id, p.name, p.avatar, p.html);
     }
     let g = parse_guide(&read("guide.html")).unwrap();
-    println!("guide {:?} by {:?} sections {}", g.title, g.authors, g.sections.len());
+    println!(
+        "guide {:?} by {:?} sections {}",
+        g.title,
+        g.authors,
+        g.sections.len()
+    );
     for s in g.sections.iter().take(3) {
         println!("  {:?}: {:.100}", s.title, s.html);
     }
@@ -1412,17 +2024,34 @@ mod url_tests {
             "https://steamcommunity.com/app/440/%2e%2e/market/",
             "https://steamcommunity.com/app/440/../market/",
         ] {
-            assert!(thread_url(bad, 1, "english").is_err(), "thread_url must reject {bad}");
+            assert!(
+                thread_url(bad, 1, "english").is_err(),
+                "thread_url must reject {bad}"
+            );
         }
         assert!(topics_url(440, "%2e%2e/market/", 1, "english").is_err());
         assert!(topics_url(440, "../market/", 1, "english").is_err());
         assert!(topics_url(440, "discussions/#frag", 1, "english").is_err());
 
         let g = guide_url(123, "english&evil=1");
-        assert!(!g.contains("&evil=1"), "language must be percent-encoded: {g}");
-        let t = thread_url("https://steamcommunity.com/app/440/discussions/0/1/", 2, "english&evil=1").unwrap();
-        assert!(!t.contains("&evil=1"), "language must be percent-encoded: {t}");
+        assert!(
+            !g.contains("&evil=1"),
+            "language must be percent-encoded: {g}"
+        );
+        let t = thread_url(
+            "https://steamcommunity.com/app/440/discussions/0/1/",
+            2,
+            "english&evil=1",
+        )
+        .unwrap();
+        assert!(
+            !t.contains("&evil=1"),
+            "language must be percent-encoded: {t}"
+        );
         let top = topics_url(440, "discussions/0/", 1, "english&evil=1").unwrap();
-        assert!(!top.contains("&evil=1"), "language must be percent-encoded: {top}");
+        assert!(
+            !top.contains("&evil=1"),
+            "language must be percent-encoded: {top}"
+        );
     }
 }

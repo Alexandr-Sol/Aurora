@@ -39,7 +39,12 @@ struct Sni {
     online: Arc<AtomicBool>,
 }
 
-const STATES: [PersonaState; 4] = [PersonaState::Online, PersonaState::Away, PersonaState::Busy, PersonaState::Invisible];
+const STATES: [PersonaState; 4] = [
+    PersonaState::Online,
+    PersonaState::Away,
+    PersonaState::Busy,
+    PersonaState::Invisible,
+];
 
 impl LinuxTray {
     /// `None` when no tray host is running (e.g. GNOME without the
@@ -47,9 +52,20 @@ impl LinuxTray {
     pub fn spawn(tx: mpsc::Sender<TrayEvent>, ctx: egui::Context, wayland: bool) -> Option<Self> {
         let online = Arc::new(AtomicBool::new(true));
         let icons = [22, 32, 48, 64].into_iter().map(icon).collect();
-        let sni = Sni { tx, ctx, info: MenuInfo::default(), icons, wayland, online: online.clone() };
+        let sni = Sni {
+            tx,
+            ctx,
+            info: MenuInfo::default(),
+            icons,
+            wayland,
+            online: online.clone(),
+        };
         match sni.spawn() {
-            Ok(handle) => Some(Self { handle, online, shown: MenuInfo::default() }),
+            Ok(handle) => Some(Self {
+                handle,
+                online,
+                shown: MenuInfo::default(),
+            }),
             Err(e) => {
                 tracing::info!("no tray icon: {e}");
                 None
@@ -72,8 +88,15 @@ impl LinuxTray {
 
 impl Sni {
     fn pick(&mut self, command: TrayCmd, raise: bool) {
-        let activation_token = if raise && self.wayland { click_activation_token() } else { None };
-        let _ = self.tx.send(TrayEvent { command, activation_token });
+        let activation_token = if raise && self.wayland {
+            click_activation_token()
+        } else {
+            None
+        };
+        let _ = self.tx.send(TrayEvent {
+            command,
+            activation_token,
+        });
         self.ctx.request_repaint_of(egui::ViewportId::ROOT);
     }
 }
@@ -96,7 +119,12 @@ fn label(s: impl AsRef<str>) -> String {
 }
 
 fn item(text: impl AsRef<str>, cmd: TrayCmd, raise: bool) -> MenuItem<Sni> {
-    StandardItem { label: label(text), activate: Box::new(move |s: &mut Sni| s.pick(cmd, raise)), ..Default::default() }.into()
+    StandardItem {
+        label: label(text),
+        activate: Box::new(move |s: &mut Sni| s.pick(cmd, raise)),
+        ..Default::default()
+    }
+    .into()
 }
 
 impl ksni::Tray for Sni {
@@ -120,7 +148,11 @@ impl ksni::Tray for Sni {
         if let Some(d) = &self.info.download {
             description = format!("{description}\n{} {d}", t!("Downloads"));
         }
-        ksni::ToolTip { title: i18n::BRAND.into(), description: description.trim().into(), ..Default::default() }
+        ksni::ToolTip {
+            title: i18n::BRAND.into(),
+            description: description.trim().into(),
+            ..Default::default()
+        }
     }
 
     fn activate(&mut self, _x: i32, _y: i32) {
@@ -141,15 +173,34 @@ impl ksni::Tray for Sni {
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
         let d = &self.info;
-        let mut menu = vec![item(t!("Open {brand}", brand = i18n::BRAND), TrayCmd::Show, true)];
+        let mut menu = vec![item(
+            t!("Open {brand}", brand = i18n::BRAND),
+            TrayCmd::Show,
+            true,
+        )];
         if d.signed_in {
-            let options = STATES.iter().map(|s| RadioItem { label: label(i18n::tr_dyn(s.label())), ..Default::default() }).collect();
+            let options = STATES
+                .iter()
+                .map(|s| RadioItem {
+                    label: label(i18n::tr_dyn(s.label())),
+                    ..Default::default()
+                })
+                .collect();
             menu.push(
                 SubMenu {
                     label: label(format!("{} — {}", d.name, i18n::tr_dyn(d.state.label()))),
                     submenu: vec![
-                        RadioGroup { selected: STATES.iter().position(|s| *s == d.state).unwrap_or(usize::MAX), select: Box::new(|s: &mut Sni, i| s.pick(TrayCmd::Status(STATES[i]), false)), options }
-                            .into(),
+                        RadioGroup {
+                            selected: STATES
+                                .iter()
+                                .position(|s| *s == d.state)
+                                .unwrap_or(usize::MAX),
+                            select: Box::new(|s: &mut Sni, i| {
+                                s.pick(TrayCmd::Status(STATES[i]), false)
+                            }),
+                            options,
+                        }
+                        .into(),
                     ],
                     ..Default::default()
                 }
@@ -168,7 +219,11 @@ impl ksni::Tray for Sni {
             item(t!("Community"), TrayCmd::Page("community_home"), true),
             item(with(t!("Friends"), online), TrayCmd::Friends, false),
             item(t!("Profile"), TrayCmd::Page("profile"), true),
-            item(with(t!("Downloads"), d.download.clone()), TrayCmd::Page("downloads"), true),
+            item(
+                with(t!("Downloads"), d.download.clone()),
+                TrayCmd::Page("downloads"),
+                true,
+            ),
             item(t!("Settings"), TrayCmd::Page("settings"), true),
             MenuItem::Separator,
             item(t!("Exit Aurora"), TrayCmd::Exit, true),
@@ -183,5 +238,9 @@ fn icon(size: u32) -> ksni::Icon {
     for px in data.chunks_exact_mut(4) {
         px.rotate_right(1); // RGBA → ARGB
     }
-    ksni::Icon { width: size as i32, height: size as i32, data }
+    ksni::Icon {
+        width: size as i32,
+        height: size as i32,
+        data,
+    }
 }

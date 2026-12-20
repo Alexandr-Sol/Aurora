@@ -21,14 +21,29 @@ pub struct Edges {
 }
 
 impl Edges {
-    pub const ZERO: Self = Self { top: 0.0, right: 0.0, bottom: 0.0, left: 0.0 };
+    pub const ZERO: Self = Self {
+        top: 0.0,
+        right: 0.0,
+        bottom: 0.0,
+        left: 0.0,
+    };
 
     pub const fn all(v: f32) -> Self {
-        Self { top: v, right: v, bottom: v, left: v }
+        Self {
+            top: v,
+            right: v,
+            bottom: v,
+            left: v,
+        }
     }
 
     pub const fn symmetric(vertical: f32, horizontal: f32) -> Self {
-        Self { top: vertical, right: horizontal, bottom: vertical, left: horizontal }
+        Self {
+            top: vertical,
+            right: horizontal,
+            bottom: vertical,
+            left: horizontal,
+        }
     }
 
     pub fn to_egui_margin(&self) -> egui::Margin {
@@ -56,7 +71,10 @@ impl<'de> Deserialize<'de> for Edges {
             type Value = Edges;
 
             fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                write!(f, "a number, [vertical, horizontal], or [top, right, bottom, left]")
+                write!(
+                    f,
+                    "a number, [vertical, horizontal], or [top, right, bottom, left]"
+                )
             }
 
             fn visit_i64<E: de::Error>(self, v: i64) -> Result<Self::Value, E> {
@@ -79,9 +97,12 @@ impl<'de> Deserialize<'de> for Edges {
                 match vals.as_slice() {
                     [all] => Ok(Edges::all(*all)),
                     [v, h] => Ok(Edges::symmetric(*v, *h)),
-                    [top, right, bottom, left] => {
-                        Ok(Edges { top: *top, right: *right, bottom: *bottom, left: *left })
-                    }
+                    [top, right, bottom, left] => Ok(Edges {
+                        top: *top,
+                        right: *right,
+                        bottom: *bottom,
+                        left: *left,
+                    }),
                     other => Err(de::Error::invalid_length(other.len(), &self)),
                 }
             }
@@ -302,7 +323,11 @@ impl Serialize for MenuItemSpec {
         }
         match self {
             Self::Separator => serializer.serialize_str("separator"),
-            Self::Item { label, icon, action } => ItemHelper {
+            Self::Item {
+                label,
+                icon,
+                action,
+            } => ItemHelper {
                 label,
                 icon: icon.as_deref(),
                 action,
@@ -337,7 +362,10 @@ impl<'de> Deserialize<'de> for MenuItemSpec {
             type Value = MenuItemSpec;
 
             fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                write!(f, "\"separator\", {{ label, icon?, action }}, or {{ label, icon?, items }}")
+                write!(
+                    f,
+                    "\"separator\", {{ label, icon?, action }}, or {{ label, icon?, items }}"
+                )
             }
 
             fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
@@ -365,7 +393,9 @@ impl<'de> Deserialize<'de> for MenuItemSpec {
                         action,
                     })
                 } else {
-                    Err(de::Error::custom("menu item requires either 'action' or 'items'"))
+                    Err(de::Error::custom(
+                        "menu item requires either 'action' or 'items'",
+                    ))
                 }
             }
         }
@@ -730,7 +760,10 @@ pub enum Node {
 
 /// Evaluates a simple layout visibility expression (`"key=value"`, `"key!=value"`,
 /// or `"key"`) against the resolved theme option values.
-pub fn eval_when(expr: &str, options: &std::collections::BTreeMap<String, crate::OptionValue>) -> bool {
+pub fn eval_when(
+    expr: &str,
+    options: &std::collections::BTreeMap<String, crate::OptionValue>,
+) -> bool {
     let expr = expr.trim();
     if expr.is_empty() {
         return true;
@@ -868,23 +901,38 @@ fn sanitize_style(s: &mut NodeStyle) -> Result<(), String> {
 
 fn validate_nodes(nodes: &mut [Node], depth: usize, total: &mut usize) -> Result<(), String> {
     if depth > MAX_TREE_DEPTH {
-        return Err(format!("layout tree exceeds maximum nesting depth of {MAX_TREE_DEPTH}"));
+        return Err(format!(
+            "layout tree exceeds maximum nesting depth of {MAX_TREE_DEPTH}"
+        ));
     }
     for node in nodes {
         *total += 1;
         if *total > MAX_TREE_NODES {
-            return Err(format!("layout tree exceeds maximum of {MAX_TREE_NODES} nodes"));
+            return Err(format!(
+                "layout tree exceeds maximum of {MAX_TREE_NODES} nodes"
+            ));
         }
         match node {
-            Node::Panel { size, style, children, .. } => {
+            Node::Panel {
+                size,
+                style,
+                children,
+                ..
+            } => {
                 sanitize_opt_f32(size, "panel.size", 0.0, 4096.0)?;
                 sanitize_style(style)?;
                 validate_nodes(children, depth + 1, total)?;
             }
-            Node::Row { style, children, .. }
-            | Node::Col { style, children, .. }
+            Node::Row {
+                style, children, ..
+            }
+            | Node::Col {
+                style, children, ..
+            }
             | Node::Box { style, children }
-            | Node::Scroll { style, children, .. }
+            | Node::Scroll {
+                style, children, ..
+            }
             | Node::LibraryHomeOrDetail { style, children } => {
                 sanitize_style(style)?;
                 validate_nodes(children, depth + 1, total)?;
@@ -893,7 +941,9 @@ fn validate_nodes(nodes: &mut [Node], depth: usize, total: &mut usize) -> Result
                 sanitize_opt_f32(size, "spacer.size", 0.0, 4096.0)?;
                 sanitize_style(style)?;
             }
-            Node::Divider { thickness, style, .. } => {
+            Node::Divider {
+                thickness, style, ..
+            } => {
                 *thickness = check_finite(*thickness, "divider.thickness", 0.0, 64.0)?;
                 sanitize_style(style)?;
             }
@@ -910,9 +960,15 @@ fn validate_nodes(nodes: &mut [Node], depth: usize, total: &mut usize) -> Result
                 sanitize_style(style)?;
             }
             Node::Menu { items, style, .. } => {
-                fn validate_menu_items(items: &[MenuItemSpec], depth: usize, total: &mut usize) -> Result<(), String> {
+                fn validate_menu_items(
+                    items: &[MenuItemSpec],
+                    depth: usize,
+                    total: &mut usize,
+                ) -> Result<(), String> {
                     if depth > MAX_MENU_DEPTH {
-                        return Err(format!("menu submenu nesting exceeds maximum depth of {MAX_MENU_DEPTH}"));
+                        return Err(format!(
+                            "menu submenu nesting exceeds maximum depth of {MAX_MENU_DEPTH}"
+                        ));
                     }
                     for item in items {
                         *total += 1;
@@ -929,8 +985,14 @@ fn validate_nodes(nodes: &mut [Node], depth: usize, total: &mut usize) -> Result
                 validate_menu_items(items, 1, &mut total_items)?;
                 sanitize_style(style)?;
             }
-            Node::NavTabs { indicator_height, tab_gap, style, .. } => {
-                *indicator_height = check_finite(*indicator_height, "nav_tabs.indicator_height", 0.0, 64.0)?;
+            Node::NavTabs {
+                indicator_height,
+                tab_gap,
+                style,
+                ..
+            } => {
+                *indicator_height =
+                    check_finite(*indicator_height, "nav_tabs.indicator_height", 0.0, 64.0)?;
                 *tab_gap = check_finite(*tab_gap, "nav_tabs.tab_gap", 0.0, 256.0)?;
                 sanitize_style(style)?;
             }
@@ -944,7 +1006,9 @@ fn validate_nodes(nodes: &mut [Node], depth: usize, total: &mut usize) -> Result
                 *height = check_finite(*height, "window_controls.height", 1.0, 256.0)?;
                 sanitize_style(style)?;
             }
-            Node::Account { avatar_size, style, .. } => {
+            Node::Account {
+                avatar_size, style, ..
+            } => {
                 *avatar_size = check_finite(*avatar_size, "account.avatar_size", 1.0, 256.0)?;
                 sanitize_style(style)?;
             }
@@ -956,28 +1020,71 @@ fn validate_nodes(nodes: &mut [Node], depth: usize, total: &mut usize) -> Result
                 *width = check_finite(*width, "friends_drawer.width", 0.0, 4096.0)?;
                 sanitize_style(style)?;
             }
-            Node::LibraryList { row_height, icon_size, style, .. } => {
+            Node::LibraryList {
+                row_height,
+                icon_size,
+                style,
+                ..
+            } => {
                 *row_height = check_finite(*row_height, "library_list.row_height", 8.0, 256.0)?;
                 *icon_size = check_finite(*icon_size, "library_list.icon_size", 4.0, 256.0)?;
                 sanitize_style(style)?;
             }
-            Node::WhatsNewShelf { card_width, card_height, max_items, gap, style, .. } => {
-                *card_width = check_finite(*card_width, "whats_new_shelf.card_width", 16.0, 2048.0)?;
-                *card_height = check_finite(*card_height, "whats_new_shelf.card_height", 16.0, 2048.0)?;
+            Node::WhatsNewShelf {
+                card_width,
+                card_height,
+                max_items,
+                gap,
+                style,
+                ..
+            } => {
+                *card_width =
+                    check_finite(*card_width, "whats_new_shelf.card_width", 16.0, 2048.0)?;
+                *card_height =
+                    check_finite(*card_height, "whats_new_shelf.card_height", 16.0, 2048.0)?;
                 *max_items = (*max_items).min(100);
                 *gap = check_finite(*gap, "whats_new_shelf.gap", 0.0, 256.0)?;
                 sanitize_style(style)?;
             }
-            Node::RecentGamesShelf { featured_width, capsule_width, capsule_height, gap, style, .. } => {
-                *featured_width = check_finite(*featured_width, "recent_games_shelf.featured_width", 16.0, 2048.0)?;
-                *capsule_width = check_finite(*capsule_width, "recent_games_shelf.capsule_width", 16.0, 2048.0)?;
-                *capsule_height = check_finite(*capsule_height, "recent_games_shelf.capsule_height", 16.0, 2048.0)?;
+            Node::RecentGamesShelf {
+                featured_width,
+                capsule_width,
+                capsule_height,
+                gap,
+                style,
+                ..
+            } => {
+                *featured_width = check_finite(
+                    *featured_width,
+                    "recent_games_shelf.featured_width",
+                    16.0,
+                    2048.0,
+                )?;
+                *capsule_width = check_finite(
+                    *capsule_width,
+                    "recent_games_shelf.capsule_width",
+                    16.0,
+                    2048.0,
+                )?;
+                *capsule_height = check_finite(
+                    *capsule_height,
+                    "recent_games_shelf.capsule_height",
+                    16.0,
+                    2048.0,
+                )?;
                 *gap = check_finite(*gap, "recent_games_shelf.gap", 0.0, 256.0)?;
                 sanitize_style(style)?;
             }
-            Node::AllGamesGrid { card_width, card_height, gap, style, .. } => {
+            Node::AllGamesGrid {
+                card_width,
+                card_height,
+                gap,
+                style,
+                ..
+            } => {
                 *card_width = check_finite(*card_width, "all_games_grid.card_width", 16.0, 2048.0)?;
-                *card_height = check_finite(*card_height, "all_games_grid.card_height", 16.0, 2048.0)?;
+                *card_height =
+                    check_finite(*card_height, "all_games_grid.card_height", 16.0, 2048.0)?;
                 *gap = check_finite(*gap, "all_games_grid.gap", 0.0, 256.0)?;
                 sanitize_style(style)?;
             }
@@ -990,7 +1097,9 @@ impl LayoutTree {
     /// Parse a `layout.toml` document into a validated [`LayoutTree`].
     pub fn parse(src: &str) -> Result<Self, String> {
         if src.len() > MAX_LAYOUT_TOML_BYTES {
-            return Err(format!("layout.toml exceeds maximum size of {MAX_LAYOUT_TOML_BYTES} bytes"));
+            return Err(format!(
+                "layout.toml exceeds maximum size of {MAX_LAYOUT_TOML_BYTES} bytes"
+            ));
         }
         let mut tree: Self = toml::from_str(src).map_err(|e| e.to_string())?;
         tree.validate()?;
@@ -1018,23 +1127,40 @@ mod tests {
     #[test]
     fn rejects_excessive_depth_node_count_and_non_finite_floats() {
         // Deep nesting (> MAX_TREE_DEPTH) rejected.
-        let mut node = Node::Box { style: NodeStyle::default(), children: Vec::new() };
+        let mut node = Node::Box {
+            style: NodeStyle::default(),
+            children: Vec::new(),
+        };
         for _ in 0..(MAX_TREE_DEPTH + 2) {
-            node = Node::Box { style: NodeStyle::default(), children: vec![node] };
+            node = Node::Box {
+                style: NodeStyle::default(),
+                children: vec![node],
+            };
         }
-        let mut deep = LayoutTree { shell: vec![node], library: Vec::new() };
+        let mut deep = LayoutTree {
+            shell: vec![node],
+            library: Vec::new(),
+        };
         assert!(deep.validate().is_err());
 
         // Excessive node count (> MAX_TREE_NODES) rejected.
         let many = (0..=MAX_TREE_NODES)
-            .map(|_| Node::Wallet { style: NodeStyle::default() })
+            .map(|_| Node::Wallet {
+                style: NodeStyle::default(),
+            })
             .collect();
-        let mut bloated = LayoutTree { shell: many, library: Vec::new() };
+        let mut bloated = LayoutTree {
+            shell: many,
+            library: Vec::new(),
+        };
         assert!(bloated.validate().is_err());
 
         // Non-finite floats rejected; extreme finite values clamped.
         let mut nan_tree = LayoutTree {
-            shell: vec![Node::Logo { size: f32::NAN, style: NodeStyle::default() }],
+            shell: vec![Node::Logo {
+                size: f32::NAN,
+                style: NodeStyle::default(),
+            }],
             library: Vec::new(),
         };
         assert!(nan_tree.validate().is_err());
@@ -1042,7 +1168,10 @@ mod tests {
         let mut huge_tree = LayoutTree {
             shell: vec![Node::Logo {
                 size: 1e9,
-                style: NodeStyle { font_size: Some(99999.0), ..Default::default() },
+                style: NodeStyle {
+                    font_size: Some(99999.0),
+                    ..Default::default()
+                },
             }],
             library: Vec::new(),
         };

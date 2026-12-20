@@ -23,7 +23,17 @@ pub struct Ranked {
 
 /// Steam's order: by priority (unranked last), then oldest first, then by app.
 pub fn sort(items: &mut [Ranked]) {
-    items.sort_by_key(|i| (if i.priority == 0 { u32::MAX } else { i.priority }, i.added, i.app_id));
+    items.sort_by_key(|i| {
+        (
+            if i.priority == 0 {
+                u32::MAX
+            } else {
+                i.priority
+            },
+            i.added,
+            i.app_id,
+        )
+    });
 }
 
 /// Move `app_id` to `to` (0-based, in rank order) and number the list 1, 2,
@@ -32,19 +42,29 @@ pub fn sort(items: &mut [Ranked]) {
 pub fn move_updates(ranked: &[Ranked], app_id: AppId, to: usize) -> Vec<(AppId, u32)> {
     let mut order = ranked.to_vec();
     sort(&mut order);
-    let Some(from) = order.iter().position(|i| i.app_id == app_id) else { return Vec::new() };
+    let Some(from) = order.iter().position(|i| i.app_id == app_id) else {
+        return Vec::new();
+    };
     let to = to.min(order.len() - 1);
     if from == to {
         return Vec::new();
     }
     let item = order.remove(from);
     order.insert(to, item);
-    order.iter().enumerate().filter(|(i, r)| r.priority != *i as u32 + 1).map(|(i, r)| (r.app_id, i as u32 + 1)).collect()
+    order
+        .iter()
+        .enumerate()
+        .filter(|(i, r)| r.priority != *i as u32 + 1)
+        .map(|(i, r)| (r.app_id, i as u32 + 1))
+        .collect()
 }
 
 /// The request body Steam's page sends: `{"m":"Reorder","mp":[[{appid, priority}, …]]}`.
 pub fn reorder_body(updates: &[(AppId, u32)]) -> serde_json::Value {
-    let list: Vec<serde_json::Value> = updates.iter().map(|(app, priority)| json!({ "appid": app, "priority": priority })).collect();
+    let list: Vec<serde_json::Value> = updates
+        .iter()
+        .map(|(app, priority)| json!({ "appid": app, "priority": priority }))
+        .collect();
     json!({ "m": "Reorder", "mp": [list] })
 }
 
@@ -67,7 +87,12 @@ pub async fn reorder(web: &crate::market::Web, updates: &[(AppId, u32)]) -> Resu
     let v: serde_json::Value = r.json().await.map_err(|e| e.to_string())?;
     match v.pointer("/data/result").and_then(|r| r.as_i64()) {
         Some(1) => Ok(()),
-        other => Err(format!("Steam didn't save the order ({})", other.map(|r| r.to_string()).unwrap_or_else(|| "no answer".into()))),
+        other => Err(format!(
+            "Steam didn't save the order ({})",
+            other
+                .map(|r| r.to_string())
+                .unwrap_or_else(|| "no answer".into())
+        )),
     }
 }
 
@@ -76,14 +101,21 @@ mod tests {
     use super::*;
 
     fn r(app_id: AppId, priority: u32, added: u64) -> Ranked {
-        Ranked { app_id, priority, added }
+        Ranked {
+            app_id,
+            priority,
+            added,
+        }
     }
 
     #[test]
     fn sorts_like_steam() {
         let mut v = vec![r(30, 0, 5), r(10, 2, 9), r(20, 1, 9), r(40, 0, 1)];
         sort(&mut v);
-        assert_eq!(v.iter().map(|i| i.app_id).collect::<Vec<_>>(), [20, 10, 40, 30]);
+        assert_eq!(
+            v.iter().map(|i| i.app_id).collect::<Vec<_>>(),
+            [20, 10, 40, 30]
+        );
     }
 
     #[test]
@@ -110,6 +142,9 @@ mod tests {
     #[test]
     fn body_matches_the_wishlist_page() {
         let body = reorder_body(&[(1245620, 1), (367520, 2)]);
-        assert_eq!(body.to_string(), r#"{"m":"Reorder","mp":[[{"appid":1245620,"priority":1},{"appid":367520,"priority":2}]]}"#);
+        assert_eq!(
+            body.to_string(),
+            r#"{"m":"Reorder","mp":[[{"appid":1245620,"priority":1},{"appid":367520,"priority":2}]]}"#
+        );
     }
 }

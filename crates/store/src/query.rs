@@ -21,7 +21,15 @@ pub enum Sort {
 }
 
 impl Sort {
-    pub const ALL: [Sort; 7] = [Sort::Popular, Sort::TopSellers, Sort::MostPlayed, Sort::NewAndTrending, Sort::TopRated, Sort::Name, Sort::Oldest];
+    pub const ALL: [Sort; 7] = [
+        Sort::Popular,
+        Sort::TopSellers,
+        Sort::MostPlayed,
+        Sort::NewAndTrending,
+        Sort::TopRated,
+        Sort::Name,
+        Sort::Oldest,
+    ];
     fn id(self) -> i32 {
         match self {
             Sort::Name => 1,
@@ -124,7 +132,12 @@ pub struct QueryItem {
 
 impl StoreClient {
     /// One page of results and the total number of matches.
-    pub async fn query(&self, f: &Filters, start: u32, count: u32) -> Result<(Vec<QueryItem>, u64)> {
+    pub async fn query(
+        &self,
+        f: &Filters,
+        start: u32,
+        count: u32,
+    ) -> Result<(Vec<QueryItem>, u64)> {
         let mut filters = serde_json::json!({
             "released_only": !f.coming_soon,
             "coming_soon_only": f.coming_soon,
@@ -138,7 +151,11 @@ impl StoreClient {
             "content_descriptors_excluded": f.hidden_descriptors,
         });
         if !f.tags.is_empty() {
-            filters["tagids_must_match"] = f.tags.iter().map(|t| serde_json::json!({ "tagids": [t] })).collect();
+            filters["tagids_must_match"] = f
+                .tags
+                .iter()
+                .map(|t| serde_json::json!({ "tagids": [t] }))
+                .collect();
         }
         if !f.exclude_tags.is_empty() {
             filters["tagids_exclude"] = serde_json::json!(f.exclude_tags);
@@ -170,8 +187,20 @@ impl StoreClient {
             .get("https://api.steampowered.com/IStoreQueryService/Query/v1/")
             .query(&[("input_json", input.to_string())]);
         let resp: Envelope = self.cached_json(req, crate::LIST_FOR).await?;
-        let total = resp.response.metadata.map(|m| m.total_matching_records).unwrap_or(0);
-        Ok((resp.response.store_items.into_iter().filter(|i| i.appid != 0).map(QueryItem::from).collect(), total))
+        let total = resp
+            .response
+            .metadata
+            .map(|m| m.total_matching_records)
+            .unwrap_or(0);
+        Ok((
+            resp.response
+                .store_items
+                .into_iter()
+                .filter(|i| i.appid != 0)
+                .map(QueryItem::from)
+                .collect(),
+            total,
+        ))
     }
 }
 
@@ -216,9 +245,23 @@ impl StoreClient {
                 let art = p
                     .assets
                     .as_ref()
-                    .and_then(|a| Some(format!("{ASSETS}{}", a.asset_url_format.as_deref()?.replace("${FILENAME}", a.header.as_deref()?))))
-                    .unwrap_or_else(|| model::art::header(p.included_appids.first().copied().unwrap_or(0)));
-                (if p.id != 0 { p.id } else { p.packageid }, p.name, art, p.included_appids.first().copied().unwrap_or(0))
+                    .and_then(|a| {
+                        Some(format!(
+                            "{ASSETS}{}",
+                            a.asset_url_format
+                                .as_deref()?
+                                .replace("${FILENAME}", a.header.as_deref()?)
+                        ))
+                    })
+                    .unwrap_or_else(|| {
+                        model::art::header(p.included_appids.first().copied().unwrap_or(0))
+                    });
+                (
+                    if p.id != 0 { p.id } else { p.packageid },
+                    p.name,
+                    art,
+                    p.included_appids.first().copied().unwrap_or(0),
+                )
             })
             .collect())
     }
@@ -258,15 +301,24 @@ impl From<RawItem> for QueryItem {
     fn from(i: RawItem) -> Self {
         let asset = |file: &Option<String>| -> Option<String> {
             let fmt = i.assets.as_ref()?.asset_url_format.as_deref()?;
-            Some(format!("{ASSETS}{}", fmt.replace("${FILENAME}", file.as_deref()?)))
+            Some(format!(
+                "{ASSETS}{}",
+                fmt.replace("${FILENAME}", file.as_deref()?)
+            ))
         };
         let assets = i.assets.as_ref();
-        let header = assets.and_then(|a| asset(&a.header)).unwrap_or_else(|| model::art::header(i.appid));
+        let header = assets
+            .and_then(|a| asset(&a.header))
+            .unwrap_or_else(|| model::art::header(i.appid));
         let capsule = assets.and_then(|a| asset(&a.main_capsule));
         let bpo = i.best_purchase_option;
         let parse = |s: &Option<String>| s.as_deref().and_then(|v| v.parse::<u64>().ok());
         let (final_, initial, discount) = match &bpo {
-            Some(b) => (parse(&b.final_price_in_cents), parse(&b.original_price_in_cents), b.discount_pct.unwrap_or(0)),
+            Some(b) => (
+                parse(&b.final_price_in_cents),
+                parse(&b.original_price_in_cents),
+                b.discount_pct.unwrap_or(0),
+            ),
             None => (Some(0), None, 0),
         };
         let reviews = i.reviews.and_then(|r| r.summary_filtered);
@@ -275,21 +327,61 @@ impl From<RawItem> for QueryItem {
             name: i.name,
             header,
             capsule,
-            price: Price { initial: initial.or(final_), final_, discount, currency: String::new() },
+            price: Price {
+                initial: initial.or(final_),
+                final_,
+                discount,
+                currency: String::new(),
+            },
             formatted_price: bpo.as_ref().and_then(|b| b.formatted_final_price.clone()),
-            formatted_original: bpo.as_ref().filter(|b| b.discount_pct.unwrap_or(0) > 0).and_then(|b| b.formatted_original_price.clone()),
+            formatted_original: bpo
+                .as_ref()
+                .filter(|b| b.discount_pct.unwrap_or(0) > 0)
+                .and_then(|b| b.formatted_original_price.clone()),
             package_id: bpo.as_ref().and_then(|b| b.packageid),
-            giftable: bpo.as_ref().and_then(|b| b.user_can_purchase_as_gift).unwrap_or(false),
-            discount_ends: bpo.as_ref().filter(|b| b.discount_pct.unwrap_or(0) > 0).and_then(|b| b.active_discounts.iter().filter_map(|d| d.discount_end_date).filter(|d| *d > 0).min()).unwrap_or(0),
-            review_label: reviews.as_ref().map(|r| r.review_score_label.clone()).filter(|l| !l.is_empty()),
+            giftable: bpo
+                .as_ref()
+                .and_then(|b| b.user_can_purchase_as_gift)
+                .unwrap_or(false),
+            discount_ends: bpo
+                .as_ref()
+                .filter(|b| b.discount_pct.unwrap_or(0) > 0)
+                .and_then(|b| {
+                    b.active_discounts
+                        .iter()
+                        .filter_map(|d| d.discount_end_date)
+                        .filter(|d| *d > 0)
+                        .min()
+                })
+                .unwrap_or(0),
+            review_label: reviews
+                .as_ref()
+                .map(|r| r.review_score_label.clone())
+                .filter(|l| !l.is_empty()),
             review_percent: reviews.as_ref().map(|r| r.percent_positive).unwrap_or(0),
             review_score: reviews.as_ref().map(|r| r.review_score).unwrap_or(0),
             review_count: reviews.as_ref().map(|r| r.review_count).unwrap_or(0),
-            platforms: i.platforms.map(|p| (p.windows, p.mac, p.steamos_linux)).unwrap_or((true, false, false)),
-            released: i.release.as_ref().and_then(|r| r.steam_release_date.or(r.original_release_date)).unwrap_or(0),
+            platforms: i
+                .platforms
+                .map(|p| (p.windows, p.mac, p.steamos_linux))
+                .unwrap_or((true, false, false)),
+            released: i
+                .release
+                .as_ref()
+                .and_then(|r| r.steam_release_date.or(r.original_release_date))
+                .unwrap_or(0),
             tags: i.tagids,
-            coming_soon: i.release.as_ref().and_then(|r| r.is_coming_soon).unwrap_or(false),
-            release_text: i.release.as_ref().filter(|r| r.is_coming_soon == Some(true)).map(release_text).unwrap_or_default(),
+            coming_soon: i
+                .release
+                .as_ref()
+                .and_then(|r| r.is_coming_soon)
+                .unwrap_or(false),
+            release_text: i
+                .release
+                .as_ref()
+                .filter(|r| r.is_coming_soon == Some(true))
+                .map(release_text)
+                .unwrap_or_default(),
             is_free: i.is_free.unwrap_or(false),
             demo: i.related_items.and_then(|r| r.demo_appid.first().copied()),
         }
@@ -342,12 +434,20 @@ struct RawRelease {
 
 /// An unreleased game's due date the way Steam words it.
 fn release_text(r: &RawRelease) -> String {
-    if let Some(m) = r.custom_release_date_message.as_deref().filter(|m| !m.trim().is_empty()) {
+    if let Some(m) = r
+        .custom_release_date_message
+        .as_deref()
+        .filter(|m| !m.trim().is_empty())
+    {
         return m.trim().to_string();
     }
-    let Some(t) = r.steam_release_date.filter(|t| *t > 0) else { return "Coming soon".into() };
+    let Some(t) = r.steam_release_date.filter(|t| *t > 0) else {
+        return "Coming soon".into();
+    };
     let (y, m, d) = ymd(t);
-    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
     let month = MONTHS[(m as usize).saturating_sub(1).min(11)];
     match r.coming_soon_display.as_deref().unwrap_or("date_full") {
         "date_year" => y.to_string(),
@@ -378,16 +478,34 @@ fn ymd(t: u64) -> (i64, u32, u32) {
 mod release_tests {
     use super::{RawRelease, release_text, ymd};
     fn r(t: u64, display: &str, msg: Option<&str>) -> RawRelease {
-        RawRelease { steam_release_date: Some(t), original_release_date: None, is_coming_soon: Some(true), custom_release_date_message: msg.map(String::from), coming_soon_display: Some(display.into()) }
+        RawRelease {
+            steam_release_date: Some(t),
+            original_release_date: None,
+            is_coming_soon: Some(true),
+            custom_release_date_message: msg.map(String::from),
+            coming_soon_display: Some(display.into()),
+        }
     }
     #[test]
     fn words_due_dates_like_steam() {
         assert_eq!(ymd(1_700_000_000), (2023, 11, 14));
-        assert_eq!(release_text(&r(1_700_000_000, "date_full", None)), "14 Nov 2023");
-        assert_eq!(release_text(&r(1_700_000_000, "date_month", None)), "Nov 2023");
-        assert_eq!(release_text(&r(1_700_000_000, "date_quarter", None)), "Q4 2023");
+        assert_eq!(
+            release_text(&r(1_700_000_000, "date_full", None)),
+            "14 Nov 2023"
+        );
+        assert_eq!(
+            release_text(&r(1_700_000_000, "date_month", None)),
+            "Nov 2023"
+        );
+        assert_eq!(
+            release_text(&r(1_700_000_000, "date_quarter", None)),
+            "Q4 2023"
+        );
         assert_eq!(release_text(&r(1_700_000_000, "date_year", None)), "2023");
-        assert_eq!(release_text(&r(1_700_000_000, "date_full", Some("Early 2027"))), "Early 2027");
+        assert_eq!(
+            release_text(&r(1_700_000_000, "date_full", Some("Early 2027"))),
+            "Early 2027"
+        );
         assert_eq!(release_text(&r(0, "date_full", None)), "Coming soon");
     }
 }
@@ -460,6 +578,9 @@ mod package_tests {
         let json = r#"{"response":{"store_items":[{"item_type":1,"id":244390,"success":1,"name":"Rust","appid":252490,"included_appids":[252490],"best_purchase_option":{"packageid":244390}}]}}"#;
         let r: GetPackages = serde_json::from_str(json).unwrap();
         let p = &r.response.store_items[0];
-        assert_eq!((p.id, p.name.as_str(), p.included_appids.clone()), (244390, "Rust", vec![252490]));
+        assert_eq!(
+            (p.id, p.name.as_str(), p.included_appids.clone()),
+            (244390, "Rust", vec![252490])
+        );
     }
 }

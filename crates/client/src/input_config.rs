@@ -10,11 +10,11 @@ use net::Connection;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
-pub use vdf::controller::{Control, LayoutDocument, Output, key_name as controller_key_name};
 use vdf::controller::MAX_BYTES;
+pub use vdf::controller::{Control, LayoutDocument, Output, key_name as controller_key_name};
 
-mod storage;
 pub(crate) mod community;
+mod storage;
 pub use community::{CommunityCursor, CommunityLayout, CommunityPage, LayoutRequest};
 
 /// Pads we read through XInput, best match first.
@@ -99,9 +99,13 @@ pub struct TemplateFileName(String);
 impl TryFrom<String> for TemplateFileName {
     type Error = &'static str;
     fn try_from(s: String) -> Result<Self, Self::Error> {
-        if s.len() <= 255 && s.len() > 4 && s.to_ascii_lowercase().ends_with(".vdf")
+        if s.len() <= 255
+            && s.len() > 4
+            && s.to_ascii_lowercase().ends_with(".vdf")
             && !s.starts_with(['.', ' '])
-            && !s.chars().any(|c| c.is_control() || "/\\:<>|?*".contains(c) || c == '"')
+            && !s
+                .chars()
+                .any(|c| c.is_control() || "/\\:<>|?*".contains(c) || c == '"')
         {
             Ok(Self(s))
         } else {
@@ -156,12 +160,21 @@ fn bindings_lock() -> &'static Mutex<Selections> {
 }
 
 pub fn app_bindings() -> BTreeMap<AppId, BindingChoice> {
-    bindings_lock().lock().unwrap_or_else(|e| e.into_inner()).choices.clone()
+    bindings_lock()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .choices
+        .clone()
 }
 
 pub fn set_app_bindings(map: BTreeMap<AppId, BindingChoice>) {
     let mut selections = bindings_lock().lock().unwrap_or_else(|e| e.into_inner());
-    let changed: std::collections::HashSet<_> = selections.choices.keys().chain(map.keys()).copied().collect();
+    let changed: std::collections::HashSet<_> = selections
+        .choices
+        .keys()
+        .chain(map.keys())
+        .copied()
+        .collect();
     for app_id in changed {
         *selections.revisions.entry(app_id).or_default() += 1;
     }
@@ -191,7 +204,10 @@ pub fn app_binding(app_id: AppId) -> BindingChoice {
 
 pub(crate) fn selection(app_id: AppId) -> (u64, BindingChoice) {
     let selected = bindings_lock().lock().unwrap_or_else(|e| e.into_inner());
-    (selected.revisions.get(&app_id).copied().unwrap_or(0), selected.choices.get(&app_id).cloned().unwrap_or_default())
+    (
+        selected.revisions.get(&app_id).copied().unwrap_or(0),
+        selected.choices.get(&app_id).cloned().unwrap_or_default(),
+    )
 }
 
 #[derive(Default)]
@@ -209,7 +225,11 @@ pub fn read_layout(path: &Path) -> Result<LayoutDocument, String> {
     LayoutDocument::parse(&text).map_err(|error| error.to_string())
 }
 
-pub fn save_custom_layout(account: u32, app_id: AppId, doc: &LayoutDocument) -> Result<BindingChoice, String> {
+pub fn save_custom_layout(
+    account: u32,
+    app_id: AppId,
+    doc: &LayoutDocument,
+) -> Result<BindingChoice, String> {
     let id = LayoutId(crate::ipc::os_random_hex(16));
     store_layout(account, app_id, "custom", &format!("{}.vdf", id.0), doc)?;
     Ok(BindingChoice::Custom(id))
@@ -222,16 +242,37 @@ pub fn managed_bindings_dir(account: u32, app_id: AppId) -> PathBuf {
         .join(app_id.to_string())
 }
 
-fn managed(account: u32, app_id: AppId, kind: &str, create: bool) -> std::io::Result<storage::Directory> {
-    storage::Directory::open(&crate::store::config_dir(),
-        &["controller-bindings", &account.to_string(), &app_id.to_string(), kind], create)
+fn managed(
+    account: u32,
+    app_id: AppId,
+    kind: &str,
+    create: bool,
+) -> std::io::Result<storage::Directory> {
+    storage::Directory::open(
+        &crate::store::config_dir(),
+        &[
+            "controller-bindings",
+            &account.to_string(),
+            &app_id.to_string(),
+            kind,
+        ],
+        create,
+    )
 }
 
-fn store_layout(account: u32, app_id: AppId, kind: &str, file: &str, doc: &LayoutDocument) -> Result<(), String> {
+fn store_layout(
+    account: u32,
+    app_id: AppId,
+    kind: &str,
+    file: &str,
+    doc: &LayoutDocument,
+) -> Result<(), String> {
     let text = doc.write();
     let checked = LayoutDocument::parse(&text).map_err(|err| err.to_string())?;
     let _compiled = checked.legacy_map();
-    managed(account, app_id, kind, true).and_then(|dir| dir.commit(file, text.as_bytes())).map_err(|err| err.to_string())
+    managed(account, app_id, kind, true)
+        .and_then(|dir| dir.commit(file, text.as_bytes()))
+        .map_err(|err| err.to_string())
 }
 
 fn templates(root: &Path) -> std::io::Result<storage::Directory> {
@@ -242,20 +283,32 @@ fn templates(root: &Path) -> std::io::Result<storage::Directory> {
 }
 
 fn files(dir: &storage::Directory) -> Vec<String> {
-    let mut names: Vec<_> = std::fs::read_dir(&dir.path).into_iter().flatten().take(256).flatten()
-        .filter_map(|e| e.file_name().into_string().ok()).collect();
+    let mut names: Vec<_> = std::fs::read_dir(&dir.path)
+        .into_iter()
+        .flatten()
+        .take(256)
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .collect();
     names.sort();
     names
 }
 
 fn rank(text: &str) -> usize {
-    TYPES.iter().position(|t| text.contains(&format!("\"{t}\""))).unwrap_or(TYPES.len())
+    TYPES
+        .iter()
+        .position(|t| text.contains(&format!("\"{t}\"")))
+        .unwrap_or(TYPES.len())
 }
 
 fn controller_type_in(text: &str) -> String {
     vdf::parse(text)
         .ok()
-        .and_then(|d| d.obj("controller_mappings")?.str("controller_type").map(str::to_string))
+        .and_then(|d| {
+            d.obj("controller_mappings")?
+                .str("controller_type")
+                .map(str::to_string)
+        })
         .unwrap_or_default()
 }
 
@@ -274,17 +327,23 @@ pub fn player_config_dir(steam_root: &Path, account: u32, app_id: AppId) -> Path
 fn all_in(dir: &Path, depth: u32) -> Vec<(usize, String, PathBuf)> {
     let mut found: Vec<(usize, String, PathBuf)> = Vec::new();
     fn walk(dir: &Path, depth: u32, budget: &mut usize, found: &mut Vec<(usize, String, PathBuf)>) {
-        if !std::fs::symlink_metadata(dir).is_ok_and(|meta| meta.is_dir() && !storage::is_link(&meta)) {
+        if !std::fs::symlink_metadata(dir)
+            .is_ok_and(|meta| meta.is_dir() && !storage::is_link(&meta))
+        {
             return;
         }
-        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
         for e in rd.flatten() {
             if *budget == 0 {
                 return;
             }
             *budget -= 1;
             let p = e.path();
-            let Ok(meta) = std::fs::symlink_metadata(&p) else { continue };
+            let Ok(meta) = std::fs::symlink_metadata(&p) else {
+                continue;
+            };
             if storage::is_link(&meta) {
                 continue;
             }
@@ -306,7 +365,10 @@ fn all_in(dir: &Path, depth: u32) -> Vec<(usize, String, PathBuf)> {
 
 /// The best Xbox-style mappings file under `dir`.
 fn best_in(dir: &Path, depth: u32) -> Option<(String, PathBuf)> {
-    all_in(dir, depth).into_iter().next().map(|(_, t, p)| (t, p))
+    all_in(dir, depth)
+        .into_iter()
+        .next()
+        .map(|(_, t, p)| (t, p))
 }
 
 /// The player's configurations: `<Steam>/steamapps/common/Steam Controller Configs/<account>/config/<app>/`.
@@ -318,19 +380,26 @@ fn player_config(steam_root: &Path, account: u32, app_id: AppId) -> Option<(Stri
 /// Workshop configurations the player picked per controller type
 /// (`config/configset_<vid>-<pid>-….vdf`: "controller_config" { "<app>" { "workshop" "<id>" } }),
 /// Xbox pads (Microsoft, 045e) first.
-fn player_workshop_choices(steam_root: &Path, account: u32, app_id: AppId, xbox_only: bool) -> Vec<(u64, String)> {
+fn player_workshop_choices(
+    steam_root: &Path,
+    account: u32,
+    app_id: AppId,
+    xbox_only: bool,
+) -> Vec<(u64, String)> {
     let dir = steam_root
         .join("steamapps")
         .join("common")
         .join("Steam Controller Configs")
         .join(account.to_string())
         .join("config");
-    if !std::fs::symlink_metadata(&dir).is_ok_and(|meta| meta.is_dir() && !storage::is_link(&meta)) {
+    if !std::fs::symlink_metadata(&dir).is_ok_and(|meta| meta.is_dir() && !storage::is_link(&meta))
+    {
         return Vec::new();
     }
     let mut sets: Vec<(u8, String, PathBuf)> = std::fs::read_dir(&dir)
         .map(|rd| {
-            rd.take(256).flatten()
+            rd.take(256)
+                .flatten()
                 .map(|e| e.path())
                 .filter_map(|p| {
                     let n = p.file_name()?.to_str()?.to_ascii_lowercase();
@@ -339,7 +408,9 @@ fn player_workshop_choices(steam_root: &Path, account: u32, app_id: AppId, xbox_
                     }
                     let order = if n.starts_with("configset_45e-") {
                         0
-                    } else if n.starts_with("configset_controller_generic") || n.starts_with("configset_controller_xbox") {
+                    } else if n.starts_with("configset_controller_generic")
+                        || n.starts_with("configset_controller_xbox")
+                    {
                         1
                     } else if xbox_only {
                         return None;
@@ -373,14 +444,19 @@ async fn workshop_file(conn: &Connection, _app_id: AppId, id: u64) -> Option<Str
 /// Official configurations from the app info:
 /// `config/steamcontrollerconfigdetails/<file id>/controller_type`.
 async fn official_list(conn: &Connection, app_id: AppId) -> Vec<(usize, u64, String)> {
-    let Some(info) = crate::pics::raw_app_info(conn, app_id).await else { return Vec::new() };
-    let Some(details) = info.path(&["config", "steamcontrollerconfigdetails"]) else { return Vec::new() };
+    let Some(info) = crate::pics::raw_app_info(conn, app_id).await else {
+        return Vec::new();
+    };
+    let Some(details) = info.path(&["config", "steamcontrollerconfigdetails"]) else {
+        return Vec::new();
+    };
     let mut files: Vec<(usize, u64, String)> = details
         .iter()
         .filter_map(|(id, v)| {
             let kind = v.as_obj()?.str("controller_type").unwrap_or_default();
             let branches = v.as_obj()?.str("enabled_branches").unwrap_or("public");
-            (branches.is_empty() || branches.split(',').any(|b| b.trim() == "public")).then_some(())?;
+            (branches.is_empty() || branches.split(',').any(|b| b.trim() == "public"))
+                .then_some(())?;
             let order = TYPES.iter().position(|t| *t == kind).unwrap_or(TYPES.len());
             Some((order, id.parse().ok()?, kind.to_string()))
         })
@@ -400,17 +476,29 @@ pub(crate) struct ResolvedLayout {
 impl ResolvedLayout {
     fn file(text: String, path: PathBuf, label: &str) -> Self {
         let source = format!("{label} ({})", path.display());
-        Self { text, source, path: Some(path), workshop_id: None }
+        Self {
+            text,
+            source,
+            path: Some(path),
+            workshop_id: None,
+        }
     }
 }
 
-fn explicit_local(choice: &BindingChoice, steam_root: &Path, account: u32, app_id: AppId) -> Option<ResolvedLayout> {
+fn explicit_local(
+    choice: &BindingChoice,
+    steam_root: &Path,
+    account: u32,
+    app_id: AppId,
+) -> Option<ResolvedLayout> {
     let (text, path, workshop_id) = match choice {
         BindingChoice::LocalFile(path) => {
             let text = storage::read_file(path).ok()?;
             (text, Some(path.clone()), None)
         }
-        BindingChoice::Template(TemplateChoice::BuiltIn(template)) => (template.text().into(), None, None),
+        BindingChoice::Template(TemplateChoice::BuiltIn(template)) => {
+            (template.text().into(), None, None)
+        }
         BindingChoice::Template(TemplateChoice::Installed(name)) => {
             let dir = templates(steam_root).ok()?;
             (dir.read(&name.0).ok()?, Some(dir.path.join(&name.0)), None)
@@ -428,17 +516,29 @@ fn explicit_local(choice: &BindingChoice, steam_root: &Path, account: u32, app_i
         BindingChoice::Auto | BindingChoice::Workshop(_) => return None,
     };
     let doc = LayoutDocument::parse(&text).ok()?;
-    let source = doc.title().map(str::to_owned).or_else(|| {
-        path.as_ref()?.file_name()?.to_str().map(str::to_owned)
-    }).unwrap_or_default();
-    Some(ResolvedLayout { text, source, path, workshop_id })
+    let source = doc
+        .title()
+        .map(str::to_owned)
+        .or_else(|| path.as_ref()?.file_name()?.to_str().map(str::to_owned))
+        .unwrap_or_default();
+    Some(ResolvedLayout {
+        text,
+        source,
+        path,
+        workshop_id,
+    })
 }
 
 /// The canonical precedence for Settings, launch-time IPC and live updates.
 /// With no online connection, skip remote candidates and use the same local order.
 pub(crate) async fn resolve_layout(
-    conn: Option<&Connection>, app_id: AppId, account: u32, steam_root: &Path, install_dir: &Path,
-    choice: &BindingChoice, officials: Option<&[(usize, u64, String)]>,
+    conn: Option<&Connection>,
+    app_id: AppId,
+    account: u32,
+    steam_root: &Path,
+    install_dir: &Path,
+    choice: &BindingChoice,
+    officials: Option<&[(usize, u64, String)]>,
 ) -> ResolvedLayout {
     if let Some(resolved) = explicit_local(choice, steam_root, account, app_id) {
         return resolved;
@@ -446,16 +546,29 @@ pub(crate) async fn resolve_layout(
     if let (BindingChoice::Workshop(id), Some(conn)) = (choice, conn)
         && let Some(text) = workshop_file(conn, app_id, *id).await
     {
-        return ResolvedLayout { text, source: format!("Workshop #{id}"), workshop_id: Some(*id), path: None };
+        return ResolvedLayout {
+            text,
+            source: format!("Workshop #{id}"),
+            workshop_id: Some(*id),
+            path: None,
+        };
     }
     if !steam_root.as_os_str().is_empty() {
         if let Some((text, path)) = player_config(steam_root, account, app_id) {
             return ResolvedLayout::file(text, path, "User configuration");
         }
         if let Some(conn) = conn {
-            for (id, _) in player_workshop_choices(steam_root, account, app_id, true).into_iter().take(8) {
+            for (id, _) in player_workshop_choices(steam_root, account, app_id, true)
+                .into_iter()
+                .take(8)
+            {
                 if let Some(text) = workshop_file(conn, app_id, id).await {
-                    return ResolvedLayout { text, source: format!("User Workshop #{id}"), workshop_id: Some(id), path: None };
+                    return ResolvedLayout {
+                        text,
+                        source: format!("User Workshop #{id}"),
+                        workshop_id: Some(id),
+                        path: None,
+                    };
                 }
             }
         }
@@ -476,14 +589,24 @@ pub(crate) async fn resolve_layout(
         };
         for (_, id, _) in list.iter().take(8) {
             if let Some(text) = workshop_file(conn, app_id, *id).await {
-                return ResolvedLayout { text, source: format!("Official Workshop #{id}"), workshop_id: Some(*id), path: None };
+                return ResolvedLayout {
+                    text,
+                    source: format!("Official Workshop #{id}"),
+                    workshop_id: Some(*id),
+                    path: None,
+                };
             }
         }
     }
     ResolvedLayout::default()
 }
 
-pub fn binding_document(choice: &BindingChoice, steam_root: &Path, account: u32, app_id: AppId) -> Option<LayoutDocument> {
+pub fn binding_document(
+    choice: &BindingChoice,
+    steam_root: &Path,
+    account: u32,
+    app_id: AppId,
+) -> Option<LayoutDocument> {
     LayoutDocument::parse(&explicit_local(choice, steam_root, account, app_id)?.text).ok()
 }
 
@@ -495,13 +618,21 @@ const MAX_ACTIONS_PER_INPUT: usize = 64;
 
 fn game_actions_in(input: &vdf::Obj) -> Vec<String> {
     let mut out = Vec::new();
-    for (_, act) in input.obj("activators").map(|a| a.iter().collect::<Vec<_>>()).unwrap_or_default() {
-        let Some(bindings) = act.as_obj().and_then(|a| a.obj("bindings")) else { continue };
+    for (_, act) in input
+        .obj("activators")
+        .map(|a| a.iter().collect::<Vec<_>>())
+        .unwrap_or_default()
+    {
+        let Some(bindings) = act.as_obj().and_then(|a| a.obj("bindings")) else {
+            continue;
+        };
         for (k, v) in bindings.iter() {
             if out.len() >= MAX_ACTIONS_PER_INPUT {
                 return out;
             }
-            let Some(b) = v.as_str().filter(|_| k == "binding") else { continue };
+            let Some(b) = v.as_str().filter(|_| k == "binding") else {
+                continue;
+            };
             let mut words = b.split(',').next().unwrap_or_default().split_whitespace();
             if words.next() == Some("game_action")
                 && let (Some(_set), Some(action)) = (words.next(), words.next())
@@ -527,13 +658,21 @@ pub fn parse_vdf_summary(text: &str) -> (String, Vec<ActionSetSummary>) {
     let mut layer_names: Vec<(String, String)> = Vec::new();
     if let Some(actions) = m.obj("actions") {
         for (name, v) in actions.iter() {
-            let title = v.as_obj().and_then(|o| o.str("title")).unwrap_or(name).to_string();
+            let title = v
+                .as_obj()
+                .and_then(|o| o.str("title"))
+                .unwrap_or(name)
+                .to_string();
             set_titles.insert(name.to_string(), title);
         }
     }
     if let Some(layers) = m.obj("action_layers") {
         for (name, v) in layers.iter() {
-            let title = v.as_obj().and_then(|o| o.str("title")).unwrap_or(name).to_string();
+            let title = v
+                .as_obj()
+                .and_then(|o| o.str("title"))
+                .unwrap_or(name)
+                .to_string();
             set_titles.insert(name.to_string(), title.clone());
             layer_names.push((name.to_string(), title));
         }
@@ -571,9 +710,22 @@ pub fn parse_vdf_summary(text: &str) -> (String, Vec<ActionSetSummary>) {
                 }
                 let analog = o
                     .obj("gameactions")
-                    .map(|ga| ga.iter().filter_map(|(_, a)| a.as_str()).take(MAX_ACTIONS_PER_INPUT).map(str::to_string).collect())
+                    .map(|ga| {
+                        ga.iter()
+                            .filter_map(|(_, a)| a.as_str())
+                            .take(MAX_ACTIONS_PER_INPUT)
+                            .map(str::to_string)
+                            .collect()
+                    })
                     .unwrap_or_default();
-                groups.insert(id, GroupInfo { mode, inputs, analog });
+                groups.insert(
+                    id,
+                    GroupInfo {
+                        mode,
+                        inputs,
+                        analog,
+                    },
+                );
             }
             "preset" => {
                 if sets.len() >= MAX_SUMMARY_SETS {
@@ -581,7 +733,10 @@ pub fn parse_vdf_summary(text: &str) -> (String, Vec<ActionSetSummary>) {
                 }
                 let name = o.str("name").unwrap_or_default().to_string();
                 let is_layer = layer_names.iter().any(|(n, _)| n == &name);
-                let title = set_titles.get(&name).cloned().unwrap_or_else(|| name.clone());
+                let title = set_titles
+                    .get(&name)
+                    .cloned()
+                    .unwrap_or_else(|| name.clone());
                 let mut bindings = Vec::new();
                 let mut seen_gids = std::collections::HashSet::new();
                 if let Some(gsb) = o.obj("group_source_bindings") {
@@ -599,29 +754,44 @@ pub fn parse_vdf_summary(text: &str) -> (String, Vec<ActionSetSummary>) {
                             if !g.analog.is_empty() {
                                 if bindings.len() >= MAX_SUMMARY_BINDINGS_PER_SET
                                     || total_bindings >= MAX_SUMMARY_TOTAL_BINDINGS
-                                    || total_actions.saturating_add(g.analog.len()) > MAX_SUMMARY_TOTAL_ACTIONS
+                                    || total_actions.saturating_add(g.analog.len())
+                                        > MAX_SUMMARY_TOTAL_ACTIONS
                                 {
                                     break 'gsb;
                                 }
                                 total_bindings += 1;
                                 total_actions += g.analog.len();
-                                bindings.push((source.to_string(), g.mode.clone(), g.analog.clone()));
+                                bindings.push((
+                                    source.to_string(),
+                                    g.mode.clone(),
+                                    g.analog.clone(),
+                                ));
                             }
                             for (input_name, acts) in &g.inputs {
                                 if bindings.len() >= MAX_SUMMARY_BINDINGS_PER_SET
                                     || total_bindings >= MAX_SUMMARY_TOTAL_BINDINGS
-                                    || total_actions.saturating_add(acts.len()) > MAX_SUMMARY_TOTAL_ACTIONS
+                                    || total_actions.saturating_add(acts.len())
+                                        > MAX_SUMMARY_TOTAL_ACTIONS
                                 {
                                     break 'gsb;
                                 }
                                 total_bindings += 1;
                                 total_actions += acts.len();
-                                bindings.push((source.to_string(), input_name.clone(), acts.clone()));
+                                bindings.push((
+                                    source.to_string(),
+                                    input_name.clone(),
+                                    acts.clone(),
+                                ));
                             }
                         }
                     }
                 }
-                sets.push(ActionSetSummary { name, title, is_layer, bindings });
+                sets.push(ActionSetSummary {
+                    name,
+                    title,
+                    is_layer,
+                    bindings,
+                });
             }
             _ => {}
         }
@@ -631,14 +801,23 @@ pub fn parse_vdf_summary(text: &str) -> (String, Vec<ActionSetSummary>) {
 }
 
 /// Inspect local Steam Input configurations for `app_id` without needing network.
-pub fn inspect_local(steam_root: &Path, account: u32, app_id: AppId, install_dir: &Path) -> InputConfigReport {
+pub fn inspect_local(
+    steam_root: &Path,
+    account: u32,
+    app_id: AppId,
+    install_dir: &Path,
+) -> InputConfigReport {
     let mut available: Vec<BindingOption> = Vec::new();
-    let cfg_dir = (!steam_root.as_os_str().is_empty()).then(|| player_config_dir(steam_root, account, app_id));
+    let cfg_dir = (!steam_root.as_os_str().is_empty())
+        .then(|| player_config_dir(steam_root, account, app_id));
 
     if let Some(dir) = &cfg_dir {
         for (_, text, path) in all_in(dir, 1) {
             let ct = controller_type_in(&text);
-            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
             available.push(BindingOption {
                 choice: BindingChoice::LocalFile(path.clone()),
                 origin: BindingOrigin::UserFile,
@@ -668,7 +847,10 @@ pub fn inspect_local(steam_root: &Path, account: u32, app_id: AppId, install_dir
     if !install_dir.as_os_str().is_empty() {
         for (_, text, path) in all_in(install_dir, 3) {
             let ct = controller_type_in(&text);
-            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
             available.push(BindingOption {
                 choice: BindingChoice::LocalFile(path.clone()),
                 origin: BindingOrigin::GameFile,
@@ -685,18 +867,42 @@ pub fn inspect_local(steam_root: &Path, account: u32, app_id: AppId, install_dir
     if let BindingChoice::LocalFile(path) = &active_choice
         && !available.iter().any(|o| o.path.as_ref() == Some(path))
     {
-        let label = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+        let label = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
         available.push(BindingOption {
-            choice: active_choice.clone(), origin: BindingOrigin::CustomFile,
-            controller_type: read_layout(path).ok().and_then(|doc| doc.mappings().str("controller_type").map(str::to_owned)).unwrap_or_default(),
-            label: label.into(), path: Some(path.clone()), workshop_id: None,
+            choice: active_choice.clone(),
+            origin: BindingOrigin::CustomFile,
+            controller_type: read_layout(path)
+                .ok()
+                .and_then(|doc| doc.mappings().str("controller_type").map(str::to_owned))
+                .unwrap_or_default(),
+            label: label.into(),
+            path: Some(path.clone()),
+            workshop_id: None,
         });
     }
-    let mut report = InputConfigReport { app_id, active_choice, available, config_dir: cfg_dir, ..Default::default() };
+    let mut report = InputConfigReport {
+        app_id,
+        active_choice,
+        available,
+        config_dir: cfg_dir,
+        ..Default::default()
+    };
     // With no connection every branch completes immediately.
     use futures_util::FutureExt;
-    let resolved = resolve_layout(None, app_id, account, steam_root, install_dir, &report.active_choice, None)
-        .now_or_never().expect("local resolution has no asynchronous operations");
+    let resolved = resolve_layout(
+        None,
+        app_id,
+        account,
+        steam_root,
+        install_dir,
+        &report.active_choice,
+        None,
+    )
+    .now_or_never()
+    .expect("local resolution has no asynchronous operations");
     populate(&mut report, resolved);
     report
 }
@@ -734,17 +940,26 @@ pub fn managed_options(steam_root: &Path, account: u32, app_id: AppId) -> Vec<Bi
     let mut seen_template_titles = std::collections::HashSet::new();
     let mut add = |choice: BindingChoice, origin: BindingOrigin| {
         if let Some(resolved) = explicit_local(&choice, steam_root, account, app_id) {
-            if origin == BindingOrigin::Template && !seen_template_titles.insert(resolved.source.to_ascii_lowercase()) {
+            if origin == BindingOrigin::Template
+                && !seen_template_titles.insert(resolved.source.to_ascii_lowercase())
+            {
                 return;
             }
             options.push(BindingOption {
-                choice, origin, controller_type: controller_type_in(&resolved.text), label: resolved.source,
-                path: resolved.path, workshop_id: resolved.workshop_id,
+                choice,
+                origin,
+                controller_type: controller_type_in(&resolved.text),
+                label: resolved.source,
+                path: resolved.path,
+                workshop_id: resolved.workshop_id,
             });
         }
     };
     for template in BuiltInTemplate::ALL {
-        add(BindingChoice::Template(TemplateChoice::BuiltIn(template)), BindingOrigin::Template);
+        add(
+            BindingChoice::Template(TemplateChoice::BuiltIn(template)),
+            BindingOrigin::Template,
+        );
     }
     if let Ok(dir) = templates(steam_root) {
         let mut names: Vec<_> = files(&dir)
@@ -752,21 +967,35 @@ pub fn managed_options(steam_root: &Path, account: u32, app_id: AppId) -> Vec<Bi
             .filter(|n| is_desktop_steam_template(n))
             .filter_map(|n| TemplateFileName::try_from(n).ok())
             .collect();
-        names.sort_by(|a, b| steam_template_rank(&a.0).cmp(&steam_template_rank(&b.0)).then_with(|| a.0.cmp(&b.0)));
+        names.sort_by(|a, b| {
+            steam_template_rank(&a.0)
+                .cmp(&steam_template_rank(&b.0))
+                .then_with(|| a.0.cmp(&b.0))
+        });
         for name in names {
-            add(BindingChoice::Template(TemplateChoice::Installed(name)), BindingOrigin::Template);
+            add(
+                BindingChoice::Template(TemplateChoice::Installed(name)),
+                BindingOrigin::Template,
+            );
         }
     }
     if let Ok(dir) = managed(account, app_id, "community", false) {
         for name in files(&dir) {
-            if let Some(id) = name.strip_suffix(".vdf").and_then(|n| n.parse::<u64>().ok()).filter(|id| *id != 0) {
+            if let Some(id) = name
+                .strip_suffix(".vdf")
+                .and_then(|n| n.parse::<u64>().ok())
+                .filter(|id| *id != 0)
+            {
                 add(BindingChoice::Community(id), BindingOrigin::Community(id));
             }
         }
     }
     if let Ok(dir) = managed(account, app_id, "custom", false) {
         for name in files(&dir) {
-            if let Some(id) = name.strip_suffix(".vdf").and_then(|n| LayoutId::try_from(n.to_owned()).ok()) {
+            if let Some(id) = name
+                .strip_suffix(".vdf")
+                .and_then(|n| LayoutId::try_from(n.to_owned()).ok())
+            {
                 add(BindingChoice::Custom(id), BindingOrigin::Custom);
             }
         }
@@ -785,7 +1014,13 @@ fn populate(report: &mut InputConfigReport, resolved: ResolvedLayout) {
 }
 
 /// Inspect local and online (Workshop + official PICS) Steam Input configurations.
-pub async fn inspect(conn: &Connection, app_id: AppId, me: u64, steam_root: &Path, install_dir: &Path) -> InputConfigReport {
+pub async fn inspect(
+    conn: &Connection,
+    app_id: AppId,
+    me: u64,
+    steam_root: &Path,
+    install_dir: &Path,
+) -> InputConfigReport {
     let account = (me & 0xFFFF_FFFF) as u32;
     let mut report = inspect_local(steam_root, account, app_id, install_dir);
     let officials = official_list(conn, app_id).await;
@@ -795,14 +1030,27 @@ pub async fn inspect(conn: &Connection, app_id: AppId, me: u64, steam_root: &Pat
                 choice: BindingChoice::Workshop(*id),
                 origin: BindingOrigin::Official(*id),
                 controller_type: kind.clone(),
-                label: if kind.is_empty() { format!("Official Workshop #{id}") } else { format!("Official ({kind}) #{id}") },
+                label: if kind.is_empty() {
+                    format!("Official Workshop #{id}")
+                } else {
+                    format!("Official ({kind}) #{id}")
+                },
                 path: None,
                 workshop_id: Some(*id),
             });
         }
     }
 
-    let resolved = resolve_layout(Some(conn), app_id, account, steam_root, install_dir, &report.active_choice, Some(&officials)).await;
+    let resolved = resolve_layout(
+        Some(conn),
+        app_id,
+        account,
+        steam_root,
+        install_dir,
+        &report.active_choice,
+        Some(&officials),
+    )
+    .await;
     populate(&mut report, resolved);
     report
 }
@@ -888,20 +1136,49 @@ mod tests {
             )
         };
         // Duplicate of built-in "Gamepad" should be deduplicated out.
-        std::fs::write(tdir.join("controller_xboxone_gamepad_joystick.vdf"), make_tpl("Gamepad")).unwrap();
+        std::fs::write(
+            tdir.join("controller_xboxone_gamepad_joystick.vdf"),
+            make_tpl("Gamepad"),
+        )
+        .unwrap();
         // Mobile template should be filtered out.
-        std::fs::write(tdir.join("controller_android_gamepad_fps.vdf"), make_tpl("Android Pad")).unwrap();
+        std::fs::write(
+            tdir.join("controller_android_gamepad_fps.vdf"),
+            make_tpl("Android Pad"),
+        )
+        .unwrap();
         // Two vendor copies of Flick Stick should collapse to one clean localized entry.
-        std::fs::write(tdir.join("controller_ps4_gamepad_flickstick.vdf"), make_tpl("Gamepad with Flick Stick")).unwrap();
-        std::fs::write(tdir.join("controller_ps5_gamepad_flickstick.vdf"), make_tpl("Gamepad with Flick Stick")).unwrap();
+        std::fs::write(
+            tdir.join("controller_ps4_gamepad_flickstick.vdf"),
+            make_tpl("Gamepad with Flick Stick"),
+        )
+        .unwrap();
+        std::fs::write(
+            tdir.join("controller_ps5_gamepad_flickstick.vdf"),
+            make_tpl("Gamepad with Flick Stick"),
+        )
+        .unwrap();
 
         let opts = managed_options(&root, 42, 553850);
         let labels: Vec<&str> = opts.iter().map(|o| o.label.as_str()).collect();
-        assert!(!labels.iter().any(|l| l.contains("#Title")), "raw #Title leaked: {labels:?}");
-        assert!(!labels.iter().any(|l| *l == "Android Pad"), "mobile template leaked: {labels:?}");
-        assert_eq!(labels.iter().filter(|l| **l == "Gamepad").count(), 1, "duplicate Gamepad: {labels:?}");
+        assert!(
+            !labels.iter().any(|l| l.contains("#Title")),
+            "raw #Title leaked: {labels:?}"
+        );
+        assert!(
+            !labels.iter().any(|l| *l == "Android Pad"),
+            "mobile template leaked: {labels:?}"
+        );
         assert_eq!(
-            labels.iter().filter(|l| **l == "Gamepad with Flick Stick").count(),
+            labels.iter().filter(|l| **l == "Gamepad").count(),
+            1,
+            "duplicate Gamepad: {labels:?}"
+        );
+        assert_eq!(
+            labels
+                .iter()
+                .filter(|l| **l == "Gamepad with Flick Stick")
+                .count(),
             1,
             "duplicate Flick Stick: {labels:?}"
         );
@@ -911,7 +1188,8 @@ mod tests {
     #[test]
     fn bounds_repeated_group_references_in_summary() {
         // Memory amplification guard: repeating the same group across many presets is capped.
-        let mut vdf = String::from("\"controller_mappings\" { \"controller_type\" \"controller_xboxone\" ");
+        let mut vdf =
+            String::from("\"controller_mappings\" { \"controller_type\" \"controller_xboxone\" ");
         vdf.push_str("\"group\" { \"id\" \"0\" \"mode\" \"four_buttons\" \"inputs\" { ");
         for i in 0..40 {
             vdf.push_str(&format!("\"btn_{i}\" {{ \"activators\" {{ \"Full\" {{ \"bindings\" {{ \"binding\" \"game_action InGame act_{i}, , \" }} }} }} }} "));

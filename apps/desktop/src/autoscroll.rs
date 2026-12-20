@@ -3,7 +3,10 @@
 //! Click again (any button), press Escape or use the wheel to stop. Holding
 //! the middle button and dragging scrolls until it's let go.
 
-use egui::{Color32, Event, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2, RawInput, Stroke, TouchPhase, Vec2, vec2};
+use egui::{
+    Color32, Event, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2, RawInput,
+    Stroke, TouchPhase, Vec2, vec2,
+};
 
 /// Distance from the anchor (points) that doesn't scroll yet.
 const DEAD_ZONE: f32 = 10.0;
@@ -42,7 +45,12 @@ impl AutoScroll {
                 self.stop();
                 true
             }
-            Event::PointerButton { pos, button: PointerButton::Middle, pressed, modifiers } => {
+            Event::PointerButton {
+                pos,
+                button: PointerButton::Middle,
+                pressed,
+                modifiers,
+            } => {
                 if *pressed {
                     if self.anchor.is_some() || modifiers.any() {
                         self.stop();
@@ -67,7 +75,11 @@ impl AutoScroll {
                 false
             }
             Event::PointerButton { pressed: false, .. } => true,
-            Event::Key { key: egui::Key::Escape, pressed: true, .. } if self.anchor.is_some() => {
+            Event::Key {
+                key: egui::Key::Escape,
+                pressed: true,
+                ..
+            } if self.anchor.is_some() => {
                 self.stop();
                 false
             }
@@ -79,9 +91,15 @@ impl AutoScroll {
         });
         raw.events = events;
 
-        let (Some(anchor), Some(pointer)) = (self.anchor, self.pointer) else { return };
+        let (Some(anchor), Some(pointer)) = (self.anchor, self.pointer) else {
+            return;
+        };
         let now = raw.time.unwrap_or(0.0);
-        let dt = self.last_time.map(|t| (now - t) as f32).unwrap_or(0.0).clamp(0.0, 0.1);
+        let dt = self
+            .last_time
+            .map(|t| (now - t) as f32)
+            .unwrap_or(0.0)
+            .clamp(0.0, 0.1);
         self.last_time = Some(now);
         let offset = pointer - anchor;
         if self.held && offset.length() > DEAD_ZONE {
@@ -106,16 +124,33 @@ impl AutoScroll {
         let Some(anchor) = self.anchor else { return };
         ctx.request_repaint();
         ctx.set_cursor_icon(egui::CursorIcon::AllScroll);
-        let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("aurora-autoscroll")));
-        painter.circle(anchor, 14.0, Color32::from_black_alpha(170), Stroke::new(1.5, accent));
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Tooltip,
+            egui::Id::unique("aurora-autoscroll"),
+        ));
+        painter.circle(
+            anchor,
+            14.0,
+            Color32::from_black_alpha(170),
+            Stroke::new(1.5, accent),
+        );
         painter.circle_filled(anchor, 2.5, Color32::WHITE);
         let arrow = |dir: Vec2| {
             let tip = anchor + dir * 10.0;
             let side = vec2(-dir.y, dir.x) * 3.5;
             let base = anchor + dir * 6.0;
-            painter.add(egui::Shape::convex_polygon(vec![tip, base + side, base - side], Color32::WHITE, Stroke::NONE));
+            painter.add(egui::Shape::convex_polygon(
+                vec![tip, base + side, base - side],
+                Color32::WHITE,
+                Stroke::NONE,
+            ));
         };
-        for dir in [vec2(0.0, -1.0), vec2(0.0, 1.0), vec2(-1.0, 0.0), vec2(1.0, 0.0)] {
+        for dir in [
+            vec2(0.0, -1.0),
+            vec2(0.0, 1.0),
+            vec2(-1.0, 0.0),
+            vec2(1.0, 0.0),
+        ] {
             arrow(dir);
         }
     }

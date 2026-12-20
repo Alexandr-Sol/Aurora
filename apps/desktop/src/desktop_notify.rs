@@ -23,7 +23,11 @@ pub enum FriendGame {
     /// The game's name is known: notify now.
     Known { title: String, body: String },
     /// A game outside the library: its name arrives later, in `Event::AppNames`.
-    Unknown { steam_id: model::SteamId, title: String, app_id: model::AppId },
+    Unknown {
+        steam_id: model::SteamId,
+        title: String,
+        app_id: model::AppId,
+    },
 }
 
 /// Returns what a friend transitioned into. Skips the initial persona snapshot
@@ -47,8 +51,15 @@ pub fn friend_started_playing(state: &client::State, next: &model::Persona) -> O
         .or_else(|| next.game_name.clone())
         .filter(|s| !s.is_empty());
     match (game, next.game_app_id) {
-        (Some(game), _) => Some(FriendGame::Known { title, body: i18n::t!("Playing {game}", game = game) }),
-        (None, Some(app_id)) => Some(FriendGame::Unknown { steam_id: next.steam_id, title, app_id }),
+        (Some(game), _) => Some(FriendGame::Known {
+            title,
+            body: i18n::t!("Playing {game}", game = game),
+        }),
+        (None, Some(app_id)) => Some(FriendGame::Unknown {
+            steam_id: next.steam_id,
+            title,
+            app_id,
+        }),
         (None, None) => None,
     }
 }
@@ -71,7 +82,9 @@ impl Waiting {
     pub fn take_ready(&mut self, state: &client::State, now: f64) -> Vec<(String, String)> {
         let mut ready = Vec::new();
         self.0.retain(|(steam_id, title, app_id, until)| {
-            if now >= *until || state.personas.get(steam_id).and_then(|p| p.game_app_id) != Some(*app_id) {
+            if now >= *until
+                || state.personas.get(steam_id).and_then(|p| p.game_app_id) != Some(*app_id)
+            {
                 return false;
             }
             match state.app_name(*app_id) {
@@ -180,7 +193,11 @@ mod tests {
         s.apps = Some(
             [(
                 730,
-                OwnedApp { app_id: 730, name: "Counter-Strike 2".into(), ..Default::default() },
+                OwnedApp {
+                    app_id: 730,
+                    name: "Counter-Strike 2".into(),
+                    ..Default::default()
+                },
             )]
             .into_iter()
             .collect(),
@@ -206,7 +223,12 @@ mod tests {
         let mut state = state_with_friend(42);
         state.personas.insert(
             42,
-            Persona { steam_id: 42, name: "Alice".into(), state: PersonaState::Online, ..Default::default() },
+            Persona {
+                steam_id: 42,
+                name: "Alice".into(),
+                state: PersonaState::Online,
+                ..Default::default()
+            },
         );
 
         let playing = Persona {
@@ -237,7 +259,8 @@ mod tests {
             game_name: Some("Dota 2".into()),
             ..Default::default()
         };
-        let switched_notice = friend_started_playing(&state, &switched).expect("expected switch notification");
+        let switched_notice =
+            friend_started_playing(&state, &switched).expect("expected switch notification");
         let (_, body) = known(Some(switched_notice));
         assert!(body.contains("Dota 2"), "got {body}");
     }
@@ -247,7 +270,12 @@ mod tests {
         let mut state = state_with_friend(42);
         state.personas.insert(
             42,
-            Persona { steam_id: 42, name: "Alice".into(), state: PersonaState::Online, ..Default::default() },
+            Persona {
+                steam_id: 42,
+                name: "Alice".into(),
+                state: PersonaState::Online,
+                ..Default::default()
+            },
         );
 
         let playing = Persona {
@@ -257,7 +285,8 @@ mod tests {
             game_name: Some("Celeste".into()),
             ..Default::default()
         };
-        let notice = friend_started_playing(&state, &playing).expect("expected non-Steam notification");
+        let notice =
+            friend_started_playing(&state, &playing).expect("expected non-Steam notification");
         let (_, body) = known(Some(notice));
         assert!(body.contains("Celeste"), "got {body}");
 
@@ -270,7 +299,12 @@ mod tests {
         let mut state = state_with_friend(42);
         state.personas.insert(
             42,
-            Persona { steam_id: 42, name: "Alice".into(), state: PersonaState::Online, ..Default::default() },
+            Persona {
+                steam_id: 42,
+                name: "Alice".into(),
+                state: PersonaState::Online,
+                ..Default::default()
+            },
         );
 
         let playing = Persona {
@@ -280,7 +314,12 @@ mod tests {
             game_app_id: Some(570),
             ..Default::default()
         };
-        let Some(FriendGame::Unknown { steam_id, title, app_id }) = friend_started_playing(&state, &playing) else {
+        let Some(FriendGame::Unknown {
+            steam_id,
+            title,
+            app_id,
+        }) = friend_started_playing(&state, &playing)
+        else {
             panic!("expected a game whose name is unknown");
         };
         assert_eq!((steam_id, title.as_str(), app_id), (42, "Alice", 570));
@@ -301,12 +340,21 @@ mod tests {
         let mut state = state_with_friend(42);
         state.personas.insert(
             42,
-            Persona { steam_id: 42, name: "Alice".into(), state: PersonaState::Online, game_app_id: Some(570), ..Default::default() },
+            Persona {
+                steam_id: 42,
+                name: "Alice".into(),
+                state: PersonaState::Online,
+                game_app_id: Some(570),
+                ..Default::default()
+            },
         );
 
         let mut waiting = Waiting::default();
         waiting.add(42, "Alice".into(), 570, 0.0);
-        assert!(waiting.take_ready(&state, 1.0).is_empty(), "still unnamed, still playing");
+        assert!(
+            waiting.take_ready(&state, 1.0).is_empty(),
+            "still unnamed, still playing"
+        );
         assert!(waiting.take_ready(&state, 31.0).is_empty(), "timed out");
 
         waiting.add(42, "Alice".into(), 570, 0.0);
@@ -317,11 +365,35 @@ mod tests {
     #[test]
     fn ignores_self_and_non_friends() {
         let mut state = state_with_friend(42);
-        state.personas.insert(1, Persona { steam_id: 1, name: "Me".into(), ..Default::default() });
-        state.personas.insert(99, Persona { steam_id: 99, name: "Stranger".into(), ..Default::default() });
+        state.personas.insert(
+            1,
+            Persona {
+                steam_id: 1,
+                name: "Me".into(),
+                ..Default::default()
+            },
+        );
+        state.personas.insert(
+            99,
+            Persona {
+                steam_id: 99,
+                name: "Stranger".into(),
+                ..Default::default()
+            },
+        );
 
-        let self_playing = Persona { steam_id: 1, name: "Me".into(), game_app_id: Some(730), ..Default::default() };
-        let stranger_playing = Persona { steam_id: 99, name: "Stranger".into(), game_app_id: Some(730), ..Default::default() };
+        let self_playing = Persona {
+            steam_id: 1,
+            name: "Me".into(),
+            game_app_id: Some(730),
+            ..Default::default()
+        };
+        let stranger_playing = Persona {
+            steam_id: 99,
+            name: "Stranger".into(),
+            game_app_id: Some(730),
+            ..Default::default()
+        };
 
         assert_eq!(friend_started_playing(&state, &self_playing), None);
         assert_eq!(friend_started_playing(&state, &stranger_playing), None);

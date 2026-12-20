@@ -113,7 +113,10 @@ fn show_inner(bp: &mut BigPicture, app: &mut SteamApp, ui: &mut Ui) {
     ctx.input_mut(|i| {
         if i.consume_key(egui::Modifiers::SHIFT, egui::Key::Escape)
             || i.consume_key(egui::Modifiers::CTRL | egui::Modifiers::SHIFT, egui::Key::B)
-            || i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::B)
+            || i.consume_key(
+                egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+                egui::Key::B,
+            )
         {
             leave_bp = true;
         }
@@ -152,7 +155,10 @@ fn show_inner(bp: &mut BigPicture, app: &mut SteamApp, ui: &mut Ui) {
 
     // Track initial field selection when entering Form or Guard.
     if screen_kind == LoginScreen::Form
-        && !matches!(app.login.osk_field, Some(LoginField::Account | LoginField::Password))
+        && !matches!(
+            app.login.osk_field,
+            Some(LoginField::Account | LoginField::Password)
+        )
     {
         app.login.osk_field = Some(if app.login.account.is_empty() {
             LoginField::Account
@@ -233,7 +239,9 @@ fn show_inner(bp: &mut BigPicture, app: &mut SteamApp, ui: &mut Ui) {
     if let Some(tid) = active_target {
         let cur = match screen_kind {
             LoginScreen::Guard => &app.login.code,
-            LoginScreen::Form if app.login.osk_field == Some(LoginField::Password) => &app.login.password,
+            LoginScreen::Form if app.login.osk_field == Some(LoginField::Password) => {
+                &app.login.password
+            }
             _ => &app.login.account,
         };
         bp.osk.sync_target(tid, cur);
@@ -251,7 +259,12 @@ fn show_inner(bp: &mut BigPicture, app: &mut SteamApp, ui: &mut Ui) {
             &mut app.login.account
         };
         osk::edit_physical(
-            &mut bp.osk, field, &ctx, app.login.bp_osk_open, guard_code, copy_allowed,
+            &mut bp.osk,
+            field,
+            &ctx,
+            app.login.bp_osk_open,
+            guard_code,
+            copy_allowed,
         );
         if screen_kind == LoginScreen::Form {
             let tab_dir = osk::take_physical_tab(&ctx);
@@ -297,7 +310,10 @@ fn show_inner(bp: &mut BigPicture, app: &mut SteamApp, ui: &mut Ui) {
                     physical_enter = true;
                 }
                 Press::A => press = true,
-                Press::ToggleOsk if matches!(screen_kind, LoginScreen::Form) || (screen_kind == LoginScreen::Guard && guard_has_code) => {
+                Press::ToggleOsk
+                    if matches!(screen_kind, LoginScreen::Form)
+                        || (screen_kind == LoginScreen::Guard && guard_has_code) =>
+                {
                     app.login.bp_osk_open = true;
                     bp.osk.reset_focus();
                 }
@@ -445,10 +461,18 @@ fn show_inner(bp: &mut BigPicture, app: &mut SteamApp, ui: &mut Ui) {
             let outcome = {
                 let target = match screen_kind {
                     LoginScreen::Guard => &mut f.app.login.code,
-                    _ if f.app.login.osk_field == Some(LoginField::Password) => &mut f.app.login.password,
+                    _ if f.app.login.osk_field == Some(LoginField::Password) => {
+                        &mut f.app.login.password
+                    }
                     _ => &mut f.app.login.account,
                 };
-                let out = super::osk::apply_overlay_action(&mut bp.osk, target, action, max_chars, uppercase);
+                let out = super::osk::apply_overlay_action(
+                    &mut bp.osk,
+                    target,
+                    action,
+                    max_chars,
+                    uppercase,
+                );
                 if out.copy && copy_allowed {
                     ctx.copy_text(target.clone());
                 }
@@ -468,22 +492,30 @@ fn show_inner(bp: &mut BigPicture, app: &mut SteamApp, ui: &mut Ui) {
                 } else {
                     f.app.login.osk_field = Some(LoginField::Password);
                     bp.focus.current = Some(form_password_id());
-                    bp.osk.sync_target(form_password_id(), &f.app.login.password);
+                    bp.osk
+                        .sync_target(form_password_id(), &f.app.login.password);
                 }
             }
             if outcome.submitted {
                 let busy = f.app.login.submitted && phase == Phase::Connecting;
                 match screen_kind {
                     LoginScreen::Form => {
-                        if let Some(cmd) = crate::login::apply_form_osk_key(&mut f.app.login, super::osk::Key::Go, busy) {
+                        if let Some(cmd) = crate::login::apply_form_osk_key(
+                            &mut f.app.login,
+                            super::osk::Key::Go,
+                            busy,
+                        ) {
                             f.app.client.send(cmd);
                             f.app.login.bp_osk_open = false;
                         } else if f.app.login.osk_field == Some(LoginField::Password) {
-                            bp.osk.sync_target(form_password_id(), &f.app.login.password);
+                            bp.osk
+                                .sync_target(form_password_id(), &f.app.login.password);
                         }
                     }
                     LoginScreen::Guard => {
-                        if let Some(cmd) = crate::login::apply_guard_osk_key(&mut f.app.login, super::osk::Key::Go) {
+                        if let Some(cmd) =
+                            crate::login::apply_guard_osk_key(&mut f.app.login, super::osk::Key::Go)
+                        {
                             f.app.client.send(cmd);
                             f.app.login.bp_osk_open = false;
                         }
@@ -520,7 +552,13 @@ fn show_inner(bp: &mut BigPicture, app: &mut SteamApp, ui: &mut Ui) {
 
 fn header_bar(bp: &mut BigPicture, ui: &mut Ui, t: &Theme, s: f32, bar: Rect, pad: f32) -> bool {
     let p = ui.painter().clone();
-    w::gradient(&p, bar, t.bg.gamma_multiply(0.92), t.bg.gamma_multiply(0.0), false);
+    w::gradient(
+        &p,
+        bar,
+        t.bg.gamma_multiply(0.92),
+        t.bg.gamma_multiply(0.0),
+        false,
+    );
 
     // Left: logo + brand.
     let logo_r = Rect::from_center_size(
@@ -543,7 +581,10 @@ fn header_bar(bp: &mut BigPicture, ui: &mut Ui, t: &Theme, s: f32, bar: Rect, pa
     let exit_font = w::font_semibold(17.0 * s);
     let exit_w = paint::text_width(&p, &exit_label, exit_font.clone()) + 34.0 * s;
     let exit_h = 42.0 * s;
-    let exit_r = Rect::from_min_size(pos2(rx - exit_w, bar.center().y - exit_h / 2.0), vec2(exit_w, exit_h));
+    let exit_r = Rect::from_min_size(
+        pos2(rx - exit_w, bar.center().y - exit_h / 2.0),
+        vec2(exit_w, exit_h),
+    );
     let exit_hit = bp.focus.item(ui, exit_bp_id(), exit_r, bar, Place::Bar);
     let exit_shown = paint::grow(exit_r, 1.0 + 0.03 * exit_hit.glow);
     let exit_fill = w::mix(
@@ -558,7 +599,13 @@ fn header_bar(bp: &mut BigPicture, ui: &mut Ui, t: &Theme, s: f32, bar: Rect, pa
         Stroke::new(1.0 * s, w::mix(t.border, t.accent, exit_hit.glow * 0.7)),
         StrokeKind::Inside,
     );
-    p.text(exit_shown.center(), Align2::CENTER_CENTER, exit_label, exit_font, t.text);
+    p.text(
+        exit_shown.center(),
+        Align2::CENTER_CENTER,
+        exit_label,
+        exit_font,
+        t.text,
+    );
     if exit_hit.focused {
         bp.focus.ring_around(exit_shown, exit_h / 2.0);
     }
@@ -668,13 +715,24 @@ fn compact_btn(
     let hit = bp.focus.item(ui, id, rect, f.view, Place::Page);
     let shown = paint::grow(rect, 1.0 + 0.03 * hit.glow);
     let r = shown.height() / 2.0;
-    let base = if active { f.t.accent.gamma_multiply(0.28) } else { f.t.raised };
+    let base = if active {
+        f.t.accent.gamma_multiply(0.28)
+    } else {
+        f.t.raised
+    };
     let fill = w::mix(base, f.t.accent.gamma_multiply(0.42), hit.glow);
     p.rect_filled(shown, paint::radius(r), fill);
     p.rect_stroke(
         shown,
         paint::radius(r),
-        Stroke::new(1.2 * s, if active { f.t.accent } else { w::mix(f.t.border, f.t.accent, hit.glow) }),
+        Stroke::new(
+            1.2 * s,
+            if active {
+                f.t.accent
+            } else {
+                w::mix(f.t.border, f.t.accent, hit.glow)
+            },
+        ),
         StrokeKind::Inside,
     );
     let text = match icon {
@@ -683,7 +741,15 @@ fn compact_btn(
         None => label.to_string(),
     };
     let font = w::font_semibold(17.0 * s);
-    paint::line(p, shown.center(), Align2::CENTER_CENTER, &text, font, f.t.text, (shown.width() - 20.0 * s).max(20.0));
+    paint::line(
+        p,
+        shown.center(),
+        Align2::CENTER_CENTER,
+        &text,
+        font,
+        f.t.text,
+        (shown.width() - 20.0 * s).max(20.0),
+    );
     if hit.focused {
         bp.focus.ring_around(shown, r);
     }
@@ -715,7 +781,12 @@ fn text_box(
     } else {
         w::mix(f.t.border, f.t.accent, hit.glow * 0.8)
     };
-    p.rect_stroke(rect, paint::radius(r), Stroke::new(if active { 2.0 * s } else { 1.2 * s }, border_col), StrokeKind::Inside);
+    p.rect_stroke(
+        rect,
+        paint::radius(r),
+        Stroke::new(if active { 2.0 * s } else { 1.2 * s }, border_col),
+        StrokeKind::Inside,
+    );
 
     let shown_val = if masked {
         "•".repeat(value.chars().count())
@@ -723,7 +794,18 @@ fn text_box(
         value.to_string()
     };
     let inner = rect.shrink2(vec2(18.0 * s, 10.0 * s));
-    super::osk::paint_single_line_field(p, inner, &shown_val, placeholder, w::font_semibold(21.0 * s), &f.t, f.now, active, caret, selected_all);
+    super::osk::paint_single_line_field(
+        p,
+        inner,
+        &shown_val,
+        placeholder,
+        w::font_semibold(21.0 * s),
+        &f.t,
+        f.now,
+        active,
+        caret,
+        selected_all,
+    );
     if hit.focused {
         bp.focus.ring_around(rect, r);
     }
@@ -733,7 +815,9 @@ fn text_box(
 // ---------- 1. Language picker ----------
 
 fn draw_language(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> Option<Id> {
-    let Some(mut pick) = f.app.ask_language else { return None };
+    let Some(mut pick) = f.app.ask_language else {
+        return None;
+    };
     let s = f.s;
     let p = ui.painter();
     let card_w = (f.view.width() - 2.0 * f.pad).min(560.0 * s);
@@ -777,15 +861,23 @@ fn draw_language(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> Option<Id> 
         let hit = bp.focus.item(ui, id, r, f.view, Place::Page);
         let shown = paint::grow(r, 1.0 + 0.025 * hit.glow);
         let fill = if on {
-            w::mix(f.t.accent.gamma_multiply(0.24), f.t.accent.gamma_multiply(0.38), hit.glow)
+            w::mix(
+                f.t.accent.gamma_multiply(0.24),
+                f.t.accent.gamma_multiply(0.38),
+                hit.glow,
+            )
         } else {
             w::mix(f.t.raised, f.t.surface_hover, hit.glow)
         };
-        ui.painter().rect_filled(shown, paint::radius(14.0 * s), fill);
+        ui.painter()
+            .rect_filled(shown, paint::radius(14.0 * s), fill);
         ui.painter().rect_stroke(
             shown,
             paint::radius(14.0 * s),
-            Stroke::new(if on { 2.0 * s } else { 1.0 * s }, if on { f.t.accent } else { f.t.border }),
+            Stroke::new(
+                if on { 2.0 * s } else { 1.0 * s },
+                if on { f.t.accent } else { f.t.border },
+            ),
             StrokeKind::Inside,
         );
         ui.painter().text(
@@ -818,7 +910,16 @@ fn draw_language(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> Option<Id> 
     y += 14.0 * s;
     let go_w = paint::pill_width(ui, true, t!("Continue"), s).max(240.0 * s);
     let go_r = Rect::from_min_size(pos2(f.view.center().x - go_w * 0.5, y), vec2(go_w, go_h));
-    if pill_btn(bp, ui, f, lang_continue_id(), go_r, Some(icons::ARROW_RIGHT), t!("Continue"), Kind::Primary) {
+    if pill_btn(
+        bp,
+        ui,
+        f,
+        lang_continue_id(),
+        go_r,
+        Some(icons::ARROW_RIGHT),
+        t!("Continue"),
+        Kind::Primary,
+    ) {
         i18n::set_language(pick);
         f.app.prefs.language = Some(pick.code().to_string());
         f.app.prefs.language_asked = true;
@@ -834,7 +935,9 @@ fn draw_guard(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, guards: &[Guard])
     let s = f.s;
     let p = ui.painter().clone();
     let code = guards.iter().find(|g| g.needs_code());
-    let confirm = guards.iter().find(|g| matches!(g, Guard::DeviceConfirmation | Guard::EmailConfirmation));
+    let confirm = guards
+        .iter()
+        .find(|g| matches!(g, Guard::DeviceConfirmation | Guard::EmailConfirmation));
     let osk_open = code.is_some() && f.app.login.bp_osk_open;
 
     let col_w = (f.view.width() - 2.0 * f.pad).min(if osk_open { 820.0 * s } else { 640.0 * s });
@@ -842,7 +945,13 @@ fn draw_guard(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, guards: &[Guard])
     let mut y = f.view.top() + if osk_open { 10.0 * s } else { 36.0 * s };
 
     if !osk_open {
-        p.text(pos2(f.view.center().x, y), Align2::CENTER_TOP, icons::SHIELD, w::font(48.0 * s), f.t.accent);
+        p.text(
+            pos2(f.view.center().x, y),
+            Align2::CENTER_TOP,
+            icons::SHIELD,
+            w::font(48.0 * s),
+            f.t.accent,
+        );
         y += 56.0 * s;
     }
     paint::line(
@@ -860,8 +969,16 @@ fn draw_guard(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, guards: &[Guard])
         let card_h = if osk_open { 50.0 * s } else { 66.0 * s };
         let card = Rect::from_min_size(pos2(left, y), vec2(col_w, card_h));
         p.rect_filled(card, paint::radius(14.0 * s), f.t.raised);
-        p.rect_stroke(card, paint::radius(14.0 * s), Stroke::new(1.0 * s, f.t.border), StrokeKind::Inside);
-        let spin_r = Rect::from_center_size(pos2(card.left() + 28.0 * s, card.center().y), vec2(22.0 * s, 22.0 * s));
+        p.rect_stroke(
+            card,
+            paint::radius(14.0 * s),
+            Stroke::new(1.0 * s, f.t.border),
+            StrokeKind::Inside,
+        );
+        let spin_r = Rect::from_center_size(
+            pos2(card.left() + 28.0 * s, card.center().y),
+            vec2(22.0 * s, 22.0 * s),
+        );
         ui.scope_builder(egui::UiBuilder::new().max_rect(spin_r), |ui| {
             ui.add(egui::Spinner::new().size(20.0 * s).color(f.t.accent));
         });
@@ -869,29 +986,69 @@ fn draw_guard(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, guards: &[Guard])
             Guard::DeviceConfirmation => t!("Approve this sign-in in the Steam Mobile App."),
             _ => t!("Open the confirmation link Steam emailed you."),
         };
-        paint::line(&p, pos2(spin_r.right() + 14.0 * s, card.center().y), Align2::LEFT_CENTER, msg, w::font(18.0 * s), f.t.text, col_w - 72.0 * s);
+        paint::line(
+            &p,
+            pos2(spin_r.right() + 14.0 * s, card.center().y),
+            Align2::LEFT_CENTER,
+            msg,
+            w::font(18.0 * s),
+            f.t.text,
+            col_w - 72.0 * s,
+        );
         y += card_h + if osk_open { 10.0 * s } else { 18.0 * s };
     }
 
     if let Some(c) = code {
         let hint = match c {
-            Guard::EmailCode { hint } if !hint.is_empty() => t!("Enter the code Steam emailed to {email}", email = hint),
+            Guard::EmailCode { hint } if !hint.is_empty() => {
+                t!("Enter the code Steam emailed to {email}", email = hint)
+            }
             Guard::EmailCode { .. } => t!("Enter the code Steam emailed you").to_string(),
             _ => t!("Enter the code from the Steam Mobile App").to_string(),
         };
-        let prompt = if confirm.is_some() { t!("Or type a code instead:").to_string() } else { hint };
-        paint::line(&p, pos2(f.view.center().x, y), Align2::CENTER_TOP, &prompt, w::font(18.0 * s), f.t.text_dim, col_w);
+        let prompt = if confirm.is_some() {
+            t!("Or type a code instead:").to_string()
+        } else {
+            hint
+        };
+        paint::line(
+            &p,
+            pos2(f.view.center().x, y),
+            Align2::CENTER_TOP,
+            &prompt,
+            w::font(18.0 * s),
+            f.t.text_dim,
+            col_w,
+        );
         y += 28.0 * s;
 
         let box_w = col_w.min(360.0 * s);
         let box_h = if osk_open { 58.0 * s } else { 70.0 * s };
-        let code_r = Rect::from_min_size(pos2(f.view.center().x - box_w * 0.5, y), vec2(box_w, box_h));
-        let hit = bp.focus.item(ui, guard_code_id(), code_r, f.view, Place::Page);
-        p.rect_filled(code_r, paint::radius(14.0 * s), w::mix(f.t.surface, f.t.raised, 0.5 + 0.4 * hit.glow));
+        let code_r =
+            Rect::from_min_size(pos2(f.view.center().x - box_w * 0.5, y), vec2(box_w, box_h));
+        let hit = bp
+            .focus
+            .item(ui, guard_code_id(), code_r, f.view, Place::Page);
+        p.rect_filled(
+            code_r,
+            paint::radius(14.0 * s),
+            w::mix(f.t.surface, f.t.raised, 0.5 + 0.4 * hit.glow),
+        );
         p.rect_stroke(
             code_r,
             paint::radius(14.0 * s),
-            Stroke::new(if osk_open || hit.focused { 2.0 * s } else { 1.2 * s }, if osk_open { f.t.accent } else { w::mix(f.t.border, f.t.accent, hit.glow) }),
+            Stroke::new(
+                if osk_open || hit.focused {
+                    2.0 * s
+                } else {
+                    1.2 * s
+                },
+                if osk_open {
+                    f.t.accent
+                } else {
+                    w::mix(f.t.border, f.t.accent, hit.glow)
+                },
+            ),
             StrokeKind::Inside,
         );
         // 5-slot display.
@@ -904,18 +1061,30 @@ fn draw_guard(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, guards: &[Guard])
             let sy = code_r.center().y;
             if let Some(ch) = chars.get(idx) {
                 if editing && bp.osk.selected_all {
-                    let selected = Rect::from_center_size(pos2(sx, sy), vec2(slot_w, box_h - 12.0 * s));
+                    let selected =
+                        Rect::from_center_size(pos2(sx, sy), vec2(slot_w, box_h - 12.0 * s));
                     p.rect_filled(selected, 3.0, f.t.accent.gamma_multiply(0.30));
                 }
-                p.text(pos2(sx, sy), Align2::CENTER_CENTER, ch.to_string(), w::font_bold(30.0 * s), f.t.text);
+                p.text(
+                    pos2(sx, sy),
+                    Align2::CENTER_CENTER,
+                    ch.to_string(),
+                    w::font_bold(30.0 * s),
+                    f.t.text,
+                );
             } else {
-                let underline = Rect::from_center_size(pos2(sx, sy + 14.0 * s), vec2(slot_w * 0.55, 2.5 * s));
+                let underline =
+                    Rect::from_center_size(pos2(sx, sy + 14.0 * s), vec2(slot_w * 0.55, 2.5 * s));
                 p.rect_filled(underline, paint::radius(1.0), f.t.text_faint);
             }
         }
         if editing && !bp.osk.selected_all && (f.now * 2.0).fract() < 0.55 {
             let x = slot_start + bp.osk.caret.min(chars.len()) as f32 * slot_w;
-            p.vline(x, (code_r.top() + 12.0 * s)..=(code_r.bottom() - 12.0 * s), Stroke::new(2.0 * s, f.t.accent));
+            p.vline(
+                x,
+                (code_r.top() + 12.0 * s)..=(code_r.bottom() - 12.0 * s),
+                Stroke::new(2.0 * s, f.t.accent),
+            );
         }
         if hit.focused {
             bp.focus.ring_around(code_r, 14.0 * s);
@@ -929,7 +1098,15 @@ fn draw_guard(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, guards: &[Guard])
         y += box_h + 10.0 * s;
 
         if let Some(e) = &f.app.state.guard_error {
-            paint::line(&p, pos2(f.view.center().x, y), Align2::CENTER_TOP, &format!("{}  {}", icons::WARNING, i18n::tr_dyn(e)), w::font(16.0 * s), f.t.danger, col_w);
+            paint::line(
+                &p,
+                pos2(f.view.center().x, y),
+                Align2::CENTER_TOP,
+                &format!("{}  {}", icons::WARNING, i18n::tr_dyn(e)),
+                w::font(16.0 * s),
+                f.t.danger,
+                col_w,
+            );
             y += 26.0 * s;
         }
 
@@ -942,10 +1119,31 @@ fn draw_guard(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, guards: &[Guard])
         let bx = f.view.center().x - row_w * 0.5;
         let go_r = Rect::from_min_size(pos2(bx, y), vec2(go_w, btn_h));
         let cancel_r = Rect::from_min_size(pos2(bx + go_w + gap, y), vec2(cancel_w, btn_h));
-        if pill_btn(bp, ui, f, guard_go_id(), go_r, None, t!("Continue"), if ready { Kind::Primary } else { Kind::Muted }) && ready {
-            f.app.client.send(Command::SubmitCode(std::mem::take(&mut f.app.login.code)));
+        if pill_btn(
+            bp,
+            ui,
+            f,
+            guard_go_id(),
+            go_r,
+            None,
+            t!("Continue"),
+            if ready { Kind::Primary } else { Kind::Muted },
+        ) && ready
+        {
+            f.app
+                .client
+                .send(Command::SubmitCode(std::mem::take(&mut f.app.login.code)));
         }
-        if pill_btn(bp, ui, f, guard_cancel_id(), cancel_r, None, t!("Cancel"), Kind::Secondary) {
+        if pill_btn(
+            bp,
+            ui,
+            f,
+            guard_cancel_id(),
+            cancel_r,
+            None,
+            t!("Cancel"),
+            Kind::Secondary,
+        ) {
             f.app.client.send(Command::CancelLogin);
             f.app.login.submitted = false;
         }
@@ -953,8 +1151,20 @@ fn draw_guard(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, guards: &[Guard])
     } else {
         y += 12.0 * s;
         let cancel_w = paint::pill_width(ui, false, t!("Cancel"), s).max(180.0 * s);
-        let cancel_r = Rect::from_min_size(pos2(f.view.center().x - cancel_w * 0.5, y), vec2(cancel_w, 54.0 * s));
-        if pill_btn(bp, ui, f, guard_cancel_id(), cancel_r, None, t!("Cancel"), Kind::Secondary) {
+        let cancel_r = Rect::from_min_size(
+            pos2(f.view.center().x - cancel_w * 0.5, y),
+            vec2(cancel_w, 54.0 * s),
+        );
+        if pill_btn(
+            bp,
+            ui,
+            f,
+            guard_cancel_id(),
+            cancel_r,
+            None,
+            t!("Cancel"),
+            Kind::Secondary,
+        ) {
             f.app.client.send(Command::CancelLogin);
             f.app.login.submitted = false;
         }
@@ -965,35 +1175,87 @@ fn draw_guard(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, guards: &[Guard])
 // ---------- 3. Connection error ----------
 
 fn draw_connection_error(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> Option<Id> {
-    let Some(err) = f.app.login.connection_error.clone() else { return None };
+    let Some(err) = f.app.login.connection_error.clone() else {
+        return None;
+    };
     let s = f.s;
     let p = ui.painter().clone();
     let col_w = (f.view.width() - 2.0 * f.pad).min(820.0 * s);
-    let who = f.app.saved.iter().find(|a| a.account_name == err.account).cloned();
+    let who = f
+        .app
+        .saved
+        .iter()
+        .find(|a| a.account_name == err.account)
+        .cloned();
 
     let mut y = f.view.center().y - 170.0 * s;
     y = y.max(f.view.top() + 20.0 * s);
 
-    p.text(pos2(f.view.center().x, y), Align2::CENTER_TOP, icons::PLUGS, w::font(52.0 * s), f.t.away);
+    p.text(
+        pos2(f.view.center().x, y),
+        Align2::CENTER_TOP,
+        icons::PLUGS,
+        w::font(52.0 * s),
+        f.t.away,
+    );
     y += 62.0 * s;
-    paint::line(&p, pos2(f.view.center().x, y), Align2::CENTER_TOP, t!("Connection error"), w::font_bold(34.0 * s), f.t.text, col_w);
+    paint::line(
+        &p,
+        pos2(f.view.center().x, y),
+        Align2::CENTER_TOP,
+        t!("Connection error"),
+        w::font_bold(34.0 * s),
+        f.t.text,
+        col_w,
+    );
     y += 44.0 * s;
-    paint::line(&p, pos2(f.view.center().x, y), Align2::CENTER_TOP, t!("Aurora can't reach the Steam servers right now."), w::font(20.0 * s), f.t.text_dim, col_w);
+    paint::line(
+        &p,
+        pos2(f.view.center().x, y),
+        Align2::CENTER_TOP,
+        t!("Aurora can't reach the Steam servers right now."),
+        w::font(20.0 * s),
+        f.t.text_dim,
+        col_w,
+    );
     y += 28.0 * s;
-    paint::line(&p, pos2(f.view.center().x, y), Align2::CENTER_TOP, &i18n::tr_dyn(&err.message), w::font(16.0 * s), f.t.text_faint, col_w);
+    paint::line(
+        &p,
+        pos2(f.view.center().x, y),
+        Align2::CENTER_TOP,
+        &i18n::tr_dyn(&err.message),
+        w::font(16.0 * s),
+        f.t.text_faint,
+        col_w,
+    );
     y += 34.0 * s;
 
     if let Some(acc) = &who {
-        let name = if acc.persona_name.is_empty() { &acc.account_name } else { &acc.persona_name };
+        let name = if acc.persona_name.is_empty() {
+            &acc.account_name
+        } else {
+            &acc.persona_name
+        };
         let nw = paint::text_width(&p, name, w::font_semibold(20.0 * s));
         let av_sz = 48.0 * s;
         let row_w = av_sz + 14.0 * s + nw;
         let ax = f.view.center().x - row_w * 0.5;
         let av_r = Rect::from_min_size(pos2(ax, y), vec2(av_sz, av_sz));
-        if !w::paint_cover(ui, av_r, &model::art::avatar(acc.avatar_hash.as_deref()), paint::radius(av_sz * 0.5)) {
+        if !w::paint_cover(
+            ui,
+            av_r,
+            &model::art::avatar(acc.avatar_hash.as_deref()),
+            paint::radius(av_sz * 0.5),
+        ) {
             p.circle_filled(av_r.center(), av_sz * 0.5, f.t.raised);
         }
-        p.text(pos2(av_r.right() + 14.0 * s, av_r.center().y), Align2::LEFT_CENTER, name, w::font_semibold(20.0 * s), f.t.text);
+        p.text(
+            pos2(av_r.right() + 14.0 * s, av_r.center().y),
+            Align2::LEFT_CENTER,
+            name,
+            w::font_semibold(20.0 * s),
+            f.t.text,
+        );
         y += av_sz + 24.0 * s;
     }
 
@@ -1010,30 +1272,102 @@ fn draw_connection_error(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> Opt
 
     if total_w <= col_w {
         let mut bx = f.view.center().x - total_w * 0.5;
-        if pill_btn(bp, ui, f, err_retry_id(), Rect::from_min_size(pos2(bx, y), vec2(retry_w, btn_h)), Some(icons::REFRESH), t!("Retry connection"), if err.offline_ready { Kind::Secondary } else { Kind::Primary }) {
+        if pill_btn(
+            bp,
+            ui,
+            f,
+            err_retry_id(),
+            Rect::from_min_size(pos2(bx, y), vec2(retry_w, btn_h)),
+            Some(icons::REFRESH),
+            t!("Retry connection"),
+            if err.offline_ready {
+                Kind::Secondary
+            } else {
+                Kind::Primary
+            },
+        ) {
             retry = true;
         }
         bx += retry_w + gap;
-        if pill_btn(bp, ui, f, err_offline_id(), Rect::from_min_size(pos2(bx, y), vec2(offline_w, btn_h)), Some(icons::PLUGS), t!("Start in offline mode"), if err.offline_ready { Kind::Primary } else { Kind::Muted }) && err.offline_ready {
+        if pill_btn(
+            bp,
+            ui,
+            f,
+            err_offline_id(),
+            Rect::from_min_size(pos2(bx, y), vec2(offline_w, btn_h)),
+            Some(icons::PLUGS),
+            t!("Start in offline mode"),
+            if err.offline_ready {
+                Kind::Primary
+            } else {
+                Kind::Muted
+            },
+        ) && err.offline_ready
+        {
             offline = true;
         }
         bx += offline_w + gap;
-        if pill_btn(bp, ui, f, err_cancel_id(), Rect::from_min_size(pos2(bx, y), vec2(cancel_w, btn_h)), None, t!("Cancel"), Kind::Secondary) {
+        if pill_btn(
+            bp,
+            ui,
+            f,
+            err_cancel_id(),
+            Rect::from_min_size(pos2(bx, y), vec2(cancel_w, btn_h)),
+            None,
+            t!("Cancel"),
+            Kind::Secondary,
+        ) {
             cancel = true;
         }
         y += btn_h + 24.0 * s;
     } else {
         let bw = col_w.min(360.0 * s);
         let bx = f.view.center().x - bw * 0.5;
-        if pill_btn(bp, ui, f, err_retry_id(), Rect::from_min_size(pos2(bx, y), vec2(bw, btn_h)), Some(icons::REFRESH), t!("Retry connection"), if err.offline_ready { Kind::Secondary } else { Kind::Primary }) {
+        if pill_btn(
+            bp,
+            ui,
+            f,
+            err_retry_id(),
+            Rect::from_min_size(pos2(bx, y), vec2(bw, btn_h)),
+            Some(icons::REFRESH),
+            t!("Retry connection"),
+            if err.offline_ready {
+                Kind::Secondary
+            } else {
+                Kind::Primary
+            },
+        ) {
             retry = true;
         }
         y += btn_h + 12.0 * s;
-        if pill_btn(bp, ui, f, err_offline_id(), Rect::from_min_size(pos2(bx, y), vec2(bw, btn_h)), Some(icons::PLUGS), t!("Start in offline mode"), if err.offline_ready { Kind::Primary } else { Kind::Muted }) && err.offline_ready {
+        if pill_btn(
+            bp,
+            ui,
+            f,
+            err_offline_id(),
+            Rect::from_min_size(pos2(bx, y), vec2(bw, btn_h)),
+            Some(icons::PLUGS),
+            t!("Start in offline mode"),
+            if err.offline_ready {
+                Kind::Primary
+            } else {
+                Kind::Muted
+            },
+        ) && err.offline_ready
+        {
             offline = true;
         }
         y += btn_h + 12.0 * s;
-        if pill_btn(bp, ui, f, err_cancel_id(), Rect::from_min_size(pos2(bx, y), vec2(bw, btn_h)), None, t!("Cancel"), Kind::Secondary) {
+        if pill_btn(
+            bp,
+            ui,
+            f,
+            err_cancel_id(),
+            Rect::from_min_size(pos2(bx, y), vec2(bw, btn_h)),
+            None,
+            t!("Cancel"),
+            Kind::Secondary,
+        ) {
             cancel = true;
         }
         y += btn_h + 20.0 * s;
@@ -1042,16 +1376,60 @@ fn draw_connection_error(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> Opt
     if err.offline_ready {
         let auto_lbl = t!("Next time, start in offline mode by itself when Steam can't be reached");
         let row_w = col_w.min(720.0 * s);
-        let row_r = Rect::from_min_size(pos2(f.view.center().x - row_w * 0.5, y), vec2(row_w, 48.0 * s));
+        let row_r = Rect::from_min_size(
+            pos2(f.view.center().x - row_w * 0.5, y),
+            vec2(row_w, 48.0 * s),
+        );
         let hit = bp.focus.item(ui, err_auto_id(), row_r, f.view, Place::Page);
-        p.rect_filled(row_r, paint::radius(12.0 * s), w::mix(f.t.surface, f.t.raised, 0.4 + 0.5 * hit.glow));
-        let check_r = Rect::from_center_size(pos2(row_r.left() + 26.0 * s, row_r.center().y), vec2(26.0 * s, 26.0 * s));
-        p.rect_filled(check_r, paint::radius(7.0 * s), if f.app.prefs.auto_offline { f.t.accent } else { f.t.surface });
-        p.rect_stroke(check_r, paint::radius(7.0 * s), Stroke::new(1.5 * s, if f.app.prefs.auto_offline { f.t.accent } else { f.t.border }), StrokeKind::Inside);
+        p.rect_filled(
+            row_r,
+            paint::radius(12.0 * s),
+            w::mix(f.t.surface, f.t.raised, 0.4 + 0.5 * hit.glow),
+        );
+        let check_r = Rect::from_center_size(
+            pos2(row_r.left() + 26.0 * s, row_r.center().y),
+            vec2(26.0 * s, 26.0 * s),
+        );
+        p.rect_filled(
+            check_r,
+            paint::radius(7.0 * s),
+            if f.app.prefs.auto_offline {
+                f.t.accent
+            } else {
+                f.t.surface
+            },
+        );
+        p.rect_stroke(
+            check_r,
+            paint::radius(7.0 * s),
+            Stroke::new(
+                1.5 * s,
+                if f.app.prefs.auto_offline {
+                    f.t.accent
+                } else {
+                    f.t.border
+                },
+            ),
+            StrokeKind::Inside,
+        );
         if f.app.prefs.auto_offline {
-            p.text(check_r.center(), Align2::CENTER_CENTER, icons::CHECK, w::font_bold(15.0 * s), f.t.on_accent);
+            p.text(
+                check_r.center(),
+                Align2::CENTER_CENTER,
+                icons::CHECK,
+                w::font_bold(15.0 * s),
+                f.t.on_accent,
+            );
         }
-        paint::line(&p, pos2(check_r.right() + 14.0 * s, row_r.center().y), Align2::LEFT_CENTER, auto_lbl, w::font(17.0 * s), f.t.text_dim, row_r.width() - 68.0 * s);
+        paint::line(
+            &p,
+            pos2(check_r.right() + 14.0 * s, row_r.center().y),
+            Align2::LEFT_CENTER,
+            auto_lbl,
+            w::font(17.0 * s),
+            f.t.text_dim,
+            row_r.width() - 68.0 * s,
+        );
         if hit.focused {
             bp.focus.ring_around(row_r, 12.0 * s);
         }
@@ -1059,23 +1437,39 @@ fn draw_connection_error(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> Opt
             f.app.prefs.auto_offline = !f.app.prefs.auto_offline;
         }
     } else {
-        paint::line(&p, pos2(f.view.center().x, y), Align2::CENTER_TOP, t!("Offline mode needs one online sign-in on this PC first."), w::font(17.0 * s), f.t.text_faint, col_w);
+        paint::line(
+            &p,
+            pos2(f.view.center().x, y),
+            Align2::CENTER_TOP,
+            t!("Offline mode needs one online sign-in on this PC first."),
+            w::font(17.0 * s),
+            f.t.text_faint,
+            col_w,
+        );
     }
 
     if retry || offline {
         f.app.login.connection_error = None;
         f.app.login.signing_in = Some(err.account.clone());
         f.app.client.send(if offline {
-            Command::StartOffline { account: err.account }
+            Command::StartOffline {
+                account: err.account,
+            }
         } else {
-            Command::LoginSaved { account: err.account }
+            Command::LoginSaved {
+                account: err.account,
+            }
         });
     } else if cancel {
         f.app.login.connection_error = None;
         f.app.state.last_error = None;
     }
 
-    Some(if err.offline_ready { err_offline_id() } else { err_retry_id() })
+    Some(if err.offline_ready {
+        err_offline_id()
+    } else {
+        err_retry_id()
+    })
 }
 
 // ---------- 4. Signing-in splash ----------
@@ -1083,52 +1477,108 @@ fn draw_connection_error(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> Opt
 fn draw_splash(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> Option<Id> {
     let s = f.s;
     let p = ui.painter().clone();
-    let who = f
-        .app
-        .login
-        .signing_in
-        .clone()
-        .and_then(|a| f.app.saved.iter().find(|acc| acc.account_name == a).cloned());
+    let who = f.app.login.signing_in.clone().and_then(|a| {
+        f.app
+            .saved
+            .iter()
+            .find(|acc| acc.account_name == a)
+            .cloned()
+    });
     let cy = f.view.center().y;
     let mut y = cy - 110.0 * s;
 
     match &who {
         Some(acc) => {
-            let av_r = Rect::from_center_size(pos2(f.view.center().x, y + 48.0 * s), vec2(96.0 * s, 96.0 * s));
-            if !w::paint_cover(ui, av_r, &model::art::avatar_full(acc.avatar_hash.as_deref()), paint::radius(48.0 * s)) {
+            let av_r = Rect::from_center_size(
+                pos2(f.view.center().x, y + 48.0 * s),
+                vec2(96.0 * s, 96.0 * s),
+            );
+            if !w::paint_cover(
+                ui,
+                av_r,
+                &model::art::avatar_full(acc.avatar_hash.as_deref()),
+                paint::radius(48.0 * s),
+            ) {
                 p.circle_filled(av_r.center(), 48.0 * s, f.t.raised);
             }
             p.circle_stroke(av_r.center(), 50.0 * s, Stroke::new(2.5 * s, f.t.accent));
             y += 118.0 * s;
-            let name = if acc.persona_name.is_empty() { &acc.account_name } else { &acc.persona_name };
-            paint::line(&p, pos2(f.view.center().x, y), Align2::CENTER_TOP, &t!("Signing in as {name}", name = name), w::font_bold(28.0 * s), f.t.text, f.view.width() - 2.0 * f.pad);
+            let name = if acc.persona_name.is_empty() {
+                &acc.account_name
+            } else {
+                &acc.persona_name
+            };
+            paint::line(
+                &p,
+                pos2(f.view.center().x, y),
+                Align2::CENTER_TOP,
+                &t!("Signing in as {name}", name = name),
+                w::font_bold(28.0 * s),
+                f.t.text,
+                f.view.width() - 2.0 * f.pad,
+            );
         }
         None => {
-            let lr = Rect::from_center_size(pos2(f.view.center().x, y + 42.0 * s), vec2(84.0 * s, 84.0 * s));
+            let lr = Rect::from_center_size(
+                pos2(f.view.center().x, y + 42.0 * s),
+                vec2(84.0 * s, 84.0 * s),
+            );
             let mut logo_ui = ui.new_child(egui::UiBuilder::new().max_rect(lr));
             w::logo(&mut logo_ui, &f.t, 84.0 * s);
             y += 108.0 * s;
-            paint::line(&p, pos2(f.view.center().x, y), Align2::CENTER_TOP, t!("Signing in…"), w::font_bold(28.0 * s), f.t.text, f.view.width() - 2.0 * f.pad);
+            paint::line(
+                &p,
+                pos2(f.view.center().x, y),
+                Align2::CENTER_TOP,
+                t!("Signing in…"),
+                w::font_bold(28.0 * s),
+                f.t.text,
+                f.view.width() - 2.0 * f.pad,
+            );
         }
     }
     y += 50.0 * s;
 
     let bar_w = (f.view.width() - 2.0 * f.pad).min(420.0 * s);
-    let bar_r = Rect::from_min_size(pos2(f.view.center().x - bar_w * 0.5, y), vec2(bar_w, 8.0 * s));
+    let bar_r = Rect::from_min_size(
+        pos2(f.view.center().x - bar_w * 0.5, y),
+        vec2(bar_w, 8.0 * s),
+    );
     let k = (f.now * 0.75).fract() as f32;
     let seg_w = bar_w * 0.36;
     let x0 = bar_r.left() - seg_w + (bar_w + seg_w) * k;
-    let seg = Rect::from_min_max(pos2(x0.max(bar_r.left()), bar_r.top()), pos2((x0 + seg_w).min(bar_r.right()), bar_r.bottom()));
+    let seg = Rect::from_min_max(
+        pos2(x0.max(bar_r.left()), bar_r.top()),
+        pos2((x0 + seg_w).min(bar_r.right()), bar_r.bottom()),
+    );
     p.rect_filled(bar_r, paint::radius(4.0 * s), Color32::from_white_alpha(28));
     if seg.is_positive() {
-        w::gradient(&p.with_clip_rect(seg), bar_r, f.t.accent, f.t.accent_2, true);
+        w::gradient(
+            &p.with_clip_rect(seg),
+            bar_r,
+            f.t.accent,
+            f.t.accent_2,
+            true,
+        );
     }
     ui.ctx().request_repaint_after(Duration::from_millis(16));
     y += 38.0 * s;
 
     let cancel_w = paint::pill_width(ui, false, t!("Cancel"), s).max(180.0 * s);
-    let cancel_r = Rect::from_min_size(pos2(f.view.center().x - cancel_w * 0.5, y), vec2(cancel_w, 52.0 * s));
-    if pill_btn(bp, ui, f, splash_cancel_id(), cancel_r, None, t!("Cancel"), Kind::Secondary) {
+    let cancel_r = Rect::from_min_size(
+        pos2(f.view.center().x - cancel_w * 0.5, y),
+        vec2(cancel_w, 52.0 * s),
+    );
+    if pill_btn(
+        bp,
+        ui,
+        f,
+        splash_cancel_id(),
+        cancel_r,
+        None,
+        t!("Cancel"),
+        Kind::Secondary,
+    ) {
         f.app.client.send(Command::CancelLogin);
         f.app.login.submitted = false;
         f.app.login.signing_in = None;
@@ -1145,13 +1595,37 @@ fn draw_saved(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> Option<Id> {
     let avail_w = f.view.width() - 2.0 * f.pad;
     let mut y = f.view.top() + 28.0 * s;
 
-    paint::line(&p, pos2(f.view.center().x, y), Align2::CENTER_TOP, t!("Who's playing?"), w::font_bold(38.0 * s), f.t.text, avail_w);
+    paint::line(
+        &p,
+        pos2(f.view.center().x, y),
+        Align2::CENTER_TOP,
+        t!("Who's playing?"),
+        w::font_bold(38.0 * s),
+        f.t.text,
+        avail_w,
+    );
     y += 48.0 * s;
-    paint::line(&p, pos2(f.view.center().x, y), Align2::CENTER_TOP, t!("Choose an account to sign in."), w::font(20.0 * s), f.t.text_dim, avail_w);
+    paint::line(
+        &p,
+        pos2(f.view.center().x, y),
+        Align2::CENTER_TOP,
+        t!("Choose an account to sign in."),
+        w::font(20.0 * s),
+        f.t.text_dim,
+        avail_w,
+    );
     y += 36.0 * s;
 
     if let Some(e) = &f.app.state.last_error {
-        paint::line(&p, pos2(f.view.center().x, y), Align2::CENTER_TOP, &format!("{}  {}", icons::WARNING, i18n::tr_dyn(e)), w::font(18.0 * s), f.t.danger, avail_w);
+        paint::line(
+            &p,
+            pos2(f.view.center().x, y),
+            Align2::CENTER_TOP,
+            &format!("{}  {}", icons::WARNING, i18n::tr_dyn(e)),
+            w::font(18.0 * s),
+            f.t.danger,
+            avail_w,
+        );
         y += 30.0 * s;
     }
     y += 14.0 * s;
@@ -1197,35 +1671,106 @@ fn draw_saved(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> Option<Id> {
                 if hit.focused {
                     focused_account = Some(acc.account_name.clone());
                 }
-                paint::shadow(&p, shown, r, s, 0.25 + 0.55 * hit.glow, Color32::from_black_alpha(180));
-                p.rect_filled(shown, paint::radius(r), w::mix(f.t.raised, f.t.surface_hover, hit.glow * 0.6));
+                paint::shadow(
+                    &p,
+                    shown,
+                    r,
+                    s,
+                    0.25 + 0.55 * hit.glow,
+                    Color32::from_black_alpha(180),
+                );
+                p.rect_filled(
+                    shown,
+                    paint::radius(r),
+                    w::mix(f.t.raised, f.t.surface_hover, hit.glow * 0.6),
+                );
                 p.rect_stroke(
                     shown,
                     paint::radius(r),
-                    Stroke::new(if armed || hit.focused { 2.0 * s } else { 1.2 * s }, if armed { f.t.danger } else { w::mix(f.t.border, f.t.accent, hit.glow) }),
+                    Stroke::new(
+                        if armed || hit.focused {
+                            2.0 * s
+                        } else {
+                            1.2 * s
+                        },
+                        if armed {
+                            f.t.danger
+                        } else {
+                            w::mix(f.t.border, f.t.accent, hit.glow)
+                        },
+                    ),
                     StrokeKind::Inside,
                 );
 
-                let pic = Rect::from_center_size(pos2(shown.center().x, shown.top() + 86.0 * s), vec2(124.0 * s, 124.0 * s));
-                if !w::paint_cover(ui, pic, &model::art::avatar_full(acc.avatar_hash.as_deref()), paint::radius(14.0 * s)) {
+                let pic = Rect::from_center_size(
+                    pos2(shown.center().x, shown.top() + 86.0 * s),
+                    vec2(124.0 * s, 124.0 * s),
+                );
+                if !w::paint_cover(
+                    ui,
+                    pic,
+                    &model::art::avatar_full(acc.avatar_hash.as_deref()),
+                    paint::radius(14.0 * s),
+                ) {
                     paint::skeleton(ui, &f.t, pic, paint::radius(14.0 * s));
                 }
 
-                let name = if acc.persona_name.is_empty() { &acc.account_name } else { &acc.persona_name };
-                paint::line(&p, pos2(shown.center().x, pic.bottom() + 24.0 * s), Align2::CENTER_CENTER, name, w::font_semibold(19.0 * s), f.t.text, shown.width() - 20.0 * s);
-                if armed {
-                    paint::line(&p, pos2(shown.center().x, pic.bottom() + 50.0 * s), Align2::CENTER_CENTER, t!("Remove from this PC"), w::font_semibold(14.0 * s), f.t.danger, shown.width() - 16.0 * s);
+                let name = if acc.persona_name.is_empty() {
+                    &acc.account_name
                 } else {
-                    paint::line(&p, pos2(shown.center().x, pic.bottom() + 50.0 * s), Align2::CENTER_CENTER, &acc.account_name, w::font(15.0 * s), f.t.text_faint, shown.width() - 20.0 * s);
+                    &acc.persona_name
+                };
+                paint::line(
+                    &p,
+                    pos2(shown.center().x, pic.bottom() + 24.0 * s),
+                    Align2::CENTER_CENTER,
+                    name,
+                    w::font_semibold(19.0 * s),
+                    f.t.text,
+                    shown.width() - 20.0 * s,
+                );
+                if armed {
+                    paint::line(
+                        &p,
+                        pos2(shown.center().x, pic.bottom() + 50.0 * s),
+                        Align2::CENTER_CENTER,
+                        t!("Remove from this PC"),
+                        w::font_semibold(14.0 * s),
+                        f.t.danger,
+                        shown.width() - 16.0 * s,
+                    );
+                } else {
+                    paint::line(
+                        &p,
+                        pos2(shown.center().x, pic.bottom() + 50.0 * s),
+                        Align2::CENTER_CENTER,
+                        &acc.account_name,
+                        w::font(15.0 * s),
+                        f.t.text_faint,
+                        shown.width() - 20.0 * s,
+                    );
                 }
 
                 // Direct touch/mouse remove icon on top-right corner of the tile.
-                let xr = Rect::from_center_size(shown.right_top() + vec2(-18.0 * s, 18.0 * s), vec2(30.0 * s, 30.0 * s));
+                let xr = Rect::from_center_size(
+                    shown.right_top() + vec2(-18.0 * s, 18.0 * s),
+                    vec2(30.0 * s, 30.0 * s),
+                );
                 let x_resp = ui.interact(xr, saved_forget_id(i), egui::Sense::click());
                 if hit.focused || x_resp.hovered() || armed {
-                    let xbg = if armed || x_resp.hovered() { f.t.danger } else { f.t.surface };
+                    let xbg = if armed || x_resp.hovered() {
+                        f.t.danger
+                    } else {
+                        f.t.surface
+                    };
                     p.circle_filled(xr.center(), 15.0 * s, xbg);
-                    p.text(xr.center(), Align2::CENTER_CENTER, if armed { icons::TRASH } else { icons::X }, w::font(14.0 * s), Color32::WHITE);
+                    p.text(
+                        xr.center(),
+                        Align2::CENTER_CENTER,
+                        if armed { icons::TRASH } else { icons::X },
+                        w::font(14.0 * s),
+                        Color32::WHITE,
+                    );
                 }
                 if x_resp.clicked() {
                     forget_click = Some(acc.account_name.clone());
@@ -1233,12 +1778,38 @@ fn draw_saved(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> Option<Id> {
                     login = Some(acc.account_name.clone());
                 }
             } else {
-                p.rect_filled(shown, paint::radius(r), w::mix(f.t.raised, f.t.surface_hover, hit.glow * 0.6));
-                p.rect_stroke(shown, paint::radius(r), Stroke::new(1.2 * s, w::mix(f.t.border, f.t.accent, hit.glow)), StrokeKind::Inside);
-                let pic = Rect::from_center_size(pos2(shown.center().x, shown.top() + 86.0 * s), vec2(124.0 * s, 124.0 * s));
+                p.rect_filled(
+                    shown,
+                    paint::radius(r),
+                    w::mix(f.t.raised, f.t.surface_hover, hit.glow * 0.6),
+                );
+                p.rect_stroke(
+                    shown,
+                    paint::radius(r),
+                    Stroke::new(1.2 * s, w::mix(f.t.border, f.t.accent, hit.glow)),
+                    StrokeKind::Inside,
+                );
+                let pic = Rect::from_center_size(
+                    pos2(shown.center().x, shown.top() + 86.0 * s),
+                    vec2(124.0 * s, 124.0 * s),
+                );
                 p.rect_filled(pic, paint::radius(14.0 * s), f.t.surface);
-                p.text(pic.center(), Align2::CENTER_CENTER, icons::PLUS, w::font(44.0 * s), w::mix(f.t.text_dim, f.t.accent, hit.glow));
-                paint::line(&p, pos2(shown.center().x, pic.bottom() + 26.0 * s), Align2::CENTER_CENTER, t!("Add account"), w::font_semibold(19.0 * s), f.t.text_dim, shown.width() - 20.0 * s);
+                p.text(
+                    pic.center(),
+                    Align2::CENTER_CENTER,
+                    icons::PLUS,
+                    w::font(44.0 * s),
+                    w::mix(f.t.text_dim, f.t.accent, hit.glow),
+                );
+                paint::line(
+                    &p,
+                    pos2(shown.center().x, pic.bottom() + 26.0 * s),
+                    Align2::CENTER_CENTER,
+                    t!("Add account"),
+                    w::font_semibold(19.0 * s),
+                    f.t.text_dim,
+                    shown.width() - 20.0 * s,
+                );
                 if hit.activated {
                     add = true;
                 }
@@ -1254,7 +1825,9 @@ fn draw_saved(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> Option<Id> {
 
     // Disarm if focus moved away from the armed account.
     if let Some((armed_acc, _)) = &f.app.login.bp_forget_confirm {
-        if focused_account.as_deref() != Some(armed_acc.as_str()) && forget_click.as_deref() != Some(armed_acc.as_str()) {
+        if focused_account.as_deref() != Some(armed_acc.as_str())
+            && forget_click.as_deref() != Some(armed_acc.as_str())
+        {
             f.app.login.bp_forget_confirm = None;
         }
     }
@@ -1321,17 +1894,49 @@ fn draw_form(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, phase: &Phase) -> 
 
     // Left column: account, password, sign in, keyboard toggle, saved accounts.
     let mut y = top_y;
-    paint::line(&p, pos2(left, y), Align2::LEFT_TOP, t!("Sign in"), w::font_bold(36.0 * s), f.t.text, form_w);
+    paint::line(
+        &p,
+        pos2(left, y),
+        Align2::LEFT_TOP,
+        t!("Sign in"),
+        w::font_bold(36.0 * s),
+        f.t.text,
+        form_w,
+    );
     y += 52.0 * s;
 
-    paint::line(&p, pos2(left, y), Align2::LEFT_TOP, t!("Sign in with account name"), w::font_medium(17.0 * s), f.t.text_dim, form_w);
+    paint::line(
+        &p,
+        pos2(left, y),
+        Align2::LEFT_TOP,
+        t!("Sign in with account name"),
+        w::font_medium(17.0 * s),
+        f.t.text_dim,
+        form_w,
+    );
     y += 24.0 * s;
     let acc_r = Rect::from_min_size(pos2(left, y), vec2(form_w, 54.0 * s));
     let acc_active = f.app.login.osk_field != Some(LoginField::Password)
         && (osk_open || bp.focus.current == Some(form_account_id()));
     let acc_val = f.app.login.account.clone();
-    let acc_caret = if acc_active { bp.osk.caret } else { acc_val.chars().count() };
-    let (acc_act, acc_foc) = text_box(bp, ui, f, form_account_id(), acc_r, &acc_val, t!("Account"), false, acc_active, acc_caret, acc_active && bp.osk.selected_all);
+    let acc_caret = if acc_active {
+        bp.osk.caret
+    } else {
+        acc_val.chars().count()
+    };
+    let (acc_act, acc_foc) = text_box(
+        bp,
+        ui,
+        f,
+        form_account_id(),
+        acc_r,
+        &acc_val,
+        t!("Account"),
+        false,
+        acc_active,
+        acc_caret,
+        acc_active && bp.osk.selected_all,
+    );
     if acc_act || (!osk_open && acc_foc && f.x) {
         f.app.login.osk_field = Some(LoginField::Account);
         f.app.login.bp_osk_open = true;
@@ -1339,7 +1944,15 @@ fn draw_form(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, phase: &Phase) -> 
     }
     y += 54.0 * s + 18.0 * s;
 
-    paint::line(&p, pos2(left, y), Align2::LEFT_TOP, t!("Password"), w::font_medium(17.0 * s), f.t.text_dim, form_w);
+    paint::line(
+        &p,
+        pos2(left, y),
+        Align2::LEFT_TOP,
+        t!("Password"),
+        w::font_medium(17.0 * s),
+        f.t.text_dim,
+        form_w,
+    );
     y += 24.0 * s;
     let eye_w = 54.0 * s;
     let pass_r = Rect::from_min_size(pos2(left, y), vec2(form_w - eye_w - 10.0 * s, 54.0 * s));
@@ -1348,48 +1961,117 @@ fn draw_form(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, phase: &Phase) -> 
         && (osk_open || bp.focus.current == Some(form_password_id()));
     let show_pw = f.app.login.show_password;
     let pass_val = f.app.login.password.clone();
-    let pass_caret = if pass_active { bp.osk.caret } else { pass_val.chars().count() };
-    let (pass_act, pass_foc) = text_box(bp, ui, f, form_password_id(), pass_r, &pass_val, t!("Password"), !show_pw, pass_active, pass_caret, pass_active && bp.osk.selected_all);
+    let pass_caret = if pass_active {
+        bp.osk.caret
+    } else {
+        pass_val.chars().count()
+    };
+    let (pass_act, pass_foc) = text_box(
+        bp,
+        ui,
+        f,
+        form_password_id(),
+        pass_r,
+        &pass_val,
+        t!("Password"),
+        !show_pw,
+        pass_active,
+        pass_caret,
+        pass_active && bp.osk.selected_all,
+    );
     if pass_act || (!osk_open && pass_foc && f.x) {
         f.app.login.osk_field = Some(LoginField::Password);
         f.app.login.bp_osk_open = true;
         bp.osk.reset_focus();
     }
-    let eye_icon = if show_pw { icons::EYE_SLASH } else { icons::EYE };
+    let eye_icon = if show_pw {
+        icons::EYE_SLASH
+    } else {
+        icons::EYE
+    };
     if compact_btn(bp, ui, f, form_eye_id(), eye_r, Some(eye_icon), "", show_pw) {
         f.app.login.show_password = !f.app.login.show_password;
     }
     y += 54.0 * s + 14.0 * s;
 
     if let Some(e) = &f.app.login.password_error {
-        paint::line(&p, pos2(left, y), Align2::LEFT_TOP, &format!("{}  {}", icons::WARNING, i18n::tr_dyn(e)), w::font(16.0 * s), f.t.danger, form_w);
+        paint::line(
+            &p,
+            pos2(left, y),
+            Align2::LEFT_TOP,
+            &format!("{}  {}", icons::WARNING, i18n::tr_dyn(e)),
+            w::font(16.0 * s),
+            f.t.danger,
+            form_w,
+        );
         y += 28.0 * s;
     } else {
         y += 6.0 * s;
     }
 
-    let sign_label = if busy { t!("Signing in…") } else { t!("Sign in") };
+    let sign_label = if busy {
+        t!("Signing in…")
+    } else {
+        t!("Sign in")
+    };
     let sign_r = Rect::from_min_size(pos2(left, y), vec2(form_w, 56.0 * s));
-    let sign_kind = if ready && !busy { Kind::Primary } else { Kind::Muted };
-    if pill_btn(bp, ui, f, form_signin_id(), sign_r, None, sign_label, sign_kind) && ready && !busy {
+    let sign_kind = if ready && !busy {
+        Kind::Primary
+    } else {
+        Kind::Muted
+    };
+    if pill_btn(
+        bp,
+        ui,
+        f,
+        form_signin_id(),
+        sign_r,
+        None,
+        sign_label,
+        sign_kind,
+    ) && ready
+        && !busy
+    {
         let cmd = f.app.login.submit_password();
         f.app.client.send(cmd);
     }
     y += 56.0 * s + 16.0 * s;
 
     // Secondary action row: Keyboard toggle + Saved accounts.
-    let kbd_w = (paint::text_width(&p, t!("Keyboard"), w::font_semibold(17.0 * s)) + 38.0 * s).max(140.0 * s);
+    let kbd_w = (paint::text_width(&p, t!("Keyboard"), w::font_semibold(17.0 * s)) + 38.0 * s)
+        .max(140.0 * s);
     let kbd_r = Rect::from_min_size(pos2(left, y), vec2(kbd_w, 44.0 * s));
-    if compact_btn(bp, ui, f, form_osk_btn_id(), kbd_r, None, t!("Keyboard"), osk_open) {
+    if compact_btn(
+        bp,
+        ui,
+        f,
+        form_osk_btn_id(),
+        kbd_r,
+        None,
+        t!("Keyboard"),
+        osk_open,
+    ) {
         f.app.login.bp_osk_open = !f.app.login.bp_osk_open;
         if f.app.login.bp_osk_open {
             bp.osk.reset_focus();
         }
     }
     if !f.app.saved.is_empty() {
-        let saved_w = (paint::text_width(&p, t!("Saved accounts"), w::font_semibold(17.0 * s)) + 44.0 * s).max(180.0 * s);
-        let saved_r = Rect::from_min_size(pos2(kbd_r.right() + 12.0 * s, y), vec2(saved_w, 44.0 * s));
-        if compact_btn(bp, ui, f, form_saved_btn_id(), saved_r, Some(icons::USERS), t!("Saved accounts"), false) {
+        let saved_w = (paint::text_width(&p, t!("Saved accounts"), w::font_semibold(17.0 * s))
+            + 44.0 * s)
+            .max(180.0 * s);
+        let saved_r =
+            Rect::from_min_size(pos2(kbd_r.right() + 12.0 * s, y), vec2(saved_w, 44.0 * s));
+        if compact_btn(
+            bp,
+            ui,
+            f,
+            form_saved_btn_id(),
+            saved_r,
+            Some(icons::USERS),
+            t!("Saved accounts"),
+            false,
+        ) {
             f.app.login.adding = false;
             f.app.login.password_error = None;
             f.app.state.last_error = None;
@@ -1398,26 +2080,72 @@ fn draw_form(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, phase: &Phase) -> 
 
     // Right column: QR card.
     let card_r = Rect::from_min_size(pos2(right_x, top_y + 12.0 * s), vec2(qr_col_w, 370.0 * s));
-    p.rect_filled(card_r, paint::radius(18.0 * s), f.t.raised.gamma_multiply(0.85));
-    p.rect_stroke(card_r, paint::radius(18.0 * s), Stroke::new(1.0 * s, f.t.border), StrokeKind::Inside);
+    p.rect_filled(
+        card_r,
+        paint::radius(18.0 * s),
+        f.t.raised.gamma_multiply(0.85),
+    );
+    p.rect_stroke(
+        card_r,
+        paint::radius(18.0 * s),
+        Stroke::new(1.0 * s, f.t.border),
+        StrokeKind::Inside,
+    );
 
-    paint::line(&p, pos2(card_r.center().x, card_r.top() + 24.0 * s), Align2::CENTER_TOP, t!("Or sign in with QR"), w::font_semibold(19.0 * s), f.t.text, qr_col_w - 24.0 * s);
+    paint::line(
+        &p,
+        pos2(card_r.center().x, card_r.top() + 24.0 * s),
+        Align2::CENTER_TOP,
+        t!("Or sign in with QR"),
+        w::font_semibold(19.0 * s),
+        f.t.text,
+        qr_col_w - 24.0 * s,
+    );
     let qr_side = 224.0 * s;
-    let qr_r = Rect::from_center_size(pos2(card_r.center().x, card_r.top() + 58.0 * s + qr_side * 0.5), vec2(qr_side, qr_side));
+    let qr_r = Rect::from_center_size(
+        pos2(card_r.center().x, card_r.top() + 58.0 * s + qr_side * 0.5),
+        vec2(qr_side, qr_side),
+    );
     match phase {
         Phase::Qr(url) => crate::login::draw_qr(ui, &mut f.app.login.qr_cache, url, qr_r),
         _ if f.app.login.qr_failed => {
             p.rect_filled(qr_r, paint::radius(14.0 * s), f.t.surface);
-            p.text(qr_r.center() - vec2(0.0, 18.0 * s), Align2::CENTER_CENTER, icons::QR, w::font(44.0 * s), f.t.text_faint);
-            paint::line(&p, qr_r.center() + vec2(0.0, 24.0 * s), Align2::CENTER_CENTER, t!("This code has expired"), w::font_medium(15.0 * s), f.t.text_dim, qr_side - 20.0 * s);
+            p.text(
+                qr_r.center() - vec2(0.0, 18.0 * s),
+                Align2::CENTER_CENTER,
+                icons::QR,
+                w::font(44.0 * s),
+                f.t.text_faint,
+            );
+            paint::line(
+                &p,
+                qr_r.center() + vec2(0.0, 24.0 * s),
+                Align2::CENTER_CENTER,
+                t!("This code has expired"),
+                w::font_medium(15.0 * s),
+                f.t.text_dim,
+                qr_side - 20.0 * s,
+            );
         }
         _ => paint::skeleton(ui, &f.t, qr_r, paint::radius(14.0 * s)),
     }
 
     if f.app.login.qr_failed {
         let ref_w = paint::pill_width(ui, true, t!("Get a new code"), s).min(qr_col_w - 32.0 * s);
-        let ref_r = Rect::from_center_size(pos2(card_r.center().x, qr_r.bottom() + 42.0 * s), vec2(ref_w, 46.0 * s));
-        if pill_btn(bp, ui, f, form_qr_refresh_id(), ref_r, Some(icons::REFRESH), t!("Get a new code"), Kind::Secondary) {
+        let ref_r = Rect::from_center_size(
+            pos2(card_r.center().x, qr_r.bottom() + 42.0 * s),
+            vec2(ref_w, 46.0 * s),
+        );
+        if pill_btn(
+            bp,
+            ui,
+            f,
+            form_qr_refresh_id(),
+            ref_r,
+            Some(icons::REFRESH),
+            t!("Get a new code"),
+            Kind::Secondary,
+        ) {
             f.app.login.qr_failed = false;
         }
     } else {

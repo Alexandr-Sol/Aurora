@@ -30,8 +30,10 @@ const APP_PATHS_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\App
 /// Names from before the rename to Aurora (0.7.2 and older): an update
 /// moves an install over from them.
 const OLD_EXE: &str = "steam-rs.exe";
-const OLD_UNINSTALL_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\SteamInRust";
-const OLD_APP_PATHS_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths\steam-rs.exe";
+const OLD_UNINSTALL_KEY: &str =
+    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\SteamInRust";
+const OLD_APP_PATHS_KEY: &str =
+    r"HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths\steam-rs.exe";
 const OLD_LINK: &str = "SteamInRust.lnk";
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 const STEAM_LINK_KEY: &str = r"HKCU\Software\Classes\steam\shell\open\command";
@@ -77,7 +79,9 @@ fn log(p: &Shared, line: String) {
 }
 
 pub fn default_dir() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
     base.join("Programs").join("Aurora")
 }
 
@@ -100,12 +104,18 @@ pub fn install(opts: &Options, p: &Shared, wait: Duration) -> Result<(), String>
     // An update from before the rename: the running copy is steam-rs.exe.
     wait_unlocked(&opts.dir.join(OLD_EXE), wait)?;
 
-    let mut zip = zip::ZipArchive::new(Cursor::new(PAYLOAD)).map_err(|e| format!("payload: {e}"))?;
-    let total: u64 = (0..zip.len()).filter_map(|i| zip.by_index(i).ok().map(|f| f.size())).sum::<u64>().max(1);
+    let mut zip =
+        zip::ZipArchive::new(Cursor::new(PAYLOAD)).map_err(|e| format!("payload: {e}"))?;
+    let total: u64 = (0..zip.len())
+        .filter_map(|i| zip.by_index(i).ok().map(|f| f.size()))
+        .sum::<u64>()
+        .max(1);
     let mut written = 0u64;
     for i in 0..zip.len() {
         let mut f = zip.by_index(i).map_err(|e| e.to_string())?;
-        let Some(rel) = f.enclosed_name() else { continue };
+        let Some(rel) = f.enclosed_name() else {
+            continue;
+        };
         let out = opts.dir.join(&rel);
         if f.is_dir() {
             std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
@@ -283,8 +293,7 @@ fn dir_and_ancestors_are_real(dir: &Path) -> bool {
             return false;
         }
     }
-    std::fs::symlink_metadata(dir)
-        .is_ok_and(|m| !is_symlink_or_reparse(&m) && m.is_dir())
+    std::fs::symlink_metadata(dir).is_ok_and(|m| !is_symlink_or_reparse(&m) && m.is_dir())
 }
 
 /// Build the trusted allowlist of Aurora-owned relative paths strictly from
@@ -298,10 +307,16 @@ fn trusted_owned_rels() -> Vec<PathBuf> {
             if f.is_dir() {
                 continue;
             }
-            let Some(enclosed) = f.enclosed_name() else { continue };
-            let Some(raw) = enclosed.to_str() else { continue };
+            let Some(enclosed) = f.enclosed_name() else {
+                continue;
+            };
+            let Some(raw) = enclosed.to_str() else {
+                continue;
+            };
             if let Some(rel) = safe_manifest_rel(raw)
-                && rel.file_name().is_none_or(|n| !n.eq_ignore_ascii_case(UNINSTALL_EXE))
+                && rel
+                    .file_name()
+                    .is_none_or(|n| !n.eq_ignore_ascii_case(UNINSTALL_EXE))
                 && !rels.contains(&rel)
             {
                 rels.push(rel);
@@ -346,7 +361,11 @@ fn remove_aurora_files(dir: &Path, p: &Shared) {
                 }
             }
         }
-        if safe && let Ok(m) = std::fs::symlink_metadata(&cur) && !is_symlink_or_reparse(&m) && m.is_file() {
+        if safe
+            && let Ok(m) = std::fs::symlink_metadata(&cur)
+            && !is_symlink_or_reparse(&m)
+            && m.is_file()
+        {
             if std::fs::remove_file(&cur).is_ok() {
                 log(p, format!("Delete file: {}", cur.display()));
             }
@@ -356,7 +375,10 @@ fn remove_aurora_files(dir: &Path, p: &Shared) {
     subdirs.sort_by(|a, b| b.components().count().cmp(&a.components().count()));
     subdirs.dedup();
     for sd in subdirs {
-        if let Ok(m) = std::fs::symlink_metadata(&sd) && !is_symlink_or_reparse(&m) && m.is_dir() {
+        if let Ok(m) = std::fs::symlink_metadata(&sd)
+            && !is_symlink_or_reparse(&m)
+            && m.is_dir()
+        {
             let _ = std::fs::remove_dir(&sd);
         }
     }
@@ -366,14 +388,21 @@ fn remove_aurora_files(dir: &Path, p: &Shared) {
 fn data_dirs() -> Vec<PathBuf> {
     // %APPDATA%\SteamInRust and %LOCALAPPDATA%\SteamInRust (the program
     // itself is in %LOCALAPPDATA%\Programs, a different folder).
-    ["APPDATA", "LOCALAPPDATA"].iter().filter_map(|v| std::env::var_os(v)).map(|b| PathBuf::from(b).join("SteamInRust")).collect()
+    ["APPDATA", "LOCALAPPDATA"]
+        .iter()
+        .filter_map(|v| std::env::var_os(v))
+        .map(|b| PathBuf::from(b).join("SteamInRust"))
+        .collect()
 }
 
 /// Write `data` to `path` safely without following or truncating pre-existing
 /// symlinks/reparse points, also when an old copy is in the way.
 fn replace_file(path: &Path, data: &[u8]) -> Result<(), String> {
     let parent = path.parent().unwrap_or(Path::new("."));
-    let stage = tempfile::Builder::new().prefix(".aurora-update-").tempdir_in(parent).map_err(|e| e.to_string())?;
+    let stage = tempfile::Builder::new()
+        .prefix(".aurora-update-")
+        .tempdir_in(parent)
+        .map_err(|e| e.to_string())?;
     let tmp = stage.path().join("new");
     std::fs::write(&tmp, data).map_err(|e| e.to_string())?;
     install_staged_file(path, &tmp, stage)
@@ -382,15 +411,22 @@ fn replace_file(path: &Path, data: &[u8]) -> Result<(), String> {
 fn install_staged_file(path: &Path, tmp: &Path, stage: tempfile::TempDir) -> Result<(), String> {
     let old = stage.path().join("previous.old");
     match std::fs::symlink_metadata(path) {
-        Ok(m) if is_symlink_or_reparse(&m) || !m.is_file() => return Err(format!("refusing to overwrite {}", path.display())),
+        Ok(m) if is_symlink_or_reparse(&m) || !m.is_file() => {
+            return Err(format!("refusing to overwrite {}", path.display()));
+        }
         Ok(_) => std::fs::rename(path, &old).map_err(|e| format!("{}: {e}", path.display()))?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return std::fs::rename(tmp, path).map_err(|e| e.to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return std::fs::rename(tmp, path).map_err(|e| e.to_string());
+        }
         Err(e) => return Err(e.to_string()),
     }
     if let Err(e) = std::fs::rename(tmp, path) {
         if let Err(restore) = std::fs::rename(&old, path) {
             let _ = stage.keep();
-            return Err(format!("{e}; restore failed: {restore}; backup at {}", old.display()));
+            return Err(format!(
+                "{e}; restore failed: {restore}; backup at {}",
+                old.display()
+            ));
         }
         return Err(format!("{}: {e}", path.display()));
     }
@@ -402,7 +438,11 @@ fn wait_unlocked(exe: &Path, wait: Duration) -> Result<(), String> {
     wait_unlocked_with(exe, wait, |from, to| std::fs::rename(from, to))
 }
 
-fn wait_unlocked_with(exe: &Path, wait: Duration, rename: impl Fn(&Path, &Path) -> std::io::Result<()>) -> Result<(), String> {
+fn wait_unlocked_with(
+    exe: &Path,
+    wait: Duration,
+    rename: impl Fn(&Path, &Path) -> std::io::Result<()>,
+) -> Result<(), String> {
     if !exe.try_exists().map_err(|e| e.to_string())? {
         return Ok(());
     }
@@ -410,10 +450,18 @@ fn wait_unlocked_with(exe: &Path, wait: Duration, rename: impl Fn(&Path, &Path) 
     let start = Instant::now();
     loop {
         if rename(exe, &probe).is_ok() {
-            return rename(&probe, exe).map_err(|e| format!("could not restore {} from {}: {e}", exe.display(), probe.display()));
+            return rename(&probe, exe).map_err(|e| {
+                format!(
+                    "could not restore {} from {}: {e}",
+                    exe.display(),
+                    probe.display()
+                )
+            });
         }
         if start.elapsed() > wait {
-            return Err(i18n::tr_dyn("Aurora is still running. Close it (also from the tray) and try again."));
+            return Err(i18n::tr_dyn(
+                "Aurora is still running. Close it (also from the tray) and try again.",
+            ));
         }
         std::thread::sleep(Duration::from_millis(300));
     }
@@ -422,7 +470,15 @@ fn wait_unlocked_with(exe: &Path, wait: Duration, rename: impl Fn(&Path, &Path) 
 fn register(dir: &Path) -> Result<(), String> {
     let exe = dir.join(APP_EXE).display().to_string();
     let un = dir.join(UNINSTALL_EXE).display().to_string();
-    let size_kb: u64 = std::fs::read_dir(dir).map(|r| r.flatten().filter_map(|e| e.metadata().ok()).map(|m| m.len()).sum::<u64>() / 1024).unwrap_or(0);
+    let size_kb: u64 = std::fs::read_dir(dir)
+        .map(|r| {
+            r.flatten()
+                .filter_map(|e| e.metadata().ok())
+                .map(|m| m.len())
+                .sum::<u64>()
+                / 1024
+        })
+        .unwrap_or(0);
     let values: [(&str, &str, String); 10] = [
         ("DisplayName", "REG_SZ", "Aurora".into()),
         ("DisplayVersion", "REG_SZ", env!("CARGO_PKG_VERSION").into()),
@@ -430,28 +486,69 @@ fn register(dir: &Path) -> Result<(), String> {
         ("DisplayIcon", "REG_SZ", format!("{exe},0")),
         ("InstallLocation", "REG_SZ", dir.display().to_string()),
         ("UninstallString", "REG_SZ", format!("\"{un}\" --uninstall")),
-        ("QuietUninstallString", "REG_SZ", format!("\"{un}\" --uninstall --quiet")),
+        (
+            "QuietUninstallString",
+            "REG_SZ",
+            format!("\"{un}\" --uninstall --quiet"),
+        ),
         ("EstimatedSize", "REG_DWORD", size_kb.to_string()),
         ("NoModify", "REG_DWORD", "1".into()),
         ("NoRepair", "REG_DWORD", "1".into()),
     ];
     for (name, kind, value) in values {
-        reg(&["add", UNINSTALL_KEY, "/v", name, "/t", kind, "/d", &value, "/f"]).ok_or_else(|| i18n::tr_dyn("Windows refused the change"))?;
+        reg(&[
+            "add",
+            UNINSTALL_KEY,
+            "/v",
+            name,
+            "/t",
+            kind,
+            "/d",
+            &value,
+            "/f",
+        ])
+        .ok_or_else(|| i18n::tr_dyn("Windows refused the change"))?;
     }
     let dir_str = dir.display().to_string();
-    let _ = reg(&["add", APP_PATHS_KEY, "/ve", "/t", "REG_SZ", "/d", &exe, "/f"]);
-    let _ = reg(&["add", APP_PATHS_KEY, "/v", "Path", "/t", "REG_SZ", "/d", &dir_str, "/f"]);
+    let _ = reg(&[
+        "add",
+        APP_PATHS_KEY,
+        "/ve",
+        "/t",
+        "REG_SZ",
+        "/d",
+        &exe,
+        "/f",
+    ]);
+    let _ = reg(&[
+        "add",
+        APP_PATHS_KEY,
+        "/v",
+        "Path",
+        "/t",
+        "REG_SZ",
+        "/d",
+        &dir_str,
+        "/f",
+    ]);
     Ok(())
 }
 
 /// If the app took over `steam://` links, give them back.
 fn restore_steam_links(dir: &Path) {
-    let Some(out) = reg(&["query", STEAM_LINK_KEY, "/ve"]) else { return };
-    let ours = out.to_lowercase().contains(&dir.display().to_string().to_lowercase());
+    let Some(out) = reg(&["query", STEAM_LINK_KEY, "/ve"]) else {
+        return;
+    };
+    let ours = out
+        .to_lowercase()
+        .contains(&dir.display().to_string().to_lowercase());
     if !ours {
         return;
     }
-    let backup = directories::ProjectDirs::from("dev", "SteamInRust", "SteamInRust").and_then(|d| std::fs::read_to_string(d.config_dir().join("steam-protocol-backup.txt")).ok());
+    let backup =
+        directories::ProjectDirs::from("dev", "SteamInRust", "SteamInRust").and_then(|d| {
+            std::fs::read_to_string(d.config_dir().join("steam-protocol-backup.txt")).ok()
+        });
     match backup.filter(|b| !b.trim().is_empty()) {
         Some(old) => {
             let _ = reg(&["add", STEAM_LINK_KEY, "/ve", "/d", old.trim(), "/f"]);
@@ -467,7 +564,9 @@ fn start_menu_dir() -> PathBuf {
     if let Some(dir) = win_shell::known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_Programs) {
         return dir;
     }
-    let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default();
+    let base = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_default();
     base.join(r"Microsoft\Windows\Start Menu\Programs")
 }
 
@@ -478,7 +577,8 @@ fn start_menu_link() -> PathBuf {
 fn desktop_dir() -> Result<PathBuf, String> {
     #[cfg(windows)]
     {
-        if let Some(dir) = win_shell::known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_Desktop) {
+        if let Some(dir) = win_shell::known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_Desktop)
+        {
             return Ok(dir);
         }
         if let Ok(out) = powershell("[Environment]::GetFolderPath('Desktop')") {
@@ -494,7 +594,9 @@ fn desktop_dir() -> Result<PathBuf, String> {
     }
     #[cfg(not(windows))]
     {
-        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Desktop")).ok_or_else(|| "could not locate Desktop folder".into())
+        std::env::var_os("HOME")
+            .map(|h| PathBuf::from(h).join("Desktop"))
+            .ok_or_else(|| "could not locate Desktop folder".into())
     }
 }
 
@@ -539,11 +641,19 @@ fn migrate_old_names(dir: &Path, exe: &Path, p: &Shared) {
         if old_link.exists() {
             let _ = std::fs::remove_file(&old_link);
             let _ = shortcut(&desktop.join("Aurora.lnk"), exe);
-            log(p, format!("Create shortcut: {}", desktop.join("Aurora.lnk").display()));
+            log(
+                p,
+                format!("Create shortcut: {}", desktop.join("Aurora.lnk").display()),
+            );
         }
     }
     if let Some(out) = reg(&["query", STEAM_LINK_KEY, "/ve"]) {
-        if let Some(cmd) = out.lines().find(|l| l.contains("REG_SZ")).and_then(|l| l.split("REG_SZ").nth(1)).map(str::trim) {
+        if let Some(cmd) = out
+            .lines()
+            .find(|l| l.contains("REG_SZ"))
+            .and_then(|l| l.split("REG_SZ").nth(1))
+            .map(str::trim)
+        {
             let old_path = old.display().to_string();
             if cmd.to_lowercase().contains(&old_path.to_lowercase()) {
                 let new = format!("\"{}\" \"%1\"", exe.display());
@@ -568,7 +678,10 @@ fn shortcut(link: &Path, target: &Path) -> Result<(), String> {
         if let Err(com_err) = win_shell::create_shortcut(link, target) {
             // Fallback to hardened PowerShell if COM somehow failed.
             if let Err(ps_err) = shortcut_powershell(link, target) {
-                return Err(format!("could not create shortcut {}: COM: {com_err}; PowerShell: {ps_err}", link.display()));
+                return Err(format!(
+                    "could not create shortcut {}: COM: {com_err}; PowerShell: {ps_err}",
+                    link.display()
+                ));
             }
         }
         if !link.is_file() {
@@ -641,7 +754,14 @@ fn schedule_delete(dir: &Path) {
             pid = std::process::id(),
         );
         let _ = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script])
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                &script,
+            ])
             .env("AURORA_PS_UNINSTALLER", &uninstaller)
             .env("AURORA_PS_DIR", dir)
             .creation_flags(0x0800_0000 | 0x0000_0008)
@@ -662,7 +782,13 @@ pub fn save_language(code: &str) {
 
 /// Bytes the app needs (for "Space required").
 pub fn payload_size() -> u64 {
-    zip::ZipArchive::new(Cursor::new(PAYLOAD)).map(|mut z| (0..z.len()).filter_map(|i| z.by_index(i).ok().map(|f| f.size())).sum()).unwrap_or(0)
+    zip::ZipArchive::new(Cursor::new(PAYLOAD))
+        .map(|mut z| {
+            (0..z.len())
+                .filter_map(|i| z.by_index(i).ok().map(|f| f.size()))
+                .sum()
+        })
+        .unwrap_or(0)
 }
 
 /// Free space on the drive of `dir` (for "Space available").
@@ -673,17 +799,29 @@ pub fn free_space(dir: &Path) -> Option<u64> {
             return Some(bytes);
         }
     }
-    let drive = dir.components().next()?.as_os_str().to_string_lossy().trim_end_matches(':').to_string();
+    let drive = dir
+        .components()
+        .next()?
+        .as_os_str()
+        .to_string_lossy()
+        .trim_end_matches(':')
+        .to_string();
     if !drive.chars().all(|c| c.is_ascii_alphanumeric()) || drive.is_empty() {
         return None;
     }
-    let out = powershell_with_env("(Get-PSDrive -Name $env:AURORA_PS_DRIVE).Free", &[("AURORA_PS_DRIVE", std::ffi::OsStr::new(&drive))]).ok()?;
+    let out = powershell_with_env(
+        "(Get-PSDrive -Name $env:AURORA_PS_DRIVE).Free",
+        &[("AURORA_PS_DRIVE", std::ffi::OsStr::new(&drive))],
+    )
+    .ok()?;
     out.trim().parse().ok()
 }
 
 /// Start the installed app.
 pub fn launch(dir: &Path) {
-    let _ = std::process::Command::new(dir.join(APP_EXE)).current_dir(dir).spawn();
+    let _ = std::process::Command::new(dir.join(APP_EXE))
+        .current_dir(dir)
+        .spawn();
 }
 
 fn hidden(cmd: &mut std::process::Command) -> &mut std::process::Command {
@@ -696,14 +834,20 @@ fn hidden(cmd: &mut std::process::Command) -> &mut std::process::Command {
 }
 
 fn reg(args: &[&str]) -> Option<String> {
-    let out = hidden(std::process::Command::new("reg").args(args)).output().ok()?;
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    let out = hidden(std::process::Command::new("reg").args(args))
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 fn powershell_with_env(script: &str, envs: &[(&str, &std::ffi::OsStr)]) -> Result<String, String> {
     // Fail on any cmdlet/COM error (default Continue exits 0!) and ignore
     // invalid console handles in GUI builds with CREATE_NO_WINDOW.
-    let script = format!("$ErrorActionPreference = 'Stop'; try {{ [Console]::OutputEncoding = [Text.Encoding]::UTF8 }} catch {{}}; {script}");
+    let script = format!(
+        "$ErrorActionPreference = 'Stop'; try {{ [Console]::OutputEncoding = [Text.Encoding]::UTF8 }} catch {{}}; {script}"
+    );
     let mut cmd = std::process::Command::new("powershell");
     cmd.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
     for (k, v) in envs {
@@ -729,8 +873,13 @@ mod win_shell {
     use std::path::{Path, PathBuf};
     use windows_sys::Win32::Foundation::{RPC_E_CHANGED_MODE, S_FALSE, S_OK};
     use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
-    use windows_sys::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize};
-    use windows_sys::Win32::UI::Shell::{SHCNE_CREATE, SHCNE_UPDATEDIR, SHCNF_PATHW, SHChangeNotify, SHGetKnownFolderPath};
+    use windows_sys::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+        CoTaskMemFree, CoUninitialize,
+    };
+    use windows_sys::Win32::UI::Shell::{
+        SHCNE_CREATE, SHCNE_UPDATEDIR, SHCNF_PATHW, SHChangeNotify, SHGetKnownFolderPath,
+    };
     use windows_sys::core::{GUID, HRESULT, PCWSTR, PWSTR};
 
     const CLSID_SHELL_LINK: GUID = GUID::from_u128(0x00021401_0000_0000_c000_000000000046);
@@ -772,18 +921,33 @@ mod win_shell {
             .map(Path::to_path_buf)
             .or_else(|| {
                 let first = dir.components().next()?.as_os_str().to_string_lossy();
-                Some(PathBuf::from(format!("{}\\", first.trim_end_matches(['\\', '/']))))
+                Some(PathBuf::from(format!(
+                    "{}\\",
+                    first.trim_end_matches(['\\', '/'])
+                )))
             })?;
         let w = wide_os(probe.as_os_str());
         let mut avail = 0u64;
-        let ok = unsafe { GetDiskFreeSpaceExW(w.as_ptr(), &mut avail, std::ptr::null_mut(), std::ptr::null_mut()) };
+        let ok = unsafe {
+            GetDiskFreeSpaceExW(
+                w.as_ptr(),
+                &mut avail,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
         (ok != 0).then_some(avail)
     }
 
     pub fn notify_created(link: &Path) {
         let lw = wide_os(link.as_os_str());
         unsafe {
-            SHChangeNotify(SHCNE_CREATE as i32, SHCNF_PATHW, lw.as_ptr().cast(), std::ptr::null());
+            SHChangeNotify(
+                SHCNE_CREATE as i32,
+                SHCNF_PATHW,
+                lw.as_ptr().cast(),
+                std::ptr::null(),
+            );
         }
         if let Some(parent) = link.parent() {
             notify_dir(parent);
@@ -793,7 +957,12 @@ mod win_shell {
     pub fn notify_dir(dir: &Path) {
         let dw = wide_os(dir.as_os_str());
         unsafe {
-            SHChangeNotify(SHCNE_UPDATEDIR as i32, SHCNF_PATHW, dw.as_ptr().cast(), std::ptr::null());
+            SHChangeNotify(
+                SHCNE_UPDATEDIR as i32,
+                SHCNF_PATHW,
+                dw.as_ptr().cast(),
+                std::ptr::null(),
+            );
         }
     }
 
@@ -804,7 +973,8 @@ mod win_shell {
 
     #[repr(C)]
     struct IShellLinkWVtbl {
-        query_interface: unsafe extern "system" fn(*mut IShellLinkW, *const GUID, *mut *mut c_void) -> HRESULT,
+        query_interface:
+            unsafe extern "system" fn(*mut IShellLinkW, *const GUID, *mut *mut c_void) -> HRESULT,
         add_ref: unsafe extern "system" fn(*mut IShellLinkW) -> u32,
         release: unsafe extern "system" fn(*mut IShellLinkW) -> u32,
         get_path: *const c_void,
@@ -834,7 +1004,8 @@ mod win_shell {
 
     #[repr(C)]
     struct IPersistFileVtbl {
-        query_interface: unsafe extern "system" fn(*mut IPersistFile, *const GUID, *mut *mut c_void) -> HRESULT,
+        query_interface:
+            unsafe extern "system" fn(*mut IPersistFile, *const GUID, *mut *mut c_void) -> HRESULT,
         add_ref: unsafe extern "system" fn(*mut IPersistFile) -> u32,
         release: unsafe extern "system" fn(*mut IPersistFile) -> u32,
         get_class_id: *const c_void,
@@ -891,10 +1062,15 @@ mod win_shell {
         };
 
         let mut sl_raw: *mut c_void = std::ptr::null_mut();
-        check(
-            "CoCreateInstance(CLSID_ShellLink)",
-            unsafe { CoCreateInstance(&CLSID_SHELL_LINK, std::ptr::null_mut(), CLSCTX_INPROC_SERVER, &IID_ISHELL_LINK_W, &mut sl_raw) },
-        )?;
+        check("CoCreateInstance(CLSID_ShellLink)", unsafe {
+            CoCreateInstance(
+                &CLSID_SHELL_LINK,
+                std::ptr::null_mut(),
+                CLSCTX_INPROC_SERVER,
+                &IID_ISHELL_LINK_W,
+                &mut sl_raw,
+            )
+        })?;
         let sl = ShellLinkGuard(sl_raw.cast());
 
         let target_w = wide_os(target.as_os_str());
@@ -904,16 +1080,34 @@ mod win_shell {
 
         unsafe {
             let vtbl = &*(*sl.0).vtbl;
-            check("IShellLinkW::SetPath", (vtbl.set_path)(sl.0, target_w.as_ptr()))?;
-            check("IShellLinkW::SetWorkingDirectory", (vtbl.set_working_directory)(sl.0, dir_w.as_ptr()))?;
-            check("IShellLinkW::SetIconLocation", (vtbl.set_icon_location)(sl.0, target_w.as_ptr(), 0))?;
-            check("IShellLinkW::SetDescription", (vtbl.set_description)(sl.0, desc_w.as_ptr()))?;
+            check(
+                "IShellLinkW::SetPath",
+                (vtbl.set_path)(sl.0, target_w.as_ptr()),
+            )?;
+            check(
+                "IShellLinkW::SetWorkingDirectory",
+                (vtbl.set_working_directory)(sl.0, dir_w.as_ptr()),
+            )?;
+            check(
+                "IShellLinkW::SetIconLocation",
+                (vtbl.set_icon_location)(sl.0, target_w.as_ptr(), 0),
+            )?;
+            check(
+                "IShellLinkW::SetDescription",
+                (vtbl.set_description)(sl.0, desc_w.as_ptr()),
+            )?;
 
             let mut pf_raw: *mut c_void = std::ptr::null_mut();
-            check("QueryInterface(IPersistFile)", (vtbl.query_interface)(sl.0, &IID_IPERSIST_FILE, &mut pf_raw))?;
+            check(
+                "QueryInterface(IPersistFile)",
+                (vtbl.query_interface)(sl.0, &IID_IPERSIST_FILE, &mut pf_raw),
+            )?;
             let pf = PersistFileGuard(pf_raw.cast());
             let pf_vtbl = &*(*pf.0).vtbl;
-            check("IPersistFile::Save", (pf_vtbl.save)(pf.0, link_w.as_ptr(), 1))?;
+            check(
+                "IPersistFile::Save",
+                (pf_vtbl.save)(pf.0, link_w.as_ptr(), 1),
+            )?;
         }
         Ok(())
     }
@@ -932,16 +1126,29 @@ mod tests {
         assert!(install_staged_file(&exe, &stage.path().join("missing"), stage).is_err());
         assert_eq!(std::fs::read(&exe).unwrap(), b"working");
         let result = wait_unlocked_with(&exe, Duration::ZERO, |from, to| {
-            if to == exe { Err(std::io::Error::other("restore failed")) } else { std::fs::rename(from, to) }
+            if to == exe {
+                Err(std::io::Error::other("restore failed"))
+            } else {
+                std::fs::rename(from, to)
+            }
         });
         assert!(result.unwrap_err().contains("restore failed"));
-        assert_eq!(std::fs::read(exe.with_extension("probe")).unwrap(), b"working");
+        assert_eq!(
+            std::fs::read(exe.with_extension("probe")).unwrap(),
+            b"working"
+        );
     }
 
     #[test]
     fn safe_manifest_rel_rejects_traversal_roots_and_drives() {
-        assert_eq!(safe_manifest_rel("aurora.exe"), Some(PathBuf::from("aurora.exe")));
-        assert_eq!(safe_manifest_rel("sub/file.dll"), Some(PathBuf::from("sub/file.dll")));
+        assert_eq!(
+            safe_manifest_rel("aurora.exe"),
+            Some(PathBuf::from("aurora.exe"))
+        );
+        assert_eq!(
+            safe_manifest_rel("sub/file.dll"),
+            Some(PathBuf::from("sub/file.dll"))
+        );
         assert!(safe_manifest_rel("").is_none());
         assert!(safe_manifest_rel("../evil.exe").is_none());
         assert!(safe_manifest_rel("sub/../../evil.exe").is_none());
@@ -954,7 +1161,8 @@ mod tests {
 
     #[test]
     fn remove_aurora_files_preserves_unrelated_user_files() {
-        let dir = std::env::temp_dir().join(format!("aurora-installer-sec04-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("aurora-installer-sec04-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(APP_EXE), b"app").unwrap();

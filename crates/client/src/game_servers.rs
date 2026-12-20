@@ -36,16 +36,50 @@ pub fn servers(r: &CMsgGmsClientServerQueryResponse) -> Vec<GameServer> {
             let pick = |a: Option<u32>, b: Option<u32>| a.or(b).unwrap_or(0);
             let flags = pick(s.flags, d.flags);
             GameServer {
-                ip: if ipv4(&s.server_ip) != 0 { ipv4(&s.server_ip) } else { s.deprecated_server_ip() },
+                ip: if ipv4(&s.server_ip) != 0 {
+                    ipv4(&s.server_ip)
+                } else {
+                    s.deprecated_server_ip()
+                },
                 query_port: pick(s.query_port, d.query_port) as u16,
                 game_port: pick(s.game_port, d.game_port) as u16,
                 steam_id: s.steam_id(),
                 app_id: pick(s.app_id, d.app_id),
-                name: text(s.name_str(), s.name_strindex, strings, &text(d.name_str(), d.name_strindex, strings, "")),
-                map: text(s.map_str(), s.map_strindex, strings, &text(d.map_str(), d.map_strindex, strings, "")),
-                game_dir: text(s.gamedir_str(), s.gamedir_strindex, strings, &text(d.gamedir_str(), d.gamedir_strindex, strings, "")),
-                description: text(s.game_description_str(), s.game_description_strindex, strings, &text(d.game_description_str(), d.game_description_strindex, strings, "")),
-                tags: text(s.gametype_str(), s.gametype_strindex, strings, &text(d.gametype_str(), d.gametype_strindex, strings, "")),
+                name: text(
+                    s.name_str(),
+                    s.name_strindex,
+                    strings,
+                    &text(d.name_str(), d.name_strindex, strings, ""),
+                ),
+                map: text(
+                    s.map_str(),
+                    s.map_strindex,
+                    strings,
+                    &text(d.map_str(), d.map_strindex, strings, ""),
+                ),
+                game_dir: text(
+                    s.gamedir_str(),
+                    s.gamedir_strindex,
+                    strings,
+                    &text(d.gamedir_str(), d.gamedir_strindex, strings, ""),
+                ),
+                description: text(
+                    s.game_description_str(),
+                    s.game_description_strindex,
+                    strings,
+                    &text(
+                        d.game_description_str(),
+                        d.game_description_strindex,
+                        strings,
+                        "",
+                    ),
+                ),
+                tags: text(
+                    s.gametype_str(),
+                    s.gametype_strindex,
+                    strings,
+                    &text(d.gametype_str(), d.gametype_strindex, strings, ""),
+                ),
                 version: pick(s.revision, d.revision),
                 players: pick(s.players, d.players),
                 max_players: pick(s.max_players, d.max_players),
@@ -63,13 +97,20 @@ pub async fn list(conn: &Connection, app_id: AppId, filter: &str, max: u32) -> R
         Ok(servers) => Reply::Servers { servers },
         Err(e) => {
             tracing::info!("server list for {app_id}: {e}");
-            Reply::Servers { servers: Vec::new() }
+            Reply::Servers {
+                servers: Vec::new(),
+            }
         }
     }
 }
 
 /// Query Steam's master server list returning a typed result for desktop UI browsing.
-pub async fn browse(conn: &Connection, app_id: AppId, filter: &str, max: u32) -> Result<Vec<GameServer>, String> {
+pub async fn browse(
+    conn: &Connection,
+    app_id: AppId,
+    filter: &str,
+    max: u32,
+) -> Result<Vec<GameServer>, String> {
     let filter = if filter.contains("\\appid\\") || app_id == 0 {
         filter.to_string()
     } else {
@@ -80,7 +121,11 @@ pub async fn browse(conn: &Connection, app_id: AppId, filter: &str, max: u32) ->
         query_data: Some(CMsgClientGmsServerQuery {
             app_id: Some(app_id),
             filter_text: Some(filter),
-            max_servers: Some(if max == 0 { MAX_SERVERS } else { max.min(MAX_SERVERS) }),
+            max_servers: Some(if max == 0 {
+                MAX_SERVERS
+            } else {
+                max.min(MAX_SERVERS)
+            }),
             ..Default::default()
         }),
     };
@@ -97,7 +142,11 @@ pub async fn browse(conn: &Connection, app_id: AppId, filter: &str, max: u32) ->
 
 /// Convert a protocol [`GameServer`] row into a UI [`model::GameServerEntry`].
 pub fn entry_from_wire(s: GameServer) -> model::GameServerEntry {
-    let port = if s.query_port != 0 { s.query_port } else { s.game_port };
+    let port = if s.query_port != 0 {
+        s.query_port
+    } else {
+        s.game_port
+    };
     let addr = local::servers::format_ipv4_port(s.ip, port);
     model::GameServerEntry {
         addr,
@@ -128,12 +177,32 @@ mod tests {
     fn strings_by_index_and_defaults() {
         use c_msg_gms_client_server_query_response::Server;
         let r = CMsgGmsClientServerQueryResponse {
-            servers: vec![Server { query_port: Some(27015), name_strindex: Some(1), players: Some(3), ..Default::default() }],
-            default_server_data: Some(Server { map_str: Some("de_dust2".into()), max_players: Some(10), flags: Some(2), ..Default::default() }),
+            servers: vec![Server {
+                query_port: Some(27015),
+                name_strindex: Some(1),
+                players: Some(3),
+                ..Default::default()
+            }],
+            default_server_data: Some(Server {
+                map_str: Some("de_dust2".into()),
+                max_players: Some(10),
+                flags: Some(2),
+                ..Default::default()
+            }),
             server_strings: vec!["x".into(), "My server".into()],
             ..Default::default()
         };
         let s = &servers(&r)[0];
-        assert_eq!((s.name.as_str(), s.map.as_str(), s.players, s.max_players, s.secure, s.query_port), ("My server", "de_dust2", 3, 10, true, 27015));
+        assert_eq!(
+            (
+                s.name.as_str(),
+                s.map.as_str(),
+                s.players,
+                s.max_players,
+                s.secure,
+                s.query_port
+            ),
+            ("My server", "de_dust2", 3, 10, true, 27015)
+        );
     }
 }

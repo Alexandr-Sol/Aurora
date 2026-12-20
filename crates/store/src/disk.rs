@@ -26,7 +26,14 @@ pub fn init(dir: PathBuf) {
 /// Total size of the saved answers (Settings → Storage).
 pub fn size() -> u64 {
     let Some(dir) = DIR.get() else { return 0 };
-    std::fs::read_dir(dir).map(|r| r.flatten().filter_map(|e| e.metadata().ok()).map(|m| m.len()).sum()).unwrap_or(0)
+    std::fs::read_dir(dir)
+        .map(|r| {
+            r.flatten()
+                .filter_map(|e| e.metadata().ok())
+                .map(|m| m.len())
+                .sum()
+        })
+        .unwrap_or(0)
 }
 
 /// Delete every saved answer.
@@ -39,12 +46,17 @@ pub fn clear() {
 
 /// FNV-1a: a stable file name for a URL.
 fn path(key: &str) -> Option<PathBuf> {
-    let hash = key.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3));
+    let hash = key.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+        (h ^ b as u64).wrapping_mul(0x0100_0000_01b3)
+    });
     DIR.get().map(|d| d.join(format!("{hash:016x}.json")))
 }
 
 fn age(path: &Path) -> Option<Duration> {
-    std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| SystemTime::now().duration_since(t).ok())
+    std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| SystemTime::now().duration_since(t).ok())
 }
 
 /// The saved answer for `key`, if it's younger than `max_age`.
@@ -81,7 +93,9 @@ pub(crate) fn write(key: &str, bytes: &[u8]) {
 }
 
 fn trim(dir: &Path) {
-    let Ok(read) = std::fs::read_dir(dir) else { return };
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return;
+    };
     let mut files: Vec<(SystemTime, u64, PathBuf)> = read
         .flatten()
         .filter_map(|e| {

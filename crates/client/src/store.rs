@@ -43,7 +43,10 @@ impl std::fmt::Debug for SavedAccount {
             .field("persona_name", &self.persona_name)
             .field("avatar_hash", &self.avatar_hash)
             .field("refresh_token", &"[REDACTED]")
-            .field("guard_data", &self.guard_data.as_ref().map(|_| "[REDACTED]"))
+            .field(
+                "guard_data",
+                &self.guard_data.as_ref().map(|_| "[REDACTED]"),
+            )
             .finish()
     }
 }
@@ -69,13 +72,18 @@ fn fallback_config_dir() -> PathBuf {
 }
 
 fn resolve_config_dir(primary: Option<PathBuf>) -> PathBuf {
-    let dir = primary.filter(|p| !p.as_os_str().is_empty() && p != Path::new(".")).unwrap_or_else(fallback_config_dir);
+    let dir = primary
+        .filter(|p| !p.as_os_str().is_empty() && p != Path::new("."))
+        .unwrap_or_else(fallback_config_dir);
     let _ = ensure_private_dir_at(&dir, None);
     dir
 }
 
 pub fn config_dir() -> PathBuf {
-    resolve_config_dir(directories::ProjectDirs::from("dev", "SteamInRust", "SteamInRust").map(|d| d.config_dir().to_path_buf()))
+    resolve_config_dir(
+        directories::ProjectDirs::from("dev", "SteamInRust", "SteamInRust")
+            .map(|d| d.config_dir().to_path_buf()),
+    )
 }
 
 pub(crate) fn ensure_private_dir(dir: &Path) -> std::io::Result<()> {
@@ -96,10 +104,16 @@ fn ensure_private_dir_at(dir: &Path, base: Option<&Path>) -> std::io::Result<()>
         let tighten = |p: &Path| -> std::io::Result<()> {
             let meta = std::fs::symlink_metadata(p)?;
             if meta.file_type().is_symlink() || !meta.is_dir() {
-                return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "config directory is a symlink or not a directory"));
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "config directory is a symlink or not a directory",
+                ));
             }
             if meta.uid() != uid {
-                return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "config directory owned by another user"));
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "config directory owned by another user",
+                ));
             }
             if meta.permissions().mode() & 0o777 != 0o700 {
                 std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o700))?;
@@ -150,10 +164,19 @@ fn load_with(dir: &Path, backend: &impl SecretBackend) -> Vec<SavedAccount> {
     // Files from before the credential store held the tokens in plain text:
     // move them out into the OS keyring (or 0600 fallback file if unavailable),
     // then rewrite accounts.json without them.
-    if list.iter().any(|a| !a.refresh_token.is_empty() || a.guard_data.is_some()) {
+    if list
+        .iter()
+        .any(|a| !a.refresh_token.is_empty() || a.guard_data.is_some())
+    {
         for a in &mut list {
             if !a.refresh_token.is_empty() || a.guard_data.is_some() {
-                save_secret_with(dir, backend, &a.account_name, &a.refresh_token, a.guard_data.as_deref());
+                save_secret_with(
+                    dir,
+                    backend,
+                    &a.account_name,
+                    &a.refresh_token,
+                    a.guard_data.as_deref(),
+                );
                 a.refresh_token.clear();
                 a.guard_data = None;
             }
@@ -178,7 +201,11 @@ pub fn credentials(account: &str) -> Option<SavedAccount> {
     credentials_with(&dir, &secrets::OsKeyring, account)
 }
 
-fn credentials_with(dir: &Path, backend: &impl SecretBackend, account: &str) -> Option<SavedAccount> {
+fn credentials_with(
+    dir: &Path,
+    backend: &impl SecretBackend,
+    account: &str,
+) -> Option<SavedAccount> {
     let mut acc = find_with(dir, backend, account)?;
     // A fallback entry holds the last saved credentials, even if the keyring
     // still contains an older token from before it became unavailable.
@@ -206,7 +233,13 @@ fn write_at(dir: &Path, list: &[SavedAccount]) {
     }
 }
 
-fn save_secret_with(dir: &Path, backend: &impl SecretBackend, account: &str, refresh_token: &str, guard_data: Option<&str>) {
+fn save_secret_with(
+    dir: &Path,
+    backend: &impl SecretBackend,
+    account: &str,
+    refresh_token: &str,
+    guard_data: Option<&str>,
+) {
     match backend.save(account, refresh_token, guard_data) {
         Ok(()) => {
             let _ = fallback_store::remove(dir, account);
@@ -232,15 +265,21 @@ fn migrate_fallback_with(dir: &Path, backend: &impl SecretBackend) {
     let keys: Vec<String> = map.keys().cloned().collect();
     let mut migrated = 0usize;
     for key in keys {
-        let Some(secret) = map.get(&key) else { continue };
+        let Some(secret) = map.get(&key) else {
+            continue;
+        };
         match backend.save(&key, &secret.refresh_token, secret.guard_data.as_deref()) {
             Ok(()) => {
-                tracing::info!("migrated saved sign-in for {key} from 0600 fallback file to OS credential store");
+                tracing::info!(
+                    "migrated saved sign-in for {key} from 0600 fallback file to OS credential store"
+                );
                 map.remove(&key);
                 migrated += 1;
             }
             Err(e) => {
-                tracing::debug!("OS credential store unavailable while migrating fallback credentials: {e}");
+                tracing::debug!(
+                    "OS credential store unavailable while migrating fallback credentials: {e}"
+                );
                 break;
             }
         }
@@ -278,18 +317,26 @@ fn open_unique_temp(dir: &Path, base_name: &str) -> std::io::Result<(std::fs::Fi
             Err(e) => return Err(e),
         }
     }
-    Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "could not create unique temporary file"))
+    Err(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        "could not create unique temporary file",
+    ))
 }
 
 /// Replace `path` with `bytes`, mode 0600 on Unix inside a 0700 parent dir,
 /// using a unique `O_EXCL` temporary file.
 pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
-    let dir = path.parent().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "missing parent directory"))?;
+    let dir = path.parent().ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "missing parent directory")
+    })?;
     ensure_private_dir(dir)?;
     if let Ok(meta) = std::fs::symlink_metadata(path) {
         if meta.file_type().is_symlink() {
-            return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "refusing to overwrite symlink"));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "refusing to overwrite symlink",
+            ));
         }
     }
     let base_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
@@ -318,7 +365,9 @@ pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 /// Copy `src` to `dst` with mode 0600 on Unix inside 0700 parent directories.
 pub(crate) fn copy_private(src: &Path, dst: &Path) -> std::io::Result<()> {
-    let dir = dst.parent().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "missing parent directory"))?;
+    let dir = dst.parent().ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "missing parent directory")
+    })?;
     ensure_private_dir(dir)?;
     let mut reader = std::fs::File::open(src)?;
     let mut options = std::fs::OpenOptions::new();
@@ -342,7 +391,9 @@ pub fn find(account: &str) -> Option<SavedAccount> {
 }
 
 fn find_with(dir: &Path, backend: &impl SecretBackend, account: &str) -> Option<SavedAccount> {
-    load_with(dir, backend).into_iter().find(|a| a.account_name.eq_ignore_ascii_case(account))
+    load_with(dir, backend)
+        .into_iter()
+        .find(|a| a.account_name.eq_ignore_ascii_case(account))
 }
 
 /// Insert or update by account name, keeping fields the new value leaves
@@ -357,16 +408,28 @@ fn upsert_with(dir: &Path, backend: &impl SecretBackend, mut acc: SavedAccount) 
         if acc.guard_data.is_none() {
             acc.guard_data = match fallback_store::get(dir, &acc.account_name) {
                 Some(fb) => fb.guard_data,
-                None if backend.available() => backend.load(&acc.account_name).ok().and_then(|(_, guard)| guard),
+                None if backend.available() => backend
+                    .load(&acc.account_name)
+                    .ok()
+                    .and_then(|(_, guard)| guard),
                 None => None,
             };
         }
-        save_secret_with(dir, backend, &acc.account_name, &acc.refresh_token, acc.guard_data.as_deref());
+        save_secret_with(
+            dir,
+            backend,
+            &acc.account_name,
+            &acc.refresh_token,
+            acc.guard_data.as_deref(),
+        );
         acc.refresh_token.clear();
         acc.guard_data = None;
     }
     let mut list = load_with(dir, backend);
-    if let Some(old) = list.iter().find(|a| a.account_name.eq_ignore_ascii_case(&acc.account_name)) {
+    if let Some(old) = list
+        .iter()
+        .find(|a| a.account_name.eq_ignore_ascii_case(&acc.account_name))
+    {
         if acc.persona_name.is_empty() {
             acc.persona_name = old.persona_name.clone();
         }
@@ -383,9 +446,17 @@ pub fn update(account: &str, f: impl FnOnce(&mut SavedAccount)) {
     update_with(&config_dir(), &secrets::OsKeyring, account, f);
 }
 
-fn update_with(dir: &Path, backend: &impl SecretBackend, account: &str, f: impl FnOnce(&mut SavedAccount)) {
+fn update_with(
+    dir: &Path,
+    backend: &impl SecretBackend,
+    account: &str,
+    f: impl FnOnce(&mut SavedAccount),
+) {
     let mut list = load_with(dir, backend);
-    if let Some(a) = list.iter_mut().find(|a| a.account_name.eq_ignore_ascii_case(account)) {
+    if let Some(a) = list
+        .iter_mut()
+        .find(|a| a.account_name.eq_ignore_ascii_case(account))
+    {
         f(a);
         write_at(dir, &list);
     }
@@ -398,7 +469,9 @@ pub fn remove(account: &str) {
 
 fn remove_with(dir: &Path, backend: &impl SecretBackend, account: &str) {
     if let Err(e) = backend.delete(account) {
-        tracing::warn!("couldn't delete the saved sign-in of {account} from OS credential store: {e}");
+        tracing::warn!(
+            "couldn't delete the saved sign-in of {account} from OS credential store: {e}"
+        );
     }
     if let Err(e) = fallback_store::remove(dir, account) {
         tracing::warn!("couldn't delete fallback credentials for {account}: {e}");
@@ -413,7 +486,12 @@ trait SecretBackend {
         true
     }
     fn load(&self, account: &str) -> Result<(Option<String>, Option<String>), String>;
-    fn save(&self, account: &str, refresh_token: &str, guard_data: Option<&str>) -> Result<(), String>;
+    fn save(
+        &self,
+        account: &str,
+        refresh_token: &str,
+        guard_data: Option<&str>,
+    ) -> Result<(), String>;
     fn delete(&self, account: &str) -> Result<(), String>;
 }
 
@@ -477,7 +555,12 @@ mod secrets {
             access(|| Ok((get("refresh-token", account)?, get("guard-data", account)?)))
         }
 
-        fn save(&self, account: &str, refresh_token: &str, guard_data: Option<&str>) -> Result<(), String> {
+        fn save(
+            &self,
+            account: &str,
+            refresh_token: &str,
+            guard_data: Option<&str>,
+        ) -> Result<(), String> {
             access(|| {
                 set("refresh-token", account, Some(refresh_token))?;
                 set("guard-data", account, guard_data)
@@ -511,7 +594,10 @@ mod fallback_store {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
             f.debug_struct("StoredSecret")
                 .field("refresh_token", &"[REDACTED]")
-                .field("guard_data", &self.guard_data.as_ref().map(|_| "[REDACTED]"))
+                .field(
+                    "guard_data",
+                    &self.guard_data.as_ref().map(|_| "[REDACTED]"),
+                )
                 .finish()
         }
     }
@@ -520,7 +606,10 @@ mod fallback_store {
         let p = credentials_path(dir);
         match std::fs::symlink_metadata(&p) {
             Ok(meta) if meta.file_type().is_symlink() => {
-                tracing::warn!("refusing to read symlinked fallback credentials file {}", p.display());
+                tracing::warn!(
+                    "refusing to read symlinked fallback credentials file {}",
+                    p.display()
+                );
                 return BTreeMap::new();
             }
             Ok(_) => {}
@@ -550,14 +639,25 @@ mod fallback_store {
         load_all(dir).remove(&account.to_lowercase())
     }
 
-    pub fn set(dir: &Path, account: &str, refresh_token: &str, guard_data: Option<&str>) -> std::io::Result<()> {
+    pub fn set(
+        dir: &Path,
+        account: &str,
+        refresh_token: &str,
+        guard_data: Option<&str>,
+    ) -> std::io::Result<()> {
         let mut map = load_all(dir);
         let key = account.to_lowercase();
         let guard = guard_data.filter(|g| !g.is_empty()).map(str::to_string);
         if refresh_token.is_empty() && guard.is_none() {
             map.remove(&key);
         } else {
-            map.insert(key, StoredSecret { refresh_token: refresh_token.to_string(), guard_data: guard });
+            map.insert(
+                key,
+                StoredSecret {
+                    refresh_token: refresh_token.to_string(),
+                    guard_data: guard,
+                },
+            );
         }
         save_all(dir, &map)
     }
@@ -581,16 +681,30 @@ mod tests {
 
     #[test]
     fn debug_impls_redact_passwords_codes_keys_and_tokens() {
-        let login = crate::Command::LoginPassword { account: "alice".into(), password: "super_secret_pw".into() };
+        let login = crate::Command::LoginPassword {
+            account: "alice".into(),
+            password: "super_secret_pw".into(),
+        };
         let login_dbg = format!("{login:?}");
         assert!(login_dbg.contains("alice"));
-        assert!(!login_dbg.contains("super_secret_pw"), "password leaked in Command Debug: {login_dbg}");
+        assert!(
+            !login_dbg.contains("super_secret_pw"),
+            "password leaked in Command Debug: {login_dbg}"
+        );
 
         let code = crate::Command::SubmitCode("987654".into());
-        assert!(!format!("{code:?}").contains("987654"), "Steam Guard code leaked in Command Debug");
+        assert!(
+            !format!("{code:?}").contains("987654"),
+            "Steam Guard code leaked in Command Debug"
+        );
 
-        let key = crate::Command::ActivateKey { key: "AAAAA-BBBBB-CCCCC".into() };
-        assert!(!format!("{key:?}").contains("AAAAA-BBBBB-CCCCC"), "CD key leaked in Command Debug");
+        let key = crate::Command::ActivateKey {
+            key: "AAAAA-BBBBB-CCCCC".into(),
+        };
+        assert!(
+            !format!("{key:?}").contains("AAAAA-BBBBB-CCCCC"),
+            "CD key leaked in Command Debug"
+        );
 
         let saved = SavedAccount {
             account_name: "alice".into(),
@@ -602,8 +716,14 @@ mod tests {
         };
         let saved_dbg = format!("{saved:?}");
         assert!(saved_dbg.contains("alice"));
-        assert!(!saved_dbg.contains("secret_refresh"), "refresh_token leaked in SavedAccount Debug: {saved_dbg}");
-        assert!(!saved_dbg.contains("guard_machine_secret"), "guard_data leaked in SavedAccount Debug: {saved_dbg}");
+        assert!(
+            !saved_dbg.contains("secret_refresh"),
+            "refresh_token leaked in SavedAccount Debug: {saved_dbg}"
+        );
+        assert!(
+            !saved_dbg.contains("guard_machine_secret"),
+            "guard_data leaked in SavedAccount Debug: {saved_dbg}"
+        );
     }
 
     #[cfg(unix)]
@@ -624,30 +744,65 @@ mod tests {
         std::os::unix::fs::symlink(&victim, target.with_extension("tmp")).unwrap();
 
         write_private(&target, b"{\"ok\":true}").unwrap();
-        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "untouched", "predictable .tmp symlink was followed!");
+        assert_eq!(
+            std::fs::read_to_string(&victim).unwrap(),
+            "untouched",
+            "predictable .tmp symlink was followed!"
+        );
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "{\"ok\":true}");
-        assert_eq!(std::fs::metadata(&target).unwrap().permissions().mode() & 0o777, 0o600);
-        assert_eq!(std::fs::metadata(&sub).unwrap().permissions().mode() & 0o777, 0o700);
+        assert_eq!(
+            std::fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert_eq!(
+            std::fs::metadata(&sub).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
 
         // Verify copy_private (used by cloud-backups) sets 0600 even from a 0644 source!
         let src_save = dir.join("save.dat");
         std::fs::write(&src_save, b"save-bytes").unwrap();
         std::fs::set_permissions(&src_save, std::fs::Permissions::from_mode(0o644)).unwrap();
-        let bkp = dir.join("cfg").join("cloud-backups").join("570").join("99").join("save.dat");
+        let bkp = dir
+            .join("cfg")
+            .join("cloud-backups")
+            .join("570")
+            .join("99")
+            .join("save.dat");
         copy_private(&src_save, &bkp).unwrap();
-        assert_eq!(std::fs::metadata(&bkp).unwrap().permissions().mode() & 0o777, 0o600);
-        assert_eq!(std::fs::metadata(bkp.parent().unwrap()).unwrap().permissions().mode() & 0o777, 0o700);
+        assert_eq!(
+            std::fs::metadata(&bkp).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert_eq!(
+            std::fs::metadata(bkp.parent().unwrap())
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o700
+        );
 
         // Verify offline::write sets 0600!
-        let off = dir.join("cfg").join("offline").join("123").join("playtime.json");
+        let off = dir
+            .join("cfg")
+            .join("offline")
+            .join("123")
+            .join("playtime.json");
         crate::offline::write(&off, &vec![1u32, 2, 3]);
-        assert_eq!(std::fs::metadata(&off).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            std::fs::metadata(&off).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
 
         // Verify config_dir fallback never returns "." and enforces 0700 `/tmp/steaminrust-<uid>`!
         let fb = resolve_config_dir(None);
         let uid = unsafe { libc::getuid() };
         assert_eq!(fb, PathBuf::from(format!("/tmp/steaminrust-{uid}")));
-        assert_eq!(std::fs::metadata(&fb).unwrap().permissions().mode() & 0o777, 0o700);
+        assert_eq!(
+            std::fs::metadata(&fb).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -673,7 +828,8 @@ mod tests {
         }
 
         fn set_available(&self, on: bool) {
-            self.available.store(on, std::sync::atomic::Ordering::SeqCst);
+            self.available
+                .store(on, std::sync::atomic::Ordering::SeqCst);
         }
     }
 
@@ -689,14 +845,22 @@ mod tests {
             }
         }
 
-        fn save(&self, account: &str, refresh_token: &str, guard_data: Option<&str>) -> Result<(), String> {
+        fn save(
+            &self,
+            account: &str,
+            refresh_token: &str,
+            guard_data: Option<&str>,
+        ) -> Result<(), String> {
             if !self.available.load(std::sync::atomic::Ordering::SeqCst) {
                 return Err("no secret service daemon".into());
             }
             let mut guard = self.entries.lock().unwrap();
             guard.insert(
                 account.to_lowercase(),
-                (refresh_token.to_string(), guard_data.filter(|g| !g.is_empty()).map(str::to_string)),
+                (
+                    refresh_token.to_string(),
+                    guard_data.filter(|g| !g.is_empty()).map(str::to_string),
+                ),
             );
             Ok(())
         }
@@ -732,17 +896,39 @@ mod tests {
     fn metadata_operations_do_not_access_keyring_with_fallback_credentials() {
         struct UnexpectedKeyring;
         impl SecretBackend for UnexpectedKeyring {
-            fn load(&self, _: &str) -> Result<(Option<String>, Option<String>), String> { panic!("unexpected load") }
-            fn save(&self, _: &str, _: &str, _: Option<&str>) -> Result<(), String> { panic!("unexpected save") }
-            fn delete(&self, _: &str) -> Result<(), String> { panic!("unexpected delete") }
+            fn load(&self, _: &str) -> Result<(Option<String>, Option<String>), String> {
+                panic!("unexpected load")
+            }
+            fn save(&self, _: &str, _: &str, _: Option<&str>) -> Result<(), String> {
+                panic!("unexpected save")
+            }
+            fn delete(&self, _: &str) -> Result<(), String> {
+                panic!("unexpected delete")
+            }
         }
         let dir = temp_store_dir("metadata-only");
-        upsert_with(&dir, &MockKeyring::unavailable(), sample_account("Alice", "fallback", None));
+        upsert_with(
+            &dir,
+            &MockKeyring::unavailable(),
+            sample_account("Alice", "fallback", None),
+        );
         assert!(credentials_path(&dir).exists());
         assert_eq!(load_with(&dir, &UnexpectedKeyring).len(), 1);
-        update_with(&dir, &UnexpectedKeyring, "alice", |acc| acc.persona_name = "changed".into());
-        assert_eq!(find_with(&dir, &UnexpectedKeyring, "alice").unwrap().persona_name, "changed");
-        assert_eq!(credentials_with(&dir, &UnexpectedKeyring, "Alice").unwrap().refresh_token, "fallback");
+        update_with(&dir, &UnexpectedKeyring, "alice", |acc| {
+            acc.persona_name = "changed".into()
+        });
+        assert_eq!(
+            find_with(&dir, &UnexpectedKeyring, "alice")
+                .unwrap()
+                .persona_name,
+            "changed"
+        );
+        assert_eq!(
+            credentials_with(&dir, &UnexpectedKeyring, "Alice")
+                .unwrap()
+                .refresh_token,
+            "fallback"
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -753,8 +939,14 @@ mod tests {
             guard_data: Some("super_secret_guard".into()),
         };
         let dbg = format!("{secret:?}");
-        assert!(!dbg.contains("super_secret_refresh"), "refresh_token leaked in StoredSecret Debug: {dbg}");
-        assert!(!dbg.contains("super_secret_guard"), "guard_data leaked in StoredSecret Debug: {dbg}");
+        assert!(
+            !dbg.contains("super_secret_refresh"),
+            "refresh_token leaked in StoredSecret Debug: {dbg}"
+        );
+        assert!(
+            !dbg.contains("super_secret_guard"),
+            "guard_data leaked in StoredSecret Debug: {dbg}"
+        );
     }
 
     #[test]
@@ -762,7 +954,11 @@ mod tests {
         let dir = temp_store_dir("keyring-roundtrip");
         let keyring = MockKeyring::available();
 
-        upsert_with(&dir, &keyring, sample_account("Alice", "tok-1", Some("guard-1")));
+        upsert_with(
+            &dir,
+            &keyring,
+            sample_account("Alice", "tok-1", Some("guard-1")),
+        );
 
         // accounts.json must not contain secrets, and no fallback file should exist.
         let accounts_raw = std::fs::read_to_string(accounts_path(&dir)).unwrap();
@@ -799,7 +995,11 @@ mod tests {
         let dir = temp_store_dir("keyring-fallback");
         let keyring = MockKeyring::unavailable();
 
-        upsert_with(&dir, &keyring, sample_account("Alice", "fallback-tok", Some("fallback-guard")));
+        upsert_with(
+            &dir,
+            &keyring,
+            sample_account("Alice", "fallback-tok", Some("fallback-guard")),
+        );
 
         // accounts.json stays token-free; credentials.json holds the fallback secret with 0600 perms.
         let accounts_raw = std::fs::read_to_string(accounts_path(&dir)).unwrap();
@@ -809,7 +1009,10 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            assert_eq!(std::fs::metadata(&creds_file).unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(
+                std::fs::metadata(&creds_file).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
         }
 
         // Reading credentials while keyring is still unavailable succeeds via fallback file.
@@ -820,7 +1023,10 @@ mod tests {
         // A later session can migrate the file when its OS keyring is available.
         keyring.set_available(true);
         migrate_fallback_with(&dir, &keyring);
-        assert!(!creds_file.exists(), "fallback credentials.json should be removed once migrated");
+        assert!(
+            !creds_file.exists(),
+            "fallback credentials.json should be removed once migrated"
+        );
         let migrated = credentials_with(&dir, &keyring, "alice").unwrap();
         assert_eq!(migrated.refresh_token, "fallback-tok");
         assert_eq!(migrated.guard_data.as_deref(), Some("fallback-guard"));
@@ -846,7 +1052,11 @@ mod tests {
         let list = load_with(&dir_kr, &keyring);
         assert_eq!(list.len(), 1);
         assert!(list[0].refresh_token.is_empty());
-        assert!(!std::fs::read_to_string(accounts_path(&dir_kr)).unwrap().contains("legacy-refresh-1"));
+        assert!(
+            !std::fs::read_to_string(accounts_path(&dir_kr))
+                .unwrap()
+                .contains("legacy-refresh-1")
+        );
         assert!(!credentials_path(&dir_kr).exists());
         let creds = credentials_with(&dir_kr, &keyring, "legacyuser").unwrap();
         assert_eq!(creds.refresh_token, "legacy-refresh-1");
@@ -860,7 +1070,11 @@ mod tests {
 
         let list_fb = load_with(&dir_fb, &no_keyring);
         assert_eq!(list_fb.len(), 1);
-        assert!(!std::fs::read_to_string(accounts_path(&dir_fb)).unwrap().contains("legacy-refresh-1"));
+        assert!(
+            !std::fs::read_to_string(accounts_path(&dir_fb))
+                .unwrap()
+                .contains("legacy-refresh-1")
+        );
         assert!(credentials_path(&dir_fb).exists());
         let creds_fb = credentials_with(&dir_fb, &no_keyring, "legacyuser").unwrap();
         assert_eq!(creds_fb.refresh_token, "legacy-refresh-1");

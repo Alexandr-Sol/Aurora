@@ -19,8 +19,17 @@ pub(crate) fn clean(s: &str) -> String {
             _ => {}
         }
     }
-    let out = out.replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ");
-    out.split_whitespace().collect::<Vec<_>>().join(" ").replace('\u{FFFD}', "")
+    let out = out
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&nbsp;", " ");
+    out.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace('\u{FFFD}', "")
 }
 
 pub fn parse_tickets(body: &str) -> Vec<model::SupportTicket> {
@@ -32,10 +41,18 @@ pub fn parse_tickets(body: &str) -> Vec<model::SupportTicket> {
             Some(model::SupportTicket {
                 id,
                 open: !row.starts_with(" closed"),
-                updated: clean(between(row, "class=\"col date_created\">", "</div>").unwrap_or_default()),
+                updated: clean(
+                    between(row, "class=\"col date_created\">", "</div>").unwrap_or_default(),
+                ),
                 status: clean(between(row, "class=\"col status\">", "</div>").unwrap_or_default()),
-                title: clean(between(row, "class=\"help_request_name ellipsis\">", "</div>").unwrap_or_default()),
-                area: clean(between(row, "class=\"help_request_area ellipsis\">", "</div>").unwrap_or_default()),
+                title: clean(
+                    between(row, "class=\"help_request_name ellipsis\">", "</div>")
+                        .unwrap_or_default(),
+                ),
+                area: clean(
+                    between(row, "class=\"help_request_area ellipsis\">", "</div>")
+                        .unwrap_or_default(),
+                ),
                 icon: between(row, "class=\"help_request_icon\" src=\"", "\"").map(String::from),
                 url,
             })
@@ -49,10 +66,18 @@ pub fn parse_messages(body: &str) -> Vec<model::SupportMessage> {
         .skip(1)
         .filter_map(|block| {
             let from_steam = block.starts_with(" from_steam");
-            let header = clean(between(block, "class=\"author_bar_text\">", "<div style")?).trim().to_string();
+            let header = clean(between(block, "class=\"author_bar_text\">", "<div style")?)
+                .trim()
+                .to_string();
             // Message bodies are BBCode-style HTML without nested <div>s.
-            let html = between(block, "class=\"help_request_text\">", "</div>")?.trim().to_string();
-            Some(model::SupportMessage { from_steam, header, html })
+            let html = between(block, "class=\"help_request_text\">", "</div>")?
+                .trim()
+                .to_string();
+            Some(model::SupportMessage {
+                from_steam,
+                header,
+                html,
+            })
         })
         .collect()
 }
@@ -65,7 +90,11 @@ mod tests {
         let m = super::parse_messages(page);
         assert_eq!(m.len(), 2);
         assert!(!m[0].from_steam && m[1].from_steam);
-        assert!(m[0].header.starts_with("Message from you"), "{}", m[0].header);
+        assert!(
+            m[0].header.starts_with("Message from you"),
+            "{}",
+            m[0].header
+        );
         assert_eq!(m[0].html, "Please refund");
         assert_eq!(m[1].html, "<b>Sorry</b>");
     }

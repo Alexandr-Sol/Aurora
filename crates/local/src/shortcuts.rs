@@ -22,9 +22,22 @@ impl Shortcut {
     /// file (`Game.exe`), so the extension goes.
     pub fn display_name(&self) -> String {
         let n = self.name.trim();
-        let n = if n.is_empty() { Path::new(&self.exe).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default() } else { n.to_string() };
+        let n = if n.is_empty() {
+            Path::new(&self.exe)
+                .file_name()
+                .map(|f| f.to_string_lossy().to_string())
+                .unwrap_or_default()
+        } else {
+            n.to_string()
+        };
         match n.rsplit_once('.') {
-            Some((stem, ext)) if !stem.is_empty() && ["exe", "bat", "cmd", "lnk", "sh", "appimage", "x86_64"].contains(&ext.to_lowercase().as_str()) => stem.to_string(),
+            Some((stem, ext))
+                if !stem.is_empty()
+                    && ["exe", "bat", "cmd", "lnk", "sh", "appimage", "x86_64"]
+                        .contains(&ext.to_lowercase().as_str()) =>
+            {
+                stem.to_string()
+            }
             _ => n,
         }
     }
@@ -37,19 +50,36 @@ fn unquote(s: &str) -> String {
 
 /// Parse a `shortcuts.vdf`.
 pub fn parse(data: &[u8]) -> Vec<Shortcut> {
-    let Ok(root) = vdf::binary::parse(data) else { return Vec::new() };
-    let Some(list) = root.obj("shortcuts") else { return Vec::new() };
+    let Ok(root) = vdf::binary::parse(data) else {
+        return Vec::new();
+    };
+    let Some(list) = root.obj("shortcuts") else {
+        return Vec::new();
+    };
     list.iter()
         .filter_map(|(_, v)| v.as_obj())
         .map(|o| Shortcut {
             // Steam has written both spellings over the years.
-            name: o.str("AppName").or_else(|| o.str("appname")).unwrap_or_default().trim().to_string(),
+            name: o
+                .str("AppName")
+                .or_else(|| o.str("appname"))
+                .unwrap_or_default()
+                .trim()
+                .to_string(),
             exe: unquote(o.str("Exe").or_else(|| o.str("exe")).unwrap_or_default()),
             start_dir: unquote(o.str("StartDir").unwrap_or_default()),
-            launch_options: o.str("LaunchOptions").unwrap_or_default().trim().to_string(),
+            launch_options: o
+                .str("LaunchOptions")
+                .unwrap_or_default()
+                .trim()
+                .to_string(),
             icon: unquote(o.str("icon").unwrap_or_default()),
             hidden: o.str("IsHidden").is_some_and(|h| h != "0"),
-            app_id: o.str("appid").and_then(|a| a.parse::<i64>().ok()).map(|a| a as u32).unwrap_or(0),
+            app_id: o
+                .str("appid")
+                .and_then(|a| a.parse::<i64>().ok())
+                .map(|a| a as u32)
+                .unwrap_or(0),
         })
         .filter(|s| !s.exe.is_empty())
         .collect()
@@ -60,13 +90,21 @@ pub fn parse(data: &[u8]) -> Vec<Shortcut> {
 pub fn files(steam_root: &Path, account_id: Option<u32>) -> Vec<PathBuf> {
     let userdata = steam_root.join("userdata");
     if let Some(id) = account_id {
-        let f = userdata.join(id.to_string()).join("config").join("shortcuts.vdf");
+        let f = userdata
+            .join(id.to_string())
+            .join("config")
+            .join("shortcuts.vdf");
         if f.is_file() {
             return vec![f];
         }
     }
     let mut out: Vec<PathBuf> = std::fs::read_dir(&userdata)
-        .map(|d| d.flatten().map(|e| e.path().join("config").join("shortcuts.vdf")).filter(|f| f.is_file()).collect())
+        .map(|d| {
+            d.flatten()
+                .map(|e| e.path().join("config").join("shortcuts.vdf"))
+                .filter(|f| f.is_file())
+                .collect()
+        })
         .unwrap_or_default();
     out.sort();
     out
@@ -77,9 +115,14 @@ pub fn files(steam_root: &Path, account_id: Option<u32>) -> Vec<PathBuf> {
 pub fn load(steam_root: &Path, account_id: Option<u32>) -> Vec<Shortcut> {
     let mut out: Vec<Shortcut> = Vec::new();
     for f in files(steam_root, account_id) {
-        let Ok(data) = std::fs::read(&f) else { continue };
+        let Ok(data) = std::fs::read(&f) else {
+            continue;
+        };
         for s in parse(&data) {
-            if !out.iter().any(|o| o.exe == s.exe && o.launch_options == s.launch_options) {
+            if !out
+                .iter()
+                .any(|o| o.exe == s.exe && o.launch_options == s.launch_options)
+            {
                 out.push(s);
             }
         }
@@ -176,7 +219,11 @@ mod tests {
 
     #[test]
     fn display_names_drop_program_extensions() {
-        let s = |name: &str, exe: &str| super::Shortcut { name: name.into(), exe: exe.into(), ..Default::default() };
+        let s = |name: &str, exe: &str| super::Shortcut {
+            name: name.into(),
+            exe: exe.into(),
+            ..Default::default()
+        };
         assert_eq!(s("KSP_x64.exe", "/g/KSP_x64.exe").display_name(), "KSP_x64");
         assert_eq!(s("Heroic Game", "/g/x").display_name(), "Heroic Game");
         assert_eq!(s("", "/g/Run.sh").display_name(), "Run");
@@ -198,11 +245,27 @@ mod tests {
         std::fs::write(cfg.join("shortcuts.vdf"), sample()).unwrap();
 
         let expected = (-1_234_567_890i32) as u32;
-        assert_eq!(super::app_id_for_exe(&root, Some(99), std::path::Path::new("/opt/heroic/game.exe")), Some(expected));
-        assert_eq!(super::app_id_for_exe(&root, None, std::path::Path::new("/opt/heroic/game.exe")), Some(expected));
+        assert_eq!(
+            super::app_id_for_exe(
+                &root,
+                Some(99),
+                std::path::Path::new("/opt/heroic/game.exe")
+            ),
+            Some(expected)
+        );
+        assert_eq!(
+            super::app_id_for_exe(&root, None, std::path::Path::new("/opt/heroic/game.exe")),
+            Some(expected)
+        );
         // Second entry has no appid (0), so it returns None.
-        assert_eq!(super::app_id_for_exe(&root, Some(99), std::path::Path::new("C:\\Games\\old.exe")), None);
-        assert_eq!(super::app_id_for_exe(&root, Some(99), std::path::Path::new("/missing.exe")), None);
+        assert_eq!(
+            super::app_id_for_exe(&root, Some(99), std::path::Path::new("C:\\Games\\old.exe")),
+            None
+        );
+        assert_eq!(
+            super::app_id_for_exe(&root, Some(99), std::path::Path::new("/missing.exe")),
+            None
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 }

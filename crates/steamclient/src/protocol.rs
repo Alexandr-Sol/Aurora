@@ -32,74 +32,171 @@ pub enum Request {
     /// the player's stats and achievements for this game.
     Hello,
     /// Stats and achievements of any user for this game.
-    UserStats { steam_id: u64 },
+    UserStats {
+        steam_id: u64,
+    },
     /// Save changed stats (achievements are bits in "achievement block" stats).
-    StoreStats { stats: Vec<(u32, u32)>, crc: u32, reset: bool },
-    AchievementsUnlocked { unlocks: Vec<AchievementToast> },
+    StoreStats {
+        stats: Vec<(u32, u32)>,
+        crc: u32,
+        reset: bool,
+    },
+    AchievementsUnlocked {
+        unlocks: Vec<AchievementToast>,
+    },
     /// The game's full rich presence (empty = cleared).
-    RichPresence { pairs: Vec<(String, String)> },
+    RichPresence {
+        pairs: Vec<(String, String)>,
+    },
     /// How many people play this game right now.
     CurrentPlayers,
     /// A new auth session ticket (for the game's servers / EOS). `identity`
     /// is the web API identity, empty for a plain session ticket.
-    AuthTicket { identity: String },
+    AuthTicket {
+        identity: String,
+    },
     /// Answers once Steam has accepted ticket list `seq` (the ticket is
     /// valid for servers from then on).
-    AuthTicketWait { seq: u32 },
+    AuthTicketWait {
+        seq: u32,
+    },
     /// Withdraw one of our tickets (by CRC).
-    CancelTicket { crc: u32 },
+    CancelTicket {
+        crc: u32,
+    },
     /// Check another player's ticket with Steam (we're the host).
-    BeginAuth { steam_id: u64, ticket: Vec<u8> },
-    EndAuth { steam_id: u64 },
+    BeginAuth {
+        steam_id: u64,
+        ticket: Vec<u8>,
+    },
+    EndAuth {
+        steam_id: u64,
+    },
     /// An encrypted app ticket with the game's own data inside.
-    EncryptedTicket { data: Vec<u8> },
+    EncryptedTicket {
+        data: Vec<u8>,
+    },
     /// Wait (up to ~20 s) for things Steam pushed: lobby changes, chat,
     /// P2P signals. Answered with [`Reply::Events`].
     Poll,
     /// ELobbyType (0 private, 1 friends, 2 public, 3 invisible).
-    LobbyCreate { kind: i32, max_members: i32 },
-    LobbyJoin { lobby: u64 },
-    LobbyLeave { lobby: u64 },
-    LobbyList { filters: Vec<LobbyFilter>, count: i32 },
+    LobbyCreate {
+        kind: i32,
+        max_members: i32,
+    },
+    LobbyJoin {
+        lobby: u64,
+    },
+    LobbyLeave {
+        lobby: u64,
+    },
+    LobbyList {
+        filters: Vec<LobbyFilter>,
+        count: i32,
+    },
     /// Replace the lobby's data (owner), or with `member`, our own member data.
-    LobbySetData { lobby: u64, member: bool, data: Vec<(String, String)>, max_members: i32, kind: i32, flags: i32 },
-    LobbyRefresh { lobby: u64 },
-    LobbyChat { lobby: u64, data: Vec<u8> },
-    LobbySetOwner { lobby: u64, owner: u64 },
-    LobbyInvite { lobby: u64, user: u64 },
+    LobbySetData {
+        lobby: u64,
+        member: bool,
+        data: Vec<(String, String)>,
+        max_members: i32,
+        kind: i32,
+        flags: i32,
+    },
+    LobbyRefresh {
+        lobby: u64,
+    },
+    LobbyChat {
+        lobby: u64,
+        data: Vec<u8>,
+    },
+    LobbySetOwner {
+        lobby: u64,
+        owner: u64,
+    },
+    LobbyInvite {
+        lobby: u64,
+        user: u64,
+    },
     /// Send a small signalling message to another player's Aurora
     /// (P2P connection setup). With `lobby`, also as a lobby message
     /// addressed to that player.
-    Signal { to: u64, data: Vec<u8>, lobby: u64 },
+    Signal {
+        to: u64,
+        data: Vec<u8>,
+        lobby: u64,
+    },
     /// Find (or create) a leaderboard by name.
-    LbFind { name: String, create: bool, sort: i32, display: i32 },
+    LbFind {
+        name: String,
+        create: bool,
+        sort: i32,
+        display: i32,
+    },
     /// ELeaderboardDataRequest 0 global, 1 around me, 2 friends, 3 users.
-    LbEntries { lb: i32, request: i32, start: i32, end: i32, users: Vec<u64> },
+    LbEntries {
+        lb: i32,
+        request: i32,
+        start: i32,
+        end: i32,
+        users: Vec<u64>,
+    },
     /// ELeaderboardUploadScoreMethod 1 keep best, 2 force update.
-    LbUpload { lb: i32, method: i32, score: i32, details: Vec<i32> },
+    LbUpload {
+        lb: i32,
+        method: i32,
+        score: i32,
+        details: Vec<i32>,
+    },
     /// How many players have each achievement (API name, percent).
     GlobalPercentages,
     /// A player's avatar as RGBA. `size`: 0 small (32), 1 medium (64), 2 large (184).
-    Avatar { steam_id: u64, size: u8 },
+    Avatar {
+        steam_id: u64,
+        size: u8,
+    },
     /// An HTTP request for ISteamHTTP. `method`: EHTTPMethod (1 GET, 2 HEAD, 3 POST, 4 PUT, 5 DELETE…).
-    Http { method: i32, url: String, headers: Vec<(String, String)>, params: Vec<(String, String)>, body: Option<(String, Vec<u8>)>, timeout_ms: u32 },
+    Http {
+        method: i32,
+        url: String,
+        headers: Vec<(String, String)>,
+        params: Vec<(String, String)>,
+        body: Option<(String, Vec<u8>)>,
+        timeout_ms: u32,
+    },
     /// A Workshop query (ISteamUGC): answered with [`Reply::UgcResults`].
     UgcQuery(Box<UgcQuery>),
     /// The player's subscribed Workshop items for this game.
     UgcSubscribed,
     /// Subscribe (or unsubscribe) the player; `list` 1 subscriptions, 2 favorites.
-    UgcSubscribe { id: u64, list: u32, on: bool },
-    UgcVote { id: u64, up: bool },
+    UgcSubscribe {
+        id: u64,
+        list: u32,
+        on: bool,
+    },
+    UgcVote {
+        id: u64,
+        up: bool,
+    },
     /// The player's vote: answered with [`Reply::UgcVote`].
-    UgcGetVote { id: u64 },
+    UgcGetVote {
+        id: u64,
+    },
     /// Download (or update) an item into the game's Workshop folder.
-    UgcDownload { id: u64 },
+    UgcDownload {
+        id: u64,
+    },
     /// Create a new Workshop item (`ISteamUGC::CreateItem`): answered with [`Reply::UgcCreated`].
-    UgcCreateItem { consumer_app: u32, file_type: i32 },
+    UgcCreateItem {
+        consumer_app: u32,
+        file_type: i32,
+    },
     /// Submit staged updates to a Workshop item (`ISteamUGC::SubmitItemUpdate`): answered with [`Reply::UgcUpdated`].
     UgcUpdateItem(Box<UgcUpdate>),
     /// Delete a Workshop item (`ISteamUGC::DeleteItem`): answered with [`Reply::Result`].
-    UgcDeleteItem { id: u64 },
+    UgcDeleteItem {
+        id: u64,
+    },
     /// Read or change the player's items for this game (ISteamInventory):
     /// answered with [`Reply::Inventory`].
     Inventory(InventoryOp),
@@ -109,40 +206,70 @@ pub enum Request {
     PromoItems,
     /// Game servers from Steam's master server: `filter` in Steam's
     /// "\key\value" form. Answered with [`Reply::Servers`].
-    ServerList { filter: String, max: u32 },
+    ServerList {
+        filter: String,
+        max: u32,
+    },
     /// Favorite (`history = false`) or recently played (`history = true`) servers from VDF.
-    FavoriteServers { history: bool },
+    FavoriteServers {
+        history: bool,
+    },
     /// Add or update a Favorite/History server entry.
     FavoriteServerAdd(FavoriteServer),
     /// Remove a Favorite/History server entry.
-    FavoriteServerRemove { app_id: u32, ip: u32, conn_port: u16, query_port: u16, flags: u32 },
+    FavoriteServerRemove {
+        app_id: u32,
+        ip: u32,
+        conn_port: u16,
+        query_port: u16,
+        flags: u32,
+    },
     /// Servers friends are currently playing (`app_id == 0` = any game).
-    FriendServers { app_id: u32 },
+    FriendServers {
+        app_id: u32,
+    },
     /// Mark a player as recently played with (`ISteamFriends::SetPlayedWith`).
-    PlayedWith { steam_id: u64 },
+    PlayedWith {
+        steam_id: u64,
+    },
     /// Steam Input bindings for an Xbox-style pad: answered with [`Reply::InputConfig`].
     InputConfig,
     /// Read the currently selected bindings when the launch revision changes.
-    InputLayout { known_revision: Option<u64> },
-    InputLayoutApplied { revision: u64 },
+    InputLayout {
+        known_revision: Option<u64>,
+    },
+    InputLayoutApplied {
+        revision: u64,
+    },
     /// The game asked for Steam's overlay: `dialog` is "invite" (target: lobby
     /// id), "invite_connect" (target: connect string), one of
     /// ActivateGameOverlay's names ("friends", "players", "community"…), or
     /// "user:<name>" (ActivateGameOverlayToUser; target: Steam ID).
-    Overlay { dialog: String, target: String },
+    Overlay {
+        dialog: String,
+        target: String,
+    },
     /// Steam's DRM wrapped around the game asked for Steam itself (not
     /// through steam_api): it will refuse to start on this DLL ("Application
     /// load error 3:0000065432"). Aurora starts it on Valve's engine.
     SteamDrm,
     /// Invite a friend to play with this connect string (ISteamFriends::InviteUserToGame).
-    GameInvite { friend: u64, connect: String },
+    GameInvite {
+        friend: u64,
+        connect: String,
+    },
     /// A Valve-signed networking certificate for this Ed25519 public key
     /// (raw 32 bytes), for SteamNetworkingSockets: answered with
     /// [`Reply::NetworkingCert`].
-    NetworkingCert { public_key: Vec<u8> },
+    NetworkingCert {
+        public_key: Vec<u8>,
+    },
     /// A SteamNetworkingSockets signal (serialized
     /// `CMsgSteamNetworkingP2PRendezvous`) for another player, through Steam.
-    Rendezvous { to: u64, data: Vec<u8> },
+    Rendezvous {
+        to: u64,
+        data: Vec<u8>,
+    },
 }
 
 /// A saved Favorite or History server entry (`ISteamMatchmaking` / VDF).
@@ -184,13 +311,25 @@ pub struct GameServer {
 pub enum InventoryOp {
     All,
     ByIds(Vec<u64>),
-    Consume { item: u64, quantity: u32 },
+    Consume {
+        item: u64,
+        quantity: u32,
+    },
     /// Destroy (item, quantity) to make one of `generate`.
-    Exchange { generate: i32, destroy: Vec<(u64, u32)> },
+    Exchange {
+        generate: i32,
+        destroy: Vec<(u64, u32)>,
+    },
     /// Move `quantity` to `dest` (another stack), or split into a new stack (dest 0).
-    Transfer { source: u64, quantity: u32, dest: u64 },
+    Transfer {
+        source: u64,
+        quantity: u32,
+        dest: u64,
+    },
     /// A playtime drop from this drop list.
-    Drop { def: i32 },
+    Drop {
+        def: i32,
+    },
     /// Grant these promo items (empty: every eligible one).
     Promo(Vec<i32>),
     /// Developers only: make items.
@@ -361,64 +500,193 @@ pub struct Lobby {
 #[serde(tag = "e")]
 pub enum GameEvent {
     LobbyData(Lobby),
-    LobbyMember { lobby: u64, user: u64, name: String, joined: bool },
-    LobbyChat { lobby: u64, sender: u64, data: Vec<u8> },
-    LobbyGameServer { lobby: u64, ip: u32, port: u16, server: u64 },
+    LobbyMember {
+        lobby: u64,
+        user: u64,
+        name: String,
+        joined: bool,
+    },
+    LobbyChat {
+        lobby: u64,
+        sender: u64,
+        data: Vec<u8>,
+    },
+    LobbyGameServer {
+        lobby: u64,
+        ip: u32,
+        port: u16,
+        server: u64,
+    },
     /// A P2P signalling message from another player.
-    Signal { from: u64, data: Vec<u8> },
+    Signal {
+        from: u64,
+        data: Vec<u8>,
+    },
     /// A SteamNetworkingSockets signal (serialized
     /// `CMsgSteamNetworkingP2PRendezvous`) from another player.
-    Rendezvous { from: u64, data: Vec<u8> },
+    Rendezvous {
+        from: u64,
+        data: Vec<u8>,
+    },
     /// The player accepted an invite (or picked "Join game") while the game
     /// runs: GameLobbyJoinRequested_t for a lobby, else
     /// GameRichPresenceJoinRequested_t with the connect string.
-    JoinRequested { lobby: u64, friend: u64, connect: String },
+    JoinRequested {
+        lobby: u64,
+        friend: u64,
+        connect: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "t")]
 pub enum Reply {
     Hello(Box<Session>),
-    Stats { result: Result<Stats, String> },
-    Stored { eresult: i32, crc: u32 },
-    Players { count: Option<i32> },
+    Stats {
+        result: Result<Stats, String>,
+    },
+    Stored {
+        eresult: i32,
+        crc: u32,
+    },
+    Players {
+        count: Option<i32>,
+    },
     /// A session ticket, its CRC (its id with Steam) and ticket-list number.
-    Ticket { ticket: Vec<u8>, crc: u32, seq: u32 },
+    Ticket {
+        ticket: Vec<u8>,
+        crc: u32,
+        seq: u32,
+    },
     /// EAuthSessionResponse (0 = OK) and the game's owner.
-    AuthResult { response: u32, owner: u64 },
-    Bytes { data: Vec<u8> },
-    Events { events: Vec<GameEvent> },
-    LobbyCreated { eresult: i32, lobby: u64 },
+    AuthResult {
+        response: u32,
+        owner: u64,
+    },
+    Bytes {
+        data: Vec<u8>,
+    },
+    Events {
+        events: Vec<GameEvent>,
+    },
+    LobbyCreated {
+        eresult: i32,
+        lobby: u64,
+    },
     /// EChatRoomEnterResponse (1 = success) and the lobby when joined.
-    LobbyJoined { response: i32, lobby: Option<Lobby> },
-    LobbyList { lobbies: Vec<Lobby> },
-    Result { eresult: i32 },
-    UgcResults { eresult: i32, total: u32, items: Vec<UgcItem>, cursor: String },
-    UgcIds { ids: Vec<u64> },
-    UgcVote { eresult: i32, up: bool, down: bool, skipped: bool },
-    UgcCreated { eresult: i32, id: u64, needs_agreement: bool },
-    UgcUpdated { eresult: i32, id: u64, needs_agreement: bool },
-    Inventory { eresult: i32, items: Vec<InvItem>, ticket: Vec<u8> },
+    LobbyJoined {
+        response: i32,
+        lobby: Option<Lobby>,
+    },
+    LobbyList {
+        lobbies: Vec<Lobby>,
+    },
+    Result {
+        eresult: i32,
+    },
+    UgcResults {
+        eresult: i32,
+        total: u32,
+        items: Vec<UgcItem>,
+        cursor: String,
+    },
+    UgcIds {
+        ids: Vec<u64>,
+    },
+    UgcVote {
+        eresult: i32,
+        up: bool,
+        down: bool,
+        skipped: bool,
+    },
+    UgcCreated {
+        eresult: i32,
+        id: u64,
+        needs_agreement: bool,
+    },
+    UgcUpdated {
+        eresult: i32,
+        id: u64,
+        needs_agreement: bool,
+    },
+    Inventory {
+        eresult: i32,
+        items: Vec<InvItem>,
+        ticket: Vec<u8>,
+    },
     /// Item definitions: (id, properties).
-    ItemDefs { defs: Vec<(i32, Vec<(String, String)>)> },
-    PromoItems { eresult: i32, defs: Vec<i32> },
-    Servers { servers: Vec<GameServer> },
-    FavoriteServers { servers: Vec<FavoriteServer> },
+    ItemDefs {
+        defs: Vec<(i32, Vec<(String, String)>)>,
+    },
+    PromoItems {
+        eresult: i32,
+        defs: Vec<i32>,
+    },
+    Servers {
+        servers: Vec<GameServer>,
+    },
+    FavoriteServers {
+        servers: Vec<FavoriteServer>,
+    },
     /// A controller_mappings VDF (empty: none found) and where it came from.
-    InputConfig { bindings: String, source: String },
-    InputLayout { revision: u64, bindings: String, source: String },
+    InputConfig {
+        bindings: String,
+        source: String,
+    },
+    InputLayout {
+        revision: u64,
+        bindings: String,
+        source: String,
+    },
     /// EResult, the item's folder, size on disk and last update time.
-    UgcDownloaded { eresult: i32, folder: String, size: u64, updated: u32 },
-    LbFound { found: bool, id: i32, count: i32, sort: i32, display: i32, name: String },
-    LbEntries { total: i32, entries: Vec<LbEntry> },
-    LbUploaded { ok: bool, changed: bool, rank_new: i32, rank_prev: i32 },
-    Percentages { list: Vec<(String, f32)> },
-    Image { width: u32, height: u32, rgba: Vec<u8> },
-    HttpDone { status: i32, headers: Vec<(String, String)>, body: Vec<u8>, timed_out: bool },
+    UgcDownloaded {
+        eresult: i32,
+        folder: String,
+        size: u64,
+        updated: u32,
+    },
+    LbFound {
+        found: bool,
+        id: i32,
+        count: i32,
+        sort: i32,
+        display: i32,
+        name: String,
+    },
+    LbEntries {
+        total: i32,
+        entries: Vec<LbEntry>,
+    },
+    LbUploaded {
+        ok: bool,
+        changed: bool,
+        rank_new: i32,
+        rank_prev: i32,
+    },
+    Percentages {
+        list: Vec<(String, f32)>,
+    },
+    Image {
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+    },
+    HttpDone {
+        status: i32,
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+        timed_out: bool,
+    },
     /// A signed `CMsgSteamDatagramCertificate` (serialized) for our key.
-    NetworkingCert { cert: Vec<u8>, ca_key_id: u64, ca_signature: Vec<u8> },
+    NetworkingCert {
+        cert: Vec<u8>,
+        ca_key_id: u64,
+        ca_signature: Vec<u8>,
+    },
     Ok,
-    Err { message: String },
+    Err {
+        message: String,
+    },
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

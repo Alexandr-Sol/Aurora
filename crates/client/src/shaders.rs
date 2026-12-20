@@ -44,16 +44,31 @@ fn env_vars(cache: &Path) -> Vec<(&'static str, String)> {
         ("STEAM_COMPAT_SHADER_PATH", dir.clone()),
         // NVIDIA: the driver's cache lives in nvidiav1/GLCache/<driver>/<gpu>/.
         ("__GL_SHADER_DISK_CACHE", "1".into()),
-        ("__GL_SHADER_DISK_CACHE_PATH", cache.join("nvidiav1").display().to_string()),
-        ("__GL_SHADER_DISK_CACHE_APP_NAME", "steamapp_shader_cache".into()),
-        ("__GL_SHADER_DISK_CACHE_READ_ONLY_APP_NAME", "steam_shader_cache;steamapp_merged_shader_cache".into()),
+        (
+            "__GL_SHADER_DISK_CACHE_PATH",
+            cache.join("nvidiav1").display().to_string(),
+        ),
+        (
+            "__GL_SHADER_DISK_CACHE_APP_NAME",
+            "steamapp_shader_cache".into(),
+        ),
+        (
+            "__GL_SHADER_DISK_CACHE_READ_ONLY_APP_NAME",
+            "steam_shader_cache;steamapp_merged_shader_cache".into(),
+        ),
         ("__GL_SHADER_DISK_CACHE_SKIP_CLEANUP", "1".into()),
         // Mesa (AMD, Intel).
         ("MESA_SHADER_CACHE_DIR", dir.clone()),
         ("MESA_GLSL_CACHE_DIR", dir.clone()),
         ("MESA_DISK_CACHE_SINGLE_FILE", "1".into()),
-        ("MESA_DISK_CACHE_READ_ONLY_FOZ_DBS", "steam_cache,steam_precompiled".into()),
-        ("DXVK_STATE_CACHE_PATH", cache.join("DXVK_state_cache").display().to_string()),
+        (
+            "MESA_DISK_CACHE_READ_ONLY_FOZ_DBS",
+            "steam_cache,steam_precompiled".into(),
+        ),
+        (
+            "DXVK_STATE_CACHE_PATH",
+            cache.join("DXVK_state_cache").display().to_string(),
+        ),
     ]
 }
 
@@ -70,7 +85,9 @@ fn apply_env_vars(cmd: &mut Command, cache: &Path) {
 /// Point a game at its shader cache, like Steam does. Variables the player
 /// set themselves are kept.
 pub fn apply_env(cmd: &mut Command, install_dir: &Path, app_id: model::AppId) {
-    let Some(cache) = cache_dir(install_dir, app_id) else { return };
+    let Some(cache) = cache_dir(install_dir, app_id) else {
+        return;
+    };
     // The NVIDIA driver only writes into folders that exist.
     let _ = std::fs::create_dir_all(cache.join("nvidiav1"));
     let _ = std::fs::create_dir_all(cache.join("DXVK_state_cache"));
@@ -89,7 +106,9 @@ pub struct Pending {
 /// The pipeline databases to replay: all of `fozpipelinesv6/`, except
 /// Fossilize's own bookkeeping (replay caches, whitelists, runtime captures).
 fn databases(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in entries.flatten() {
         let p = e.path();
         let name = e.file_name().to_string_lossy().into_owned();
@@ -118,7 +137,11 @@ fn driver_hash() -> String {
 fn stamp(dbs: &[PathBuf], replayer: &Path, drv_hash: &str) -> String {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    let meta = |p: &Path| std::fs::metadata(p).ok().map(|m| (m.len(), m.modified().ok()));
+    let meta = |p: &Path| {
+        std::fs::metadata(p)
+            .ok()
+            .map(|m| (m.len(), m.modified().ok()))
+    };
     for p in dbs.iter().map(PathBuf::as_path).chain([replayer]) {
         p.hash(&mut h);
         meta(p).hash(&mut h);
@@ -139,7 +162,12 @@ fn driver() -> String {
         .flatten()
         .filter_map(|e| {
             let lib = std::fs::read_to_string(e.path()).ok()?;
-            let lib = lib.split("\"library_path\"").nth(1)?.split('"').nth(1)?.to_string();
+            let lib = lib
+                .split("\"library_path\"")
+                .nth(1)?
+                .split('"')
+                .nth(1)?
+                .to_string();
             let m = std::fs::metadata(&lib).ok()?;
             Some(format!("{lib}:{}:{:?}", m.len(), m.modified().ok()))
         })
@@ -162,7 +190,9 @@ fn replay_cache_file(dir: &Path, app_id: model::AppId, drv_hash: &str) -> PathBu
 
 fn prune_old_replay_caches(dir: &Path, app_id: model::AppId, keep_name: &str) {
     let prefix = format!("{app_id}.");
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in entries.flatten() {
         let name = e.file_name();
         let Some(s) = name.to_str() else { continue };
@@ -173,7 +203,12 @@ fn prune_old_replay_caches(dir: &Path, app_id: model::AppId, keep_name: &str) {
 }
 
 fn replayer() -> Option<PathBuf> {
-    Some(local::find_steam_root()?.join("ubuntu12_64").join("fossilize_replay")).filter(|p| p.is_file())
+    Some(
+        local::find_steam_root()?
+            .join("ubuntu12_64")
+            .join("fossilize_replay"),
+    )
+    .filter(|p| p.is_file())
 }
 
 /// The game's shaders, if there are some to compile before it starts.
@@ -193,7 +228,13 @@ pub fn pending(install_dir: &Path, app_id: model::AppId) -> Option<Pending> {
     if std::fs::read_to_string(done_file(app_id)).is_ok_and(|s| s.trim() == stamp) {
         return None;
     }
-    Some(Pending { app_id, cache, dbs, stamp, driver_hash: drv_hash })
+    Some(Pending {
+        app_id,
+        cache,
+        dbs,
+        stamp,
+        driver_hash: drv_hash,
+    })
 }
 
 /// Refresh the `.done` stamp after a game closes so pipelines the game itself
@@ -201,17 +242,33 @@ pub fn pending(install_dir: &Path, app_id: model::AppId) -> Option<Pending> {
 /// on the next launch (only updates if the current driver already completed).
 pub fn refresh_done(install_dir: &Path, app_id: model::AppId) {
     let Some(replayer) = replayer() else { return };
-    refresh_done_in(&shaders_dir(), install_dir, app_id, &replayer, &driver_hash());
+    refresh_done_in(
+        &shaders_dir(),
+        install_dir,
+        app_id,
+        &replayer,
+        &driver_hash(),
+    );
 }
 
-fn refresh_done_in(done_dir: &Path, install_dir: &Path, app_id: model::AppId, replayer: &Path, drv_hash: &str) {
+fn refresh_done_in(
+    done_dir: &Path,
+    install_dir: &Path,
+    app_id: model::AppId,
+    replayer: &Path,
+    drv_hash: &str,
+) {
     let done = done_dir.join(format!("{app_id}.done"));
-    let Ok(current) = std::fs::read_to_string(&done) else { return };
+    let Ok(current) = std::fs::read_to_string(&done) else {
+        return;
+    };
     let drv_prefix = format!("{drv_hash}:");
     if !current.trim().starts_with(&drv_prefix) {
         return;
     }
-    let Some(cache) = cache_dir(install_dir, app_id) else { return };
+    let Some(cache) = cache_dir(install_dir, app_id) else {
+        return;
+    };
     let mut dbs = Vec::new();
     databases(&cache.join("fozpipelinesv6"), &mut dbs);
     if dbs.is_empty() {
@@ -234,7 +291,11 @@ fn overall(line: &str) -> Option<(u32, u32)> {
 /// Compile the shaders, reporting `(done, total)` as it goes. Stops early
 /// (without remembering it as done) when `cancel` is set. Pipelines already
 /// in the driver's cache go fast, so a skipped run picks up where it was.
-pub fn compile(p: &Pending, cancel: &AtomicBool, mut progress: impl FnMut(u32, u32)) -> Result<(), String> {
+pub fn compile(
+    p: &Pending,
+    cancel: &AtomicBool,
+    mut progress: impl FnMut(u32, u32),
+) -> Result<(), String> {
     let replayer = replayer().ok_or("Steam's fossilize_replay is missing")?;
     let _ = std::fs::create_dir_all(p.cache.join("nvidiav1"));
     let dir = shaders_dir();
@@ -244,7 +305,8 @@ pub fn compile(p: &Pending, cancel: &AtomicBool, mut progress: impl FnMut(u32, u
         prune_old_replay_caches(&dir, p.app_id, keep_name);
     }
     // Leave a core for the rest of the desktop.
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get().saturating_sub(1).max(1));
+    let threads =
+        std::thread::available_parallelism().map_or(4, |n| n.get().saturating_sub(1).max(1));
     let mut cmd = Command::new(&replayer);
     cmd.arg("--progress")
         .arg("--num-threads")
@@ -253,13 +315,21 @@ pub fn compile(p: &Pending, cancel: &AtomicBool, mut progress: impl FnMut(u32, u
         .arg(&replay_cache)
         .args(&p.dbs);
     apply_env_vars(&mut cmd, &p.cache);
-    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
     {
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
-    tracing::info!("compiling shaders for {} ({} databases, {threads} threads)", p.app_id, p.dbs.len());
-    let mut child = cmd.spawn().map_err(|e| format!("couldn't start fossilize_replay: {e}"))?;
+    tracing::info!(
+        "compiling shaders for {} ({} databases, {threads} threads)",
+        p.app_id,
+        p.dbs.len()
+    );
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("couldn't start fossilize_replay: {e}"))?;
     let (tx, rx) = std::sync::mpsc::channel();
     let stderr = child.stderr.take().ok_or("no stderr")?;
     std::thread::spawn(move || {
@@ -304,8 +374,14 @@ mod tests {
 
     #[test]
     fn reads_fossilize_progress() {
-        assert_eq!(overall("Fossilize INFO:    Overall 120 / 4096"), Some((120, 4096)));
-        assert_eq!(overall("Fossilize INFO:    Compile graphics 186 / 207, skipped 21"), None);
+        assert_eq!(
+            overall("Fossilize INFO:    Overall 120 / 4096"),
+            Some((120, 4096))
+        );
+        assert_eq!(
+            overall("Fossilize INFO:    Compile graphics 186 / 207, skipped 21"),
+            None
+        );
     }
 
     #[test]
@@ -337,7 +413,13 @@ mod tests {
         let done_dir = tmp.path().join("done");
         let install_dir = tmp.path().join("steamapps").join("common").join("Game");
         let replayer = tmp.path().join("fossilize_replay");
-        let foz_bucket = tmp.path().join("steamapps").join("shadercache").join("42").join("fozpipelinesv6").join("steamapprun_pipeline_cache.abc");
+        let foz_bucket = tmp
+            .path()
+            .join("steamapps")
+            .join("shadercache")
+            .join("42")
+            .join("fozpipelinesv6")
+            .join("steamapprun_pipeline_cache.abc");
         std::fs::create_dir_all(&done_dir).unwrap();
         std::fs::create_dir_all(&install_dir).unwrap();
         std::fs::create_dir_all(&foz_bucket).unwrap();
@@ -353,7 +435,10 @@ mod tests {
         // Different driver hash must not be overwritten.
         std::fs::write(&done_file, "drv0:0000000000000000").unwrap();
         refresh_done_in(&done_dir, &install_dir, 42, &replayer, "drv1");
-        assert_eq!(std::fs::read_to_string(&done_file).unwrap(), "drv0:0000000000000000");
+        assert_eq!(
+            std::fs::read_to_string(&done_file).unwrap(),
+            "drv0:0000000000000000"
+        );
 
         // Matching driver hash refreshes stamp when game updates `steam_pipeline_cache.foz`.
         let initial_stamp = stamp(std::slice::from_ref(&db), &replayer, "drv1");

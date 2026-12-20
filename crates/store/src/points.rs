@@ -88,8 +88,17 @@ impl StoreClient {
     /// Points Shop items of the given kinds (all kinds when empty), from
     /// the given games (any game when empty), `count` at a time from
     /// `cursor` (`None`: the first page).
-    pub async fn reward_items(&self, classes: &[u32], apps: &[AppId], cursor: Option<&str>, count: u32) -> Result<RewardPage> {
-        let mut q: Vec<(String, String)> = vec![("count".into(), count.to_string()), ("language".into(), self.language.clone())];
+    pub async fn reward_items(
+        &self,
+        classes: &[u32],
+        apps: &[AppId],
+        cursor: Option<&str>,
+        count: u32,
+    ) -> Result<RewardPage> {
+        let mut q: Vec<(String, String)> = vec![
+            ("count".into(), count.to_string()),
+            ("language".into(), self.language.clone()),
+        ];
         for (i, c) in classes.iter().enumerate() {
             q.push((format!("community_item_classes[{i}]"), c.to_string()));
         }
@@ -111,20 +120,36 @@ fn page(r: RawResponse) -> RewardPage {
         .into_iter()
         .map(|d| {
             let data = d.community_item_data;
-            let file = if data.item_image_large.is_empty() { data.item_image_small } else { data.item_image_large };
+            let file = if data.item_image_large.is_empty() {
+                data.item_image_small
+            } else {
+                data.item_image_large
+            };
             RewardItem {
                 defid: d.defid,
                 app_id: d.appid,
                 class: d.community_item_class,
-                name: if data.item_title.is_empty() { data.item_name } else { data.item_title },
+                name: if data.item_title.is_empty() {
+                    data.item_name
+                } else {
+                    data.item_title
+                },
                 description: data.item_description,
                 cost: d.point_cost.parse().unwrap_or(0),
-                image: if file.is_empty() { String::new() } else { format!("{IMAGES}/{}/{file}", d.appid) },
+                image: if file.is_empty() {
+                    String::new()
+                } else {
+                    format!("{IMAGES}/{}/{file}", d.appid)
+                },
                 animated: data.animated,
             }
         })
         .collect();
-    RewardPage { items, total: r.total_count, next: r.next_cursor.filter(|c| !c.is_empty()) }
+    RewardPage {
+        items,
+        total: r.total_count,
+        next: r.next_cursor.filter(|c| !c.is_empty()),
+    }
 }
 
 #[cfg(test)]
@@ -139,7 +164,10 @@ mod tests {
         assert_eq!(p.total, 158149);
         assert_eq!(p.next.as_deref(), Some("AoJ4"));
         let i = &p.items[0];
-        assert_eq!((i.app_id, i.class, i.cost, i.name.as_str()), (2986370, class::BACKGROUND, 500, "Golden Hour"));
+        assert_eq!(
+            (i.app_id, i.class, i.cost, i.name.as_str()),
+            (2986370, class::BACKGROUND, 500, "Golden Hour")
+        );
         assert!(i.image.ends_with("/2986370/62e7.jpg"));
     }
 }

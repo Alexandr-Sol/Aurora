@@ -2,30 +2,57 @@
 
 use super::{Profile, Section, badge_icon, level_badge, open_badge, panel};
 use client::Command;
-use egui::{Align, Align2, Color32, CornerRadius, Layout, Margin, Rect, Sense, Stroke, Ui, pos2, vec2};
+use egui::{
+    Align, Align2, Color32, CornerRadius, Layout, Margin, Rect, Sense, Stroke, Ui, pos2, vec2,
+};
 use extensions::{Action, Ctx};
 use i18n::t;
 use model::{SteamId, Visibility, art};
 use ui::{Theme, icons, widgets as w};
 
 impl Profile {
-    pub(super) fn classic_page(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx, id: SteamId, open: bool) {
+    pub(super) fn classic_page(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        ctx: &mut Ctx,
+        id: SteamId,
+        open: bool,
+    ) {
         let mine = id == ctx.state.steam_id;
         let persona = ctx.state.persona(id);
         let info = ctx.state.profiles.get(&id).cloned();
         let visibility = info.as_ref().map(|i| i.visibility).unwrap_or_default();
-        let display_name = if mine && !ctx.state.persona_name.is_empty() { ctx.state.persona_name.clone() } else { persona.name.clone() };
+        let display_name = if mine && !ctx.state.persona_name.is_empty() {
+            ctx.state.persona_name.clone()
+        } else {
+            persona.name.clone()
+        };
 
         // Full-page background, like a Steam profile.
         let full = ui.max_rect();
         let full_r = crate::theme_renderer::panel_window_rounding(ui, themes::PanelSide::Center);
         let bg_url = info.as_ref().and_then(|i| i.background.clone());
-        let painted = bg_url.as_deref().is_some_and(|u| w::paint_cover(ui, full, u, full_r));
+        let painted = bg_url
+            .as_deref()
+            .is_some_and(|u| w::paint_cover(ui, full, u, full_r));
         if painted {
-            ui.painter().rect_filled(full, full_r, Color32::from_black_alpha(120));
+            ui.painter()
+                .rect_filled(full, full_r, Color32::from_black_alpha(120));
         } else {
-            w::gradient(ui.painter(), Rect::from_min_size(full.min, vec2(full.width(), 340.0)), t.accent.gamma_multiply(0.30), t.accent_2.gamma_multiply(0.18), true);
-            w::fade_down(ui, Rect::from_min_size(full.min, vec2(full.width(), 340.0)), t.bg, 0.0);
+            w::gradient(
+                ui.painter(),
+                Rect::from_min_size(full.min, vec2(full.width(), 340.0)),
+                t.accent.gamma_multiply(0.30),
+                t.accent_2.gamma_multiply(0.18),
+                true,
+            );
+            w::fade_down(
+                ui,
+                Rect::from_min_size(full.min, vec2(full.width(), 340.0)),
+                t.bg,
+                0.0,
+            );
         }
 
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -193,7 +220,9 @@ impl Profile {
             return;
         }
         self.request_social(ctx, id);
-        let Some(Ok(b)) = ctx.state.badges.get(&id).cloned() else { return };
+        let Some(Ok(b)) = ctx.state.badges.get(&id).cloned() else {
+            return;
+        };
         panel(ui, t, |ui| {
             ui.horizontal(|ui| {
                 level_badge(ui, t, b.level);
@@ -217,8 +246,14 @@ impl Profile {
                     ui.label(w::text_bold(t!("Badges"), 14.0, t.text));
                     ui.label(w::text(b.items.len().to_string(), 13.0, t.text_dim));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.link(w::text(t!("See all"), 12.5, t.accent_text())).clicked() {
-                            ctx.navigate("profile", Some(format!("{id}/{}", Section::Badges.slug())));
+                        if ui
+                            .link(w::text(t!("See all"), 12.5, t.accent_text()))
+                            .clicked()
+                        {
+                            ctx.navigate(
+                                "profile",
+                                Some(format!("{id}/{}", Section::Badges.slug())),
+                            );
                         }
                     });
                 });
@@ -239,20 +274,35 @@ impl Profile {
     /// A few items from the Steam inventory, like Steam's item showcase.
     fn showcase(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx, id: SteamId) {
         if self.classic_inventory_requested.insert(id) {
-            ctx.send(Command::LoadInventory { steam_id: id, app_id: 753, context_id: 6, language: i18n::language().steam_name().into() });
+            ctx.send(Command::LoadInventory {
+                steam_id: id,
+                app_id: 753,
+                context_id: 6,
+                language: i18n::language().steam_name().into(),
+            });
         }
-        let Some(inv) = ctx.state.inventories.get(&(id, 753, 6)) else { return };
+        let Some(inv) = ctx.state.inventories.get(&(id, 753, 6)) else {
+            return;
+        };
         if inv.items.is_empty() || inv.error.is_some() {
             return;
         }
         // Prefer backgrounds and emoticons, then anything colorful.
         let mut items: Vec<&model::InventoryItem> = inv.items.iter().collect();
-        items.sort_by_key(|i| std::cmp::Reverse((i.kind.to_lowercase().contains("background") as u8, i.marketable as u8)));
+        items.sort_by_key(|i| {
+            std::cmp::Reverse((
+                i.kind.to_lowercase().contains("background") as u8,
+                i.marketable as u8,
+            ))
+        });
         panel(ui, t, |ui| {
             ui.horizontal(|ui| {
                 ui.label(w::text_bold(t!("Item showcase"), 17.0, t.text));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.link(w::text(t!("Open inventory"), 12.5, t.accent_text())).clicked() {
+                    if ui
+                        .link(w::text(t!("Open inventory"), 12.5, t.accent_text()))
+                        .clicked()
+                    {
                         ctx.navigate("inventory", Some(id.to_string()));
                     }
                 });
@@ -265,14 +315,26 @@ impl Profile {
                 for item in items.iter().take(cols) {
                     let (r, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click());
                     ui.painter().rect_filled(r, t.corner_small(), t.raised);
-                    if !w::paint_contain(ui, r.shrink(6.0), &art::econ(&item.icon, 192), Align2::CENTER_CENTER) {
+                    if !w::paint_contain(
+                        ui,
+                        r.shrink(6.0),
+                        &art::econ(&item.icon, 192),
+                        Align2::CENTER_CENTER,
+                    ) {
                         w::skeleton(ui, t, r.shrink(6.0), CornerRadius::same(4));
                     }
                     if let Some(c) = crate::builtin::inventory::rarity_color(item) {
-                        let bar = Rect::from_min_max(pos2(r.left() + 8.0, r.bottom() - 5.0), pos2(r.right() - 8.0, r.bottom() - 2.5));
+                        let bar = Rect::from_min_max(
+                            pos2(r.left() + 8.0, r.bottom() - 5.0),
+                            pos2(r.right() - 8.0, r.bottom() - 2.5),
+                        );
                         ui.painter().rect_filled(bar, CornerRadius::same(2), c);
                     }
-                    if resp.on_hover_text(format!("{}\n{}", item.name, item.kind)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    if resp
+                        .on_hover_text(format!("{}\n{}", item.name, item.kind))
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .clicked()
+                    {
                         ctx.navigate("inventory", Some(format!("{id}/753")));
                     }
                 }
@@ -283,8 +345,16 @@ impl Profile {
     /// Most played games by total hours.
     fn most_played(&mut self, ui: &mut Ui, t: &Theme, ctx: &mut Ctx, id: SteamId) {
         let mut games: Vec<(model::AppId, String, u64)> = match ctx.state.player_games.get(&id) {
-            Some(Ok(g)) if !g.is_empty() => g.iter().map(|g| (g.app_id, g.name.clone(), g.playtime_minutes)).collect(),
-            _ if id == ctx.state.steam_id => ctx.local.games.iter().map(|g| (g.app_id, g.name.clone(), g.playtime_minutes.unwrap_or(0))).collect(),
+            Some(Ok(g)) if !g.is_empty() => g
+                .iter()
+                .map(|g| (g.app_id, g.name.clone(), g.playtime_minutes))
+                .collect(),
+            _ if id == ctx.state.steam_id => ctx
+                .local
+                .games
+                .iter()
+                .map(|g| (g.app_id, g.name.clone(), g.playtime_minutes.unwrap_or(0)))
+                .collect(),
             _ => return,
         };
         games.retain(|g| g.2 > 0);

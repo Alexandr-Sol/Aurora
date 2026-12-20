@@ -190,10 +190,19 @@ impl PseudoTcp {
 
     fn queue(&mut self, data: &[u8], ctrl: bool) -> u32 {
         let len = (data.len() as u32).min(SBUF as u32 - self.slen);
-        if let Some(back) = self.slist.back_mut().filter(|b| b.ctrl == ctrl && b.xmit == 0) {
+        if let Some(back) = self
+            .slist
+            .back_mut()
+            .filter(|b| b.ctrl == ctrl && b.xmit == 0)
+        {
             back.len += len;
         } else {
-            self.slist.push_back(SSeg { seq: self.snd_una.wrapping_add(self.slen), len, xmit: 0, ctrl });
+            self.slist.push_back(SSeg {
+                seq: self.snd_una.wrapping_add(self.slen),
+                len,
+                xmit: 0,
+                ctrl,
+            });
         }
         let at = self.slen as usize;
         self.sbuf[at..at + len as usize].copy_from_slice(&data[..len as usize]);
@@ -241,7 +250,11 @@ impl PseudoTcp {
                 let in_flight = self.snd_nxt.wrapping_sub(self.snd_una);
                 self.ssthresh = (in_flight / 2).max(2 * self.mss);
                 self.cwnd = self.mss;
-                let limit = if self.state < State::Established { DEF_RTO } else { MAX_RTO };
+                let limit = if self.state < State::Established {
+                    DEF_RTO
+                } else {
+                    MAX_RTO
+                };
                 self.rx_rto = limit.min(self.rx_rto * 2);
                 self.rto_base = now;
             }
@@ -274,11 +287,32 @@ impl PseudoTcp {
         let wnd = u16::from_be_bytes([buf[14], buf[15]]) as u32;
         let tsval = be32(16);
         let tsecr = be32(20);
-        self.process(conv, seq, ack, flags, wnd, tsval, tsecr, &buf[HEADER_SIZE..], now)
+        self.process(
+            conv,
+            seq,
+            ack,
+            flags,
+            wnd,
+            tsval,
+            tsecr,
+            &buf[HEADER_SIZE..],
+            now,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn process(&mut self, conv: u32, mut seq: u32, ack: u32, flags: u8, wnd: u32, tsval: u32, tsecr: u32, data: &[u8], now: u32) -> bool {
+    fn process(
+        &mut self,
+        conv: u32,
+        mut seq: u32,
+        ack: u32,
+        flags: u8,
+        wnd: u32,
+        tsval: u32,
+        tsecr: u32,
+        data: &[u8],
+        now: u32,
+    ) -> bool {
         if conv != self.conv || self.state == State::Closed {
             return false;
         }
@@ -320,10 +354,13 @@ impl PseudoTcp {
                         self.rx_srtt = rtt;
                         self.rx_rttvar = rtt / 2;
                     } else {
-                        self.rx_rttvar = (3 * self.rx_rttvar + (rtt as i64 - self.rx_srtt as i64).unsigned_abs() as u32) / 4;
+                        self.rx_rttvar = (3 * self.rx_rttvar
+                            + (rtt as i64 - self.rx_srtt as i64).unsigned_abs() as u32)
+                            / 4;
                         self.rx_srtt = (7 * self.rx_srtt + rtt) / 8;
                     }
-                    self.rx_rto = (self.rx_srtt + (4 * self.rx_rttvar).max(1)).clamp(MIN_RTO, MAX_RTO);
+                    self.rx_rto =
+                        (self.rx_srtt + (4 * self.rx_rttvar).max(1)).clamp(MIN_RTO, MAX_RTO);
                 }
             }
             self.snd_wnd = wnd;
@@ -334,7 +371,9 @@ impl PseudoTcp {
             self.sbuf.copy_within(acked as usize..acked as usize + s, 0);
             let mut free = acked;
             while free > 0 {
-                let Some(front) = self.slist.front_mut() else { break };
+                let Some(front) = self.slist.front_mut() else {
+                    break;
+                };
                 if free < front.len {
                     front.len -= free;
                     front.seq = front.seq.wrapping_add(free);
@@ -486,7 +525,11 @@ impl PseudoTcp {
 
     /// (Re)send segment `idx` of the send list.
     fn transmit(&mut self, idx: usize, now: u32) -> bool {
-        let limit = if self.state == State::Established { 15 } else { 30 };
+        let limit = if self.state == State::Established {
+            15
+        } else {
+            30
+        };
         let (seq, ctrl, xmit, seg_len) = {
             let s = &self.slist[idx];
             (s.seq, s.ctrl, s.xmit, s.len)
@@ -499,7 +542,15 @@ impl PseudoTcp {
         self.packet(seq, if ctrl { FLAG_CTL } else { 0 }, offset, n, now);
         if n < seg_len {
             self.slist[idx].len = n;
-            self.slist.insert(idx + 1, SSeg { seq: seq.wrapping_add(n), len: seg_len - n, xmit, ctrl });
+            self.slist.insert(
+                idx + 1,
+                SSeg {
+                    seq: seq.wrapping_add(n),
+                    len: seg_len - n,
+                    xmit,
+                    ctrl,
+                },
+            );
         }
         let s = &mut self.slist[idx];
         if s.xmit == 0 {
@@ -543,10 +594,17 @@ impl PseudoTcp {
             if in_flight > 0 && available < self.mss {
                 return;
             }
-            let Some(idx) = self.slist.iter().position(|s| s.xmit == 0) else { return };
+            let Some(idx) = self.slist.iter().position(|s| s.xmit == 0) else {
+                return;
+            };
             if self.slist[idx].len > available {
                 let s = &self.slist[idx];
-                let sub = SSeg { seq: s.seq.wrapping_add(available), len: s.len - available, xmit: 0, ctrl: s.ctrl };
+                let sub = SSeg {
+                    seq: s.seq.wrapping_add(available),
+                    len: s.len - available,
+                    xmit: 0,
+                    ctrl: s.ctrl,
+                };
                 self.slist[idx].len = available;
                 self.slist.insert(idx + 1, sub);
             }

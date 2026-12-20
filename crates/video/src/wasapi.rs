@@ -26,7 +26,8 @@ pub struct Output {
 impl Output {
     pub fn new(rate: u32, channels: u16) -> Result<Self> {
         unsafe {
-            let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            let devices: IMMDeviceEnumerator =
+                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
             let device = devices.GetDefaultAudioEndpoint(eRender, eConsole)?;
             let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
             let block = 4 * channels;
@@ -39,7 +40,9 @@ impl Output {
                 wBitsPerSample: 32,
                 cbSize: 0,
             };
-            let flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+            let flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK
+                | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
+                | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
             // 100 ms buffer.
             client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 1_000_000, 0, &fmt, None)?;
             let event = CreateEventW(None, false, false, None)?;
@@ -49,7 +52,16 @@ impl Output {
             let volume: IAudioStreamVolume = client.GetService()?;
             let buffer = client.GetBufferSize()?;
             let freq = clock.GetFrequency()?.max(1);
-            Ok(Self { client, render, clock, volume, event, buffer, freq, channels })
+            Ok(Self {
+                client,
+                render,
+                clock,
+                volume,
+                event,
+                buffer,
+                freq,
+                channels,
+            })
         }
     }
 
@@ -71,7 +83,11 @@ impl Output {
         }
         unsafe {
             let p = self.render.GetBuffer(frames)? as *mut f32;
-            std::ptr::copy_nonoverlapping(samples.as_ptr(), p, frames as usize * self.channels as usize);
+            std::ptr::copy_nonoverlapping(
+                samples.as_ptr(),
+                p,
+                frames as usize * self.channels as usize,
+            );
             self.render.ReleaseBuffer(frames, 0)
         }
     }

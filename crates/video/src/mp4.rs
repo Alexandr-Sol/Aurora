@@ -11,8 +11,16 @@ const MAX_PREALLOC: usize = 16_384;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Codec {
-    H264 { nal_len: usize, sps: Vec<Vec<u8>>, pps: Vec<Vec<u8>> },
-    Aac { config: Vec<u8>, channels: u16, rate: u32 },
+    H264 {
+        nal_len: usize,
+        sps: Vec<Vec<u8>>,
+        pps: Vec<Vec<u8>>,
+    },
+    Aac {
+        config: Vec<u8>,
+        channels: u16,
+        rate: u32,
+    },
     Other([u8; 4]),
 }
 
@@ -113,7 +121,11 @@ impl<'a> R<'a> {
     }
     /// Version-dependent 32/64-bit field.
     fn uv(&mut self, v: u8) -> Option<u64> {
-        if v == 1 { self.u64() } else { self.u32().map(u64::from) }
+        if v == 1 {
+            self.u64()
+        } else {
+            self.u32().map(u64::from)
+        }
     }
 }
 
@@ -133,7 +145,10 @@ fn boxes(d: &[u8], base: usize) -> impl Iterator<Item = ([u8; 4], &[u8], usize)>
             return None;
         }
         // A box cut short (a partial download) still yields what is there.
-        let end = (p as u64).checked_add(size).unwrap_or(d.len() as u64).min(d.len() as u64) as usize;
+        let end = (p as u64)
+            .checked_add(size)
+            .unwrap_or(d.len() as u64)
+            .min(d.len() as u64) as usize;
         let payload = d.get(p.checked_add(header as usize)?..end)?;
         let at = base.saturating_add(p);
         p = end;
@@ -210,9 +225,24 @@ fn parse_trak(trak: &[u8], movie_scale: u32) -> Option<Track> {
     };
     let stbl = child(child(mdia, b"minf")?, b"stbl")?;
     let (codec, width, height) = parse_stsd(child(stbl, b"stsd")?)?;
-    let delay = child(trak, b"edts").and_then(|e| child(e, b"elst")).and_then(|e| parse_elst(e, movie_scale, timescale)).unwrap_or(0);
+    let delay = child(trak, b"edts")
+        .and_then(|e| child(e, b"elst"))
+        .and_then(|e| parse_elst(e, movie_scale, timescale))
+        .unwrap_or(0);
     let samples = parse_stbl(stbl).unwrap_or_default();
-    Some(Track { id, timescale, codec, width, height, delay, duration: if duration == u64::MAX { 0 } else { duration }, samples, default_duration: 0, default_size: 0, default_flags: 0 })
+    Some(Track {
+        id,
+        timescale,
+        codec,
+        width,
+        height,
+        delay,
+        duration: if duration == u64::MAX { 0 } else { duration },
+        samples,
+        default_duration: 0,
+        default_size: 0,
+        default_flags: 0,
+    })
 }
 
 /// Start of presentation in media units: the first real edit's media time,
@@ -228,7 +258,11 @@ fn parse_elst(e: &[u8], movie_scale: u32, timescale: u32) -> Option<i64> {
     }
     let mut empty = 0i64;
     for _ in 0..n {
-        let (dur, media) = if v == 1 { (r.u64()? as i64, r.u64()? as i64) } else { (r.u32()? as i64, r.u32()? as i32 as i64) };
+        let (dur, media) = if v == 1 {
+            (r.u64()? as i64, r.u64()? as i64)
+        } else {
+            (r.u32()? as i64, r.u32()? as i32 as i64)
+        };
         r.skip(4)?;
         if media == -1 {
             let scaled = dur.checked_mul(timescale as i64)? / movie_scale.max(1) as i64;
@@ -265,7 +299,15 @@ fn parse_stsd(stsd: &[u8]) -> Option<(Codec, u32, u32)> {
             let rate = e.u32()? >> 16;
             let esds = child(&entry[e.p..], b"esds")?;
             let config = parse_esds(esds).unwrap_or_default();
-            Some((Codec::Aac { config, channels, rate }, 0, 0))
+            Some((
+                Codec::Aac {
+                    config,
+                    channels,
+                    rate,
+                },
+                0,
+                0,
+            ))
         }
         other => Some((Codec::Other(*other), 0, 0)),
     }
@@ -333,7 +375,14 @@ fn parse_esds(d: &[u8]) -> Option<Vec<u8>> {
 
 /// The full sample table of a plain MP4 track.
 fn parse_stbl(stbl: &[u8]) -> Option<Vec<Sample>> {
-    let full = |k: &[u8; 4]| child(stbl, k).map(|b| (b.first().copied().unwrap_or(0), R::new(b.get(4..).unwrap_or_default())));
+    let full = |k: &[u8; 4]| {
+        child(stbl, k).map(|b| {
+            (
+                b.first().copied().unwrap_or(0),
+                R::new(b.get(4..).unwrap_or_default()),
+            )
+        })
+    };
     // Sizes.
     let (_, mut r) = full(b"stsz")?;
     let fixed = r.u32()?;
@@ -354,7 +403,9 @@ fn parse_stbl(stbl: &[u8]) -> Option<Vec<Sample>> {
         if n > MAX_SAMPLES || r.left() < n.saturating_mul(4) {
             return None;
         }
-        (0..n).map(|_| r.u32().map(u64::from)).collect::<Option<_>>()?
+        (0..n)
+            .map(|_| r.u32().map(u64::from))
+            .collect::<Option<_>>()?
     } else {
         let (_, mut r) = full(b"co64")?;
         let n = r.u32()? as usize;
@@ -386,7 +437,11 @@ fn parse_stbl(stbl: &[u8]) -> Option<Vec<Sample>> {
     for _ in 0..n {
         let c = r.u32()? as usize;
         let d = r.u32()?;
-        if durs.len().checked_add(c).is_none_or(|tot| tot > MAX_SAMPLES) {
+        if durs
+            .len()
+            .checked_add(c)
+            .is_none_or(|tot| tot > MAX_SAMPLES)
+        {
             return None;
         }
         durs.extend(std::iter::repeat_n(d, c));
@@ -401,7 +456,11 @@ fn parse_stbl(stbl: &[u8]) -> Option<Vec<Sample>> {
         for _ in 0..n {
             let c = r.u32()? as usize;
             let o = r.u32()?;
-            if ctts.len().checked_add(c).is_none_or(|tot| tot > MAX_SAMPLES) {
+            if ctts
+                .len()
+                .checked_add(c)
+                .is_none_or(|tot| tot > MAX_SAMPLES)
+            {
                 return None;
             }
             let o = if v == 1 { o as i32 as i64 } else { o as i64 };
@@ -422,7 +481,12 @@ fn parse_stbl(stbl: &[u8]) -> Option<Vec<Sample>> {
     let mut idx = 0usize;
     for (ci, &off) in offsets.iter().enumerate() {
         let chunk = u32::try_from(ci).ok()?.checked_add(1)?;
-        let per = stsc.iter().rev().find(|(f, _)| *f <= chunk).map(|x| x.1).unwrap_or(1);
+        let per = stsc
+            .iter()
+            .rev()
+            .find(|(f, _)| *f <= chunk)
+            .map(|x| x.1)
+            .unwrap_or(1);
         let mut pos = usize::try_from(off).ok()?;
         for _ in 0..per {
             if idx >= count {
@@ -431,8 +495,17 @@ fn parse_stbl(stbl: &[u8]) -> Option<Vec<Sample>> {
             let size = sizes[idx] as usize;
             let next_pos = pos.checked_add(size)?;
             let duration = durs.get(idx).copied().unwrap_or(0);
-            let key = sync.as_ref().is_none_or(|s| s.binary_search(&(idx as u32 + 1)).is_ok());
-            out.push(Sample { offset: pos, size, dts, cts: ctts.get(idx).copied().unwrap_or(0), duration, key });
+            let key = sync
+                .as_ref()
+                .is_none_or(|s| s.binary_search(&(idx as u32 + 1)).is_ok());
+            out.push(Sample {
+                offset: pos,
+                size,
+                dts,
+                cts: ctts.get(idx).copied().unwrap_or(0),
+                duration,
+                key,
+            });
             pos = next_pos;
             dts = dts.checked_add(duration as i64)?;
             idx += 1;
@@ -471,9 +544,21 @@ fn parse_traf(traf: &[u8], moof_at: usize, t: &Track, out: &mut Vec<Sample>) -> 
     if flags & 0x2 != 0 {
         r.skip(4)?;
     }
-    let def_dur = if flags & 0x8 != 0 { r.u32()? } else { t.default_duration };
-    let def_size = if flags & 0x10 != 0 { r.u32()? } else { t.default_size };
-    let def_flags = if flags & 0x20 != 0 { r.u32()? } else { t.default_flags };
+    let def_dur = if flags & 0x8 != 0 {
+        r.u32()?
+    } else {
+        t.default_duration
+    };
+    let def_size = if flags & 0x10 != 0 {
+        r.u32()?
+    } else {
+        t.default_size
+    };
+    let def_flags = if flags & 0x20 != 0 {
+        r.u32()?
+    } else {
+        t.default_flags
+    };
     let mut dts = child(traf, b"tfdt")
         .and_then(|b| {
             let mut r = R::new(b);
@@ -496,8 +581,13 @@ fn parse_traf(traf: &[u8], moof_at: usize, t: &Track, out: &mut Vec<Sample>) -> 
         if n > MAX_SAMPLES || out.len().checked_add(n).is_none_or(|tot| tot > MAX_SAMPLES) {
             return None;
         }
-        let per_sample = ((f & 0x100 != 0) as usize + (f & 0x200 != 0) as usize + (f & 0x400 != 0) as usize + (f & 0x800 != 0) as usize) * 4;
-        let header_extra: usize = if f & 0x1 != 0 { 4 } else { 0 } + if f & 0x4 != 0 { 4 } else { 0 };
+        let per_sample = ((f & 0x100 != 0) as usize
+            + (f & 0x200 != 0) as usize
+            + (f & 0x400 != 0) as usize
+            + (f & 0x800 != 0) as usize)
+            * 4;
+        let header_extra: usize =
+            if f & 0x1 != 0 { 4 } else { 0 } + if f & 0x4 != 0 { 4 } else { 0 };
         if r.left() < header_extra.saturating_add(n.saturating_mul(per_sample)) {
             return None;
         }
@@ -509,7 +599,13 @@ fn parse_traf(traf: &[u8], moof_at: usize, t: &Track, out: &mut Vec<Sample>) -> 
         for i in 0..n {
             let duration = if f & 0x100 != 0 { r.u32()? } else { def_dur };
             let size = if f & 0x200 != 0 { r.u32()? } else { def_size };
-            let sflags = if f & 0x400 != 0 { r.u32()? } else if i == 0 { first_flags.unwrap_or(def_flags) } else { def_flags };
+            let sflags = if f & 0x400 != 0 {
+                r.u32()?
+            } else if i == 0 {
+                first_flags.unwrap_or(def_flags)
+            } else {
+                def_flags
+            };
             let cts = if f & 0x800 != 0 {
                 let c = r.u32()?;
                 if v == 0 { c as i64 } else { c as i32 as i64 }
@@ -517,7 +613,14 @@ fn parse_traf(traf: &[u8], moof_at: usize, t: &Track, out: &mut Vec<Sample>) -> 
                 0
             };
             let offset = usize::try_from(pos.max(0)).ok()?;
-            out.push(Sample { offset, size: size as usize, dts, cts, duration, key: sflags & 0x1_0000 == 0 });
+            out.push(Sample {
+                offset,
+                size: size as usize,
+                dts,
+                cts,
+                duration,
+                key: sflags & 0x1_0000 == 0,
+            });
             pos = pos.checked_add(size as i64)?;
             dts = dts.checked_add(duration as i64)?;
         }
@@ -527,7 +630,12 @@ fn parse_traf(traf: &[u8], moof_at: usize, t: &Track, out: &mut Vec<Sample>) -> 
 
 /// Length-prefixed NAL units (MP4) to an Annex B byte stream (start codes),
 /// with the parameter sets in front of key frames.
-pub fn annex_b(sample: &[u8], nal_len: usize, params: Option<(&[Vec<u8>], &[Vec<u8>])>, out: &mut Vec<u8>) {
+pub fn annex_b(
+    sample: &[u8],
+    nal_len: usize,
+    params: Option<(&[Vec<u8>], &[Vec<u8>])>,
+    out: &mut Vec<u8>,
+) {
     out.clear();
     if let Some((sps, pps)) = params {
         for p in sps.iter().chain(pps) {
@@ -566,15 +674,31 @@ mod tests {
     #[test]
     fn annex_b_rewrites_lengths() {
         let mut out = Vec::new();
-        annex_b(&[0, 0, 0, 2, 0x65, 1, 0, 0, 0, 1, 0x41], 4, Some((&[vec![0x67]], &[vec![0x68]])), &mut out);
-        assert_eq!(out, [0, 0, 0, 1, 0x67, 0, 0, 0, 1, 0x68, 0, 0, 0, 1, 0x65, 1, 0, 0, 0, 1, 0x41]);
+        annex_b(
+            &[0, 0, 0, 2, 0x65, 1, 0, 0, 0, 1, 0x41],
+            4,
+            Some((&[vec![0x67]], &[vec![0x68]])),
+            &mut out,
+        );
+        assert_eq!(
+            out,
+            [
+                0, 0, 0, 1, 0x67, 0, 0, 0, 1, 0x68, 0, 0, 0, 1, 0x65, 1, 0, 0, 0, 1, 0x41
+            ]
+        );
     }
 
     #[test]
     fn fragment_samples() {
         // trun with duration, size, flags and signed composition offsets.
-        let tfhd = bx(b"tfhd", &[&0x02_0000u32.to_be_bytes()[..], &1u32.to_be_bytes()].concat());
-        let tfdt = bx(b"tfdt", &[&[1u8, 0, 0, 0][..], &3000u64.to_be_bytes()].concat());
+        let tfhd = bx(
+            b"tfhd",
+            &[&0x02_0000u32.to_be_bytes()[..], &1u32.to_be_bytes()].concat(),
+        );
+        let tfdt = bx(
+            b"tfdt",
+            &[&[1u8, 0, 0, 0][..], &3000u64.to_be_bytes()].concat(),
+        );
         let mut trun = vec![1u8, 0, 0x0f, 0x01];
         trun.extend(2u32.to_be_bytes());
         trun.extend(0u32.to_be_bytes()); // data offset, patched below
@@ -594,11 +718,29 @@ mod tests {
         moof[pos..pos + 4].copy_from_slice(&data_off.to_be_bytes());
         let mdat = bx(b"mdat", &[1, 2, 3, 4, 5, 6, 7, 8]);
         let data = [moof, mdat].concat();
-        let t = Track { id: 1, timescale: 1000, codec: Codec::Other(*b"test"), width: 0, height: 0, delay: 1000, duration: 0, samples: vec![], default_duration: 0, default_size: 0, default_flags: 0 };
+        let t = Track {
+            id: 1,
+            timescale: 1000,
+            codec: Codec::Other(*b"test"),
+            width: 0,
+            height: 0,
+            delay: 1000,
+            duration: 0,
+            samples: vec![],
+            default_duration: 0,
+            default_size: 0,
+            default_flags: 0,
+        };
         let s = parse_fragment(&data, &t);
         assert_eq!(s.len(), 2);
-        assert_eq!((s[0].offset, s[0].size, s[0].key), (data_off as usize, 5, true));
-        assert_eq!((s[1].offset, s[1].size, s[1].key), (data_off as usize + 5, 3, false));
+        assert_eq!(
+            (s[0].offset, s[0].size, s[0].key),
+            (data_off as usize, 5, true)
+        );
+        assert_eq!(
+            (s[1].offset, s[1].size, s[1].key),
+            (data_off as usize + 5, 3, false)
+        );
         assert_eq!(t.pts(&s[0]), 4.0);
         assert_eq!(t.pts(&s[1]), 2.0);
     }
@@ -615,10 +757,21 @@ mod tests {
         stsd.extend_from_slice(&bx(b"avc1", &avc1_body));
         let stbl_bad_dim = bx(b"stbl", &bx(b"stsd", &stsd));
         let tkhd = bx(b"tkhd", &[&[0u8; 12][..], &1u32.to_be_bytes()].concat());
-        let mdhd = bx(b"mdhd", &[&[0u8; 12][..], &1000u32.to_be_bytes(), &1000u32.to_be_bytes()].concat());
+        let mdhd = bx(
+            b"mdhd",
+            &[
+                &[0u8; 12][..],
+                &1000u32.to_be_bytes(),
+                &1000u32.to_be_bytes(),
+            ]
+            .concat(),
+        );
         let mdia = bx(b"mdia", &[mdhd, bx(b"minf", &stbl_bad_dim)].concat());
         let moov = bx(b"moov", &bx(b"trak", &[tkhd.clone(), mdia].concat()));
-        assert!(parse_movie(&moov).unwrap().video().is_none(), "65535x65535 track must be rejected");
+        assert!(
+            parse_movie(&moov).unwrap().video().is_none(),
+            "65535x65535 track must be rejected"
+        );
 
         // Valid 320x180 track with > 500_000 fixed samples in stsz must fail sample table parsing.
         let mut avc1_ok = vec![0u8; 6 + 2 + 16];
@@ -645,19 +798,62 @@ mod tests {
         stts.extend_from_slice(&10u32.to_be_bytes());
         let stbl_big = bx(
             b"stbl",
-            &[bx(b"stsd", &stsd_ok), bx(b"stsz", &stsz), bx(b"stco", &stco), bx(b"stsc", &stsc), bx(b"stts", &stts)].concat(),
+            &[
+                bx(b"stsd", &stsd_ok),
+                bx(b"stsz", &stsz),
+                bx(b"stco", &stco),
+                bx(b"stsc", &stsc),
+                bx(b"stts", &stts),
+            ]
+            .concat(),
         );
-        let mdia_big = bx(b"mdia", &[bx(b"mdhd", &[&[0u8; 12][..], &1000u32.to_be_bytes(), &1000u32.to_be_bytes()].concat()), bx(b"minf", &stbl_big)].concat());
+        let mdia_big = bx(
+            b"mdia",
+            &[
+                bx(
+                    b"mdhd",
+                    &[
+                        &[0u8; 12][..],
+                        &1000u32.to_be_bytes(),
+                        &1000u32.to_be_bytes(),
+                    ]
+                    .concat(),
+                ),
+                bx(b"minf", &stbl_big),
+            ]
+            .concat(),
+        );
         let moov_big = bx(b"moov", &bx(b"trak", &[tkhd, mdia_big].concat()));
         let movie = parse_movie(&moov_big).unwrap();
-        assert!(movie.video().unwrap().samples.is_empty(), "stsz > 500_000 samples must be rejected");
+        assert!(
+            movie.video().unwrap().samples.is_empty(),
+            "stsz > 500_000 samples must be rejected"
+        );
 
         // Fragment trun with > 500_000 samples must yield empty samples.
-        let tfhd = bx(b"tfhd", &[&0u32.to_be_bytes()[..], &1u32.to_be_bytes()].concat());
+        let tfhd = bx(
+            b"tfhd",
+            &[&0u32.to_be_bytes()[..], &1u32.to_be_bytes()].concat(),
+        );
         let mut trun = vec![0u8; 4];
         trun.extend_from_slice(&500_001u32.to_be_bytes());
         let moof = bx(b"moof", &bx(b"traf", &[tfhd, bx(b"trun", &trun)].concat()));
-        let t = Track { id: 1, timescale: 1000, codec: Codec::Other(*b"test"), width: 0, height: 0, delay: 0, duration: 0, samples: vec![], default_duration: 1, default_size: 1, default_flags: 0 };
-        assert!(parse_fragment(&moof, &t).is_empty(), "trun > 500_000 samples must be rejected");
+        let t = Track {
+            id: 1,
+            timescale: 1000,
+            codec: Codec::Other(*b"test"),
+            width: 0,
+            height: 0,
+            delay: 0,
+            duration: 0,
+            samples: vec![],
+            default_duration: 1,
+            default_size: 1,
+            default_flags: 0,
+        };
+        assert!(
+            parse_fragment(&moof, &t).is_empty(),
+            "trun > 500_000 samples must be rejected"
+        );
     }
 }

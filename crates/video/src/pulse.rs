@@ -28,7 +28,17 @@ struct BufferAttr {
 const PA_STREAM_PLAYBACK: c_int = 1;
 const PA_SAMPLE_FLOAT32LE: c_int = 5;
 
-type New = unsafe extern "C" fn(*const c_char, *const c_char, c_int, *const c_char, *const c_char, *const SampleSpec, *const c_void, *const BufferAttr, *mut c_int) -> *mut c_void;
+type New = unsafe extern "C" fn(
+    *const c_char,
+    *const c_char,
+    c_int,
+    *const c_char,
+    *const c_char,
+    *const SampleSpec,
+    *const c_void,
+    *const BufferAttr,
+    *mut c_int,
+) -> *mut c_void;
 type Write = unsafe extern "C" fn(*mut c_void, *const c_void, usize, *mut c_int) -> c_int;
 type Latency = unsafe extern "C" fn(*mut c_void, *mut c_int) -> u64;
 type Flush = unsafe extern "C" fn(*mut c_void, *mut c_int) -> c_int;
@@ -53,7 +63,14 @@ fn api() -> Option<&'static Api> {
         let flush: Symbol<Flush> = lib.get(b"pa_simple_flush\0").ok()?;
         let free: Symbol<Free> = lib.get(b"pa_simple_free\0").ok()?;
         let (new, write, latency, flush, free) = (*new, *write, *latency, *flush, *free);
-        Some(Api { new, write, latency, flush, free, _lib: lib })
+        Some(Api {
+            new,
+            write,
+            latency,
+            flush,
+            free,
+            _lib: lib,
+        })
     })
     .as_ref()
 }
@@ -81,15 +98,50 @@ pub struct Output {
 impl Output {
     pub fn new(rate: u32, channels: u16) -> Result<Self> {
         let api = api().ok_or("PulseAudio isn't available (libpulse-simple)")?;
-        let spec = SampleSpec { format: PA_SAMPLE_FLOAT32LE, rate, channels: channels as u8 };
+        let spec = SampleSpec {
+            format: PA_SAMPLE_FLOAT32LE,
+            rate,
+            channels: channels as u8,
+        };
         let bytes = |ms: u32| (rate as u64 * channels as u64 * 4 * ms as u64 / 1000) as u32;
-        let attr = BufferAttr { maxlength: u32::MAX, tlength: bytes(AHEAD_MS), prebuf: bytes(AHEAD_MS / 4), minreq: u32::MAX, fragsize: u32::MAX };
+        let attr = BufferAttr {
+            maxlength: u32::MAX,
+            tlength: bytes(AHEAD_MS),
+            prebuf: bytes(AHEAD_MS / 4),
+            minreq: u32::MAX,
+            fragsize: u32::MAX,
+        };
         let mut err = 0;
-        let s = unsafe { (api.new)(std::ptr::null(), c"Aurora".as_ptr(), PA_STREAM_PLAYBACK, std::ptr::null(), c"Trailer".as_ptr(), &spec, std::ptr::null(), &attr, &mut err) };
+        let s = unsafe {
+            (api.new)(
+                std::ptr::null(),
+                c"Aurora".as_ptr(),
+                PA_STREAM_PLAYBACK,
+                std::ptr::null(),
+                c"Trailer".as_ptr(),
+                &spec,
+                std::ptr::null(),
+                &attr,
+                &mut err,
+            )
+        };
         if s.is_null() {
-            return Err(format!("couldn't open the audio output (PulseAudio error {err})"));
+            return Err(format!(
+                "couldn't open the audio output (PulseAudio error {err})"
+            ));
         }
-        Ok(Self { api, s, rate: rate.max(1), channels, written: 0, last: 0.0, volume: 1.0, scratch: Vec::new(), running: false, held: Vec::new() })
+        Ok(Self {
+            api,
+            s,
+            rate: rate.max(1),
+            channels,
+            written: 0,
+            last: 0.0,
+            volume: 1.0,
+            scratch: Vec::new(),
+            running: false,
+            held: Vec::new(),
+        })
     }
 
     fn latency_frames(&self) -> Result<u64> {
@@ -130,7 +182,9 @@ impl Output {
             return Ok(());
         }
         let mut err = 0;
-        let r = unsafe { (self.api.write)(self.s, samples.as_ptr().cast(), samples.len() * 4, &mut err) };
+        let r = unsafe {
+            (self.api.write)(self.s, samples.as_ptr().cast(), samples.len() * 4, &mut err)
+        };
         if r < 0 {
             return Err(format!("audio output lost (PulseAudio error {err})"));
         }

@@ -71,7 +71,10 @@ impl Packet {
     pub fn check(&self) -> Result<&Self> {
         match self.eresult() {
             crate::eresult::OK => Ok(self),
-            code => Err(Error::EResult(code, self.header.error_message().to_string())),
+            code => Err(Error::EResult(
+                code,
+                self.header.error_message().to_string(),
+            )),
         }
     }
 
@@ -131,8 +134,13 @@ mod tests {
 
     #[test]
     fn roundtrip() {
-        let header = CMsgProtoBufHeader { steamid: Some(42), ..Default::default() };
-        let body = proto::CMsgClientHello { protocol_version: Some(65580) };
+        let header = CMsgProtoBufHeader {
+            steamid: Some(42),
+            ..Default::default()
+        };
+        let body = proto::CMsgClientHello {
+            protocol_version: Some(65580),
+        };
         let bytes = Packet::encode(emsg::CLIENT_HELLO, &header, &body);
         let p = Packet::decode(&bytes).unwrap().unwrap();
         assert_eq!(p.emsg, emsg::CLIENT_HELLO);
@@ -159,7 +167,11 @@ mod tests {
             message_body: Some(gz.finish().unwrap()),
         };
         let bytes = Packet::encode(emsg::MULTI, &CMsgProtoBufHeader::default(), &multi);
-        let packets = Packet::decode(&bytes).unwrap().unwrap().unpack_multi().unwrap();
+        let packets = Packet::decode(&bytes)
+            .unwrap()
+            .unwrap()
+            .unpack_multi()
+            .unwrap();
         assert_eq!(packets.len(), 1);
         assert_eq!(packets[0].emsg, emsg::CLIENT_HEARTBEAT);
     }
@@ -172,16 +184,29 @@ mod tests {
         let inner_multi = Packet::encode(
             emsg::MULTI,
             &CMsgProtoBufHeader::default(),
-            &proto::CMsgMulti { size_unzipped: Some(0), message_body: Some(Vec::new()) },
+            &proto::CMsgMulti {
+                size_unzipped: Some(0),
+                message_body: Some(Vec::new()),
+            },
         );
         let mut framed = (inner_multi.len() as u32).to_le_bytes().to_vec();
         framed.extend(&inner_multi);
         let outer = Packet::encode(
             emsg::MULTI,
             &CMsgProtoBufHeader::default(),
-            &proto::CMsgMulti { size_unzipped: Some(0), message_body: Some(framed) },
+            &proto::CMsgMulti {
+                size_unzipped: Some(0),
+                message_body: Some(framed),
+            },
         );
-        assert!(Packet::decode(&outer).unwrap().unwrap().unpack_multi().is_err(), "nested MULTI must be rejected");
+        assert!(
+            Packet::decode(&outer)
+                .unwrap()
+                .unwrap()
+                .unpack_multi()
+                .is_err(),
+            "nested MULTI must be rejected"
+        );
 
         // 65 MiB gzip bomb (compresses to ~65 KiB of zeros).
         let mut gz = GzEncoder::new(Vec::new(), Compression::fast());
@@ -192,8 +217,18 @@ mod tests {
         let bomb = Packet::encode(
             emsg::MULTI,
             &CMsgProtoBufHeader::default(),
-            &proto::CMsgMulti { size_unzipped: Some(65 * 1024 * 1024), message_body: Some(gz.finish().unwrap()) },
+            &proto::CMsgMulti {
+                size_unzipped: Some(65 * 1024 * 1024),
+                message_body: Some(gz.finish().unwrap()),
+            },
         );
-        assert!(Packet::decode(&bomb).unwrap().unwrap().unpack_multi().is_err(), "oversized MULTI gzip must be rejected");
+        assert!(
+            Packet::decode(&bomb)
+                .unwrap()
+                .unwrap()
+                .unpack_multi()
+                .is_err(),
+            "oversized MULTI gzip must be rejected"
+        );
     }
 }

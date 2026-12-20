@@ -26,7 +26,10 @@ async fn fetch(conn: &Connection, country: &str, rebuild: bool) -> Result<Vec<Ap
         rebuild_queue_if_stale: Some(true),
         ..Default::default()
     };
-    let r: proto::CStoreGetDiscoveryQueueResponse = conn.call("Store.GetDiscoveryQueue#1", &req).await.map_err(|e| e.to_string())?;
+    let r: proto::CStoreGetDiscoveryQueueResponse = conn
+        .call("Store.GetDiscoveryQueue#1", &req)
+        .await
+        .map_err(|e| e.to_string())?;
     Ok(r.appids)
 }
 
@@ -37,7 +40,13 @@ pub async fn skip(conn: &Connection, app_id: AppId) -> Result<(), String> {
         appid: Some(app_id),
         ..Default::default()
     };
-    match conn.call::<_, proto::CStoreSkipDiscoveryQueueItemResponse>("Store.SkipDiscoveryQueueItem#1", &req).await {
+    match conn
+        .call::<_, proto::CStoreSkipDiscoveryQueueItemResponse>(
+            "Store.SkipDiscoveryQueueItem#1",
+            &req,
+        )
+        .await
+    {
         Ok(_) => Ok(()),
         // EResult::DuplicateRequest (29) means this queue item was already marked skipped (e.g. Previous -> Next).
         Err(e) if e.to_string().contains("Steam error 29") => Ok(()),
@@ -46,7 +55,11 @@ pub async fn skip(conn: &Connection, app_id: AppId) -> Result<(), String> {
 }
 
 /// Build the form parameters for Steam's "Not interested" endpoint.
-pub(crate) fn ignore_form(session_id: &str, app_id: AppId, ignore: bool) -> Vec<(&'static str, String)> {
+pub(crate) fn ignore_form(
+    session_id: &str,
+    app_id: AppId,
+    ignore: bool,
+) -> Vec<(&'static str, String)> {
     let mut form = vec![
         ("sessionid", session_id.to_string()),
         ("appid", app_id.to_string()),
@@ -67,7 +80,10 @@ pub async fn ignore(web: &crate::market::Web, app_id: AppId, ignore: bool) -> Re
         .http
         .post("https://store.steampowered.com/recommended/ignorerecommendation/")
         .header("Origin", "https://store.steampowered.com")
-        .header("Referer", format!("https://store.steampowered.com/app/{app_id}/"))
+        .header(
+            "Referer",
+            format!("https://store.steampowered.com/app/{app_id}/"),
+        )
         .header("X-Requested-With", "XMLHttpRequest")
         .form(&form)
         .send()
@@ -82,13 +98,23 @@ pub async fn ignore(web: &crate::market::Web, app_id: AppId, ignore: bool) -> Re
 /// Games the account follows in the store.
 pub async fn followed(conn: &Connection, me: SteamId) -> Result<Vec<AppId>, String> {
     let req = proto::CStoreGetGamesFollowedRequest { steamid: Some(me) };
-    let r: proto::CStoreGetGamesFollowedResponse = conn.call("Store.GetGamesFollowed#1", &req).await.map_err(|e| e.to_string())?;
+    let r: proto::CStoreGetGamesFollowedResponse = conn
+        .call("Store.GetGamesFollowed#1", &req)
+        .await
+        .map_err(|e| e.to_string())?;
     Ok(r.appids)
 }
 
 /// Build the form parameters for Steam's store follow toggle endpoint.
-pub(crate) fn follow_form(session_id: &str, app_id: AppId, follow: bool) -> Vec<(&'static str, String)> {
-    let mut form = vec![("sessionid", session_id.to_string()), ("appid", app_id.to_string())];
+pub(crate) fn follow_form(
+    session_id: &str,
+    app_id: AppId,
+    follow: bool,
+) -> Vec<(&'static str, String)> {
+    let mut form = vec![
+        ("sessionid", session_id.to_string()),
+        ("appid", app_id.to_string()),
+    ];
     if !follow {
         form.push(("unfollow", "1".to_string()));
     }
@@ -109,7 +135,10 @@ pub async fn follow(web: &crate::market::Web, app_id: AppId, follow: bool) -> Re
         .http
         .post("https://store.steampowered.com/explore/followgame/")
         .header("Origin", "https://store.steampowered.com")
-        .header("Referer", format!("https://store.steampowered.com/app/{app_id}/"))
+        .header(
+            "Referer",
+            format!("https://store.steampowered.com/app/{app_id}/"),
+        )
         .header("X-Requested-With", "XMLHttpRequest")
         .form(&form)
         .send()
@@ -139,10 +168,20 @@ mod tests {
         let unig = ignore_form("sess", 730, false);
         assert_eq!(unig[3], ("remove", "1".to_string()));
 
-        assert_eq!(follow_form("sess", 570, true), vec![("sessionid", "sess".to_string()), ("appid", "570".to_string())]);
+        assert_eq!(
+            follow_form("sess", 570, true),
+            vec![
+                ("sessionid", "sess".to_string()),
+                ("appid", "570".to_string())
+            ]
+        );
         assert_eq!(
             follow_form("sess", 570, false),
-            vec![("sessionid", "sess".to_string()), ("appid", "570".to_string()), ("unfollow", "1".to_string())]
+            vec![
+                ("sessionid", "sess".to_string()),
+                ("appid", "570".to_string()),
+                ("unfollow", "1".to_string())
+            ]
         );
     }
 

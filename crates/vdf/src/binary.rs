@@ -32,7 +32,11 @@ impl Reader<'_> {
         let mut out = Vec::new();
         loop {
             let Some(kind) = self.byte() else {
-                return if depth == 0 { Ok(Obj(out)) } else { Err(Error::Eof) };
+                return if depth == 0 {
+                    Ok(Obj(out))
+                } else {
+                    Err(Error::Eof)
+                };
             };
             if kind == END || kind == END_ALT {
                 return Ok(Obj(out));
@@ -105,9 +109,15 @@ mod tests {
         for _ in 0..66 {
             deep.push(0x08);
         }
-        assert!(super::parse(&deep).is_err(), "binary VDF deeper than MAX_DEPTH must fail");
+        assert!(
+            super::parse(&deep).is_err(),
+            "binary VDF deeper than MAX_DEPTH must fail"
+        );
 
         let truncated = [0x00, b'a', 0x00, 0x01, b'k', 0x00, b'v', 0x00];
-        assert!(super::parse(&truncated).is_err(), "truncated nested binary VDF must error on EOF");
+        assert!(
+            super::parse(&truncated).is_err(),
+            "truncated nested binary VDF must error on EOF"
+        );
     }
 }

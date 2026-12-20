@@ -14,7 +14,11 @@ pub fn decode(raw: &[u8], key: &[u8]) -> Result<Vec<u8>> {
     decompress(&plain)
 }
 
-pub fn decode_with_key(raw: &[u8], key: &crypto::DepotKey, scratch: &mut Vec<u8>) -> Result<Vec<u8>> {
+pub fn decode_with_key(
+    raw: &[u8],
+    key: &crypto::DepotKey,
+    scratch: &mut Vec<u8>,
+) -> Result<Vec<u8>> {
     key.decrypt_into(raw, scratch)?;
     decompress(scratch)
 }
@@ -66,14 +70,19 @@ fn vzip(data: &[u8]) -> Result<Vec<u8>> {
 
 /// Valve's zstd wrapper: "VSZa" + u32 crc, then a zstd frame, then a footer.
 fn vzstd(data: &[u8]) -> Result<Vec<u8>> {
-    let payload = data.get(8..).ok_or_else(|| Error::Format("bad VZstd chunk".into()))?;
-    let dec = ruzstd::decoding::StreamingDecoder::new(payload).map_err(|e| Error::Format(format!("zstd: {e}")))?;
+    let payload = data
+        .get(8..)
+        .ok_or_else(|| Error::Format("bad VZstd chunk".into()))?;
+    let dec = ruzstd::decoding::StreamingDecoder::new(payload)
+        .map_err(|e| Error::Format(format!("zstd: {e}")))?;
     let cap = match dec.decoder.content_size() {
         0 => payload.len().saturating_mul(2).min(MAX_PREALLOC),
         size => size.min(MAX_PREALLOC as u64) as usize,
     };
     let mut out = Vec::with_capacity(cap);
-    dec.take(MAX_CHUNK_SIZE as u64 + 1).read_to_end(&mut out).map_err(|e| Error::Format(format!("zstd: {e}")))?;
+    dec.take(MAX_CHUNK_SIZE as u64 + 1)
+        .read_to_end(&mut out)
+        .map_err(|e| Error::Format(format!("zstd: {e}")))?;
     if out.len() > MAX_CHUNK_SIZE {
         return Err(Error::Format("vzstd chunk exceeds 32 MiB limit".into()));
     }
@@ -81,8 +90,11 @@ fn vzstd(data: &[u8]) -> Result<Vec<u8>> {
 }
 
 fn pkzip(data: &[u8]) -> Result<Vec<u8>> {
-    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(data)).map_err(|e| Error::Format(format!("zip: {e}")))?;
-    let file = archive.by_index(0).map_err(|e| Error::Format(format!("zip: {e}")))?;
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(data))
+        .map_err(|e| Error::Format(format!("zip: {e}")))?;
+    let file = archive
+        .by_index(0)
+        .map_err(|e| Error::Format(format!("zip: {e}")))?;
     if file.size() > MAX_CHUNK_SIZE as u64 {
         return Err(Error::Format("zip chunk exceeds 32 MiB limit".into()));
     }
@@ -124,21 +136,32 @@ mod decompression_bounds_tests {
         let mut buf = std::io::Cursor::new(Vec::new());
         {
             let mut z = zip::ZipWriter::new(&mut buf);
-            z.start_file("z", zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated)).unwrap();
+            z.start_file(
+                "z",
+                zip::write::SimpleFileOptions::default()
+                    .compression_method(zip::CompressionMethod::Deflated),
+            )
+            .unwrap();
             let block = vec![0u8; 1024 * 1024];
             for _ in 0..33 {
                 z.write_all(&block).unwrap();
             }
             z.finish().unwrap();
         }
-        assert!(decompress(buf.get_ref()).is_err(), "zip chunk > 32 MiB must fail");
+        assert!(
+            decompress(buf.get_ref()).is_err(),
+            "zip chunk > 32 MiB must fail"
+        );
 
         // VZip claiming > 32 MiB in footer.
         let mut vzip_bad = vec![b'V', b'Z', b'a', 0, 0, 0, 0, 0x5d, 0, 0, 0x10, 0, 0];
         vzip_bad.extend_from_slice(&0u32.to_le_bytes()); // crc
         vzip_bad.extend_from_slice(&(33u32 * 1024 * 1024).to_le_bytes());
         vzip_bad.extend_from_slice(b"zv");
-        assert!(decompress(&vzip_bad).is_err(), "vzip chunk > 32 MiB must fail");
+        assert!(
+            decompress(&vzip_bad).is_err(),
+            "vzip chunk > 32 MiB must fail"
+        );
     }
 }
 
@@ -163,7 +186,12 @@ mod tests {
         let mut buf = std::io::Cursor::new(Vec::new());
         {
             let mut z = zip::ZipWriter::new(&mut buf);
-            z.start_file("z", zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated)).unwrap();
+            z.start_file(
+                "z",
+                zip::write::SimpleFileOptions::default()
+                    .compression_method(zip::CompressionMethod::Deflated),
+            )
+            .unwrap();
             z.write_all(b"chunk payload").unwrap();
             z.finish().unwrap();
         }

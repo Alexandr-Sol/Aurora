@@ -81,7 +81,12 @@ fn parse_args() -> Args {
             _ => {}
         }
     }
-    Args { title, width, height, initial_url }
+    Args {
+        title,
+        width,
+        height,
+        initial_url,
+    }
 }
 
 fn main() {
@@ -117,7 +122,8 @@ mod linux {
         fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
     }
 
-    type GIdleAddFn = unsafe extern "C" fn(unsafe extern "C" fn(*mut c_void) -> c_int, *mut c_void) -> u32;
+    type GIdleAddFn =
+        unsafe extern "C" fn(unsafe extern "C" fn(*mut c_void) -> c_int, *mut c_void) -> u32;
     type GSignalConnectDataFn = unsafe extern "C" fn(
         *mut c_void,
         *const c_char,
@@ -223,7 +229,10 @@ mod linux {
                 webkit_web_view_new: sym(wk, c"webkit_web_view_new")?,
                 webkit_web_view_load_uri: sym(wk, c"webkit_web_view_load_uri")?,
                 webkit_web_view_get_uri: sym(wk, c"webkit_web_view_get_uri")?,
-                webkit_nav_decision_get_action: sym(wk, c"webkit_navigation_policy_decision_get_navigation_action")?,
+                webkit_nav_decision_get_action: sym(
+                    wk,
+                    c"webkit_navigation_policy_decision_get_navigation_action",
+                )?,
                 webkit_nav_action_get_request: sym(wk, c"webkit_navigation_action_get_request")?,
                 webkit_uri_request_get_uri: sym(wk, c"webkit_uri_request_get_uri")?,
             })
@@ -255,7 +264,9 @@ mod linux {
             if !action.is_null() {
                 let req = unsafe { (api.webkit_nav_action_get_request)(action) };
                 if !req.is_null() {
-                    if let Some(url) = uri_to_string(unsafe { (api.webkit_uri_request_get_uri)(req) }) {
+                    if let Some(url) =
+                        uri_to_string(unsafe { (api.webkit_uri_request_get_uri)(req) })
+                    {
                         emit(&format!("START 0 {url}"));
                         if decision_type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION {
                             if let Ok(c_url) = CString::new(url) {
@@ -270,14 +281,22 @@ mod linux {
         0
     }
 
-    unsafe extern "C" fn on_notify_uri(webview: *mut c_void, _pspec: *mut c_void, _user_data: *mut c_void) {
+    unsafe extern "C" fn on_notify_uri(
+        webview: *mut c_void,
+        _pspec: *mut c_void,
+        _user_data: *mut c_void,
+    ) {
         let Some(api) = API.get() else { return };
         if let Some(url) = uri_to_string(unsafe { (api.webkit_web_view_get_uri)(webview) }) {
             emit(&format!("URL 0 {url}"));
         }
     }
 
-    unsafe extern "C" fn on_load_changed(webview: *mut c_void, load_event: c_int, _user_data: *mut c_void) {
+    unsafe extern "C" fn on_load_changed(
+        webview: *mut c_void,
+        load_event: c_int,
+        _user_data: *mut c_void,
+    ) {
         let Some(api) = API.get() else { return };
         let Some(url) = uri_to_string(unsafe { (api.webkit_web_view_get_uri)(webview) }) else {
             return;
@@ -346,7 +365,10 @@ mod linux {
             return;
         }
 
-        let _ = UI.set(UiPtrs { window: window as usize, webview: webview as usize });
+        let _ = UI.set(UiPtrs {
+            window: window as usize,
+            webview: webview as usize,
+        });
 
         if let Ok(title) = CString::new(args.title) {
             unsafe { (api.gtk_window_set_title)(window, title.as_ptr()) };
@@ -502,7 +524,10 @@ mod windows_webview {
                     emit("CLOSED");
                     *control_flow = ControlFlow::Exit;
                 }
-                Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
+                Event::WindowEvent {
+                    event: WindowEvent::CloseRequested,
+                    ..
+                } => {
                     emit("CLOSED");
                     *control_flow = ControlFlow::Exit;
                 }
@@ -518,8 +543,13 @@ mod tests {
 
     #[test]
     fn parses_protocol_commands() {
-        assert!(matches!(parse_cmd("LOAD https://example.com\n"), Some(Cmd::Load(u)) if u == "https://example.com"));
-        assert!(matches!(parse_cmd("SIZE 800 600\r\n"), Some(Cmd::Size(800, 600))));
+        assert!(
+            matches!(parse_cmd("LOAD https://example.com\n"), Some(Cmd::Load(u)) if u == "https://example.com")
+        );
+        assert!(matches!(
+            parse_cmd("SIZE 800 600\r\n"),
+            Some(Cmd::Size(800, 600))
+        ));
         assert!(matches!(parse_cmd("CLOSE"), Some(Cmd::Close)));
         assert!(parse_cmd("LOAD   ").is_none());
         assert!(parse_cmd("SIZE 0 100").is_none());

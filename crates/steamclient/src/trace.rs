@@ -22,14 +22,22 @@ fn on() -> bool {
 fn first_times(key: &str) -> bool {
     static SEEN: Mutex<Option<HashMap<String, u32>>> = Mutex::new(None);
     let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
-    let n = seen.get_or_insert_with(HashMap::new).entry(key.to_string()).or_insert(0);
+    let n = seen
+        .get_or_insert_with(HashMap::new)
+        .entry(key.to_string())
+        .or_insert(0);
     *n += 1;
     *n <= LIMIT
 }
 
 pub fn export(name: &str, args: [usize; 3], result: usize) {
     if on() && first_times(name) {
-        crate::log!("export {name}({:#x}, {:#x}, {:#x}) -> {result:#x}", args[0], args[1], args[2]);
+        crate::log!(
+            "export {name}({:#x}, {:#x}, {:#x}) -> {result:#x}",
+            args[0],
+            args[1],
+            args[2]
+        );
     }
 }
 
@@ -51,7 +59,12 @@ pub fn call_id(kind: &str, method: &str) -> Option<u32> {
 /// Logged first: the method and its first three stack arguments.
 #[cfg_attr(not(target_arch = "x86"), allow(dead_code))]
 pub extern "C" fn called(id: u32, a: u32, b: u32, c: u32) {
-    let name = CALLS.lock().map(|n| n.get(id as usize).cloned()).ok().flatten().unwrap_or_default();
+    let name = CALLS
+        .lock()
+        .map(|n| n.get(id as usize).cloned())
+        .ok()
+        .flatten()
+        .unwrap_or_default();
     if first_times(&format!("call {name}")) {
         crate::log!("call {name}({a:#x}, {b:#x}, {c:#x})");
     }
@@ -75,7 +88,12 @@ pub fn stub(kind: &str, method: &str) -> Option<Fp> {
 }
 
 extern "C" fn traced<const K: usize>() -> usize {
-    let name = NAMES.lock().map(|n| n.get(K).cloned()).ok().flatten().unwrap_or_default();
+    let name = NAMES
+        .lock()
+        .map(|n| n.get(K).cloned())
+        .ok()
+        .flatten()
+        .unwrap_or_default();
     if first_times(&name) {
         crate::log!("unimplemented {name} called -> 0");
     }

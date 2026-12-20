@@ -46,7 +46,12 @@ impl MoveDialog {
             .iter()
             .max_by_key(|l| available_space(l).unwrap_or(0))
             .cloned();
-        Self { game, name, libraries, dest }
+        Self {
+            game,
+            name,
+            libraries,
+            dest,
+        }
     }
 
     fn show(&mut self, ui: &Ui, t: &Theme, ctx: &mut Ctx, salt: &str) -> bool {
@@ -70,11 +75,24 @@ impl MoveDialog {
             });
             ui.add_space(10.0);
             ui.label(w::text(t!("Current folder:"), 12.5, t.text_dim));
-            ui.add(egui::Label::new(w::text(self.game.install_dir.display().to_string(), 12.5, t.text).monospace()).truncate());
+            ui.add(
+                egui::Label::new(
+                    w::text(self.game.install_dir.display().to_string(), 12.5, t.text).monospace(),
+                )
+                .truncate(),
+            );
             ui.add_space(10.0);
-            ui.label(w::text_medium(t!("Destination library folder"), 12.5, t.text_dim));
+            ui.label(w::text_medium(
+                t!("Destination library folder"),
+                12.5,
+                t.text_dim,
+            ));
             if self.libraries.is_empty() {
-                ui.label(w::text(t!("No other library folders configured yet. Add one below."), 13.0, t.text_faint));
+                ui.label(w::text(
+                    t!("No other library folders configured yet. Add one below."),
+                    13.0,
+                    t.text_faint,
+                ));
             }
             let mut picked_dest = self.dest.clone().unwrap_or_default();
             for lib in &self.libraries {
@@ -82,13 +100,33 @@ impl MoveDialog {
                 let label = format!(
                     "{}   ·   {}",
                     lib.display(),
-                    t!("{size} free", size = free.map(ui::bytes).unwrap_or_else(|| "?".into()))
+                    t!(
+                        "{size} free",
+                        size = free.map(ui::bytes).unwrap_or_else(|| "?".into())
+                    )
                 );
-                if w::radio_value(ui, t, &mut picked_dest, lib.clone(), w::text(label, 13.5, t.text)).changed() {
+                if w::radio_value(
+                    ui,
+                    t,
+                    &mut picked_dest,
+                    lib.clone(),
+                    w::text(label, 13.5, t.text),
+                )
+                .changed()
+                {
                     self.dest = Some(picked_dest.clone());
                 }
             }
-            if w::button(ui, t, Some(icons::FOLDER), t!("Choose another folder…"), w::Kind::Ghost, w::Size::Sm).clicked() {
+            if w::button(
+                ui,
+                t,
+                Some(icons::FOLDER),
+                t!("Choose another folder…"),
+                w::Kind::Ghost,
+                w::Size::Sm,
+            )
+            .clicked()
+            {
                 if let Some(p) = rfd::FileDialog::new().pick_folder() {
                     if same_lib(&p, &self.game.library) {
                         ctx.toast(t!("Choose a different library folder."));
@@ -107,7 +145,11 @@ impl MoveDialog {
             }
             ui.add_space(8.0);
             if need > 0 {
-                ui.label(w::text(t!("Space required: {size}", size = ui::bytes(need)), 13.0, t.text));
+                ui.label(w::text(
+                    t!("Space required: {size}", size = ui::bytes(need)),
+                    13.0,
+                    t.text,
+                ));
             }
             let enough_space = self
                 .dest
@@ -115,17 +157,50 @@ impl MoveDialog {
                 .and_then(available_space)
                 .is_none_or(|avail| avail >= need);
             if !enough_space {
-                ui.label(w::text(format!("{}  {}", icons::WARNING, t!("Not enough free space on this drive.")), 13.0, t.danger));
+                ui.label(w::text(
+                    format!(
+                        "{}  {}",
+                        icons::WARNING,
+                        t!("Not enough free space on this drive.")
+                    ),
+                    13.0,
+                    t.danger,
+                ));
             }
             if running {
-                ui.label(w::text(format!("{}  {}", icons::WARNING, t!("Close the game first.")), 13.0, t.away));
+                ui.label(w::text(
+                    format!("{}  {}", icons::WARNING, t!("Close the game first.")),
+                    13.0,
+                    t.away,
+                ));
             } else if downloading {
-                ui.label(w::text(format!("{}  {}", icons::WARNING, t!("Wait for the download to finish first.")), 13.0, t.away));
+                ui.label(w::text(
+                    format!(
+                        "{}  {}",
+                        icons::WARNING,
+                        t!("Wait for the download to finish first.")
+                    ),
+                    13.0,
+                    t.away,
+                ));
             }
             ui.add_space(12.0);
             ui.horizontal(|ui| {
                 let can = self.dest.is_some() && enough_space && !running && !downloading && !busy;
-                if ui.add_enabled_ui(can, |ui| w::button(ui, t, Some(icons::DRIVES), t!("Move"), w::Kind::Primary, w::Size::Md)).inner.clicked() {
+                if ui
+                    .add_enabled_ui(can, |ui| {
+                        w::button(
+                            ui,
+                            t,
+                            Some(icons::DRIVES),
+                            t!("Move"),
+                            w::Kind::Primary,
+                            w::Size::Md,
+                        )
+                    })
+                    .inner
+                    .clicked()
+                {
                     go = true;
                 }
                 if w::button(ui, t, None, t!("Cancel"), w::Kind::Secondary, w::Size::Md).clicked() {
@@ -135,7 +210,10 @@ impl MoveDialog {
         });
 
         if go && let Some(dest_library) = self.dest.clone() {
-            ctx.send(Command::MoveGame { game: self.game.clone(), dest_library });
+            ctx.send(Command::MoveGame {
+                game: self.game.clone(),
+                dest_library,
+            });
             return false;
         }
         !close
@@ -151,7 +229,12 @@ pub(super) struct BackupDialog {
 
 impl BackupDialog {
     pub(super) fn new(game: InstalledGame, name: String) -> Self {
-        Self { game, name, folder: None, target: None }
+        Self {
+            game,
+            name,
+            folder: None,
+            target: None,
+        }
     }
 
     fn compute_target(base: &Path, name: &str, app_id: AppId) -> PathBuf {
@@ -230,7 +313,10 @@ impl BackupDialog {
         });
 
         if go && let Some(dest_dir) = self.target.clone() {
-            ctx.send(Command::BackupGame { game: self.game.clone(), dest_dir });
+            ctx.send(Command::BackupGame {
+                game: self.game.clone(),
+                dest_dir,
+            });
             return false;
         }
         !close
@@ -251,7 +337,12 @@ impl RestoreDialog {
             .iter()
             .max_by_key(|l| available_space(l).unwrap_or(0))
             .cloned();
-        Self { backup_dir: None, inspected: None, libraries, dest_library }
+        Self {
+            backup_dir: None,
+            inspected: None,
+            libraries,
+            dest_library,
+        }
     }
 
     fn show(&mut self, ui: &Ui, t: &Theme, ctx: &mut Ctx, salt: &str) -> bool {
@@ -371,55 +462,132 @@ impl RestoreDialog {
             });
         });
 
-        if go && let (Some(backup_dir), Some(dest_library)) = (self.backup_dir.clone(), self.dest_library.clone()) {
-            ctx.send(Command::RestoreGame { backup_dir, dest_library });
+        if go
+            && let (Some(backup_dir), Some(dest_library)) =
+                (self.backup_dir.clone(), self.dest_library.clone())
+        {
+            ctx.send(Command::RestoreGame {
+                backup_dir,
+                dest_library,
+            });
             return false;
         }
         !close
     }
 }
 
-pub(super) fn move_progress_panel(ui: &mut Ui, t: &Theme, ctx: &Ctx, app_id: AppId, p: &client::state::TransferProgress) {
+pub(super) fn move_progress_panel(
+    ui: &mut Ui,
+    t: &Theme,
+    ctx: &Ctx,
+    app_id: AppId,
+    p: &client::state::TransferProgress,
+) {
     let pct = (p.fraction() * 100.0).round() as u32;
-    transfer_progress_panel(ui, t, &t!("Moving install folder… {pct}%", pct = pct), p.done_bytes, p.total_bytes, p.fraction(), || {
-        ctx.send(Command::CancelMove { app_id });
-    });
+    transfer_progress_panel(
+        ui,
+        t,
+        &t!("Moving install folder… {pct}%", pct = pct),
+        p.done_bytes,
+        p.total_bytes,
+        p.fraction(),
+        || {
+            ctx.send(Command::CancelMove { app_id });
+        },
+    );
 }
 
-pub(super) fn backup_progress_panel(ui: &mut Ui, t: &Theme, ctx: &Ctx, app_id: AppId, p: &client::state::TransferProgress) {
+pub(super) fn backup_progress_panel(
+    ui: &mut Ui,
+    t: &Theme,
+    ctx: &Ctx,
+    app_id: AppId,
+    p: &client::state::TransferProgress,
+) {
     let pct = (p.fraction() * 100.0).round() as u32;
-    transfer_progress_panel(ui, t, &t!("Backing up game files… {pct}%", pct = pct), p.done_bytes, p.total_bytes, p.fraction(), || {
-        ctx.send(Command::CancelBackup { app_id });
-    });
+    transfer_progress_panel(
+        ui,
+        t,
+        &t!("Backing up game files… {pct}%", pct = pct),
+        p.done_bytes,
+        p.total_bytes,
+        p.fraction(),
+        || {
+            ctx.send(Command::CancelBackup { app_id });
+        },
+    );
 }
 
-fn transfer_progress_panel(ui: &mut Ui, t: &Theme, label: &str, done: u64, total: u64, frac: f32, on_cancel: impl FnOnce()) {
+fn transfer_progress_panel(
+    ui: &mut Ui,
+    t: &Theme,
+    label: &str,
+    done: u64,
+    total: u64,
+    frac: f32,
+    on_cancel: impl FnOnce(),
+) {
     w::panel(t).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
             ui.label(w::text_semibold(label, 14.0, t.accent_text()));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if w::button(ui, t, Some(icons::X), t!("Cancel"), w::Kind::Ghost, w::Size::Sm).clicked() {
+                if w::button(
+                    ui,
+                    t,
+                    Some(icons::X),
+                    t!("Cancel"),
+                    w::Kind::Ghost,
+                    w::Size::Sm,
+                )
+                .clicked()
+                {
                     on_cancel();
                 }
-                ui.label(w::text(format!("{} / {}", ui::bytes(done), ui::bytes(total)), 12.5, t.text_dim));
+                ui.label(w::text(
+                    format!("{} / {}", ui::bytes(done), ui::bytes(total)),
+                    12.5,
+                    t.text_dim,
+                ));
             });
         });
         w::progress(ui, t, frac, ui.available_width());
     });
 }
 
-pub(super) fn restore_progress_card(ui: &mut Ui, t: &Theme, ctx: &Ctx, p: &client::state::RestoreProgress) {
+pub(super) fn restore_progress_card(
+    ui: &mut Ui,
+    t: &Theme,
+    ctx: &Ctx,
+    p: &client::state::RestoreProgress,
+) {
     let pct = (p.fraction() * 100.0).round() as u32;
     w::card(t).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
-            ui.label(w::text_semibold(t!("Restoring {name}… {pct}%", name = p.name, pct = pct), 14.5, t.accent_text()));
+            ui.label(w::text_semibold(
+                t!("Restoring {name}… {pct}%", name = p.name, pct = pct),
+                14.5,
+                t.accent_text(),
+            ));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if w::button(ui, t, Some(icons::X), t!("Cancel"), w::Kind::Ghost, w::Size::Sm).clicked() {
+                if w::button(
+                    ui,
+                    t,
+                    Some(icons::X),
+                    t!("Cancel"),
+                    w::Kind::Ghost,
+                    w::Size::Sm,
+                )
+                .clicked()
+                {
                     ctx.send(Command::CancelRestore);
                 }
-                ui.label(w::text(format!("{} / {}", ui::bytes(p.done_bytes), ui::bytes(p.total_bytes)), 12.5, t.text_dim));
+                ui.label(w::text(
+                    format!("{} / {}", ui::bytes(p.done_bytes), ui::bytes(p.total_bytes)),
+                    12.5,
+                    t.text_dim,
+                ));
             });
         });
         ui.add_space(4.0);
@@ -428,11 +596,12 @@ pub(super) fn restore_progress_card(ui: &mut Ui, t: &Theme, ctx: &Ctx, p: &clien
 }
 
 fn is_downloading(ctx: &Ctx, app_id: AppId) -> bool {
-    ctx.state
-        .downloads
-        .get(&app_id)
-        .is_some_and(|d| !matches!(d.phase, model::DownloadPhase::Done | model::DownloadPhase::Failed))
-        || ctx.state.download_queue.contains(&app_id)
+    ctx.state.downloads.get(&app_id).is_some_and(|d| {
+        !matches!(
+            d.phase,
+            model::DownloadPhase::Done | model::DownloadPhase::Failed
+        )
+    }) || ctx.state.download_queue.contains(&app_id)
 }
 
 fn same_lib(a: &Path, b: &Path) -> bool {
@@ -443,7 +612,15 @@ fn same_lib(a: &Path, b: &Path) -> bool {
 fn safe_backup_folder_name(name: &str, app_id: AppId) -> String {
     let cleaned: String = name
         .chars()
-        .map(|c| if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || (c as u32) < 0x20 { ' ' } else { c })
+        .map(|c| {
+            if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+                || (c as u32) < 0x20
+            {
+                ' '
+            } else {
+                c
+            }
+        })
         .collect();
     let trimmed = cleaned.trim().trim_end_matches('.');
     if trimmed.is_empty() {

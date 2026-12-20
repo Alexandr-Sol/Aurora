@@ -29,8 +29,8 @@ pub const TAG_SIZE: usize = 16;
 /// `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJrsoE4XUc5iaNVpACyh4fobLbwm02tOo6AIOtNygpuE`.
 pub const VALVE_CA_KEY_ID: u64 = 18220590129359924542;
 pub const VALVE_CA_KEY: [u8; 32] = [
-    0x9a, 0xec, 0xa0, 0x4e, 0x17, 0x51, 0xce, 0x62, 0x68, 0xd5, 0x69, 0x00, 0x2c, 0xa1, 0xe1, 0xfa, 0x1b, 0x2d, 0xbc, 0x26, 0xd3, 0x6b, 0x4e, 0xa3, 0xa0, 0x08,
-    0x3a, 0xd3, 0x72, 0x82, 0x9b, 0x84,
+    0x9a, 0xec, 0xa0, 0x4e, 0x17, 0x51, 0xce, 0x62, 0x68, 0xd5, 0x69, 0x00, 0x2c, 0xa1, 0xe1, 0xfa,
+    0x1b, 0x2d, 0xbc, 0x26, 0xd3, 0x6b, 0x4e, 0xa3, 0xa0, 0x08, 0x3a, 0xd3, 0x72, 0x82, 0x9b, 0x84,
 ];
 
 pub fn random<const N: usize>() -> [u8; N] {
@@ -68,12 +68,27 @@ impl LocalCert {
             app_ids: vec![app_id],
             ..Default::default()
         };
-        LocalCert { key, signed: CertSigned { cert: Some(cert.encode_to_vec()), ..Default::default() }, trusted: false }
+        LocalCert {
+            key,
+            signed: CertSigned {
+                cert: Some(cert.encode_to_vec()),
+                ..Default::default()
+            },
+            trusted: false,
+        }
     }
 
     /// A cert Steam signed for `key`.
     pub fn signed(key: SigningKey, cert: Vec<u8>, ca_key_id: u64, ca_signature: Vec<u8>) -> Self {
-        LocalCert { key, signed: CertSigned { cert: Some(cert), ca_key_id: Some(ca_key_id), ca_signature: Some(ca_signature) }, trusted: true }
+        LocalCert {
+            key,
+            signed: CertSigned {
+                cert: Some(cert),
+                ca_key_id: Some(ca_key_id),
+                ca_signature: Some(ca_signature),
+            },
+            trusted: true,
+        }
     }
 
     pub fn cert_bytes(&self) -> &[u8] {
@@ -97,30 +112,47 @@ pub fn parse_identity(s: &str) -> Option<u64> {
 
 /// The Steam ID a cert was issued to (0: none).
 pub fn cert_steam_id(c: &Cert) -> u64 {
-    c.identity_string.as_deref().and_then(parse_identity).or(c.legacy_steam_id).unwrap_or(0)
+    c.identity_string
+        .as_deref()
+        .and_then(parse_identity)
+        .or(c.legacy_steam_id)
+        .unwrap_or(0)
 }
 
 /// Checks a peer's cert: Valve's signature (when present), the identity,
 /// the expiry. Returns the parsed cert and whether Valve signed it.
-pub fn check_remote_cert(signed: &CertSigned, expect: u64, now_unix: u64) -> Result<(Cert, bool), String> {
-    let raw = signed.cert.as_deref().ok_or("crypto handshake missing cert")?;
+pub fn check_remote_cert(
+    signed: &CertSigned,
+    expect: u64,
+    now_unix: u64,
+) -> Result<(Cert, bool), String> {
+    let raw = signed
+        .cert
+        .as_deref()
+        .ok_or("crypto handshake missing cert")?;
     let cert = Cert::decode(raw).map_err(|_| "cert failed protobuf decode")?;
     let mut trusted = false;
     if let Some(sig) = signed.ca_signature.as_deref() {
         if signed.ca_key_id == Some(VALVE_CA_KEY_ID) {
             let ca = VerifyingKey::from_bytes(&VALVE_CA_KEY).map_err(|e| e.to_string())?;
             let sig = ed25519_dalek::Signature::from_slice(sig).map_err(|_| "bad CA signature")?;
-            ca.verify(raw, &sig).map_err(|_| "cert signature isn't Valve's")?;
+            ca.verify(raw, &sig)
+                .map_err(|_| "cert signature isn't Valve's")?;
             trusted = true;
         } else {
             // Signed by a CA we don't know (intermediate keys); Valve's peers
             // check that, we only use the key.
-            crate::log!("gns: cert from {expect} signed by CA {:?}", signed.ca_key_id);
+            crate::log!(
+                "gns: cert from {expect} signed by CA {:?}",
+                signed.ca_key_id
+            );
         }
     }
     let id = cert_steam_id(&cert);
     if expect != 0 && id != expect {
-        return Err(format!("cert was issued to steamid:{id}, not steamid:{expect}"));
+        return Err(format!(
+            "cert was issued to steamid:{id}, not steamid:{expect}"
+        ));
     }
     if let Some(exp) = cert.time_expiry
         && (exp as u64) + 3600 < now_unix
@@ -156,7 +188,14 @@ impl LocalCrypt {
         };
         let raw = info.encode_to_vec();
         let sig = cert.key.sign(&raw);
-        LocalCrypt { secret, info, signed: CryptInfoSigned { info: Some(raw), signature: Some(sig.to_bytes().to_vec()) } }
+        LocalCrypt {
+            secret,
+            info,
+            signed: CryptInfoSigned {
+                info: Some(raw),
+                signature: Some(sig.to_bytes().to_vec()),
+            },
+        }
     }
 
     pub fn info_bytes(&self) -> &[u8] {
@@ -166,17 +205,29 @@ impl LocalCrypt {
 
 /// A peer's crypt info, its signature checked against their cert key.
 pub fn check_remote_crypt(signed: &CryptInfoSigned, cert: &Cert) -> Result<CryptInfo, String> {
-    let raw = signed.info.as_deref().ok_or("crypto handshake missing session data")?;
-    let key: [u8; 32] = cert.key_data.as_deref().and_then(|k| k.try_into().ok()).ok_or("bad cert key")?;
+    let raw = signed
+        .info
+        .as_deref()
+        .ok_or("crypto handshake missing session data")?;
+    let key: [u8; 32] = cert
+        .key_data
+        .as_deref()
+        .and_then(|k| k.try_into().ok())
+        .ok_or("bad cert key")?;
     let vk = VerifyingKey::from_bytes(&key).map_err(|_| "bad cert key")?;
-    let sig = ed25519_dalek::Signature::from_slice(signed.signature.as_deref().unwrap_or_default()).map_err(|_| "bad crypt signature")?;
-    vk.verify(raw, &sig).map_err(|_| "crypt info signature doesn't match the cert")?;
+    let sig = ed25519_dalek::Signature::from_slice(signed.signature.as_deref().unwrap_or_default())
+        .map_err(|_| "bad crypt signature")?;
+    vk.verify(raw, &sig)
+        .map_err(|_| "crypt info signature doesn't match the cert")?;
     let info = CryptInfo::decode(raw).map_err(|_| "crypt info failed protobuf decode")?;
     if info.key_type != Some(1) || info.key_data.as_ref().is_none_or(|k| k.len() != 32) {
         return Err("unsupported DH key".into());
     }
     if info.protocol_version.unwrap_or(0) < 8 {
-        return Err(format!("peer runs protocol {}, too old", info.protocol_version.unwrap_or(0)));
+        return Err(format!(
+            "peer runs protocol {}, too old",
+            info.protocol_version.unwrap_or(0)
+        ));
     }
     Ok(info)
 }
@@ -213,9 +264,16 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn derive(local: LocalCrypt, remote_public: &[u8], cipher: i32, c: &Context) -> Result<Session, String> {
+    pub fn derive(
+        local: LocalCrypt,
+        remote_public: &[u8],
+        cipher: i32,
+        c: &Context,
+    ) -> Result<Session, String> {
         let pk: [u8; 32] = remote_public.try_into().map_err(|_| "invalid DH key")?;
-        let shared = local.secret.diffie_hellman(&x25519_dalek::PublicKey::from(pk));
+        let shared = local
+            .secret
+            .diffie_hellman(&x25519_dalek::PublicKey::from(pk));
         if !shared.was_contributory() {
             return Err("non-contributory X25519 public key".into());
         }
@@ -261,8 +319,15 @@ impl Session {
             std::mem::swap(&mut ivs, &mut ivr);
         }
         let iv = |b: [u8; 32]| -> [u8; 12] { b[..12].try_into().unwrap() };
-        let aes = |k: [u8; 32]| (cipher == CIPHER_AES_GCM).then(|| Aes256Gcm::new_from_slice(&k).expect("32-byte key"));
-        Ok(Session { send: aes(ks), recv: aes(kr), send_iv: iv(ivs), recv_iv: iv(ivr) })
+        let aes = |k: [u8; 32]| {
+            (cipher == CIPHER_AES_GCM).then(|| Aes256Gcm::new_from_slice(&k).expect("32-byte key"))
+        };
+        Ok(Session {
+            send: aes(ks),
+            recv: aes(kr),
+            send_iv: iv(ivs),
+            recv_iv: iv(ivr),
+        })
     }
 
     fn nonce(iv: &[u8; 12], pkt: u64) -> [u8; 12] {
@@ -278,14 +343,18 @@ impl Session {
 
     pub fn encrypt(&self, pkt: u64, plain: &[u8]) -> Vec<u8> {
         match &self.send {
-            Some(c) => c.encrypt(Nonce::from_slice(&Self::nonce(&self.send_iv, pkt)), plain).unwrap_or_default(),
+            Some(c) => c
+                .encrypt(Nonce::from_slice(&Self::nonce(&self.send_iv, pkt)), plain)
+                .unwrap_or_default(),
             None => plain.to_vec(),
         }
     }
 
     pub fn decrypt(&self, pkt: u64, data: &[u8]) -> Option<Vec<u8>> {
         match &self.recv {
-            Some(c) => c.decrypt(Nonce::from_slice(&Self::nonce(&self.recv_iv, pkt)), data).ok(),
+            Some(c) => c
+                .decrypt(Nonce::from_slice(&Self::nonce(&self.recv_iv, pkt)), data)
+                .ok(),
             None => Some(data.to_vec()),
         }
     }
@@ -293,7 +362,11 @@ impl Session {
 
 /// Picks the cipher for an incoming connection: the first of ours they offer.
 pub fn negotiate(ours: &[i32], theirs: &[i32]) -> Option<i32> {
-    let theirs: Vec<i32> = if theirs.is_empty() { vec![CIPHER_AES_GCM] } else { theirs.to_vec() };
+    let theirs: Vec<i32> = if theirs.is_empty() {
+        vec![CIPHER_AES_GCM]
+    } else {
+        theirs.to_vec()
+    };
     ours.iter().copied().find(|c| theirs.contains(c))
 }
 
@@ -323,7 +396,10 @@ mod tests {
 
     #[test]
     fn both_sides_derive_matching_keys() {
-        let (ca, cb) = (LocalCert::unsigned(LocalCert::new_key(), 1, 480), LocalCert::unsigned(LocalCert::new_key(), 2, 480));
+        let (ca, cb) = (
+            LocalCert::unsigned(LocalCert::new_key(), 1, 480),
+            LocalCert::unsigned(LocalCert::new_key(), 2, 480),
+        );
         let client = LocalCrypt::new(&ca, vec![CIPHER_AES_GCM, CIPHER_NULL]);
         let server = LocalCrypt::new(&cb, vec![CIPHER_AES_GCM]);
         let (cert_a, _) = check_remote_cert(&ca.signed, 1, 0).unwrap();
@@ -336,14 +412,34 @@ mod tests {
             client,
             info_b.key_data.as_deref().unwrap(),
             CIPHER_AES_GCM,
-            &Context { server: false, local_id: 11, remote_id: 22, cert_local: ca.cert_bytes(), cert_remote: cb.cert_bytes(), crypt_local: &ci, crypt_remote: &si, nonce_local: cn, nonce_remote: sn },
+            &Context {
+                server: false,
+                local_id: 11,
+                remote_id: 22,
+                cert_local: ca.cert_bytes(),
+                cert_remote: cb.cert_bytes(),
+                crypt_local: &ci,
+                crypt_remote: &si,
+                nonce_local: cn,
+                nonce_remote: sn,
+            },
         )
         .unwrap();
         let b = Session::derive(
             server,
             info_a.key_data.as_deref().unwrap(),
             CIPHER_AES_GCM,
-            &Context { server: true, local_id: 22, remote_id: 11, cert_local: cb.cert_bytes(), cert_remote: ca.cert_bytes(), crypt_local: &si, crypt_remote: &ci, nonce_local: sn, nonce_remote: cn },
+            &Context {
+                server: true,
+                local_id: 22,
+                remote_id: 11,
+                cert_local: cb.cert_bytes(),
+                cert_remote: ca.cert_bytes(),
+                crypt_local: &si,
+                crypt_remote: &ci,
+                nonce_local: sn,
+                nonce_remote: cn,
+            },
         )
         .unwrap();
         let sealed = a.encrypt(7, b"hello");

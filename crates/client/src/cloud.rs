@@ -54,8 +54,14 @@ impl Target {
 
     /// Where API-saved files live.
     fn remote_dir(&self) -> PathBuf {
-        let root = self.steam_root.clone().unwrap_or_else(|| crate::store::config_dir().join("steam"));
-        root.join("userdata").join(self.account().to_string()).join(self.app_id.to_string()).join("remote")
+        let root = self
+            .steam_root
+            .clone()
+            .unwrap_or_else(|| crate::store::config_dir().join("steam"));
+        root.join("userdata")
+            .join(self.account().to_string())
+            .join(self.app_id.to_string())
+            .join("remote")
     }
 
     /// Folder for a Steam root name like "WinMyDocuments" or "%GameInstall%".
@@ -84,24 +90,44 @@ impl Target {
         Some(match key.as_str() {
             "gameinstall" => self.install_dir.clone(),
             "steamclouddocuments" => self.remote_dir(),
-            "winmydocuments" if cfg!(target_os = "windows") => user.as_ref()?.document_dir()?.to_path_buf(),
-            "winappdatalocal" if cfg!(target_os = "windows") => base.as_ref()?.data_local_dir().to_path_buf(),
-            "winappdataroaming" if cfg!(target_os = "windows") => base.as_ref()?.data_dir().to_path_buf(),
-            "winappdatalocallow" if cfg!(target_os = "windows") => home?.join("AppData").join("LocalLow"),
+            "winmydocuments" if cfg!(target_os = "windows") => {
+                user.as_ref()?.document_dir()?.to_path_buf()
+            }
+            "winappdatalocal" if cfg!(target_os = "windows") => {
+                base.as_ref()?.data_local_dir().to_path_buf()
+            }
+            "winappdataroaming" if cfg!(target_os = "windows") => {
+                base.as_ref()?.data_dir().to_path_buf()
+            }
+            "winappdatalocallow" if cfg!(target_os = "windows") => {
+                home?.join("AppData").join("LocalLow")
+            }
             "winsavedgames" if cfg!(target_os = "windows") => home?.join("Saved Games"),
-            "winpictures" if cfg!(target_os = "windows") => user.as_ref()?.picture_dir()?.to_path_buf(),
+            "winpictures" if cfg!(target_os = "windows") => {
+                user.as_ref()?.picture_dir()?.to_path_buf()
+            }
             "winvideos" if cfg!(target_os = "windows") => user.as_ref()?.video_dir()?.to_path_buf(),
             "winmusic" if cfg!(target_os = "windows") => user.as_ref()?.audio_dir()?.to_path_buf(),
             // Steam's Linux roots, for native Linux games.
             "linuxhome" if cfg!(target_os = "linux") => home?,
-            "linuxxdgdatahome" if cfg!(target_os = "linux") => base.as_ref()?.data_dir().to_path_buf(),
-            "linuxxdgconfighome" if cfg!(target_os = "linux") => base.as_ref()?.config_dir().to_path_buf(),
-            "linuxxdgcachehome" if cfg!(target_os = "linux") => base.as_ref()?.cache_dir().to_path_buf(),
+            "linuxxdgdatahome" if cfg!(target_os = "linux") => {
+                base.as_ref()?.data_dir().to_path_buf()
+            }
+            "linuxxdgconfighome" if cfg!(target_os = "linux") => {
+                base.as_ref()?.config_dir().to_path_buf()
+            }
+            "linuxxdgcachehome" if cfg!(target_os = "linux") => {
+                base.as_ref()?.cache_dir().to_path_buf()
+            }
             // Steam's macOS roots.
             "machome" if cfg!(target_os = "macos") => home?,
             "macappsupport" if cfg!(target_os = "macos") => base.as_ref()?.data_dir().to_path_buf(),
-            "macdocuments" if cfg!(target_os = "macos") => user.as_ref()?.document_dir()?.to_path_buf(),
-            "macdesktop" if cfg!(target_os = "macos") => user.as_ref()?.desktop_dir()?.to_path_buf(),
+            "macdocuments" if cfg!(target_os = "macos") => {
+                user.as_ref()?.document_dir()?.to_path_buf()
+            }
+            "macdesktop" if cfg!(target_os = "macos") => {
+                user.as_ref()?.desktop_dir()?.to_path_buf()
+            }
             "maccaches" if cfg!(target_os = "macos") => base.as_ref()?.cache_dir().to_path_buf(),
             _ => return None,
         })
@@ -109,7 +135,8 @@ impl Target {
 
     /// Steam's placeholders in Auto-Cloud paths.
     fn expand(&self, path: &str) -> String {
-        path.replace("{64BitSteamID}", &self.steam_id.to_string()).replace("{Steam3AccountID}", &self.account().to_string())
+        path.replace("{64BitSteamID}", &self.steam_id.to_string())
+            .replace("{Steam3AccountID}", &self.account().to_string())
     }
 
     fn resolve_cloud_target(&self, name: &str) -> Option<(PathBuf, Vec<String>)> {
@@ -127,14 +154,21 @@ impl Target {
             if cfg.save_files.is_empty() {
                 return None;
             }
-            cfg.save_files.iter().find_map(|rule| self.matches_save_rule(raw_root, after_root, rule))
+            cfg.save_files
+                .iter()
+                .find_map(|rule| self.matches_save_rule(raw_root, after_root, rule))
         } else {
             let segs = safe_rel_segments(name)?;
             Some((self.remote_dir(), segs))
         }
     }
 
-    fn matches_save_rule(&self, raw_root: &str, after_root: &str, rule: &model::SaveRule) -> Option<(PathBuf, Vec<String>)> {
+    fn matches_save_rule(
+        &self,
+        raw_root: &str,
+        after_root: &str,
+        rule: &model::SaveRule,
+    ) -> Option<(PathBuf, Vec<String>)> {
         if !canonical_root(raw_root).eq_ignore_ascii_case(&canonical_root(&rule.root)) {
             return None;
         }
@@ -142,7 +176,11 @@ impl Target {
         safe_rel_segments(after_root)?;
         let segs = safe_rel_segments(&self.expand(after_root))?;
         let rule_sub = rule_dir(&self.expand(&rule.path));
-        let rule_segs = if rule_sub.is_empty() { Vec::new() } else { safe_rel_segments(&rule_sub)? };
+        let rule_segs = if rule_sub.is_empty() {
+            Vec::new()
+        } else {
+            safe_rel_segments(&rule_sub)?
+        };
         let file_dir = &segs[..segs.len() - 1];
         let file_name = &segs[segs.len() - 1];
         if file_dir.len() < rule_segs.len() {
@@ -151,7 +189,11 @@ impl Target {
         if !rule.recursive && file_dir.len() != rule_segs.len() {
             return None;
         }
-        if !file_dir[..rule_segs.len()].iter().zip(&rule_segs).all(|(a, b)| a.eq_ignore_ascii_case(b)) {
+        if !file_dir[..rule_segs.len()]
+            .iter()
+            .zip(&rule_segs)
+            .all(|(a, b)| a.eq_ignore_ascii_case(b))
+        {
             return None;
         }
         if !glob(&rule.pattern, file_name) {
@@ -180,15 +222,21 @@ impl Target {
             }
         }
         for rule in self.config.iter().flat_map(|c| c.save_files.iter()) {
-            let Some(base) = self.root_dir(&rule.root) else { continue };
+            let Some(base) = self.root_dir(&rule.root) else {
+                continue;
+            };
             let sub = self.expand(&rule_dir(&rule.path));
             let dir = join(&base, &sub);
             for file in walk(&dir, rule.recursive) {
-                let Some(fname) = file.file_name().and_then(|n| n.to_str()) else { continue };
+                let Some(fname) = file.file_name().and_then(|n| n.to_str()) else {
+                    continue;
+                };
                 if !glob(&rule.pattern, fname) {
                     continue;
                 }
-                let Ok(rel) = file.strip_prefix(&dir) else { continue };
+                let Ok(rel) = file.strip_prefix(&dir) else {
+                    continue;
+                };
                 let mut name = format!("%{}%", canonical_root(&rule.root));
                 if !sub.is_empty() {
                     name.push_str(&sub);
@@ -212,14 +260,20 @@ fn rule_dir(path: &str) -> String {
 
 fn join(base: &Path, rel: &str) -> PathBuf {
     let mut p = base.to_path_buf();
-    for part in rel.split(['/', '\\']).filter(|s| !s.is_empty() && *s != "." && *s != "..") {
+    for part in rel
+        .split(['/', '\\'])
+        .filter(|s| !s.is_empty() && *s != "." && *s != "..")
+    {
         p.push(part);
     }
     p
 }
 
 fn slashes(p: &Path) -> String {
-    p.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/")
+    p.components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 fn is_symlink_or_reparse(meta: &std::fs::Metadata) -> bool {
@@ -382,7 +436,10 @@ fn prepare_parent_under_root(base: &Path, segs: &[String]) -> Result<PathBuf, St
 }
 
 fn cloud_temp(parent: &Path) -> std::io::Result<tempfile::NamedTempFile> {
-    tempfile::Builder::new().prefix(".aurora-").suffix(".sircloud").tempfile_in(parent)
+    tempfile::Builder::new()
+        .prefix(".aurora-")
+        .suffix(".sircloud")
+        .tempfile_in(parent)
 }
 
 /// Steam's spelling of root names in cloud file names.
@@ -413,14 +470,20 @@ fn canonical_root(root: &str) -> String {
 
 fn walk(dir: &Path, recursive: bool) -> Vec<PathBuf> {
     let mut out = Vec::new();
-    let Ok(meta) = std::fs::symlink_metadata(dir) else { return out };
+    let Ok(meta) = std::fs::symlink_metadata(dir) else {
+        return out;
+    };
     if is_symlink_or_reparse(&meta) || !meta.is_dir() {
         return out;
     }
-    let Ok(entries) = std::fs::read_dir(dir) else { return out };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return out;
+    };
     for e in entries.flatten() {
         let p = e.path();
-        let Ok(em) = std::fs::symlink_metadata(&p) else { continue };
+        let Ok(em) = std::fs::symlink_metadata(&p) else {
+            continue;
+        };
         if is_symlink_or_reparse(&em) {
             continue;
         }
@@ -499,11 +562,19 @@ fn sha1(data: &[u8]) -> Vec<u8> {
 }
 
 fn mtime(p: &Path) -> u64 {
-    std::fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0)
+    std::fs::metadata(p)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// What each file was at the last successful sync (cloud name -> sha1 hex).
@@ -513,11 +584,17 @@ struct Snapshot {
 }
 
 fn snapshot_path(t: &Target) -> PathBuf {
-    crate::store::config_dir().join("cloud").join(t.account().to_string()).join(format!("{}.json", t.app_id))
+    crate::store::config_dir()
+        .join("cloud")
+        .join(t.account().to_string())
+        .join(format!("{}.json", t.app_id))
 }
 
 fn load_snapshot(t: &Target) -> Snapshot {
-    let snap: Snapshot = std::fs::read_to_string(snapshot_path(t)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    let snap: Snapshot = std::fs::read_to_string(snapshot_path(t))
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
     // Older records may hold `dir//file` or unexpanded placeholder names;
     // the normalized name wins when both are there.
     let norm = |k: &str| t.expand(&clean_name(k));
@@ -573,7 +650,9 @@ fn backup_into(dir: &Path, name: &str, path: &Path) -> Result<(), String> {
 }
 
 pub fn backups_dir(app_id: AppId) -> PathBuf {
-    crate::store::config_dir().join("cloud-backups").join(app_id.to_string())
+    crate::store::config_dir()
+        .join("cloud-backups")
+        .join(app_id.to_string())
 }
 
 struct RemoteFile {
@@ -629,16 +708,35 @@ fn read_for_upload(path: &Path, expected: &str) -> Result<(Vec<u8>, Vec<u8>), St
 }
 
 /// Run a sync. `keep_local` / `keep_cloud` resolve earlier conflicts.
-pub async fn sync(conn: &Connection, t: &Target, mode: Mode, keep_local: &[String], keep_cloud: &[String]) -> CloudReport {
-    let mut report = CloudReport { app_id: t.app_id, finished: now(), quota_bytes: t.config.as_ref().map(|c| c.quota).unwrap_or(0), ..Default::default() };
+pub async fn sync(
+    conn: &Connection,
+    t: &Target,
+    mode: Mode,
+    keep_local: &[String],
+    keep_cloud: &[String],
+) -> CloudReport {
+    let mut report = CloudReport {
+        app_id: t.app_id,
+        finished: now(),
+        quota_bytes: t.config.as_ref().map(|c| c.quota).unwrap_or(0),
+        ..Default::default()
+    };
     // What's in the cloud.
     let list: CCloudGetAppFileChangelistResponse = match conn
-        .call("Cloud.GetAppFileChangelist#1", &CCloudGetAppFileChangelistRequest { appid: Some(t.app_id), synced_change_number: Some(0) })
+        .call(
+            "Cloud.GetAppFileChangelist#1",
+            &CCloudGetAppFileChangelistRequest {
+                appid: Some(t.app_id),
+                synced_change_number: Some(0),
+            },
+        )
         .await
     {
         Ok(r) => r,
         Err(e) => {
-            report.errors.push((String::new(), format!("Couldn't reach Steam Cloud: {e}")));
+            report
+                .errors
+                .push((String::new(), format!("Couldn't reach Steam Cloud: {e}")));
             return report;
         }
     };
@@ -647,7 +745,11 @@ pub async fn sync(conn: &Connection, t: &Target, mode: Mode, keep_local: &[Strin
         if f.persist_state() != ECloudStoragePersistState::KECloudStoragePersistStatePersisted {
             continue;
         }
-        let prefix = f.path_prefix_index.and_then(|i| list.path_prefixes.get(i as usize)).cloned().unwrap_or_default();
+        let prefix = f
+            .path_prefix_index
+            .and_then(|i| list.path_prefixes.get(i as usize))
+            .cloned()
+            .unwrap_or_default();
         let name = format!("{prefix}{}", f.file_name());
         report.cloud_bytes += f.raw_file_size() as u64;
         let key = t.expand(&clean_name(&name));
@@ -655,12 +757,38 @@ pub async fn sync(conn: &Connection, t: &Target, mode: Mode, keep_local: &[Strin
         if remote.get(&key).is_some_and(|r| r.raw == key) {
             continue;
         }
-        remote.insert(key, RemoteFile { raw: name, sha: hex(f.sha_file()), time: f.time_stamp(), size: f.raw_file_size() as u64 });
+        remote.insert(
+            key,
+            RemoteFile {
+                raw: name,
+                sha: hex(f.sha_file()),
+                time: f.time_stamp(),
+                size: f.raw_file_size() as u64,
+            },
+        );
     }
     report.cloud_files = remote.len() as u32;
-    report.files = remote.iter().map(|(name, r)| model::CloudFile { raw: r.raw.clone(), name: name.clone(), size: r.size, time: r.time }).collect();
-    report.files.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
-    if let Ok(q) = conn.call::<_, CCloudClientGetAppQuotaUsageResponse>("Cloud.ClientGetAppQuotaUsage#1", &CCloudClientGetAppQuotaUsageRequest { appid: Some(t.app_id) }).await {
+    report.files = remote
+        .iter()
+        .map(|(name, r)| model::CloudFile {
+            raw: r.raw.clone(),
+            name: name.clone(),
+            size: r.size,
+            time: r.time,
+        })
+        .collect();
+    report
+        .files
+        .sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    if let Ok(q) = conn
+        .call::<_, CCloudClientGetAppQuotaUsageResponse>(
+            "Cloud.ClientGetAppQuotaUsage#1",
+            &CCloudClientGetAppQuotaUsageRequest {
+                appid: Some(t.app_id),
+            },
+        )
+        .await
+    {
         if q.max_num_bytes() > 0 {
             report.quota_bytes = q.max_num_bytes();
         }
@@ -683,7 +811,10 @@ pub async fn sync(conn: &Connection, t: &Target, mode: Mode, keep_local: &[Strin
     for (name, path) in &local {
         let input = path.clone();
         let hashed = tokio::task::spawn_blocking(move || hash_local(&input)).await;
-        let (local_sha, local_size) = match hashed.map_err(std::io::Error::other).and_then(|result| result) {
+        let (local_sha, local_size) = match hashed
+            .map_err(std::io::Error::other)
+            .and_then(|result| result)
+        {
             Ok((sha, size)) => (Some(sha), size),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (None, 0),
             Err(e) => {
@@ -692,7 +823,11 @@ pub async fn sync(conn: &Connection, t: &Target, mode: Mode, keep_local: &[Strin
             }
         };
         let r = remote.get(name);
-        let mut plan = decide(local_sha.as_deref(), r.map(|r| r.sha.as_str()), snap.files.get(name).map(|s| s.as_str()));
+        let mut plan = decide(
+            local_sha.as_deref(),
+            r.map(|r| r.sha.as_str()),
+            snap.files.get(name).map(|s| s.as_str()),
+        );
         if plan == Plan::Conflict {
             if keep_local.contains(name) {
                 plan = Plan::Upload;
@@ -710,9 +845,23 @@ pub async fn sync(conn: &Connection, t: &Target, mode: Mode, keep_local: &[Strin
             Plan::Skip => {}
             Plan::Conflict => {
                 let r = r.expect("conflict needs a cloud file");
-                report.conflicts.push(CloudConflict { name: name.clone(), local_time: mtime(path), cloud_time: r.time, local_size: local_size, cloud_size: r.size });
+                report.conflicts.push(CloudConflict {
+                    name: name.clone(),
+                    local_time: mtime(path),
+                    cloud_time: r.time,
+                    local_size: local_size,
+                    cloud_size: r.size,
+                });
             }
-            Plan::Download if matches!(mode, Mode::Download | Mode::Sync) => match download(conn, t, r.map(|r| r.raw.as_str()).unwrap_or(name), path, stamp).await {
+            Plan::Download if matches!(mode, Mode::Download | Mode::Sync) => match download(
+                conn,
+                t,
+                r.map(|r| r.raw.as_str()).unwrap_or(name),
+                path,
+                stamp,
+            )
+            .await
+            {
                 Ok(sha) => {
                     report.downloaded += 1;
                     snap.files.insert(name.clone(), sha);
@@ -747,7 +896,10 @@ pub async fn sync(conn: &Connection, t: &Target, mode: Mode, keep_local: &[Strin
 }
 
 async fn bounded_body(mut response: reqwest::Response, limit: u64) -> Result<Vec<u8>, String> {
-    if response.content_length().is_some_and(|length| length > limit) {
+    if response
+        .content_length()
+        .is_some_and(|length| length > limit)
+    {
         return Err("Steam Cloud download exceeds size limit".into());
     }
     let mut bytes = Vec::new();
@@ -761,19 +913,37 @@ async fn bounded_body(mut response: reqwest::Response, limit: u64) -> Result<Vec
 }
 
 /// Fetch one file from the cloud into place (backing up what was there).
-async fn download(conn: &Connection, t: &Target, name: &str, path: &Path, stamp: u64) -> Result<String, String> {
+async fn download(
+    conn: &Connection,
+    t: &Target,
+    name: &str,
+    path: &Path,
+    stamp: u64,
+) -> Result<String, String> {
     let clean = clean_name(name);
-    let (base, segs) = t.resolve_cloud_target(&clean).ok_or_else(|| "Cloud file is not allowed by save rules".to_string())?;
-    let expected = resolve_under_root(&base, &segs).ok_or_else(|| "Cloud file path traverses a symlink".to_string())?;
+    let (base, segs) = t
+        .resolve_cloud_target(&clean)
+        .ok_or_else(|| "Cloud file is not allowed by save rules".to_string())?;
+    let expected = resolve_under_root(&base, &segs)
+        .ok_or_else(|| "Cloud file path traverses a symlink".to_string())?;
     if expected != path {
         return Err("Cloud file target path mismatch".into());
     }
     let r: CCloudClientFileDownloadResponse = conn
-        .call("Cloud.ClientFileDownload#1", &CCloudClientFileDownloadRequest { appid: Some(t.app_id), filename: Some(name.to_string()), ..Default::default() })
+        .call(
+            "Cloud.ClientFileDownload#1",
+            &CCloudClientFileDownloadRequest {
+                appid: Some(t.app_id),
+                filename: Some(name.to_string()),
+                ..Default::default()
+            },
+        )
         .await
         .map_err(|e| e.to_string())?;
     if r.encrypted() {
-        return Err("This file is encrypted by Steam and can only be synced by the official client".into());
+        return Err(
+            "This file is encrypted by Steam and can only be synced by the official client".into(),
+        );
     }
     if r.sha_file().len() != 20 {
         return Err("Steam Cloud file is missing a 20-byte SHA-1 checksum".into());
@@ -794,7 +964,8 @@ async fn download(conn: &Connection, t: &Target, name: &str, path: &Path, stamp:
     let (data, sha) = verify_cloud_download_bytes(&r, raw)?;
     backup(t, name, path, stamp)?;
     let verified = prepare_parent_under_root(&base, &segs)?;
-    let mut tmp = cloud_temp(verified.parent().ok_or("missing cloud target parent")?).map_err(|e| e.to_string())?;
+    let mut tmp = cloud_temp(verified.parent().ok_or("missing cloud target parent")?)
+        .map_err(|e| e.to_string())?;
     std::io::Write::write_all(&mut tmp, &data).map_err(|e| e.to_string())?;
     if let Ok(m) = std::fs::symlink_metadata(&verified)
         && (is_symlink_or_reparse(&m) || m.is_dir())
@@ -814,7 +985,11 @@ async fn download(conn: &Connection, t: &Target, name: &str, path: &Path, stamp:
 /// under (`CloudFile::raw`). Copies on this PC stay, and aren't uploaded
 /// again: the last-sync record still knows them, so the next sync treats
 /// them as deleted in the cloud on purpose. Returns the names deleted.
-pub async fn delete(conn: &Connection, t: &Target, names: &[String]) -> Result<Vec<String>, String> {
+pub async fn delete(
+    conn: &Connection,
+    t: &Target,
+    names: &[String],
+) -> Result<Vec<String>, String> {
     if names.is_empty() {
         return Ok(Vec::new());
     }
@@ -839,7 +1014,12 @@ pub async fn delete(conn: &Connection, t: &Target, names: &[String]) -> Result<V
         let r = conn
             .call::<_, CCloudClientDeleteFileResponse>(
                 "Cloud.ClientDeleteFile#1",
-                &CCloudClientDeleteFileRequest { appid: Some(t.app_id), filename: Some(name.clone()), is_explicit_delete: Some(true), upload_batch_id: batch.batch_id },
+                &CCloudClientDeleteFileRequest {
+                    appid: Some(t.app_id),
+                    filename: Some(name.clone()),
+                    is_explicit_delete: Some(true),
+                    upload_batch_id: batch.batch_id,
+                },
             )
             .await;
         match r {
@@ -850,21 +1030,41 @@ pub async fn delete(conn: &Connection, t: &Target, names: &[String]) -> Result<V
     let completion = conn
         .call::<_, CCloudCompleteAppUploadBatchResponse>(
             "Cloud.CompleteAppUploadBatchBlocking#1",
-            &CCloudCompleteAppUploadBatchRequest { appid: Some(t.app_id), batch_id: batch.batch_id, batch_eresult: Some(if failed.is_empty() { 1 } else { 2 }) },
+            &CCloudCompleteAppUploadBatchRequest {
+                appid: Some(t.app_id),
+                batch_id: batch.batch_id,
+                batch_eresult: Some(if failed.is_empty() { 1 } else { 2 }),
+            },
         )
         .await;
-    finish_batch(done, failed, completion.map(|_| ()).map_err(|e| e.to_string()))
+    finish_batch(
+        done,
+        failed,
+        completion.map(|_| ()).map_err(|e| e.to_string()),
+    )
 }
 
-fn finish_batch<T>(done: Vec<T>, mut errors: Vec<String>, completion: Result<(), String>) -> Result<Vec<T>, String> {
+fn finish_batch<T>(
+    done: Vec<T>,
+    mut errors: Vec<String>,
+    completion: Result<(), String>,
+) -> Result<Vec<T>, String> {
     if let Err(e) = completion {
         errors.push(format!("completing cloud batch: {e}"));
     }
-    if errors.is_empty() { Ok(done) } else { Err(errors.join("; ")) }
+    if errors.is_empty() {
+        Ok(done)
+    } else {
+        Err(errors.join("; "))
+    }
 }
 
 /// Send changed files up in one batch. Returns (name, sha) of each sent file.
-async fn upload(conn: &Connection, t: &Target, files: &[(String, PathBuf, String)]) -> Result<Vec<(String, String)>, String> {
+async fn upload(
+    conn: &Connection,
+    t: &Target,
+    files: &[(String, PathBuf, String)],
+) -> Result<Vec<(String, String)>, String> {
     let machine = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Aurora".into());
     let batch: CCloudBeginAppUploadBatchResponse = conn
         .call(
@@ -917,7 +1117,12 @@ async fn upload(conn: &Connection, t: &Target, files: &[(String, PathBuf, String
         let commit: Result<CCloudClientCommitFileUploadResponse, _> = conn
             .call(
                 "Cloud.ClientCommitFileUpload#1",
-                &CCloudClientCommitFileUploadRequest { transfer_succeeded: Some(ok.is_ok()), appid: Some(t.app_id), file_sha: Some(sha.clone()), filename: Some(name.clone()) },
+                &CCloudClientCommitFileUploadRequest {
+                    transfer_succeeded: Some(ok.is_ok()),
+                    appid: Some(t.app_id),
+                    file_sha: Some(sha.clone()),
+                    filename: Some(name.clone()),
+                },
             )
             .await;
         match (ok, commit) {
@@ -930,14 +1135,28 @@ async fn upload(conn: &Connection, t: &Target, files: &[(String, PathBuf, String
     let completion = conn
         .call::<_, CCloudCompleteAppUploadBatchResponse>(
             "Cloud.CompleteAppUploadBatchBlocking#1",
-            &CCloudCompleteAppUploadBatchRequest { appid: Some(t.app_id), batch_id: batch.batch_id, batch_eresult: Some(if failed.is_empty() { 1 } else { 2 }) },
+            &CCloudCompleteAppUploadBatchRequest {
+                appid: Some(t.app_id),
+                batch_id: batch.batch_id,
+                batch_eresult: Some(if failed.is_empty() { 1 } else { 2 }),
+            },
         )
         .await;
-    finish_batch(done, failed, completion.map(|_| ()).map_err(|e| e.to_string()))
+    finish_batch(
+        done,
+        failed,
+        completion.map(|_| ()).map_err(|e| e.to_string()),
+    )
 }
 
 /// Upload a single shared file (e.g. Workshop content or preview image) via Steam Cloud.
-pub(crate) async fn upload_shared_file(conn: &Connection, app_id: AppId, cell_id: u32, name: &str, data: &[u8]) -> Result<(), String> {
+pub(crate) async fn upload_shared_file(
+    conn: &Connection,
+    app_id: AppId,
+    cell_id: u32,
+    name: &str,
+    data: &[u8],
+) -> Result<(), String> {
     if data.len() as u64 > MAX_CLOUD_UNCOMPRESSED_BYTES {
         return Err("file exceeds maximum upload size".into());
     }
@@ -990,7 +1209,10 @@ fn is_valid_cloud_host(host: &str) -> bool {
     if host.is_empty() || host.len() > 255 {
         return false;
     }
-    if !host.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b':' | b'-')) {
+    if !host
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b':' | b'-'))
+    {
         return false;
     }
     let name = match host.split_once(':') {
@@ -1008,7 +1230,8 @@ fn is_valid_cloud_host(host: &str) -> bool {
     if name.is_empty() || name.starts_with('.') || name.ends_with('.') || name.contains("..") {
         return false;
     }
-    name.split('.').all(|label| !label.is_empty() && !label.starts_with('-') && !label.ends_with('-'))
+    name.split('.')
+        .all(|label| !label.is_empty() && !label.starts_with('-') && !label.ends_with('-'))
 }
 
 fn cloud_https_url(use_https: bool, host: &str, path: &str) -> Result<reqwest::Url, String> {
@@ -1021,23 +1244,36 @@ fn cloud_https_url(use_https: bool, host: &str, path: &str) -> Result<reqwest::U
     if !path.starts_with('/') || path.contains('\\') || path.chars().any(|c| c.is_control()) {
         return Err("Invalid Steam Cloud URL path".into());
     }
-    let parsed = reqwest::Url::parse(&format!("https://{host}{path}")).map_err(|e| format!("Invalid Steam Cloud URL: {e}"))?;
-    if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some() || parsed.host_str().is_none_or(|h| h.is_empty()) {
+    let parsed = reqwest::Url::parse(&format!("https://{host}{path}"))
+        .map_err(|e| format!("Invalid Steam Cloud URL: {e}"))?;
+    if parsed.scheme() != "https"
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.host_str().is_none_or(|h| h.is_empty())
+    {
         return Err("Invalid Steam Cloud HTTPS URL".into());
     }
     Ok(parsed)
 }
 
-fn verify_cloud_download_bytes(r: &CCloudClientFileDownloadResponse, mut data: Vec<u8>) -> Result<(Vec<u8>, Vec<u8>), String> {
+fn verify_cloud_download_bytes(
+    r: &CCloudClientFileDownloadResponse,
+    mut data: Vec<u8>,
+) -> Result<(Vec<u8>, Vec<u8>), String> {
     if r.sha_file().len() != 20 {
         return Err("Steam Cloud file is missing a 20-byte SHA-1 checksum".into());
     }
     // Compressed files come as a one-file ZIP.
     if r.file_size() != r.raw_file_size() && data.starts_with(b"PK") {
-        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data)).map_err(|e| e.to_string())?;
+        let mut zip =
+            zip::ZipArchive::new(std::io::Cursor::new(data)).map_err(|e| e.to_string())?;
         let entry = zip.by_index(0).map_err(|e| e.to_string())?;
         let mut out = Vec::new();
-        std::io::Read::read_to_end(&mut std::io::Read::take(entry, MAX_CLOUD_UNCOMPRESSED_BYTES + 1), &mut out).map_err(|e| e.to_string())?;
+        std::io::Read::read_to_end(
+            &mut std::io::Read::take(entry, MAX_CLOUD_UNCOMPRESSED_BYTES + 1),
+            &mut out,
+        )
+        .map_err(|e| e.to_string())?;
         if out.len() as u64 > MAX_CLOUD_UNCOMPRESSED_BYTES {
             return Err("Decompressed Steam Cloud file exceeds size limit".into());
         }
@@ -1066,7 +1302,9 @@ async fn send_blocks(b: &CCloudClientBeginFileUploadResponse, data: &[u8]) -> Re
             block.explicit_body_data().to_vec()
         } else {
             let start = block.block_offset() as usize;
-            let end = start.saturating_add(block.block_length() as usize).min(data.len());
+            let end = start
+                .saturating_add(block.block_length() as usize)
+                .min(data.len());
             data.get(start..end).ok_or("bad block range")?.to_vec()
         };
         let resp = req.body(body).send().await.map_err(|e| e.to_string())?;
@@ -1119,8 +1357,14 @@ mod https_tests {
         assert!(read_for_upload(a.path(), &sha).is_err());
         backup_into(root.path(), "slots_a.sav", a.path()).unwrap();
         assert!(backup_into(root.path(), "slots/a.sav", a.path()).is_err());
-        assert_eq!(std::fs::read(root.path().join("slots/a.sav")).unwrap(), b"one");
-        assert_eq!(std::fs::read(root.path().join("slots_a.sav")).unwrap(), b"two");
+        assert_eq!(
+            std::fs::read(root.path().join("slots/a.sav")).unwrap(),
+            b"one"
+        );
+        assert_eq!(
+            std::fs::read(root.path().join("slots_a.sav")).unwrap(),
+            b"two"
+        );
     }
 
     #[test]
@@ -1135,7 +1379,10 @@ mod https_tests {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         for (response, allowed) in [
             ("Content-Length: 4\r\n\r\n", false),
-            ("Transfer-Encoding: chunked\r\n\r\n2\r\nab\r\n2\r\ncd\r\n0\r\n\r\n", false),
+            (
+                "Transfer-Encoding: chunked\r\n\r\n2\r\nab\r\n2\r\ncd\r\n0\r\n\r\n",
+                false,
+            ),
             ("Content-Length: 3\r\n\r\nabc", true),
         ] {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1143,9 +1390,19 @@ mod https_tests {
             let server = tokio::spawn(async move {
                 let (mut stream, _) = listener.accept().await.unwrap();
                 stream.read(&mut [0; 4096]).await.unwrap();
-                stream.write_all(format!("HTTP/1.1 200 OK\r\n{response}").as_bytes()).await.unwrap();
+                stream
+                    .write_all(format!("HTTP/1.1 200 OK\r\n{response}").as_bytes())
+                    .await
+                    .unwrap();
             });
-            let response = reqwest::Client::builder().no_proxy().build().unwrap().get(format!("http://{addr}")).send().await.unwrap();
+            let response = reqwest::Client::builder()
+                .no_proxy()
+                .build()
+                .unwrap()
+                .get(format!("http://{addr}"))
+                .send()
+                .await
+                .unwrap();
             let result = bounded_body(response, 3).await;
             if allowed {
                 assert_eq!(result.unwrap(), b"abc");
@@ -1158,16 +1415,27 @@ mod https_tests {
 
     #[test]
     fn send_blocks_refuses_plaintext_http() {
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
         rt.block_on(async {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let addr = listener.local_addr().unwrap();
             let hit = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             let hit_srv = hit.clone();
             let srv = tokio::spawn(async move {
-                if let Ok((mut sock, _)) = tokio::time::timeout(std::time::Duration::from_millis(250), listener.accept()).await.unwrap_or(Err(std::io::Error::other("timeout"))) {
+                if let Ok((mut sock, _)) =
+                    tokio::time::timeout(std::time::Duration::from_millis(250), listener.accept())
+                        .await
+                        .unwrap_or(Err(std::io::Error::other("timeout")))
+                {
                     hit_srv.store(true, std::sync::atomic::Ordering::SeqCst);
-                    let _ = tokio::io::AsyncWriteExt::write_all(&mut sock, b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n").await;
+                    let _ = tokio::io::AsyncWriteExt::write_all(
+                        &mut sock,
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n",
+                    )
+                    .await;
                 }
             });
 
@@ -1189,15 +1457,25 @@ mod https_tests {
             let res = send_blocks(&resp, b"secret-save").await;
             let _ = srv.await;
 
-            assert!(res.is_err(), "send_blocks allowed use_https=false plaintext HTTP upload!");
-            assert!(!hit.load(std::sync::atomic::Ordering::SeqCst), "send_blocks leaked Cloud headers over plaintext HTTP!");
+            assert!(
+                res.is_err(),
+                "send_blocks allowed use_https=false plaintext HTTP upload!"
+            );
+            assert!(
+                !hit.load(std::sync::atomic::Ordering::SeqCst),
+                "send_blocks leaked Cloud headers over plaintext HTTP!"
+            );
         });
     }
 
     #[test]
     fn cloud_download_requires_https_and_mandatory_20_byte_sha1() {
-        assert!(cloud_https_url(true, "steamcloud-usw2.storage.googleapis.com", "/upload/1").is_ok());
-        assert!(cloud_https_url(false, "steamcloud-usw2.storage.googleapis.com", "/upload/1").is_err());
+        assert!(
+            cloud_https_url(true, "steamcloud-usw2.storage.googleapis.com", "/upload/1").is_ok()
+        );
+        assert!(
+            cloud_https_url(false, "steamcloud-usw2.storage.googleapis.com", "/upload/1").is_err()
+        );
         assert!(cloud_https_url(true, "user@evil.com", "/upload/1").is_err());
         assert!(cloud_https_url(true, "evil.com/extra", "/upload/1").is_err());
         assert!(cloud_https_url(true, "steamcloud.local", "relative/path").is_err());
@@ -1244,14 +1522,20 @@ mod tests {
 
     #[test]
     fn old_double_slash_names_match() {
-        assert_eq!(clean_name("%WinAppDataLocal%KnightsEnd/Saved/SaveGames//Save02.sav"), "%WinAppDataLocal%KnightsEnd/Saved/SaveGames/Save02.sav");
+        assert_eq!(
+            clean_name("%WinAppDataLocal%KnightsEnd/Saved/SaveGames//Save02.sav"),
+            "%WinAppDataLocal%KnightsEnd/Saved/SaveGames/Save02.sav"
+        );
         assert_eq!(clean_name("profile.dat"), "profile.dat");
         assert_eq!(clean_name("a///b"), "a/b");
     }
 
     #[test]
     fn rule_folders_have_single_slashes() {
-        assert_eq!(rule_dir(r"KnightsEnd\Saved\SaveGames\"), "KnightsEnd/Saved/SaveGames");
+        assert_eq!(
+            rule_dir(r"KnightsEnd\Saved\SaveGames\"),
+            "KnightsEnd/Saved/SaveGames"
+        );
         assert_eq!(rule_dir("/Saves/"), "Saves");
         assert_eq!(rule_dir(""), "");
     }
@@ -1278,18 +1562,39 @@ mod tests {
         let cfg = CloudConfig {
             quota: 1000,
             max_files: 10,
-            save_files: vec![model::SaveRule { root: "GameInstall".into(), path: "saves".into(), pattern: "*.sav".into(), recursive: false }],
+            save_files: vec![model::SaveRule {
+                root: "GameInstall".into(),
+                path: "saves".into(),
+                pattern: "*.sav".into(),
+                recursive: false,
+            }],
         };
-        let t = Target { app_id: 10, steam_id: 76561197960265729, install_dir: PathBuf::from("C:/Games/X"), steam_root: Some(PathBuf::from("C:/Steam")), config: Some(cfg), cell_id: 0, prefix_user: None };
-        assert_eq!(t.local_path("%GameInstall%saves/a.sav").unwrap(), PathBuf::from("C:/Games/X").join("saves").join("a.sav"));
-        assert_eq!(t.local_path("profile.dat").unwrap(), PathBuf::from("C:/Steam/userdata/1/10/remote/profile.dat"));
+        let t = Target {
+            app_id: 10,
+            steam_id: 76561197960265729,
+            install_dir: PathBuf::from("C:/Games/X"),
+            steam_root: Some(PathBuf::from("C:/Steam")),
+            config: Some(cfg),
+            cell_id: 0,
+            prefix_user: None,
+        };
+        assert_eq!(
+            t.local_path("%GameInstall%saves/a.sav").unwrap(),
+            PathBuf::from("C:/Games/X").join("saves").join("a.sav")
+        );
+        assert_eq!(
+            t.local_path("profile.dat").unwrap(),
+            PathBuf::from("C:/Steam/userdata/1/10/remote/profile.dat")
+        );
         assert_eq!(t.expand("{Steam3AccountID}/x"), "1/x");
     }
 
     #[test]
     fn scan_local_expands_steam_id_placeholders() {
         let root = tempfile::tempdir().unwrap();
-        let save64 = root.path().join("Motion Twin/Windblown/Steam_76561197960265729/slot1.sav");
+        let save64 = root
+            .path()
+            .join("Motion Twin/Windblown/Steam_76561197960265729/slot1.sav");
         let save3 = root.path().join("AccountSaves/1/profile.dat");
         std::fs::create_dir_all(save64.parent().unwrap()).unwrap();
         std::fs::create_dir_all(save3.parent().unwrap()).unwrap();
@@ -1300,8 +1605,18 @@ mod tests {
             quota: 1000,
             max_files: 10,
             save_files: vec![
-                model::SaveRule { root: "GameInstall".into(), path: "Motion Twin/Windblown/Steam_{64BitSteamID}".into(), pattern: "*.sav".into(), recursive: false },
-                model::SaveRule { root: "GameInstall".into(), path: "AccountSaves/{Steam3AccountID}".into(), pattern: "*.dat".into(), recursive: false },
+                model::SaveRule {
+                    root: "GameInstall".into(),
+                    path: "Motion Twin/Windblown/Steam_{64BitSteamID}".into(),
+                    pattern: "*.sav".into(),
+                    recursive: false,
+                },
+                model::SaveRule {
+                    root: "GameInstall".into(),
+                    path: "AccountSaves/{Steam3AccountID}".into(),
+                    pattern: "*.dat".into(),
+                    recursive: false,
+                },
             ],
         };
         let t = Target {
@@ -1343,7 +1658,11 @@ mod tests {
         assert!(t_none.local_path("../escape.dat").is_none());
         assert!(t_none.local_path("").is_none());
 
-        let t_empty = base_target(Some(CloudConfig { quota: 1000, max_files: 10, save_files: vec![] }));
+        let t_empty = base_target(Some(CloudConfig {
+            quota: 1000,
+            max_files: 10,
+            save_files: vec![],
+        }));
         assert!(t_empty.local_path("%GameInstall%saves/a.sav").is_none());
 
         // Configured rules: enforce canonical root, rule_dir prefix, recursive flag, and glob pattern.
@@ -1351,28 +1670,60 @@ mod tests {
             quota: 1000,
             max_files: 10,
             save_files: vec![
-                model::SaveRule { root: "GameInstall".into(), path: "Saves/{Steam3AccountID}".into(), pattern: "*.sav".into(), recursive: false },
-                model::SaveRule { root: "GameInstall".into(), path: "Profiles".into(), pattern: "*.cfg".into(), recursive: true },
+                model::SaveRule {
+                    root: "GameInstall".into(),
+                    path: "Saves/{Steam3AccountID}".into(),
+                    pattern: "*.sav".into(),
+                    recursive: false,
+                },
+                model::SaveRule {
+                    root: "GameInstall".into(),
+                    path: "Profiles".into(),
+                    pattern: "*.cfg".into(),
+                    recursive: true,
+                },
             ],
         };
         let t_ruled = base_target(Some(cfg));
         assert_eq!(
-            t_ruled.local_path("%GameInstall%Saves/1/slot1.sav").unwrap(),
+            t_ruled
+                .local_path("%GameInstall%Saves/1/slot1.sav")
+                .unwrap(),
             PathBuf::from("/tmp/sir-cloud-game/Saves/1/slot1.sav")
         );
         assert_eq!(
-            t_ruled.local_path("%GameInstall%Saves/{Steam3AccountID}/slot1.sav").unwrap(),
+            t_ruled
+                .local_path("%GameInstall%Saves/{Steam3AccountID}/slot1.sav")
+                .unwrap(),
             PathBuf::from("/tmp/sir-cloud-game/Saves/1/slot1.sav")
         );
         assert_eq!(
-            t_ruled.local_path("%GameInstall%Profiles/deep/sub/user.cfg").unwrap(),
+            t_ruled
+                .local_path("%GameInstall%Profiles/deep/sub/user.cfg")
+                .unwrap(),
             PathBuf::from("/tmp/sir-cloud-game/Profiles/deep/sub/user.cfg")
         );
         assert!(t_ruled.local_path("%GameInstall%version.dll").is_none());
-        assert!(t_ruled.local_path("%GameInstall%Saves/1/evil.dll").is_none());
-        assert!(t_ruled.local_path("%GameInstall%Saves/1/sub/slot1.sav").is_none());
-        assert!(t_ruled.local_path("%GameInstall%Saves/2/slot1.sav").is_none());
-        assert!(t_ruled.local_path("%GameInstall%Saves/1/../slot1.sav").is_none());
+        assert!(
+            t_ruled
+                .local_path("%GameInstall%Saves/1/evil.dll")
+                .is_none()
+        );
+        assert!(
+            t_ruled
+                .local_path("%GameInstall%Saves/1/sub/slot1.sav")
+                .is_none()
+        );
+        assert!(
+            t_ruled
+                .local_path("%GameInstall%Saves/2/slot1.sav")
+                .is_none()
+        );
+        assert!(
+            t_ruled
+                .local_path("%GameInstall%Saves/1/../slot1.sav")
+                .is_none()
+        );
         assert!(t_ruled.local_path("%LinuxHome%.bashrc").is_none());
     }
 
@@ -1419,13 +1770,21 @@ mod tests {
             config: Some(CloudConfig {
                 quota: 1000,
                 max_files: 10,
-                save_files: vec![model::SaveRule { root: "GameInstall".into(), path: "saves".into(), pattern: "*.sav".into(), recursive: false }],
+                save_files: vec![model::SaveRule {
+                    root: "GameInstall".into(),
+                    path: "saves".into(),
+                    pattern: "*.sav".into(),
+                    recursive: false,
+                }],
             }),
             cell_id: 0,
             prefix_user: None,
         };
         assert!(t.local_path("%GameInstall%saves/slot1.sav").is_none());
-        assert!(prepare_parent_under_root(&t.install_dir, &["saves".into(), "slot1.sav".into()]).is_err());
+        assert!(
+            prepare_parent_under_root(&t.install_dir, &["saves".into(), "slot1.sav".into()])
+                .is_err()
+        );
         let sym_file = outside.join("real.txt");
         std::fs::write(&sym_file, b"secret").unwrap();
         std::os::unix::fs::symlink(&sym_file, t.install_dir.join("link.sav")).unwrap();

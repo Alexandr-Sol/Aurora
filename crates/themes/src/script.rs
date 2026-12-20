@@ -30,11 +30,19 @@ const MAX_RADIUS: f32 = 4_096.0;
 const MAX_STROKE: f32 = 128.0;
 
 fn clamp_coord(v: f32) -> f32 {
-    if v.is_finite() { v.clamp(-MAX_COORD, MAX_COORD) } else { 0.0 }
+    if v.is_finite() {
+        v.clamp(-MAX_COORD, MAX_COORD)
+    } else {
+        0.0
+    }
 }
 
 fn clamp_extent(v: f32) -> f32 {
-    if v.is_finite() { v.clamp(0.0, MAX_COORD) } else { 0.0 }
+    if v.is_finite() {
+        v.clamp(0.0, MAX_COORD)
+    } else {
+        0.0
+    }
 }
 
 /// Drawing command emitted by a `theme.rhai` visual hook.
@@ -103,19 +111,68 @@ pub fn paint_draw_cmds(painter: &Painter, rect: Rect, cmds: &[DrawCmd]) {
 
     for cmd in cmds {
         match cmd {
-            DrawCmd::Rect { x, y, w, h, radius, color } => {
-                let r = Rect::from_min_size(origin + Vec2::new(clamp_coord(*x), clamp_coord(*y)), Vec2::new(clamp_extent(*w), clamp_extent(*h)));
-                let rad = if radius.is_finite() { radius.round().clamp(0.0, 255.0) as u8 } else { 0 };
+            DrawCmd::Rect {
+                x,
+                y,
+                w,
+                h,
+                radius,
+                color,
+            } => {
+                let r = Rect::from_min_size(
+                    origin + Vec2::new(clamp_coord(*x), clamp_coord(*y)),
+                    Vec2::new(clamp_extent(*w), clamp_extent(*h)),
+                );
+                let rad = if radius.is_finite() {
+                    radius.round().clamp(0.0, 255.0) as u8
+                } else {
+                    0
+                };
                 p.rect_filled(r, CornerRadius::same(rad), *color);
             }
-            DrawCmd::RectStroke { x, y, w, h, radius, width, color } => {
-                let r = Rect::from_min_size(origin + Vec2::new(clamp_coord(*x), clamp_coord(*y)), Vec2::new(clamp_extent(*w), clamp_extent(*h)));
-                let rad = if radius.is_finite() { radius.round().clamp(0.0, 255.0) as u8 } else { 0 };
-                let sw = if width.is_finite() { width.clamp(0.0, MAX_STROKE) } else { 0.0 };
-                p.rect_stroke(r, CornerRadius::same(rad), Stroke::new(sw, *color), StrokeKind::Inside);
+            DrawCmd::RectStroke {
+                x,
+                y,
+                w,
+                h,
+                radius,
+                width,
+                color,
+            } => {
+                let r = Rect::from_min_size(
+                    origin + Vec2::new(clamp_coord(*x), clamp_coord(*y)),
+                    Vec2::new(clamp_extent(*w), clamp_extent(*h)),
+                );
+                let rad = if radius.is_finite() {
+                    radius.round().clamp(0.0, 255.0) as u8
+                } else {
+                    0
+                };
+                let sw = if width.is_finite() {
+                    width.clamp(0.0, MAX_STROKE)
+                } else {
+                    0.0
+                };
+                p.rect_stroke(
+                    r,
+                    CornerRadius::same(rad),
+                    Stroke::new(sw, *color),
+                    StrokeKind::Inside,
+                );
             }
-            DrawCmd::Gradient { x, y, w, h, from, to, horizontal } => {
-                let r = Rect::from_min_size(origin + Vec2::new(clamp_coord(*x), clamp_coord(*y)), Vec2::new(clamp_extent(*w), clamp_extent(*h)));
+            DrawCmd::Gradient {
+                x,
+                y,
+                w,
+                h,
+                from,
+                to,
+                horizontal,
+            } => {
+                let r = Rect::from_min_size(
+                    origin + Vec2::new(clamp_coord(*x), clamp_coord(*y)),
+                    Vec2::new(clamp_extent(*w), clamp_extent(*h)),
+                );
                 let (tl, tr, br, bl) = if *horizontal {
                     (*from, *to, *to, *from)
                 } else {
@@ -124,22 +181,57 @@ pub fn paint_draw_cmds(painter: &Painter, rect: Rect, cmds: &[DrawCmd]) {
                 let mut mesh = Mesh::default();
                 let uv = Pos2::ZERO;
                 mesh.vertices = vec![
-                    Vertex { pos: r.left_top(), uv, color: tl },
-                    Vertex { pos: r.right_top(), uv, color: tr },
-                    Vertex { pos: r.right_bottom(), uv, color: br },
-                    Vertex { pos: r.left_bottom(), uv, color: bl },
+                    Vertex {
+                        pos: r.left_top(),
+                        uv,
+                        color: tl,
+                    },
+                    Vertex {
+                        pos: r.right_top(),
+                        uv,
+                        color: tr,
+                    },
+                    Vertex {
+                        pos: r.right_bottom(),
+                        uv,
+                        color: br,
+                    },
+                    Vertex {
+                        pos: r.left_bottom(),
+                        uv,
+                        color: bl,
+                    },
                 ];
                 mesh.indices = vec![0, 1, 2, 0, 2, 3];
                 p.add(Shape::mesh(mesh));
             }
             DrawCmd::Circle { cx, cy, r, color } => {
-                let rad = if r.is_finite() { r.clamp(0.0, MAX_RADIUS) } else { 0.0 };
+                let rad = if r.is_finite() {
+                    r.clamp(0.0, MAX_RADIUS)
+                } else {
+                    0.0
+                };
                 if rad > 0.0 {
-                    p.circle_filled(origin + Vec2::new(clamp_coord(*cx), clamp_coord(*cy)), rad, *color);
+                    p.circle_filled(
+                        origin + Vec2::new(clamp_coord(*cx), clamp_coord(*cy)),
+                        rad,
+                        *color,
+                    );
                 }
             }
-            DrawCmd::Line { x1, y1, x2, y2, width, color } => {
-                let sw = if width.is_finite() { width.clamp(0.0, MAX_STROKE) } else { 0.0 };
+            DrawCmd::Line {
+                x1,
+                y1,
+                x2,
+                y2,
+                width,
+                color,
+            } => {
+                let sw = if width.is_finite() {
+                    width.clamp(0.0, MAX_STROKE)
+                } else {
+                    0.0
+                };
                 if sw > 0.0 {
                     p.line_segment(
                         [
@@ -150,8 +242,18 @@ pub fn paint_draw_cmds(painter: &Painter, rect: Rect, cmds: &[DrawCmd]) {
                     );
                 }
             }
-            DrawCmd::Text { x, y, text, size, color } => {
-                let sz = if size.is_finite() { size.clamp(6.0, 128.0) } else { 14.0 };
+            DrawCmd::Text {
+                x,
+                y,
+                text,
+                size,
+                color,
+            } => {
+                let sz = if size.is_finite() {
+                    size.clamp(6.0, 128.0)
+                } else {
+                    14.0
+                };
                 p.text(
                     origin + Vec2::new(clamp_coord(*x), clamp_coord(*y)),
                     Align2::LEFT_TOP,
@@ -200,7 +302,9 @@ impl ThemeScript {
         engine.on_print(|_| {});
         engine.on_debug(|_, _, _| {});
 
-        let ast = engine.compile(source).map_err(|e| format!("compile error: {e}"))?;
+        let ast = engine
+            .compile(source)
+            .map_err(|e| format!("compile error: {e}"))?;
 
         let has_background = has_fn(&ast, "paint_background", 4);
         let has_chrome = has_fn(&ast, "paint_chrome", 4);
@@ -224,14 +328,21 @@ impl ThemeScript {
             return Err("read error: refusing symlink or non-regular file".into());
         }
         if meta.len() > MAX_SCRIPT_BYTES {
-            return Err(format!("read error: theme.rhai exceeds {} KiB limit", MAX_SCRIPT_BYTES / 1024));
+            return Err(format!(
+                "read error: theme.rhai exceeds {} KiB limit",
+                MAX_SCRIPT_BYTES / 1024
+            ));
         }
         let src = std::fs::read_to_string(path).map_err(|e| format!("read error: {e}"))?;
         Self::compile(&src)
     }
 
     fn theme_argument(&mut self, theme: &ui::Theme) -> Map {
-        if self.theme_map.as_ref().is_none_or(|(cached, _)| cached != theme) {
+        if self
+            .theme_map
+            .as_ref()
+            .is_none_or(|(cached, _)| cached != theme)
+        {
             self.theme_map = Some((theme.clone(), theme_to_rhai_map(theme)));
         }
         // Rhai takes an owned map. Each call gets its own values because the
@@ -334,7 +445,8 @@ impl ThemeScript {
 }
 
 fn has_fn(ast: &AST, name: &str, arity: usize) -> bool {
-    ast.iter_functions().any(|f| f.name == name && f.params.len() == arity)
+    ast.iter_functions()
+        .any(|f| f.name == name && f.params.len() == arity)
 }
 
 /// Convert `ui::Theme` into a read-only Rhai map for visual hook scripts.
@@ -347,21 +459,39 @@ pub fn theme_to_rhai_map(theme: &ui::Theme) -> Map {
     m.insert("bg".into(), Dynamic::from(color_to_hex(theme.bg)));
     m.insert("chrome".into(), Dynamic::from(color_to_hex(theme.chrome)));
     m.insert("surface".into(), Dynamic::from(color_to_hex(theme.surface)));
-    m.insert("surface_hover".into(), Dynamic::from(color_to_hex(theme.surface_hover)));
+    m.insert(
+        "surface_hover".into(),
+        Dynamic::from(color_to_hex(theme.surface_hover)),
+    );
     m.insert("raised".into(), Dynamic::from(color_to_hex(theme.raised)));
     m.insert("border".into(), Dynamic::from(color_to_hex(theme.border)));
     m.insert("text".into(), Dynamic::from(color_to_hex(theme.text)));
-    m.insert("text_dim".into(), Dynamic::from(color_to_hex(theme.text_dim)));
-    m.insert("text_faint".into(), Dynamic::from(color_to_hex(theme.text_faint)));
+    m.insert(
+        "text_dim".into(),
+        Dynamic::from(color_to_hex(theme.text_dim)),
+    );
+    m.insert(
+        "text_faint".into(),
+        Dynamic::from(color_to_hex(theme.text_faint)),
+    );
     m.insert("accent".into(), Dynamic::from(color_to_hex(theme.accent)));
-    m.insert("accent_2".into(), Dynamic::from(color_to_hex(theme.accent_2)));
-    m.insert("on_accent".into(), Dynamic::from(color_to_hex(theme.on_accent)));
+    m.insert(
+        "accent_2".into(),
+        Dynamic::from(color_to_hex(theme.accent_2)),
+    );
+    m.insert(
+        "on_accent".into(),
+        Dynamic::from(color_to_hex(theme.on_accent)),
+    );
     m.insert("play".into(), Dynamic::from(color_to_hex(theme.play)));
     m.insert("online".into(), Dynamic::from(color_to_hex(theme.online)));
     m.insert("in_game".into(), Dynamic::from(color_to_hex(theme.in_game)));
     m.insert("away".into(), Dynamic::from(color_to_hex(theme.away)));
     m.insert("danger".into(), Dynamic::from(color_to_hex(theme.danger)));
-    m.insert("discount".into(), Dynamic::from(color_to_hex(theme.discount)));
+    m.insert(
+        "discount".into(),
+        Dynamic::from(color_to_hex(theme.discount)),
+    );
     m
 }
 
@@ -423,7 +553,10 @@ fn parse_draw_cmd(item: Dynamic) -> Option<DrawCmd> {
         "text" => Some(DrawCmd::Text {
             x: get_f32(&map, "x", 0.0),
             y: get_f32(&map, "y", 0.0),
-            text: map.get("text")?.read_lock::<rhai::ImmutableString>()?.to_string(),
+            text: map
+                .get("text")?
+                .read_lock::<rhai::ImmutableString>()?
+                .to_string(),
             size: get_f32(&map, "size", 14.0),
             color: get_color(&map, "color")?,
         }),
@@ -446,7 +579,9 @@ fn get_f32(map: &Map, key: &str, default: f32) -> f32 {
 }
 
 fn get_bool(map: &Map, key: &str, default: bool) -> bool {
-    map.get(key).and_then(|v| v.as_bool().ok()).unwrap_or(default)
+    map.get(key)
+        .and_then(|v| v.as_bool().ok())
+        .unwrap_or(default)
 }
 
 fn get_color(map: &Map, key: &str) -> Option<Color32> {

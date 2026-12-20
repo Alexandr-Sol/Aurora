@@ -16,10 +16,10 @@ use super::shared;
 use super::wire::{self, Input};
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, AtomicU32, AtomicUsize, Ordering};
-use windows::core::BOOL;
 use windows::Win32::Foundation::{HMODULE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::BOOL;
 use windows::core::{PCSTR, w};
 
 /// The overlay has the input right now (read from hooks, so no locks).
@@ -62,7 +62,10 @@ pub fn attach(hwnd: HWND) {
     }
     unsafe {
         if MSG_CAPTURE.load(Ordering::Relaxed) == 0 {
-            MSG_CAPTURE.store(RegisterWindowMessageW(w!("Aurora.Overlay.Capture")), Ordering::Relaxed);
+            MSG_CAPTURE.store(
+                RegisterWindowMessageW(w!("Aurora.Overlay.Capture")),
+                Ordering::Relaxed,
+            );
         }
         let old = HWND_NOW.swap(hwnd.0 as isize, Ordering::AcqRel);
         if old != 0 {
@@ -97,7 +100,12 @@ pub fn capture(open: bool) {
     let hwnd = HWND_NOW.load(Ordering::Acquire);
     if hwnd != 0 {
         unsafe {
-            let _ = PostMessageW(Some(HWND(hwnd as *mut c_void)), MSG_CAPTURE.load(Ordering::Relaxed), WPARAM(open as usize), LPARAM(0));
+            let _ = PostMessageW(
+                Some(HWND(hwnd as *mut c_void)),
+                MSG_CAPTURE.load(Ordering::Relaxed),
+                WPARAM(open as usize),
+                LPARAM(0),
+            );
         }
     }
 }
@@ -105,8 +113,10 @@ pub fn capture(open: bool) {
 /// On the window thread: show and free the cursor, or put back the game's.
 unsafe fn apply_capture(hwnd: HWND, open: bool) {
     unsafe {
-        let real_show: ShowCursorFn = std::mem::transmute(real(H_SHOW_CURSOR, ShowCursor as *const () as usize));
-        let real_clip: ClipCursorFn = std::mem::transmute(real(H_CLIP_CURSOR, ClipCursor as *const () as usize));
+        let real_show: ShowCursorFn =
+            std::mem::transmute(real(H_SHOW_CURSOR, ShowCursor as *const () as usize));
+        let real_clip: ClipCursorFn =
+            std::mem::transmute(real(H_CLIP_CURSOR, ClipCursor as *const () as usize));
         if open {
             let mut clip = RECT::default();
             let _ = GetClipCursor(&mut clip);
@@ -136,7 +146,14 @@ unsafe fn apply_capture(hwnd: HWND, open: bool) {
             }
             if let Some(clip) = SAVED_CLIP.lock().unwrap_or_else(|e| e.into_inner()).take() {
                 // Only a real clip (not "the whole screen") goes back.
-                let screen = RECT { left: GetSystemMetrics(SM_XVIRTUALSCREEN), top: GetSystemMetrics(SM_YVIRTUALSCREEN), right: GetSystemMetrics(SM_XVIRTUALSCREEN) + GetSystemMetrics(SM_CXVIRTUALSCREEN), bottom: GetSystemMetrics(SM_YVIRTUALSCREEN) + GetSystemMetrics(SM_CYVIRTUALSCREEN) };
+                let screen = RECT {
+                    left: GetSystemMetrics(SM_XVIRTUALSCREEN),
+                    top: GetSystemMetrics(SM_YVIRTUALSCREEN),
+                    right: GetSystemMetrics(SM_XVIRTUALSCREEN)
+                        + GetSystemMetrics(SM_CXVIRTUALSCREEN),
+                    bottom: GetSystemMetrics(SM_YVIRTUALSCREEN)
+                        + GetSystemMetrics(SM_CYVIRTUALSCREEN),
+                };
                 if clip != screen {
                     let _ = real_clip(&clip);
                 }
@@ -187,8 +204,14 @@ fn modifiers() -> u8 {
 fn to_backbuffer(hwnd: HWND, x: i32, y: i32) -> (f32, f32) {
     let mut r = RECT::default();
     let _ = unsafe { GetClientRect(hwnd, &mut r) };
-    let (cw, ch) = ((r.right - r.left).max(1) as f32, (r.bottom - r.top).max(1) as f32);
-    let (bw, bh) = (BB_W.load(Ordering::Relaxed) as f32, BB_H.load(Ordering::Relaxed) as f32);
+    let (cw, ch) = (
+        (r.right - r.left).max(1) as f32,
+        (r.bottom - r.top).max(1) as f32,
+    );
+    let (bw, bh) = (
+        BB_W.load(Ordering::Relaxed) as f32,
+        BB_H.load(Ordering::Relaxed) as f32,
+    );
     if bw <= 0.0 || bh <= 0.0 {
         return (x as f32, y as f32);
     }
@@ -244,7 +267,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
     let r = std::panic::catch_unwind(|| unsafe { ours(hwnd, msg, wp, lp) });
     match r {
         Ok(Some(v)) => v,
-        _ => unsafe { CallWindowProcW(std::mem::transmute::<isize, WNDPROC>(REAL_WNDPROC.load(Ordering::Acquire)), hwnd, msg, wp, lp) },
+        _ => unsafe {
+            CallWindowProcW(
+                std::mem::transmute::<isize, WNDPROC>(REAL_WNDPROC.load(Ordering::Acquire)),
+                hwnd,
+                msg,
+                wp,
+                lp,
+            )
+        },
     }
 }
 
@@ -259,7 +290,13 @@ unsafe fn ours(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> 
         LEGACY_KEYS.store(true, Ordering::Relaxed);
     }
     // Shift+Tab, on key down only (not repeats).
-    if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && wp.0 as u16 == VK_TAB.0 && lp.0 & (1 << 30) == 0 && unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0 && unsafe { GetKeyState(VK_CONTROL.0 as i32) } >= 0 && shift_tab(open) {
+    if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
+        && wp.0 as u16 == VK_TAB.0
+        && lp.0 & (1 << 30) == 0
+        && unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0
+        && unsafe { GetKeyState(VK_CONTROL.0 as i32) } >= 0
+        && shift_tab(open)
+    {
         return Some(LRESULT(0));
     }
     // The same from raw input, for games that turned legacy messages off.
@@ -268,7 +305,8 @@ unsafe fn ours(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> 
             if vk == VK_SHIFT.0 || vk == VK_LSHIFT.0 || vk == VK_RSHIFT.0 {
                 RAW_SHIFT_DOWN.store(down, Ordering::Relaxed);
             }
-            let shift = RAW_SHIFT_DOWN.load(Ordering::Relaxed) || unsafe { GetAsyncKeyState(VK_SHIFT.0 as i32) } < 0;
+            let shift = RAW_SHIFT_DOWN.load(Ordering::Relaxed)
+                || unsafe { GetAsyncKeyState(VK_SHIFT.0 as i32) } < 0;
             let ctrl = unsafe { GetAsyncKeyState(VK_CONTROL.0 as i32) } < 0;
             if vk == VK_TAB.0 {
                 let first = down && !RAW_TAB_DOWN.swap(down, Ordering::Relaxed);
@@ -281,7 +319,14 @@ unsafe fn ours(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> 
             }
             // Raw-only games send no WM_KEYDOWN: the open overlay still gets keys (Esc, arrows…).
             if open && !LEGACY_KEYS.load(Ordering::Relaxed) && vk != 0 {
-                shared::push_input(modifiers(), Input::Key { vk: vk as u32, down, repeat: false });
+                shared::push_input(
+                    modifiers(),
+                    Input::Key {
+                        vk: vk as u32,
+                        down,
+                        repeat: false,
+                    },
+                );
             }
         }
     }
@@ -297,7 +342,9 @@ unsafe fn ours(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> 
             push_pointer(hwnd, lo(lp), hi(lp), None);
             handled
         }
-        WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_LBUTTONUP | WM_RBUTTONDOWN | WM_RBUTTONDBLCLK | WM_RBUTTONUP | WM_MBUTTONDOWN | WM_MBUTTONDBLCLK | WM_MBUTTONUP | WM_XBUTTONDOWN | WM_XBUTTONDBLCLK | WM_XBUTTONUP => {
+        WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_LBUTTONUP | WM_RBUTTONDOWN | WM_RBUTTONDBLCLK
+        | WM_RBUTTONUP | WM_MBUTTONDOWN | WM_MBUTTONDBLCLK | WM_MBUTTONUP | WM_XBUTTONDOWN
+        | WM_XBUTTONDBLCLK | WM_XBUTTONUP => {
             let (button, down) = match msg {
                 WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => (0, true),
                 WM_LBUTTONUP => (0, false),
@@ -305,7 +352,10 @@ unsafe fn ours(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> 
                 WM_RBUTTONUP => (1, false),
                 WM_MBUTTONDOWN | WM_MBUTTONDBLCLK => (2, true),
                 WM_MBUTTONUP => (2, false),
-                _ => (if (wp.0 >> 16) & 0xffff == 1 { 3 } else { 4 }, msg != WM_XBUTTONUP),
+                _ => (
+                    if (wp.0 >> 16) & 0xffff == 1 { 3 } else { 4 },
+                    msg != WM_XBUTTONUP,
+                ),
             };
             unsafe {
                 if down {
@@ -315,18 +365,38 @@ unsafe fn ours(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> 
                 }
             }
             push_pointer(hwnd, lo(lp), hi(lp), Some((button, down)));
-            Some(LRESULT(if matches!(msg, WM_XBUTTONDOWN | WM_XBUTTONUP | WM_XBUTTONDBLCLK) { 1 } else { 0 }))
+            Some(LRESULT(
+                if matches!(msg, WM_XBUTTONDOWN | WM_XBUTTONUP | WM_XBUTTONDBLCLK) {
+                    1
+                } else {
+                    0
+                },
+            ))
         }
         WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
             let notches = ((wp.0 >> 16) & 0xffff) as u16 as i16 as f32 / 120.0;
-            let e = if msg == WM_MOUSEWHEEL { Input::Wheel { x: 0.0, y: notches } } else { Input::Wheel { x: -notches, y: 0.0 } };
+            let e = if msg == WM_MOUSEWHEEL {
+                Input::Wheel { x: 0.0, y: notches }
+            } else {
+                Input::Wheel {
+                    x: -notches,
+                    y: 0.0,
+                }
+            };
             shared::push_input(modifiers(), e);
             handled
         }
         WM_KEYDOWN | WM_KEYUP | WM_SYSKEYDOWN | WM_SYSKEYUP => {
             let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
             let vk = wp.0 as u32;
-            shared::push_input(modifiers(), Input::Key { vk, down, repeat: down && lp.0 & (1 << 30) != 0 });
+            shared::push_input(
+                modifiers(),
+                Input::Key {
+                    vk,
+                    down,
+                    repeat: down && lp.0 & (1 << 30) != 0,
+                },
+            );
             if down && vk == 'V' as u32 && modifiers() & wire::MOD_CTRL != 0 {
                 if let Some(text) = clipboard_text() {
                     shared::push_input(modifiers(), Input::Paste(text));
@@ -354,7 +424,9 @@ unsafe fn ours(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> 
             }
             handled
         }
-        WM_SYSCHAR | WM_DEADCHAR | WM_SYSDEADCHAR => Some(unsafe { DefWindowProcW(hwnd, msg, wp, lp) }),
+        WM_SYSCHAR | WM_DEADCHAR | WM_SYSDEADCHAR => {
+            Some(unsafe { DefWindowProcW(hwnd, msg, wp, lp) })
+        }
         // Raw input is the game's mouse look; let Windows clean it up.
         WM_INPUT => Some(unsafe { DefWindowProcW(hwnd, msg, wp, lp) }),
         WM_SETCURSOR if (lp.0 & 0xffff) as u32 == HTCLIENT => {
@@ -387,16 +459,34 @@ fn shift_tab(open: bool) -> bool {
 /// A raw keyboard event in a WM_INPUT: (virtual key, pressed). Reading it
 /// leaves it for the game (raw input stays readable until the message is done).
 unsafe fn raw_key(lp: LPARAM) -> Option<(u16, bool)> {
-    use windows::Win32::UI::Input::{GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTHEADER, RID_INPUT, RIM_TYPEKEYBOARD};
+    use windows::Win32::UI::Input::{
+        GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTHEADER, RID_INPUT, RIM_TYPEKEYBOARD,
+    };
     let header = size_of::<RAWINPUTHEADER>() as u32;
     let mut size = 0u32;
-    unsafe { GetRawInputData(HRAWINPUT(lp.0 as *mut c_void), RID_INPUT, None, &mut size, header) };
+    unsafe {
+        GetRawInputData(
+            HRAWINPUT(lp.0 as *mut c_void),
+            RID_INPUT,
+            None,
+            &mut size,
+            header,
+        )
+    };
     if size == 0 || size as usize > 1024 {
         return None;
     }
     // u64s: RAWINPUT needs pointer alignment.
     let mut buf = vec![0u64; (size as usize).div_ceil(8)];
-    let got = unsafe { GetRawInputData(HRAWINPUT(lp.0 as *mut c_void), RID_INPUT, Some(buf.as_mut_ptr().cast()), &mut size, header) };
+    let got = unsafe {
+        GetRawInputData(
+            HRAWINPUT(lp.0 as *mut c_void),
+            RID_INPUT,
+            Some(buf.as_mut_ptr().cast()),
+            &mut size,
+            header,
+        )
+    };
     if got == u32::MAX || (got as usize) < size_of::<RAWINPUTHEADER>() {
         return None;
     }
@@ -438,15 +528,42 @@ const N_HOOKS: usize = 9;
 
 fn hooks() -> [Hook; N_HOOKS] {
     [
-        Hook { name: "ShowCursor\0", ours: hook_show_cursor as *const () as usize },
-        Hook { name: "ClipCursor\0", ours: hook_clip_cursor as *const () as usize },
-        Hook { name: "SetCursorPos\0", ours: hook_set_cursor_pos as *const () as usize },
-        Hook { name: "GetCursorPos\0", ours: hook_get_cursor_pos as *const () as usize },
-        Hook { name: "SetCursor\0", ours: hook_set_cursor as *const () as usize },
-        Hook { name: "GetAsyncKeyState\0", ours: hook_async_key as *const () as usize },
-        Hook { name: "GetKeyState\0", ours: hook_key_state as *const () as usize },
-        Hook { name: "GetRawInputBuffer\0", ours: hook_raw_buffer as *const () as usize },
-        Hook { name: "GetRawInputData\0", ours: hook_raw_data as *const () as usize },
+        Hook {
+            name: "ShowCursor\0",
+            ours: hook_show_cursor as *const () as usize,
+        },
+        Hook {
+            name: "ClipCursor\0",
+            ours: hook_clip_cursor as *const () as usize,
+        },
+        Hook {
+            name: "SetCursorPos\0",
+            ours: hook_set_cursor_pos as *const () as usize,
+        },
+        Hook {
+            name: "GetCursorPos\0",
+            ours: hook_get_cursor_pos as *const () as usize,
+        },
+        Hook {
+            name: "SetCursor\0",
+            ours: hook_set_cursor as *const () as usize,
+        },
+        Hook {
+            name: "GetAsyncKeyState\0",
+            ours: hook_async_key as *const () as usize,
+        },
+        Hook {
+            name: "GetKeyState\0",
+            ours: hook_key_state as *const () as usize,
+        },
+        Hook {
+            name: "GetRawInputBuffer\0",
+            ours: hook_raw_buffer as *const () as usize,
+        },
+        Hook {
+            name: "GetRawInputData\0",
+            ours: hook_raw_data as *const () as usize,
+        },
     ]
 }
 
@@ -465,17 +582,23 @@ unsafe extern "system" fn hook_show_cursor(show: BOOL) -> i32 {
         GAME_SHOW_DELTA.fetch_add(if show.as_bool() { 1 } else { -1 }, Ordering::Relaxed);
         return if show.as_bool() { 0 } else { -1 };
     }
-    let f: ShowCursorFn = unsafe { std::mem::transmute(real(H_SHOW_CURSOR, ShowCursor as *const () as usize)) };
+    let f: ShowCursorFn =
+        unsafe { std::mem::transmute(real(H_SHOW_CURSOR, ShowCursor as *const () as usize)) };
     unsafe { f(show) }
 }
 
 unsafe extern "system" fn hook_clip_cursor(rect: *const RECT) -> BOOL {
     if OPEN.load(Ordering::Acquire) {
         // Remember it for when the overlay closes.
-        *SAVED_CLIP.lock().unwrap_or_else(|e| e.into_inner()) = if rect.is_null() { None } else { Some(unsafe { *rect }) };
+        *SAVED_CLIP.lock().unwrap_or_else(|e| e.into_inner()) = if rect.is_null() {
+            None
+        } else {
+            Some(unsafe { *rect })
+        };
         return BOOL(1);
     }
-    let f: ClipCursorFn = unsafe { std::mem::transmute(real(H_CLIP_CURSOR, ClipCursor as *const () as usize)) };
+    let f: ClipCursorFn =
+        unsafe { std::mem::transmute(real(H_CLIP_CURSOR, ClipCursor as *const () as usize)) };
     unsafe { f(rect) }
 }
 
@@ -486,7 +609,8 @@ unsafe extern "system" fn hook_set_cursor_pos(x: i32, y: i32) -> BOOL {
         }
         return BOOL(1);
     }
-    let f: SetCursorPosFn = unsafe { std::mem::transmute(real(H_SET_CURSOR_POS, SetCursorPos as *const () as usize)) };
+    let f: SetCursorPosFn =
+        unsafe { std::mem::transmute(real(H_SET_CURSOR_POS, SetCursorPos as *const () as usize)) };
     unsafe { f(x, y) }
 }
 
@@ -497,12 +621,14 @@ unsafe extern "system" fn hook_get_cursor_pos(p: *mut POINT) -> BOOL {
             return BOOL(1);
         }
     }
-    let f: GetCursorPosFn = unsafe { std::mem::transmute(real(H_GET_CURSOR_POS, GetCursorPos as *const () as usize)) };
+    let f: GetCursorPosFn =
+        unsafe { std::mem::transmute(real(H_GET_CURSOR_POS, GetCursorPos as *const () as usize)) };
     unsafe { f(p) }
 }
 
 unsafe extern "system" fn hook_set_cursor(c: *mut c_void) -> *mut c_void {
-    let f: SetCursorFn = unsafe { std::mem::transmute(real(H_SET_CURSOR, SetCursor as *const () as usize)) };
+    let f: SetCursorFn =
+        unsafe { std::mem::transmute(real(H_SET_CURSOR, SetCursor as *const () as usize)) };
     if OPEN.load(Ordering::Acquire) {
         return c;
     }
@@ -513,7 +639,8 @@ unsafe extern "system" fn hook_async_key(vk: i32) -> i16 {
     if OPEN.load(Ordering::Acquire) {
         return 0;
     }
-    let f: KeyStateFn = unsafe { std::mem::transmute(real(H_ASYNC_KEY, GetAsyncKeyState as *const () as usize)) };
+    let f: KeyStateFn =
+        unsafe { std::mem::transmute(real(H_ASYNC_KEY, GetAsyncKeyState as *const () as usize)) };
     unsafe { f(vk) }
 }
 
@@ -521,7 +648,8 @@ unsafe extern "system" fn hook_key_state(vk: i32) -> i16 {
     if OPEN.load(Ordering::Acquire) {
         return 0;
     }
-    let f: KeyStateFn = unsafe { std::mem::transmute(real(H_KEY_STATE, GetKeyState as *const () as usize)) };
+    let f: KeyStateFn =
+        unsafe { std::mem::transmute(real(H_KEY_STATE, GetKeyState as *const () as usize)) };
     unsafe { f(vk) }
 }
 
@@ -539,7 +667,13 @@ unsafe extern "system" fn hook_raw_buffer(data: *mut c_void, size: *mut u32, hea
     unsafe { f(data, size, header) }
 }
 
-unsafe extern "system" fn hook_raw_data(handle: *mut c_void, command: u32, data: *mut c_void, size: *mut u32, header: u32) -> u32 {
+unsafe extern "system" fn hook_raw_data(
+    handle: *mut c_void,
+    command: u32,
+    data: *mut c_void,
+    size: *mut u32,
+    header: u32,
+) -> u32 {
     let f: RawDataFn = unsafe { std::mem::transmute(real(H_RAW_DATA, 0)) };
     if OPEN.load(Ordering::Acquire) {
         if data.is_null() {
@@ -557,23 +691,41 @@ unsafe extern "system" fn hook_raw_data(handle: *mut c_void, command: u32, data:
 /// so modules loaded later are covered too; already patched slots no longer
 /// match the real address and are left alone.
 fn patch_imports() {
-    use windows::Win32::System::LibraryLoader::{GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, GetModuleHandleExW, GetModuleHandleW, GetProcAddress};
+    use windows::Win32::System::LibraryLoader::{
+        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+        GetModuleHandleExW, GetModuleHandleW, GetProcAddress,
+    };
     use windows::Win32::System::ProcessStatus::EnumProcessModules;
     use windows::Win32::System::Threading::GetCurrentProcess;
     let _ = std::panic::catch_unwind(|| unsafe {
-        let Ok(user32) = GetModuleHandleW(w!("user32.dll")) else { return };
+        let Ok(user32) = GetModuleHandleW(w!("user32.dll")) else {
+            return;
+        };
         let hooks = hooks();
         let mut table = Vec::new();
         for (i, h) in hooks.iter().enumerate() {
-            let Some(p) = GetProcAddress(user32, PCSTR(h.name.as_ptr())) else { continue };
+            let Some(p) = GetProcAddress(user32, PCSTR(h.name.as_ptr())) else {
+                continue;
+            };
             REAL[i].store(p as usize, Ordering::Release);
             table.push((p as usize, h.ours));
         }
         let mut me = HMODULE::default();
-        let _ = GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, windows::core::PCWSTR(patch_imports as *const u16), &mut me);
+        let _ = GetModuleHandleExW(
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            windows::core::PCWSTR(patch_imports as *const u16),
+            &mut me,
+        );
         let mut modules = vec![HMODULE::default(); 1024];
         let mut needed = 0u32;
-        if EnumProcessModules(GetCurrentProcess(), modules.as_mut_ptr(), (modules.len() * size_of::<HMODULE>()) as u32, &mut needed).is_err() {
+        if EnumProcessModules(
+            GetCurrentProcess(),
+            modules.as_mut_ptr(),
+            (modules.len() * size_of::<HMODULE>()) as u32,
+            &mut needed,
+        )
+        .is_err()
+        {
             return;
         }
         modules.truncate((needed as usize / size_of::<HMODULE>()).min(modules.len()));
@@ -594,16 +746,23 @@ fn patch_imports() {
 /// Returns how many slots were patched.
 pub(crate) unsafe fn patch_module(base: *mut u8, table: &[(usize, usize)]) -> usize {
     use windows::Win32::System::Memory::{
-        MEM_COMMIT, MEMORY_BASIC_INFORMATION, PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE, PAGE_EXECUTE_WRITECOPY,
-        PAGE_GUARD, PAGE_NOACCESS, PAGE_PROTECTION_FLAGS, PAGE_READONLY, PAGE_READWRITE, PAGE_WRITECOPY,
-        VirtualProtect, VirtualQuery,
+        MEM_COMMIT, MEMORY_BASIC_INFORMATION, PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE,
+        PAGE_EXECUTE_WRITECOPY, PAGE_GUARD, PAGE_NOACCESS, PAGE_PROTECTION_FLAGS, PAGE_READONLY,
+        PAGE_READWRITE, PAGE_WRITECOPY, VirtualProtect, VirtualQuery,
     };
     if base.is_null() || table.is_empty() {
         return 0;
     }
     let is_readable = |ptr: *const u8, len: usize| -> bool {
         let mut mbi = MEMORY_BASIC_INFORMATION::default();
-        if unsafe { VirtualQuery(Some(ptr.cast()), &mut mbi, size_of::<MEMORY_BASIC_INFORMATION>()) } == 0 {
+        if unsafe {
+            VirtualQuery(
+                Some(ptr.cast()),
+                &mut mbi,
+                size_of::<MEMORY_BASIC_INFORMATION>(),
+            )
+        } == 0
+        {
             return false;
         }
         if mbi.State != MEM_COMMIT {
@@ -615,7 +774,12 @@ pub(crate) unsafe fn patch_module(base: *mut u8, table: &[(usize, usize)]) -> us
         }
         let ok_prot = matches!(
             PAGE_PROTECTION_FLAGS(prot.0 & 0xFF),
-            PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY
+            PAGE_READONLY
+                | PAGE_READWRITE
+                | PAGE_WRITECOPY
+                | PAGE_EXECUTE_READ
+                | PAGE_EXECUTE_READWRITE
+                | PAGE_EXECUTE_WRITECOPY
         );
         if !ok_prot {
             return false;
@@ -661,7 +825,9 @@ pub(crate) unsafe fn patch_module(base: *mut u8, table: &[(usize, usize)]) -> us
             return 0;
         }
         let num_dirs = rd32(num_dirs_off).min(16);
-        let in_image = |rva: usize, len: usize| rva != 0 && rva.checked_add(len).is_some_and(|end| end <= image_size);
+        let in_image = |rva: usize, len: usize| {
+            rva != 0 && rva.checked_add(len).is_some_and(|end| end <= image_size)
+        };
         let dir_entry = |idx: usize| -> Option<(usize, usize)> {
             if idx >= num_dirs {
                 return None;
@@ -679,7 +845,9 @@ pub(crate) unsafe fn patch_module(base: *mut u8, table: &[(usize, usize)]) -> us
             let mut patched = 0;
             let mut off = first_thunk;
             for _ in 0..8192 {
-                if !in_image(off, size_of::<usize>()) || !is_readable(base.add(off), size_of::<usize>()) {
+                if !in_image(off, size_of::<usize>())
+                    || !is_readable(base.add(off), size_of::<usize>())
+                {
                     break;
                 }
                 let slot = base.add(off) as *mut usize;
@@ -689,9 +857,21 @@ pub(crate) unsafe fn patch_module(base: *mut u8, table: &[(usize, usize)]) -> us
                 }
                 if let Some(&(_, ours)) = table.iter().find(|(real, _)| *real == cur) {
                     let mut old = PAGE_PROTECTION_FLAGS(0);
-                    if VirtualProtect(slot as *const c_void, size_of::<usize>(), PAGE_READWRITE, &mut old).is_ok() {
+                    if VirtualProtect(
+                        slot as *const c_void,
+                        size_of::<usize>(),
+                        PAGE_READWRITE,
+                        &mut old,
+                    )
+                    .is_ok()
+                    {
                         slot.write_unaligned(ours);
-                        let _ = VirtualProtect(slot as *const c_void, size_of::<usize>(), old, &mut old);
+                        let _ = VirtualProtect(
+                            slot as *const c_void,
+                            size_of::<usize>(),
+                            old,
+                            &mut old,
+                        );
                         patched += 1;
                     }
                 }
@@ -708,7 +888,9 @@ pub(crate) unsafe fn patch_module(base: *mut u8, table: &[(usize, usize)]) -> us
         {
             let mut desc = import_rva;
             let max_end = import_rva.saturating_add(import_size).min(image_size);
-            while desc.checked_add(20).is_some_and(|e| e <= max_end) && is_readable(base.add(desc), 20) {
+            while desc.checked_add(20).is_some_and(|e| e <= max_end)
+                && is_readable(base.add(desc), 20)
+            {
                 let (name, first_thunk) = (rd32(desc + 12), rd32(desc + 16));
                 if name == 0 && first_thunk == 0 {
                     break;
@@ -726,7 +908,9 @@ pub(crate) unsafe fn patch_module(base: *mut u8, table: &[(usize, usize)]) -> us
         {
             let mut desc = delay_rva;
             let max_end = delay_rva.saturating_add(delay_size).min(image_size);
-            while desc.checked_add(32).is_some_and(|e| e <= max_end) && is_readable(base.add(desc), 32) {
+            while desc.checked_add(32).is_some_and(|e| e <= max_end)
+                && is_readable(base.add(desc), 32)
+            {
                 let attrs = rd32(desc);
                 let name = rd32(desc + 4);
                 let iat = rd32(desc + 12);

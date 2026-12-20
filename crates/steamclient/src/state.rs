@@ -71,13 +71,39 @@ impl StatsState {
     pub fn load(&mut self, s: &Stats) {
         self.loaded = true;
         self.crc = s.crc;
-        self.stats = s.stats.iter().map(|d| StatEntry { def: d.clone(), value: d.value, stored: d.value }).collect();
-        self.achs = s.achievements.iter().map(|a| AchEntry { def: a.clone(), unlocked: a.unlocked, time: a.unlock_time, stored: a.unlocked }).collect();
+        self.stats = s
+            .stats
+            .iter()
+            .map(|d| StatEntry {
+                def: d.clone(),
+                value: d.value,
+                stored: d.value,
+            })
+            .collect();
+        self.achs = s
+            .achievements
+            .iter()
+            .map(|a| AchEntry {
+                def: a.clone(),
+                unlocked: a.unlocked,
+                time: a.unlock_time,
+                stored: a.unlocked,
+            })
+            .collect();
         // Every achievement needs its block stat to set bits in.
         for a in &s.achievements {
             if !self.stats.iter().any(|x| x.def.id == a.block) {
-                let def = Stat { id: a.block, name: String::new(), kind: 4, ..Default::default() };
-                self.stats.push(StatEntry { def, value: 0, stored: 0 });
+                let def = Stat {
+                    id: a.block,
+                    name: String::new(),
+                    kind: 4,
+                    ..Default::default()
+                };
+                self.stats.push(StatEntry {
+                    def,
+                    value: 0,
+                    stored: 0,
+                });
             }
         }
         for a in s.achievements.iter().filter(|a| a.unlocked) {
@@ -94,12 +120,23 @@ impl StatsState {
             .stats
             .iter()
             .position(|s| s.def.kind != 4 && s.def.name == name)
-            .or_else(|| self.stats.iter().position(|s| s.def.kind != 4 && s.def.name.eq_ignore_ascii_case(name)))?;
+            .or_else(|| {
+                self.stats
+                    .iter()
+                    .position(|s| s.def.kind != 4 && s.def.name.eq_ignore_ascii_case(name))
+            })?;
         self.stats.get_mut(i)
     }
 
     pub fn ach(&self, name: &str) -> Option<usize> {
-        self.achs.iter().position(|a| a.def.name == name).or_else(|| self.achs.iter().position(|a| a.def.name.eq_ignore_ascii_case(name)))
+        self.achs
+            .iter()
+            .position(|a| a.def.name == name)
+            .or_else(|| {
+                self.achs
+                    .iter()
+                    .position(|a| a.def.name.eq_ignore_ascii_case(name))
+            })
     }
 
     /// Set or clear an achievement, keeping its block stat in step.
@@ -114,7 +151,11 @@ impl StatsState {
         }
         if let Some(b) = self.stats.iter_mut().find(|s| s.def.id == block) {
             let mask = 1u32.checked_shl(bit).unwrap_or(0);
-            if on { b.value |= mask } else { b.value &= !mask }
+            if on {
+                b.value |= mask
+            } else {
+                b.value &= !mask
+            }
         }
     }
 }
@@ -172,7 +213,10 @@ static LATER: Mutex<Vec<Task>> = Mutex::new(Vec::new());
 /// Run `f` on the game's thread during its next SteamAPI_RunCallbacks (for
 /// calls into the game's own objects, like Steam's client makes them).
 pub fn on_game_thread(f: impl FnOnce() + Send + 'static) {
-    LATER.lock().unwrap_or_else(|e| e.into_inner()).push(Box::new(f));
+    LATER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(Box::new(f));
 }
 
 /// Run what [`on_game_thread`] queued (no lock is held while they run).
@@ -189,7 +233,10 @@ pub fn run_game_thread_tasks() {
 }
 
 pub fn now() -> u32 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as u32).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as u32)
+        .unwrap_or(0)
 }
 
 impl Global {
@@ -221,8 +268,17 @@ impl Global {
     /// CCallResult.
     pub fn complete(&mut self, call: u64, callback: i32, data: Vec<u8>, failed: bool) {
         let mut done = Bytes::new(16);
-        done.u64(0, call).i32(8, callback).u32(12, data.len() as u32);
-        self.calls.insert(call, Call { callback, data, failed });
+        done.u64(0, call)
+            .i32(8, callback)
+            .u32(12, data.len() as u32);
+        self.calls.insert(
+            call,
+            Call {
+                callback,
+                data,
+                failed,
+            },
+        );
         self.post(cb::API_CALL_COMPLETED, done.0);
     }
 
@@ -234,7 +290,11 @@ impl Global {
     }
 
     pub fn app_id(&self) -> u32 {
-        self.session.as_ref().map(|s| s.app_id).filter(|a| *a != 0).unwrap_or_else(env_app_id)
+        self.session
+            .as_ref()
+            .map(|s| s.app_id)
+            .filter(|a| *a != 0)
+            .unwrap_or_else(env_app_id)
     }
 
     pub fn me(&self) -> u64 {
@@ -243,7 +303,10 @@ impl Global {
 }
 
 pub fn env_app_id() -> u32 {
-    std::env::var("SteamAppId").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0)
+    std::env::var("SteamAppId")
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(0)
 }
 
 /// Talk to Aurora once: load who's signed in and the game's stats.
@@ -263,7 +326,13 @@ pub fn ensure_session() -> bool {
     g.hello_tried = true;
     match reply {
         Some(Reply::Hello(s)) => {
-            crate::log!("signed in as {} ({}), app {}, stats: {}", s.persona_name, s.steam_id, s.app_id, s.stats.as_ref().map(|x| x.stats.len()).unwrap_or(0));
+            crate::log!(
+                "signed in as {} ({}), app {}, stats: {}",
+                s.persona_name,
+                s.steam_id,
+                s.app_id,
+                s.stats.as_ref().map(|x| x.stats.len()).unwrap_or(0)
+            );
             if let Some(stats) = &s.stats {
                 g.stats.load(stats);
             }
@@ -273,11 +342,17 @@ pub fn ensure_session() -> bool {
             s.steam_root = host_path(&s.steam_root);
             g.session = Some(s);
             crate::lobby::start_events();
-            g.post(cb::USER_STATS_RECEIVED, user_stats_received(app, if ok { RESULT_OK } else { RESULT_FAIL }, me));
+            g.post(
+                cb::USER_STATS_RECEIVED,
+                user_stats_received(app, if ok { RESULT_OK } else { RESULT_FAIL }, me),
+            );
             true
         }
         other => {
-            crate::log!("no session from Aurora (received reply: {})", other.is_some());
+            crate::log!(
+                "no session from Aurora (received reply: {})",
+                other.is_some()
+            );
             false
         }
     }
@@ -330,17 +405,38 @@ mod tests {
         let mut s = StatsState::default();
         s.load(&Stats {
             crc: 7,
-            stats: vec![Stat { id: 1, name: "NumGames".into(), kind: 1, value: 3, ..Default::default() }],
+            stats: vec![Stat {
+                id: 1,
+                name: "NumGames".into(),
+                kind: 1,
+                value: 3,
+                ..Default::default()
+            }],
             achievements: vec![
-                Achievement { name: "ACH_WIN_ONE_GAME".into(), block: 21, bit: 0, ..Default::default() },
-                Achievement { name: "ACH_TRAVEL_FAR".into(), block: 21, bit: 2, unlocked: true, unlock_time: 5, ..Default::default() },
+                Achievement {
+                    name: "ACH_WIN_ONE_GAME".into(),
+                    block: 21,
+                    bit: 0,
+                    ..Default::default()
+                },
+                Achievement {
+                    name: "ACH_TRAVEL_FAR".into(),
+                    block: 21,
+                    bit: 2,
+                    unlocked: true,
+                    unlock_time: 5,
+                    ..Default::default()
+                },
             ],
         });
         assert_eq!(s.stats.len(), 2, "block stat added");
         let i = s.ach("ach_win_one_game").unwrap();
         s.set_ach(i, true);
         let block = s.stats.iter().find(|x| x.def.id == 21).unwrap();
-        assert_eq!(block.value, 0b101, "bit 2 from the loaded unlock, bit 0 just set");
+        assert_eq!(
+            block.value, 0b101,
+            "bit 2 from the loaded unlock, bit 0 just set"
+        );
         assert_eq!(block.stored, 0b100);
         assert!(s.stat("NumGames").is_some());
         assert!(s.stat("").is_none(), "block stats aren't visible by name");
@@ -350,7 +446,10 @@ mod tests {
     fn callback_bytes() {
         let v = user_stats_received(480, 1, 76561197960287930);
         assert_eq!(v.len(), 24);
-        assert_eq!(u64::from_le_bytes(v[16..24].try_into().unwrap()), 76561197960287930);
+        assert_eq!(
+            u64::from_le_bytes(v[16..24].try_into().unwrap()),
+            76561197960287930
+        );
     }
 }
 

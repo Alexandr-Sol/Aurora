@@ -50,7 +50,11 @@ fn parse_entry_list(obj: &vdf::Obj) -> Vec<SavedServer> {
     let mut numbered: Vec<(usize, SavedServer)> = Vec::new();
     for (idx, (key, val)) in obj.iter().enumerate() {
         let Some(entry) = val.as_obj() else { continue };
-        let Some(addr) = entry.str("address").map(str::trim).filter(|s| !s.is_empty()) else {
+        let Some(addr) = entry
+            .str("address")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
             continue;
         };
         let order = key.trim().parse::<usize>().unwrap_or(usize::MAX / 2 + idx);
@@ -59,7 +63,10 @@ fn parse_entry_list(obj: &vdf::Obj) -> Vec<SavedServer> {
             SavedServer {
                 addr: addr.to_string(),
                 name: entry.str("name").unwrap_or_default().to_string(),
-                app_id: entry.u64("appid").and_then(|v| u32::try_from(v).ok()).unwrap_or(0),
+                app_id: entry
+                    .u64("appid")
+                    .and_then(|v| u32::try_from(v).ok())
+                    .unwrap_or(0),
                 game_dir: entry.str("gamedir").unwrap_or_default().to_string(),
                 last_played: entry.u64("LastPlayed").unwrap_or(0),
             },
@@ -76,8 +83,14 @@ pub fn parse_vdf(text: &str) -> std::result::Result<ServerBrowserLists, vdf::Err
     }
     let root = vdf::parse(text)?;
     let filters = root.obj("Filters").unwrap_or(&root);
-    let favorites = filters.obj("Favorites").map(parse_entry_list).unwrap_or_default();
-    let history = filters.obj("History").map(parse_entry_list).unwrap_or_default();
+    let favorites = filters
+        .obj("Favorites")
+        .map(parse_entry_list)
+        .unwrap_or_default();
+    let history = filters
+        .obj("History")
+        .map(parse_entry_list)
+        .unwrap_or_default();
     Ok(ServerBrowserLists { favorites, history })
 }
 
@@ -102,9 +115,9 @@ pub fn write_vdf(lists: &ServerBrowserLists, existing_text: Option<&str>) -> Str
         .and_then(|t| vdf::parse(t).ok())
         .unwrap_or_default();
     let mut filters = existing_root.obj("Filters").cloned().unwrap_or_default();
-    filters
-        .0
-        .retain(|(k, _)| !k.eq_ignore_ascii_case("Favorites") && !k.eq_ignore_ascii_case("History"));
+    filters.0.retain(|(k, _)| {
+        !k.eq_ignore_ascii_case("Favorites") && !k.eq_ignore_ascii_case("History")
+    });
     filters = filters
         .with_obj("Favorites", encode_entry_list(&lists.favorites))
         .with_obj("History", encode_entry_list(&lists.history));
@@ -139,7 +152,11 @@ pub fn load_lists(steam_root: &Path, account_id: u32) -> ServerBrowserLists {
 }
 
 /// Persist `serverbrowser_hist.vdf` atomically, refusing symlink targets.
-pub fn save_lists(steam_root: &Path, account_id: u32, lists: &ServerBrowserLists) -> std::io::Result<()> {
+pub fn save_lists(
+    steam_root: &Path,
+    account_id: u32,
+    lists: &ServerBrowserLists,
+) -> std::io::Result<()> {
     let path = history_path(steam_root, account_id);
     if !no_symlink(&path) {
         return Err(std::io::Error::new(
@@ -190,7 +207,11 @@ pub fn save_lists(steam_root: &Path, account_id: u32, lists: &ServerBrowserLists
 }
 
 /// Insert or update a server in Favorites, avoiding duplicate addresses.
-pub fn add_favorite(steam_root: &Path, account_id: u32, server: SavedServer) -> std::io::Result<ServerBrowserLists> {
+pub fn add_favorite(
+    steam_root: &Path,
+    account_id: u32,
+    server: SavedServer,
+) -> std::io::Result<ServerBrowserLists> {
     let mut lists = load_lists(steam_root, account_id);
     if let Some(existing) = lists.favorites.iter_mut().find(|s| s.addr == server.addr) {
         if !server.name.is_empty() {
@@ -213,7 +234,11 @@ pub fn add_favorite(steam_root: &Path, account_id: u32, server: SavedServer) -> 
 }
 
 /// Remove a favorite matching `addr`.
-pub fn remove_favorite(steam_root: &Path, account_id: u32, addr: &str) -> std::io::Result<ServerBrowserLists> {
+pub fn remove_favorite(
+    steam_root: &Path,
+    account_id: u32,
+    addr: &str,
+) -> std::io::Result<ServerBrowserLists> {
     let mut lists = load_lists(steam_root, account_id);
     lists.favorites.retain(|s| s.addr != addr);
     save_lists(steam_root, account_id, &lists)?;
@@ -221,9 +246,18 @@ pub fn remove_favorite(steam_root: &Path, account_id: u32, addr: &str) -> std::i
 }
 
 /// Prepend or update a server in History (capped at 200 newest-first).
-pub fn record_history(steam_root: &Path, account_id: u32, mut server: SavedServer) -> std::io::Result<ServerBrowserLists> {
+pub fn record_history(
+    steam_root: &Path,
+    account_id: u32,
+    mut server: SavedServer,
+) -> std::io::Result<ServerBrowserLists> {
     let mut lists = load_lists(steam_root, account_id);
-    if let Some(prev) = lists.history.iter().find(|s| s.addr == server.addr).cloned() {
+    if let Some(prev) = lists
+        .history
+        .iter()
+        .find(|s| s.addr == server.addr)
+        .cloned()
+    {
         if server.name.is_empty() {
             server.name = prev.name;
         }

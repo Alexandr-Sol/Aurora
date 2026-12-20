@@ -211,7 +211,11 @@ impl Servers {
             query_port: port,
             steam_id: 0,
             app_id: s.app_id,
-            name: if s.name.is_empty() { s.addr.clone() } else { s.name.clone() },
+            name: if s.name.is_empty() {
+                s.addr.clone()
+            } else {
+                s.name.clone()
+            },
             map: String::new(),
             game_dir: s.game_dir.clone(),
             description: String::new(),
@@ -257,7 +261,9 @@ impl Servers {
             ServerTab::Friends => {
                 let mut list = Vec::new();
                 for p in ctx.state.friend_list() {
-                    let Some(addr) = p.server.as_deref() else { continue };
+                    let Some(addr) = p.server.as_deref() else {
+                        continue;
+                    };
                     let app_id = p.game_app_id.unwrap_or(0);
                     let mut entry = self.merge_saved(&SavedServer {
                         addr: addr.to_string(),
@@ -278,7 +284,9 @@ impl Servers {
         if !matches!(self.tab, ServerTab::Internet | ServerTab::Lan) {
             for r in &rows {
                 if self.queried_saved.len() < 48 && self.queried_saved.insert(r.addr.clone()) {
-                    ctx.send(Command::QueryServer { addr: r.addr.clone() });
+                    ctx.send(Command::QueryServer {
+                        addr: r.addr.clone(),
+                    });
                 }
             }
         }
@@ -319,8 +327,14 @@ impl Servers {
 
         rows.sort_by(|a, b| {
             let ord = match self.sort {
-                SortCol::Name => a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()),
-                SortCol::Game => a.description.to_ascii_lowercase().cmp(&b.description.to_ascii_lowercase()),
+                SortCol::Name => a
+                    .name
+                    .to_ascii_lowercase()
+                    .cmp(&b.name.to_ascii_lowercase()),
+                SortCol::Game => a
+                    .description
+                    .to_ascii_lowercase()
+                    .cmp(&b.description.to_ascii_lowercase()),
                 SortCol::Map => a.map.to_ascii_lowercase().cmp(&b.map.to_ascii_lowercase()),
                 SortCol::Players => a.players.cmp(&b.players),
                 SortCol::Ping => a.ping_ms.cmp(&b.ping_ms),
@@ -369,7 +383,11 @@ impl Servers {
             return Some(app);
         }
         if !entry.game_dir.is_empty() {
-            if let Some(g) = ctx.local.games.iter().find(|g| g.install_dir.file_name().is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(&entry.game_dir))) {
+            if let Some(g) = ctx.local.games.iter().find(|g| {
+                g.install_dir
+                    .file_name()
+                    .is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(&entry.game_dir))
+            }) {
                 return Some(g.app_id);
             }
         }
@@ -378,7 +396,9 @@ impl Servers {
 
     fn connect_server(&mut self, ctx: &mut Ctx, entry: &GameServerEntry, password: Option<&str>) {
         let Some(app_id) = self.resolve_app_id(ctx, entry) else {
-            ctx.toast(t!("Select the game in the filter above to launch and connect."));
+            ctx.toast(t!(
+                "Select the game in the filter above to launch and connect."
+            ));
             return;
         };
         let connect = match password.map(str::trim).filter(|p| !p.is_empty()) {
@@ -421,7 +441,11 @@ impl Extension for Servers {
     }
 
     fn pages(&self) -> Vec<PageSpec> {
-        vec![PageSpec::new("servers", "Game Servers", icons::GLOBE).hidden().order(65)]
+        vec![
+            PageSpec::new("servers", "Game Servers", icons::GLOBE)
+                .hidden()
+                .order(65),
+        ]
     }
 
     fn on_navigate(&mut self, _page: &str, arg: Option<&str>) {
@@ -446,7 +470,9 @@ impl Extension for Servers {
 
     fn on_event(&mut self, event: &Event, _ctx: &mut Ctx) {
         match event {
-            Event::GameServerList { request_id, result } if Some(*request_id) == self.internet_req => {
+            Event::GameServerList { request_id, result }
+                if Some(*request_id) == self.internet_req =>
+            {
                 self.internet_loading = false;
                 match result {
                     Ok(list) => {
@@ -458,11 +484,17 @@ impl Extension for Servers {
                     }
                 }
             }
-            Event::LanServerList { request_id, servers } if Some(*request_id) == self.lan_req => {
+            Event::LanServerList {
+                request_id,
+                servers,
+            } if Some(*request_id) == self.lan_req => {
                 self.lan_loading = false;
                 self.lan = servers.clone();
             }
-            Event::ServerInfo { addr, result: Ok(info) } => {
+            Event::ServerInfo {
+                addr,
+                result: Ok(info),
+            } => {
                 self.live_info.insert(addr.clone(), info.clone());
             }
             _ => {}
@@ -487,14 +519,37 @@ impl Extension for Servers {
             .inner_margin(Margin::same(22))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(w::text_bold(format!("{}  {}", icons::GLOBE, t!("Game Servers")), 20.0, t.text));
+                    ui.label(w::text_bold(
+                        format!("{}  {}", icons::GLOBE, t!("Game Servers")),
+                        20.0,
+                        t.text,
+                    ));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if w::button(ui, &t, Some(icons::PLUS), t!("Add Server…"), w::Kind::Secondary, w::Size::Sm).clicked() {
-                            let default_app = self.filter_app.map(|a| a.to_string()).unwrap_or_default();
+                        if w::button(
+                            ui,
+                            &t,
+                            Some(icons::PLUS),
+                            t!("Add Server…"),
+                            w::Kind::Secondary,
+                            w::Size::Sm,
+                        )
+                        .clicked()
+                        {
+                            let default_app =
+                                self.filter_app.map(|a| a.to_string()).unwrap_or_default();
                             self.add_dialog = Some((String::new(), default_app));
                             self.add_error = None;
                         }
-                        if w::button(ui, &t, Some(icons::REFRESH), t!("Refresh"), w::Kind::Primary, w::Size::Sm).clicked() {
+                        if w::button(
+                            ui,
+                            &t,
+                            Some(icons::REFRESH),
+                            t!("Refresh"),
+                            w::Kind::Primary,
+                            w::Size::Sm,
+                        )
+                        .clicked()
+                        {
                             refresh_now = true;
                         }
                     });
@@ -516,15 +571,46 @@ impl Extension for Servers {
                         .inner_margin(Margin::symmetric(12, 8))
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                ui.label(w::text_semibold(format!("steam://connect/{addr}"), 13.5, t.text));
+                                ui.label(w::text_semibold(
+                                    format!("steam://connect/{addr}"),
+                                    13.5,
+                                    t.text,
+                                ));
                                 if !banner_entry.map.is_empty() {
-                                    ui.label(w::text(format!("{} · {}/{}", banner_entry.name, banner_entry.players, banner_entry.max_players), 13.0, t.text_dim));
+                                    ui.label(w::text(
+                                        format!(
+                                            "{} · {}/{}",
+                                            banner_entry.name,
+                                            banner_entry.players,
+                                            banner_entry.max_players
+                                        ),
+                                        13.0,
+                                        t.text_dim,
+                                    ));
                                 }
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    if w::button(ui, &t, Some(icons::X), t!("Dismiss"), w::Kind::Ghost, w::Size::Sm).clicked() {
+                                    if w::button(
+                                        ui,
+                                        &t,
+                                        Some(icons::X),
+                                        t!("Dismiss"),
+                                        w::Kind::Ghost,
+                                        w::Size::Sm,
+                                    )
+                                    .clicked()
+                                    {
                                         self.connect_banner = None;
                                     }
-                                    if w::button(ui, &t, Some(icons::PLAY), t!("Connect"), w::Kind::Primary, w::Size::Sm).clicked() {
+                                    if w::button(
+                                        ui,
+                                        &t,
+                                        Some(icons::PLAY),
+                                        t!("Connect"),
+                                        w::Kind::Primary,
+                                        w::Size::Sm,
+                                    )
+                                    .clicked()
+                                    {
                                         connect_to_entry = Some((banner_entry.clone(), pw.clone()));
                                     }
                                 });
@@ -555,10 +641,27 @@ impl Extension for Servers {
                 ui.horizontal_wrapped(|ui| {
                     let selected_label = self
                         .filter_app
-                        .and_then(|id| ctx.state.app_name(id).map(String::from).or_else(|| Some(format!("App {id}"))))
+                        .and_then(|id| {
+                            ctx.state
+                                .app_name(id)
+                                .map(String::from)
+                                .or_else(|| Some(format!("App {id}")))
+                        })
                         .unwrap_or_else(|| t!("All games").to_string());
                     w::dropdown(ui, &t, &selected_label, Some(200.0), |ui| {
-                        if w::menu_row(ui, &t, if self.filter_app.is_none() { icons::CHECK } else { "" }, t!("All games"), self.filter_app.is_none()).clicked() {
+                        if w::menu_row(
+                            ui,
+                            &t,
+                            if self.filter_app.is_none() {
+                                icons::CHECK
+                            } else {
+                                ""
+                            },
+                            t!("All games"),
+                            self.filter_app.is_none(),
+                        )
+                        .clicked()
+                        {
                             self.filter_app = None;
                             if self.tab == ServerTab::Internet {
                                 refresh_now = true;
@@ -569,7 +672,9 @@ impl Extension for Servers {
                         installed.sort_by(|a, b| model::cmp_ignore_case(&a.name, &b.name));
                         for g in installed {
                             let on = self.filter_app == Some(g.app_id);
-                            if w::menu_row(ui, &t, if on { icons::CHECK } else { "" }, &g.name, on).clicked() {
+                            if w::menu_row(ui, &t, if on { icons::CHECK } else { "" }, &g.name, on)
+                                .clicked()
+                            {
                                 self.filter_app = Some(g.app_id);
                                 if self.tab == ServerTab::Internet {
                                     refresh_now = true;
@@ -579,7 +684,15 @@ impl Extension for Servers {
                         }
                     });
                     // Keep the inner text edits from moving the toolbar cursor inside the fields.
-                    ui.scope(|ui| w::search(ui, &t, &mut self.search, t!("Filter server name or IP"), 210.0));
+                    ui.scope(|ui| {
+                        w::search(
+                            ui,
+                            &t,
+                            &mut self.search,
+                            t!("Filter server name or IP"),
+                            210.0,
+                        )
+                    });
                     ui.scope(|ui| w::search(ui, &t, &mut self.map_filter, t!("Map"), 130.0));
                     w::check(ui, &t, &mut self.has_players, t!("Has players"));
                     w::check(ui, &t, &mut self.not_full, t!("Not full"));
@@ -599,7 +712,11 @@ impl Extension for Servers {
                 }
                 if self.tab == ServerTab::Internet {
                     if let Some(err) = &self.internet_err {
-                        ui.label(w::text(format!("{}  {err}", icons::WARNING), 13.0, t.danger));
+                        ui.label(w::text(
+                            format!("{}  {err}", icons::WARNING),
+                            13.0,
+                            t.danger,
+                        ));
                         ui.add_space(4.0);
                     }
                 }
@@ -612,7 +729,12 @@ impl Extension for Servers {
                 // Header
                 egui::Frame::new()
                     .fill(t.chrome)
-                    .corner_radius(CornerRadius { nw: 4, ne: 4, sw: 0, se: 0 })
+                    .corner_radius(CornerRadius {
+                        nw: 4,
+                        ne: 4,
+                        sw: 0,
+                        se: 0,
+                    })
                     .inner_margin(Margin::symmetric(10, 6))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
@@ -623,14 +745,30 @@ impl Extension for Servers {
                                 } else {
                                     ""
                                 };
-                                let (r, resp) = ui.allocate_exact_size(vec2(w_px, 18.0), Sense::click());
-                                ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, format!("{label}{arrow}"), w::font_semibold(12.0), t.text_dim);
-                                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                                let (r, resp) =
+                                    ui.allocate_exact_size(vec2(w_px, 18.0), Sense::click());
+                                ui.painter().text(
+                                    r.left_center(),
+                                    egui::Align2::LEFT_CENTER,
+                                    format!("{label}{arrow}"),
+                                    w::font_semibold(12.0),
+                                    t.text_dim,
+                                );
+                                if resp
+                                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                    .clicked()
+                                {
                                     if self.sort == col {
                                         self.sort_asc = !self.sort_asc;
                                     } else {
                                         self.sort = col;
-                                        self.sort_asc = matches!(col, SortCol::Name | SortCol::Game | SortCol::Map | SortCol::Ping);
+                                        self.sort_asc = matches!(
+                                            col,
+                                            SortCol::Name
+                                                | SortCol::Game
+                                                | SortCol::Map
+                                                | SortCol::Ping
+                                        );
                                     }
                                 }
                             };
@@ -650,33 +788,87 @@ impl Extension for Servers {
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         if rows.is_empty() {
-                            w::empty(ui, &t, icons::GLOBE, t!("No servers found"), t!("Try refreshing or clearing filters."));
+                            w::empty(
+                                ui,
+                                &t,
+                                icons::GLOBE,
+                                t!("No servers found"),
+                                t!("Try refreshing or clearing filters."),
+                            );
                             return;
                         }
                         for entry in &rows {
                             let sel = self.selected.as_deref() == Some(entry.addr.as_str());
                             let total_w = ui.available_width().max(640.0);
                             let name_w = (total_w - 420.0).max(180.0);
-                            let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
+                            let (rect, resp) = ui.allocate_exact_size(
+                                vec2(ui.available_width(), 28.0),
+                                Sense::click(),
+                            );
                             let hover = resp.hovered();
                             if sel {
-                                ui.painter().rect_filled(rect, t.corner_small(), t.accent.gamma_multiply(0.18));
+                                ui.painter().rect_filled(
+                                    rect,
+                                    t.corner_small(),
+                                    t.accent.gamma_multiply(0.18),
+                                );
                             } else if hover {
                                 ui.painter().rect_filled(rect, t.corner_small(), t.surface);
                             }
                             let mut x = rect.left() + 10.0;
                             let flags_prefix = if entry.password { "🔒 " } else { "" };
-                            let label = format!("{flags_prefix}{}", if entry.name.is_empty() { &entry.addr } else { &entry.name });
-                            ui.painter().text(egui::pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, label, w::font(13.0), t.text);
+                            let label = format!(
+                                "{flags_prefix}{}",
+                                if entry.name.is_empty() {
+                                    &entry.addr
+                                } else {
+                                    &entry.name
+                                }
+                            );
+                            ui.painter().text(
+                                egui::pos2(x, rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                label,
+                                w::font(13.0),
+                                t.text,
+                            );
                             x += name_w + 4.0;
-                            ui.painter().text(egui::pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, &entry.description, w::font(12.5), t.text_dim);
+                            ui.painter().text(
+                                egui::pos2(x, rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                &entry.description,
+                                w::font(12.5),
+                                t.text_dim,
+                            );
                             x += 134.0;
-                            ui.painter().text(egui::pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, &entry.map, w::font(12.5), t.text_dim);
+                            ui.painter().text(
+                                egui::pos2(x, rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                &entry.map,
+                                w::font(12.5),
+                                t.text_dim,
+                            );
                             x += 124.0;
-                            ui.painter().text(egui::pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, format!("{}/{}", entry.players, entry.max_players), w::font(12.5), t.text);
+                            ui.painter().text(
+                                egui::pos2(x, rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                format!("{}/{}", entry.players, entry.max_players),
+                                w::font(12.5),
+                                t.text,
+                            );
                             x += 80.0;
-                            let ping_txt = if entry.ping_ms == 0 { "—".into() } else { format!("{} ms", entry.ping_ms) };
-                            ui.painter().text(egui::pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, ping_txt, w::font(12.5), t.text_dim);
+                            let ping_txt = if entry.ping_ms == 0 {
+                                "—".into()
+                            } else {
+                                format!("{} ms", entry.ping_ms)
+                            };
+                            ui.painter().text(
+                                egui::pos2(x, rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                ping_txt,
+                                w::font(12.5),
+                                t.text_dim,
+                            );
 
                             if resp.clicked() {
                                 self.selected = Some(entry.addr.clone());
@@ -692,7 +884,11 @@ impl Extension for Servers {
                                     connect_to_entry = Some((entry.clone(), None));
                                     ui.close();
                                 }
-                                let fav_lbl = if is_fav { t!("Remove from Favorites") } else { t!("Add to Favorites") };
+                                let fav_lbl = if is_fav {
+                                    t!("Remove from Favorites")
+                                } else {
+                                    t!("Add to Favorites")
+                                };
                                 if w::menu_item(ui, &t, icons::STAR, fav_lbl).clicked() {
                                     fav_toggle_entry = Some(entry.clone());
                                     ui.close();
@@ -701,7 +897,9 @@ impl Extension for Servers {
                                     ui.ctx().copy_text(entry.addr.clone());
                                     ui.close();
                                 }
-                                if w::menu_item(ui, &t, icons::REFRESH, t!("Query server details")).clicked() {
+                                if w::menu_item(ui, &t, icons::REFRESH, t!("Query server details"))
+                                    .clicked()
+                                {
                                     query_details_addr = Some(entry.addr.clone());
                                     ui.close();
                                 }
@@ -715,7 +913,12 @@ impl Extension for Servers {
                     let entry = rows
                         .into_iter()
                         .find(|r| r.addr == addr)
-                        .unwrap_or_else(|| self.merge_saved(&SavedServer { addr: addr.clone(), ..Default::default() }));
+                        .unwrap_or_else(|| {
+                            self.merge_saved(&SavedServer {
+                                addr: addr.clone(),
+                                ..Default::default()
+                            })
+                        });
                     let is_fav = self.is_favorite(&addr);
                     egui::Frame::new()
                         .fill(t.chrome)
@@ -726,77 +929,178 @@ impl Extension for Servers {
                             ui.set_width(ui.available_width());
                             ui.horizontal(|ui| {
                                 ui.vertical(|ui| {
-                                    ui.label(w::text_semibold(if entry.name.is_empty() { &addr } else { &entry.name }, 14.5, t.text));
-                                    ui.label(w::text(format!("{addr} · {} · {} · {}/{}", entry.description, entry.map, entry.players, entry.max_players), 12.5, t.text_dim));
+                                    ui.label(w::text_semibold(
+                                        if entry.name.is_empty() {
+                                            &addr
+                                        } else {
+                                            &entry.name
+                                        },
+                                        14.5,
+                                        t.text,
+                                    ));
+                                    ui.label(w::text(
+                                        format!(
+                                            "{addr} · {} · {} · {}/{}",
+                                            entry.description,
+                                            entry.map,
+                                            entry.players,
+                                            entry.max_players
+                                        ),
+                                        12.5,
+                                        t.text_dim,
+                                    ));
                                 });
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    if w::button(ui, &t, Some(icons::PLAY), t!("Connect"), w::Kind::Primary, w::Size::Sm).clicked() {
+                                    if w::button(
+                                        ui,
+                                        &t,
+                                        Some(icons::PLAY),
+                                        t!("Connect"),
+                                        w::Kind::Primary,
+                                        w::Size::Sm,
+                                    )
+                                    .clicked()
+                                    {
                                         connect_to_entry = Some((entry.clone(), None));
                                     }
-                                    let fav_lbl = if is_fav { t!("Unfavorite") } else { t!("Favorite") };
-                                    if w::button(ui, &t, Some(icons::STAR), fav_lbl, w::Kind::Secondary, w::Size::Sm).clicked() {
+                                    let fav_lbl = if is_fav {
+                                        t!("Unfavorite")
+                                    } else {
+                                        t!("Favorite")
+                                    };
+                                    if w::button(
+                                        ui,
+                                        &t,
+                                        Some(icons::STAR),
+                                        fav_lbl,
+                                        w::Kind::Secondary,
+                                        w::Size::Sm,
+                                    )
+                                    .clicked()
+                                    {
                                         fav_toggle_entry = Some(entry.clone());
                                     }
-                                    if w::button(ui, &t, Some(icons::COPY), t!("Copy IP"), w::Kind::Ghost, w::Size::Sm).clicked() {
+                                    if w::button(
+                                        ui,
+                                        &t,
+                                        Some(icons::COPY),
+                                        t!("Copy IP"),
+                                        w::Kind::Ghost,
+                                        w::Size::Sm,
+                                    )
+                                    .clicked()
+                                    {
                                         ui.ctx().copy_text(addr.clone());
                                     }
-                                    if w::button(ui, &t, Some(icons::REFRESH), t!("Query"), w::Kind::Ghost, w::Size::Sm).clicked() {
+                                    if w::button(
+                                        ui,
+                                        &t,
+                                        Some(icons::REFRESH),
+                                        t!("Query"),
+                                        w::Kind::Ghost,
+                                        w::Size::Sm,
+                                    )
+                                    .clicked()
+                                    {
                                         query_details_addr = Some(addr.clone());
                                     }
                                 });
                             });
                             ui.add_space(6.0);
                             ui.horizontal(|ui| {
-                                if w::chip(ui, &t, t!("Players"), self.detail_tab == DetailTab::Players).clicked() {
+                                if w::chip(
+                                    ui,
+                                    &t,
+                                    t!("Players"),
+                                    self.detail_tab == DetailTab::Players,
+                                )
+                                .clicked()
+                                {
                                     self.detail_tab = DetailTab::Players;
                                 }
-                                if w::chip(ui, &t, t!("Rules"), self.detail_tab == DetailTab::Rules).clicked() {
+                                if w::chip(ui, &t, t!("Rules"), self.detail_tab == DetailTab::Rules)
+                                    .clicked()
+                                {
                                     self.detail_tab = DetailTab::Rules;
                                 }
                             });
                             ui.add_space(4.0);
-                            egui::ScrollArea::vertical().id_salt("srv-inspector").max_height(105.0).show(ui, |ui| match self.detail_tab {
-                                DetailTab::Players => match ctx.state.server_players.get(&addr) {
-                                    Some(Ok(players)) if players.is_empty() => {
-                                        ui.label(w::text(t!("No player details reported."), 12.5, t.text_faint));
-                                    }
-                                    Some(Ok(players)) => {
-                                        for p in players {
-                                            ui.horizontal(|ui| {
-                                                ui.label(w::text(&p.name, 12.5, t.text));
-                                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                                    ui.label(w::text(t!("Score: {score} · {mins}m", score = p.score, mins = format!("{:.0}", p.duration_secs / 60.0)), 12.0, t.text_dim));
+                            egui::ScrollArea::vertical()
+                                .id_salt("srv-inspector")
+                                .max_height(105.0)
+                                .show(ui, |ui| match self.detail_tab {
+                                    DetailTab::Players => match ctx.state.server_players.get(&addr)
+                                    {
+                                        Some(Ok(players)) if players.is_empty() => {
+                                            ui.label(w::text(
+                                                t!("No player details reported."),
+                                                12.5,
+                                                t.text_faint,
+                                            ));
+                                        }
+                                        Some(Ok(players)) => {
+                                            for p in players {
+                                                ui.horizontal(|ui| {
+                                                    ui.label(w::text(&p.name, 12.5, t.text));
+                                                    ui.with_layout(
+                                                        Layout::right_to_left(Align::Center),
+                                                        |ui| {
+                                                            ui.label(w::text(
+                                                                t!(
+                                                                    "Score: {score} · {mins}m",
+                                                                    score = p.score,
+                                                                    mins = format!(
+                                                                        "{:.0}",
+                                                                        p.duration_secs / 60.0
+                                                                    )
+                                                                ),
+                                                                12.0,
+                                                                t.text_dim,
+                                                            ));
+                                                        },
+                                                    );
                                                 });
-                                            });
+                                            }
                                         }
-                                    }
-                                    Some(Err(e)) => {
-                                        ui.label(w::text(e, 12.5, t.text_faint));
-                                    }
-                                    None => {
-                                        ui.label(w::text(t!("Select Query to fetch player details."), 12.5, t.text_faint));
-                                    }
-                                },
-                                DetailTab::Rules => match ctx.state.server_rules.get(&addr) {
-                                    Some(Ok(rules)) if rules.is_empty() => {
-                                        ui.label(w::text(t!("No rules reported."), 12.5, t.text_faint));
-                                    }
-                                    Some(Ok(rules)) => {
-                                        for (k, v) in rules {
-                                            ui.horizontal(|ui| {
-                                                ui.label(w::text_semibold(k, 12.0, t.text_dim));
-                                                ui.label(w::text(v, 12.0, t.text));
-                                            });
+                                        Some(Err(e)) => {
+                                            ui.label(w::text(e, 12.5, t.text_faint));
                                         }
-                                    }
-                                    Some(Err(e)) => {
-                                        ui.label(w::text(e, 12.5, t.text_faint));
-                                    }
-                                    None => {
-                                        ui.label(w::text(t!("Select Query to fetch server rules."), 12.5, t.text_faint));
-                                    }
-                                },
-                            });
+                                        None => {
+                                            ui.label(w::text(
+                                                t!("Select Query to fetch player details."),
+                                                12.5,
+                                                t.text_faint,
+                                            ));
+                                        }
+                                    },
+                                    DetailTab::Rules => match ctx.state.server_rules.get(&addr) {
+                                        Some(Ok(rules)) if rules.is_empty() => {
+                                            ui.label(w::text(
+                                                t!("No rules reported."),
+                                                12.5,
+                                                t.text_faint,
+                                            ));
+                                        }
+                                        Some(Ok(rules)) => {
+                                            for (k, v) in rules {
+                                                ui.horizontal(|ui| {
+                                                    ui.label(w::text_semibold(k, 12.0, t.text_dim));
+                                                    ui.label(w::text(v, 12.0, t.text));
+                                                });
+                                            }
+                                        }
+                                        Some(Err(e)) => {
+                                            ui.label(w::text(e, 12.5, t.text_faint));
+                                        }
+                                        None => {
+                                            ui.label(w::text(
+                                                t!("Select Query to fetch server rules."),
+                                                12.5,
+                                                t.text_faint,
+                                            ));
+                                        }
+                                    },
+                                });
                         });
                 }
             });
@@ -804,52 +1108,76 @@ impl Extension for Servers {
         // Add Server modal
         if let Some((mut addr_in, mut app_in)) = self.add_dialog.take() {
             let mut keep_open = true;
-            ui::widgets::modal(ui.ctx(), egui::Id::unique("add-server-modal")).show(ui.ctx(), |ui| {
-                ui.set_width(380.0);
-                ui.label(w::text_bold(t!("Add Server to Favorites"), 17.0, t.text));
-                ui.add_space(8.0);
-                ui.label(w::text(t!("IP:Port (e.g. 198.51.100.10:27015)"), 12.5, t.text_dim));
-                ui.add(egui::TextEdit::singleline(&mut addr_in).desired_width(f32::INFINITY));
-                ui.add_space(6.0);
-                ui.label(w::text(t!("App ID (optional)"), 12.5, t.text_dim));
-                ui.add(egui::TextEdit::singleline(&mut app_in).desired_width(f32::INFINITY));
-                if let Some(err) = &self.add_error {
-                    ui.add_space(4.0);
-                    ui.label(w::text(err, 12.5, t.danger));
-                }
-                ui.add_space(10.0);
-                ui.horizontal(|ui| {
-                    if w::button(ui, &t, Some(icons::PLUS), t!("Add"), w::Kind::Primary, w::Size::Sm).clicked() {
-                        if local::servers::parse_ipv4_port(&addr_in).is_some() {
-                            let app_id = app_in.trim().parse::<AppId>().unwrap_or(0);
-                            let root = Self::steam_root(ctx);
-                            let acct = Self::account_id(ctx);
-                            let now = std::time::SystemTime::now()
-                                .duration_since(std::time::UNIX_EPOCH)
-                                .map(|d| d.as_secs())
-                                .unwrap_or(0);
-                            let saved = SavedServer {
-                                addr: addr_in.trim().to_string(),
-                                name: addr_in.trim().to_string(),
-                                app_id,
-                                game_dir: String::new(),
-                                last_played: now,
-                            };
-                            if let Ok(lists) = local::servers::add_favorite(&root, acct, saved) {
-                                self.local_lists = Some((root, acct, lists));
+            ui::widgets::modal(ui.ctx(), egui::Id::unique("add-server-modal")).show(
+                ui.ctx(),
+                |ui| {
+                    ui.set_width(380.0);
+                    ui.label(w::text_bold(t!("Add Server to Favorites"), 17.0, t.text));
+                    ui.add_space(8.0);
+                    ui.label(w::text(
+                        t!("IP:Port (e.g. 198.51.100.10:27015)"),
+                        12.5,
+                        t.text_dim,
+                    ));
+                    ui.add(egui::TextEdit::singleline(&mut addr_in).desired_width(f32::INFINITY));
+                    ui.add_space(6.0);
+                    ui.label(w::text(t!("App ID (optional)"), 12.5, t.text_dim));
+                    ui.add(egui::TextEdit::singleline(&mut app_in).desired_width(f32::INFINITY));
+                    if let Some(err) = &self.add_error {
+                        ui.add_space(4.0);
+                        ui.label(w::text(err, 12.5, t.danger));
+                    }
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        if w::button(
+                            ui,
+                            &t,
+                            Some(icons::PLUS),
+                            t!("Add"),
+                            w::Kind::Primary,
+                            w::Size::Sm,
+                        )
+                        .clicked()
+                        {
+                            if local::servers::parse_ipv4_port(&addr_in).is_some() {
+                                let app_id = app_in.trim().parse::<AppId>().unwrap_or(0);
+                                let root = Self::steam_root(ctx);
+                                let acct = Self::account_id(ctx);
+                                let now = std::time::SystemTime::now()
+                                    .duration_since(std::time::UNIX_EPOCH)
+                                    .map(|d| d.as_secs())
+                                    .unwrap_or(0);
+                                let saved = SavedServer {
+                                    addr: addr_in.trim().to_string(),
+                                    name: addr_in.trim().to_string(),
+                                    app_id,
+                                    game_dir: String::new(),
+                                    last_played: now,
+                                };
+                                if let Ok(lists) = local::servers::add_favorite(&root, acct, saved)
+                                {
+                                    self.local_lists = Some((root, acct, lists));
+                                }
+                                self.tab = ServerTab::Favorites;
+                                ctx.send(Command::QueryServer {
+                                    addr: addr_in.trim().to_string(),
+                                });
+                                keep_open = false;
+                            } else {
+                                self.add_error = Some(
+                                    t!("Enter a valid IPv4 address and port (a.b.c.d:port).")
+                                        .to_string(),
+                                );
                             }
-                            self.tab = ServerTab::Favorites;
-                            ctx.send(Command::QueryServer { addr: addr_in.trim().to_string() });
-                            keep_open = false;
-                        } else {
-                            self.add_error = Some(t!("Enter a valid IPv4 address and port (a.b.c.d:port).").to_string());
                         }
-                    }
-                    if w::button(ui, &t, None, t!("Cancel"), w::Kind::Ghost, w::Size::Sm).clicked() {
-                        keep_open = false;
-                    }
-                });
-            });
+                        if w::button(ui, &t, None, t!("Cancel"), w::Kind::Ghost, w::Size::Sm)
+                            .clicked()
+                        {
+                            keep_open = false;
+                        }
+                    });
+                },
+            );
             if keep_open {
                 self.add_dialog = Some((addr_in, app_in));
             }

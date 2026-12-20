@@ -76,7 +76,13 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Self { autoplay: true, muted: false, volume: 0.7, looping: false, width: 1280 }
+        Self {
+            autoplay: true,
+            muted: false,
+            volume: 0.7,
+            looping: false,
+            width: 1280,
+        }
     }
 }
 
@@ -133,16 +139,25 @@ impl Plan {
                 s
             })
             .collect();
-        Plan { init: m.init, segs, single: false }
+        Plan {
+            init: m.init,
+            segs,
+            single: false,
+        }
     }
     pub fn index_at(&self, t: f64) -> usize {
         if self.single {
             return 0;
         }
-        self.segs.iter().rposition(|s| s.start <= t + 1e-3).unwrap_or(0)
+        self.segs
+            .iter()
+            .rposition(|s| s.start <= t + 1e-3)
+            .unwrap_or(0)
     }
     pub fn init_url(&self) -> &str {
-        self.init.as_deref().unwrap_or_else(|| self.segs.first().map(|s| s.url.as_str()).unwrap_or(""))
+        self.init
+            .as_deref()
+            .unwrap_or_else(|| self.segs.first().map(|s| s.url.as_str()).unwrap_or(""))
     }
     fn end(&self) -> f64 {
         self.segs.last().map(|s| s.start + s.dur).unwrap_or(0.0)
@@ -250,7 +265,10 @@ impl Shared {
         self.ctx.request_repaint();
     }
     pub fn wait<'a>(&self, g: MutexGuard<'a, St>, ms: u64) -> MutexGuard<'a, St> {
-        self.cv.wait_timeout(g, Duration::from_millis(ms)).map(|r| r.0).unwrap_or_else(|e| e.into_inner().0)
+        self.cv
+            .wait_timeout(g, Duration::from_millis(ms))
+            .map(|r| r.0)
+            .unwrap_or_else(|e| e.into_inner().0)
     }
     /// Downloaded bytes of `url`, waiting for them. None if stopped, or if
     /// `epoch` is given and playback restarted meanwhile.
@@ -291,7 +309,12 @@ pub struct Player {
 }
 
 impl Player {
-    pub fn new(rt: &tokio::runtime::Handle, ctx: &egui::Context, source: Source, opts: Options) -> Self {
+    pub fn new(
+        rt: &tokio::runtime::Handle,
+        ctx: &egui::Context,
+        source: Source,
+        opts: Options,
+    ) -> Self {
         let now = Instant::now();
         let st = St {
             epoch: 0,
@@ -322,23 +345,47 @@ impl Player {
             looping: opts.looping,
             error: None,
         };
-        let sh = Arc::new(Shared { m: Mutex::new(st), cv: Condvar::new(), stop: AtomicBool::new(false), epoch: AtomicU64::new(0), ctx: ctx.clone() });
+        let sh = Arc::new(Shared {
+            m: Mutex::new(st),
+            cv: Condvar::new(),
+            stop: AtomicBool::new(false),
+            epoch: AtomicU64::new(0),
+            ctx: ctx.clone(),
+        });
         rt.spawn(download(sh.clone(), source));
         #[cfg(not(windows))]
         let decoder = ffdec::available();
         #[cfg(windows)]
         let decoder = true;
         if !decoder {
-            sh.fail(i18n::t!("Trailers need FFmpeg. Install the ffmpeg package, then restart Aurora."));
+            sh.fail(i18n::t!(
+                "Trailers need FFmpeg. Install the ffmpeg package, then restart Aurora."
+            ));
         } else {
             let (a, b) = (sh.clone(), sh.clone());
-            let ok = std::thread::Builder::new().name("video-decode".into()).spawn(move || engine::video_thread(a)).is_ok()
-                && std::thread::Builder::new().name("video-audio".into()).spawn(move || engine::audio_thread(b)).is_ok();
+            let ok = std::thread::Builder::new()
+                .name("video-decode".into())
+                .spawn(move || engine::video_thread(a))
+                .is_ok()
+                && std::thread::Builder::new()
+                    .name("video-audio".into())
+                    .spawn(move || engine::audio_thread(b))
+                    .is_ok();
             if !ok {
                 sh.fail("could not start decoder threads");
             }
         }
-        Self { sh, tex: None, shown_epoch: u64::MAX, shown_pts: 0.0, pos: 0.0, status: Status::Loading, ended_flag: false, fullscreen: false, ui: Default::default() }
+        Self {
+            sh,
+            tex: None,
+            shown_epoch: u64::MAX,
+            shown_pts: 0.0,
+            pos: 0.0,
+            status: Status::Loading,
+            ended_flag: false,
+            fullscreen: false,
+            ui: Default::default(),
+        }
     }
 
     /// Advance playback to now: picks the frame for the clock, uploads it and
@@ -370,7 +417,11 @@ impl Player {
                     if !want || starved {
                         st.running = false;
                     }
-                } else if want && st.ready && (st.has_frame || st.video_eos) && !st.frames.is_empty() {
+                } else if want
+                    && st.ready
+                    && (st.has_frame || st.video_eos)
+                    && !st.frames.is_empty()
+                {
                     st.running = true;
                     st.clock_at = now;
                 }
@@ -406,7 +457,11 @@ impl Player {
         let epoch = st.epoch;
         let next_due = st.frames.front().map(|f| f.pts - clock);
 
-        let ended = st.ready && st.audio != Audio::Pending && st.video_eos && st.frames.is_empty() && (st.audio == Audio::Off || st.audio_eos);
+        let ended = st.ready
+            && st.audio != Audio::Pending
+            && st.video_eos
+            && st.frames.is_empty()
+            && (st.audio == Audio::Off || st.audio_eos);
         if ended && st.looping && st.error.is_none() {
             st.restart(0.0);
             self.sh.epoch.store(st.epoch, Ordering::Relaxed);
@@ -436,9 +491,14 @@ impl Player {
             self.shown_epoch = epoch;
             self.shown_pts = f.pts;
             match &mut self.tex {
-                Some(t) if t.size() == f.image.size => t.set_partial([0, 0], f.image, egui::TextureOptions::LINEAR),
+                Some(t) if t.size() == f.image.size => {
+                    t.set_partial([0, 0], f.image, egui::TextureOptions::LINEAR)
+                }
                 Some(t) => t.set(f.image, egui::TextureOptions::LINEAR),
-                None => self.tex = Some(ctx.load_texture("video-frame", f.image, egui::TextureOptions::LINEAR)),
+                None => {
+                    self.tex =
+                        Some(ctx.load_texture("video-frame", f.image, egui::TextureOptions::LINEAR))
+                }
             }
         }
 
@@ -480,14 +540,24 @@ impl Player {
     /// End of the downloaded stretch from the play position, in seconds.
     pub fn buffered(&self) -> f64 {
         let st = self.sh.lock();
-        let Some(v) = st.video.clone() else { return 0.0 };
+        let Some(v) = st.video.clone() else {
+            return 0.0;
+        };
         if v.single {
-            return if st.cache.contains_key(&v.segs[0].url) { st.duration } else { 0.0 };
+            return if st.cache.contains_key(&v.segs[0].url) {
+                st.duration
+            } else {
+                0.0
+            };
         }
         let mut end = self.pos;
         let mut i = v.index_at(self.pos);
         while let Some(s) = v.segs.get(i) {
-            let have_audio = st.audio_plan.as_ref().is_none_or(|a| a.segs.get(a.index_at(s.start + 0.01)).is_none_or(|x| st.cache.contains_key(&x.url)));
+            let have_audio = st.audio_plan.as_ref().is_none_or(|a| {
+                a.segs
+                    .get(a.index_at(s.start + 0.01))
+                    .is_none_or(|x| st.cache.contains_key(&x.url))
+            });
             if !st.cache.contains_key(&s.url) || !have_audio {
                 break;
             }
@@ -524,7 +594,11 @@ impl Player {
         self.sh.repaint();
     }
     pub fn toggle(&mut self) {
-        if self.status == Status::Ended || self.is_paused() { self.play() } else { self.pause() }
+        if self.status == Status::Ended || self.is_paused() {
+            self.play()
+        } else {
+            self.pause()
+        }
     }
     pub fn seek(&mut self, t: f64) {
         tracing::debug!("video: seek to {t:.2}");
@@ -555,7 +629,15 @@ impl Player {
 
     /// Available qualities, smallest first (empty for plain MP4).
     pub fn qualities(&self) -> Vec<Quality> {
-        self.sh.lock().variants.iter().map(|v| Quality { width: v.width, height: v.height }).collect()
+        self.sh
+            .lock()
+            .variants
+            .iter()
+            .map(|v| Quality {
+                width: v.width,
+                height: v.height,
+            })
+            .collect()
     }
     /// (current variant index, chosen manually?)
     pub fn quality(&self) -> (usize, bool) {
@@ -584,7 +666,9 @@ impl Drop for Player {
 
 /// The smallest variant at least `width` wide (the largest if none is).
 fn pick_variant(vs: &[hls::Variant], width: u32) -> usize {
-    vs.iter().position(|v| v.width >= width.saturating_sub(16)).unwrap_or(vs.len().saturating_sub(1))
+    vs.iter()
+        .position(|v| v.width >= width.saturating_sub(16))
+        .unwrap_or(vs.len().saturating_sub(1))
 }
 
 // ---------------------------------------------------------------- download
@@ -670,7 +754,10 @@ fn validate_media_url(url: &reqwest::Url) -> Result<(), String> {
         return Err("media URL missing host".into());
     };
     let clean = host.trim_end_matches('.');
-    let unbracketed = clean.strip_prefix('[').and_then(|s| s.strip_suffix(']')).unwrap_or(clean);
+    let unbracketed = clean
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .unwrap_or(clean);
     if let Ok(ip) = unbracketed.parse::<std::net::IpAddr>() {
         if !is_public_ip(ip) {
             return Err("blocked non-public media IP".into());
@@ -719,7 +806,10 @@ fn resolve_public_addrs(host: &str) -> Result<Vec<std::net::SocketAddr>, String>
     let mut out = Vec::new();
     for addr in (host, 0).to_socket_addrs().map_err(|e| e.to_string())? {
         if !is_public_ip(addr.ip()) {
-            tracing::warn!("video: blocked non-public DNS resolution for {host} -> {}", addr.ip());
+            tracing::warn!(
+                "video: blocked non-public DNS resolution for {host} -> {}",
+                addr.ip()
+            );
             return Err("blocked non-public media DNS resolution".into());
         }
         out.push(addr);
@@ -742,7 +832,10 @@ fn resolve_trusted_cdn_addrs(host: &str) -> Result<Vec<std::net::SocketAddr>, St
     let mut out = Vec::new();
     for addr in (host, 0).to_socket_addrs().map_err(|e| e.to_string())? {
         if !is_allowed_trusted_cdn_ip(addr.ip()) {
-            tracing::warn!("video: blocked disallowed DNS resolution for trusted CDN {host} -> {}", addr.ip());
+            tracing::warn!(
+                "video: blocked disallowed DNS resolution for trusted CDN {host} -> {}",
+                addr.ip()
+            );
             return Err("blocked disallowed media DNS resolution".into());
         }
         out.push(addr);
@@ -762,7 +855,10 @@ impl reqwest::dns::Resolve for PublicDnsResolver {
             let addrs = tokio::task::spawn_blocking(move || resolve_public_addrs(&host))
                 .await
                 .map_err(|e| Box::new(e) as Box<dyn std::error::Error + Send + Sync>)?
-                .map_err(|e| Box::new(std::io::Error::new(std::io::ErrorKind::PermissionDenied, e)) as Box<dyn std::error::Error + Send + Sync>)?;
+                .map_err(|e| {
+                    Box::new(std::io::Error::new(std::io::ErrorKind::PermissionDenied, e))
+                        as Box<dyn std::error::Error + Send + Sync>
+                })?;
             let iter: reqwest::dns::Addrs = Box::new(addrs.into_iter());
             Ok(iter)
         })
@@ -778,7 +874,10 @@ impl reqwest::dns::Resolve for TrustedSteamCdnDnsResolver {
             let addrs = tokio::task::spawn_blocking(move || resolve_trusted_cdn_addrs(&host))
                 .await
                 .map_err(|e| Box::new(e) as Box<dyn std::error::Error + Send + Sync>)?
-                .map_err(|e| Box::new(std::io::Error::new(std::io::ErrorKind::PermissionDenied, e)) as Box<dyn std::error::Error + Send + Sync>)?;
+                .map_err(|e| {
+                    Box::new(std::io::Error::new(std::io::ErrorKind::PermissionDenied, e))
+                        as Box<dyn std::error::Error + Send + Sync>
+                })?;
             let iter: reqwest::dns::Addrs = Box::new(addrs.into_iter());
             Ok(iter)
         })
@@ -795,7 +894,10 @@ impl HttpClients {
     fn build() -> Self {
         let public_redirect = reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 5 {
-                tracing::warn!("video: blocked redirect (too many redirects) to {}", attempt.url());
+                tracing::warn!(
+                    "video: blocked redirect (too many redirects) to {}",
+                    attempt.url()
+                );
                 return attempt.error("too many redirects");
             }
             if let Err(err) = validate_media_url(attempt.url()) {
@@ -804,13 +906,22 @@ impl HttpClients {
             }
             if let Some(origin) = attempt.previous().first() {
                 if origin.scheme() == "https" && attempt.url().scheme() != "https" {
-                    tracing::warn!("video: blocked HTTPS-to-HTTP redirect from {origin} to {}", attempt.url());
+                    tracing::warn!(
+                        "video: blocked HTTPS-to-HTTP redirect from {origin} to {}",
+                        attempt.url()
+                    );
                     return attempt.error("refusing HTTPS-to-HTTP media redirect");
                 }
                 if origin.host_str().is_some_and(is_trusted_steam_cdn_host)
-                    && !attempt.url().host_str().is_some_and(is_trusted_steam_cdn_host)
+                    && !attempt
+                        .url()
+                        .host_str()
+                        .is_some_and(is_trusted_steam_cdn_host)
                 {
-                    tracing::warn!("video: blocked redirect off Steam CDN from {origin} to {}", attempt.url());
+                    tracing::warn!(
+                        "video: blocked redirect off Steam CDN from {origin} to {}",
+                        attempt.url()
+                    );
                     return attempt.error("refusing redirect off Steam CDN");
                 }
             }
@@ -818,15 +929,24 @@ impl HttpClients {
         });
         let trusted_redirect = reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 5 {
-                tracing::warn!("video: blocked Steam CDN redirect (too many redirects) to {}", attempt.url());
+                tracing::warn!(
+                    "video: blocked Steam CDN redirect (too many redirects) to {}",
+                    attempt.url()
+                );
                 return attempt.error("too many redirects");
             }
             if let Err(err) = validate_media_url(attempt.url()) {
-                tracing::warn!("video: blocked Steam CDN redirect to {}: {err}", attempt.url());
+                tracing::warn!(
+                    "video: blocked Steam CDN redirect to {}: {err}",
+                    attempt.url()
+                );
                 return attempt.error(err);
             }
             if !is_trusted_https_steam_cdn_url(attempt.url()) {
-                tracing::warn!("video: blocked redirect off trusted HTTPS Steam CDN to {}", attempt.url());
+                tracing::warn!(
+                    "video: blocked redirect off trusted HTTPS Steam CDN to {}",
+                    attempt.url()
+                );
                 return attempt.error("refusing redirect off trusted HTTPS Steam CDN");
             }
             attempt.follow()
@@ -850,7 +970,10 @@ impl HttpClients {
             .dns_resolver(Arc::new(TrustedSteamCdnDnsResolver))
             .build()
             .unwrap_or_default();
-        Self { public, trusted_https }
+        Self {
+            public,
+            trusted_https,
+        }
     }
 
     fn for_url(&self, url: &reqwest::Url) -> &reqwest::Client {
@@ -867,7 +990,11 @@ fn parse_content_range(header: &str) -> Option<(u64, u64, u64)> {
     let rest = header.trim().strip_prefix("bytes ")?;
     let (span, total) = rest.split_once('/')?;
     let (start, end) = span.split_once('-')?;
-    let (s, e, t) = (start.trim().parse::<u64>().ok()?, end.trim().parse::<u64>().ok()?, total.trim().parse::<u64>().ok()?);
+    let (s, e, t) = (
+        start.trim().parse::<u64>().ok()?,
+        end.trim().parse::<u64>().ok()?,
+        total.trim().parse::<u64>().ok()?,
+    );
     (s <= e && e < t).then_some((s, e, t))
 }
 
@@ -913,7 +1040,9 @@ async fn fetch(
                     })
                 {
                     if let Some(addr) = r.remote_addr() {
-                        tracing::warn!("video: blocked response from non-public IP {addr} for {url}");
+                        tracing::warn!(
+                            "video: blocked response from non-public IP {addr} for {url}"
+                        );
                     }
                     return Err("blocked non-public media host".into());
                 }
@@ -978,9 +1107,22 @@ async fn get(http: HttpClients, sh: Arc<Shared>, url: String) -> Result<Vec<u8>,
     get_with_policy(http, sh, url, true).await
 }
 
-async fn get_with_policy(http: HttpClients, sh: Arc<Shared>, url: String, enforce_public_ip: bool) -> Result<Vec<u8>, String> {
+async fn get_with_policy(
+    http: HttpClients,
+    sh: Arc<Shared>,
+    url: String,
+    enforce_public_ip: bool,
+) -> Result<Vec<u8>, String> {
     let started = Instant::now();
-    let (mut body, total) = fetch(&http, &sh, &url, Some((0, PART - 1)), false, enforce_public_ip).await?;
+    let (mut body, total) = fetch(
+        &http,
+        &sh,
+        &url,
+        Some((0, PART - 1)),
+        false,
+        enforce_public_ip,
+    )
+    .await?;
     if let Some(total) = total.filter(|t| *t > PART) {
         if total > MAX_MEDIA_BYTES as u64 {
             return Err("Content-Range total exceeds 256 MiB limit".into());
@@ -993,11 +1135,17 @@ async fn get_with_policy(http: HttpClients, sh: Arc<Shared>, url: String, enforc
             let (h, s, u, sem) = (http.clone(), sh.clone(), url.clone(), sem.clone());
             parts.push(tokio::spawn(async move {
                 let _permit = sem.acquire_owned().await.map_err(|e| e.to_string())?;
-                fetch(&h, &s, &u, Some((a, b)), true, enforce_public_ip).await.map(|r| r.0)
+                fetch(&h, &s, &u, Some((a, b)), true, enforce_public_ip)
+                    .await
+                    .map(|r| r.0)
             }));
             a = b + 1;
         }
-        body.reserve((total as usize).saturating_sub(body.len()).min(MAX_MEDIA_BYTES));
+        body.reserve(
+            (total as usize)
+                .saturating_sub(body.len())
+                .min(MAX_MEDIA_BYTES),
+        );
         let mut iter = parts.into_iter();
         while let Some(p) = iter.next() {
             let chunk = match p.await.map_err(|e| e.to_string()).and_then(|r| r) {
@@ -1018,16 +1166,25 @@ async fn get_with_policy(http: HttpClients, sh: Arc<Shared>, url: String, enforc
             body.extend(chunk);
         }
     }
-    tracing::debug!("video: {} bytes in {:?}: {url}", body.len(), started.elapsed());
+    tracing::debug!(
+        "video: {} bytes in {:?}: {url}",
+        body.len(),
+        started.elapsed()
+    );
     Ok(body)
 }
 
 async fn text(http: &HttpClients, sh: &Arc<Shared>, url: &str) -> Result<String, String> {
-    get(http.clone(), sh.clone(), url.to_string()).await.map(|b| String::from_utf8_lossy(&b).into_owned())
+    get(http.clone(), sh.clone(), url.to_string())
+        .await
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
 async fn media_plan(http: &HttpClients, sh: &Arc<Shared>, url: &str) -> Result<Plan, String> {
-    Ok(Plan::from_media(hls::parse_media(&text(http, sh, url).await?, url)))
+    Ok(Plan::from_media(hls::parse_media(
+        &text(http, sh, url).await?,
+        url,
+    )))
 }
 
 /// Load the playlists, then keep the next stretch of segments downloaded.
@@ -1049,14 +1206,22 @@ async fn download(sh: Arc<Shared>, source: Source) {
             let st = sh.lock();
             // Automatic quality only goes up (e.g. for full screen): going
             // back down would rebuffer for nothing.
-            let want = st.manual.unwrap_or_else(|| pick_variant(&st.variants, st.width).max(st.variant)).min(st.variants.len().saturating_sub(1));
-            (!st.variants.is_empty() && want != st.variant).then(|| (want, st.variants[want].url.clone()))
+            let want = st
+                .manual
+                .unwrap_or_else(|| pick_variant(&st.variants, st.width).max(st.variant))
+                .min(st.variants.len().saturating_sub(1));
+            (!st.variants.is_empty() && want != st.variant)
+                .then(|| (want, st.variants[want].url.clone()))
         };
         if let Some((i, url)) = switch {
             match media_plan(&http, &sh, &url).await {
                 Ok(plan) => {
                     let mut st = sh.lock();
-                    let old: Vec<String> = st.video.iter().flat_map(|p| p.segs.iter().map(|s| s.url.clone()).chain(p.init.clone())).collect();
+                    let old: Vec<String> = st
+                        .video
+                        .iter()
+                        .flat_map(|p| p.segs.iter().map(|s| s.url.clone()).chain(p.init.clone()))
+                        .collect();
                     for u in old {
                         st.cache.remove(&u);
                     }
@@ -1114,7 +1279,12 @@ async fn download(sh: Arc<Shared>, source: Source) {
             k
         });
         let free = PARALLEL.saturating_sub(busy.len());
-        let start: Vec<String> = todo.into_iter().map(|(_, u)| u).filter(|u| !busy.contains_key(u)).take(free).collect();
+        let start: Vec<String> = todo
+            .into_iter()
+            .map(|(_, u)| u)
+            .filter(|u| !busy.contains_key(u))
+            .take(free)
+            .collect();
         for url in start {
             let (h, s, u) = (http.clone(), sh.clone(), url.clone());
             let handle = inflight.spawn(async move {
@@ -1127,7 +1297,11 @@ async fn download(sh: Arc<Shared>, source: Source) {
             tokio::time::sleep(Duration::from_millis(200)).await;
             continue;
         }
-        let Ok(Some(Ok((url, r)))) = tokio::time::timeout(Duration::from_millis(250), inflight.join_next()).await else { continue };
+        let Ok(Some(Ok((url, r)))) =
+            tokio::time::timeout(Duration::from_millis(250), inflight.join_next()).await
+        else {
+            continue;
+        };
         busy.remove(&url);
         let mut st = sh.lock();
         match r {
@@ -1153,7 +1327,15 @@ async fn download(sh: Arc<Shared>, source: Source) {
 async fn load(http: &HttpClients, sh: &Arc<Shared>, source: &Source) -> Result<(), String> {
     let (video, audio, variants, variant) = match source {
         Source::Mp4(url) => {
-            let plan = Arc::new(Plan { init: None, segs: vec![Seg { url: url.clone(), start: 0.0, dur: 0.0 }], single: true });
+            let plan = Arc::new(Plan {
+                init: None,
+                segs: vec![Seg {
+                    url: url.clone(),
+                    start: 0.0,
+                    dur: 0.0,
+                }],
+                single: true,
+            });
             (plan.clone(), Some(plan), Vec::new(), 0)
         }
         Source::Hls(url) => {
@@ -1165,7 +1347,9 @@ async fn load(http: &HttpClients, sh: &Arc<Shared>, source: &Source) -> Result<(
                 }
                 let i = {
                     let st = sh.lock();
-                    st.manual.unwrap_or_else(|| pick_variant(&variants, st.width)).min(variants.len() - 1)
+                    st.manual
+                        .unwrap_or_else(|| pick_variant(&variants, st.width))
+                        .min(variants.len() - 1)
                 };
                 let (video, audio) = tokio::join!(media_plan(http, sh, &variants[i].url), async {
                     match &variants[i].audio {
@@ -1276,23 +1460,37 @@ mod tests {
         });
 
         let raw = reqwest::Client::new();
-        let http = HttpClients { public: raw.clone(), trusted_https: raw };
+        let http = HttpClients {
+            public: raw.clone(),
+            trusted_https: raw,
+        };
         let sh = test_shared();
         // Production get() must reject loopback URLs (SSRF).
         let ssrf = get(http.clone(), sh.clone(), format!("http://{addr}/ok")).await;
         assert!(ssrf.is_err(), "loopback media URL must be rejected");
 
         // Valid multi-part range download assembles exact bytes.
-        let ok = get_with_policy(http.clone(), sh.clone(), format!("http://{addr}/ok"), false).await.unwrap();
+        let ok = get_with_policy(http.clone(), sh.clone(), format!("http://{addr}/ok"), false)
+            .await
+            .unwrap();
         assert_eq!(ok.len(), 450_000);
 
         // Malformed Content-Range (end >= total) must be rejected cleanly.
-        let bad = get_with_policy(http.clone(), sh.clone(), format!("http://{addr}/malformed"), false).await;
+        let bad = get_with_policy(
+            http.clone(),
+            sh.clone(),
+            format!("http://{addr}/malformed"),
+            false,
+        )
+        .await;
         assert!(bad.is_err(), "malformed Content-Range must be rejected");
 
         // total > 256 MiB must fail cleanly.
         let huge = get_with_policy(http, sh, format!("http://{addr}/huge"), false).await;
-        assert!(huge.is_err(), "Content-Range total > 256 MiB must be rejected");
+        assert!(
+            huge.is_err(),
+            "Content-Range total > 256 MiB must be rejected"
+        );
         srv.join().unwrap();
     }
 
@@ -1307,7 +1505,10 @@ mod tests {
             "https://media.steampowered.com/apps/440/movie.mp4",
         ] {
             let url = reqwest::Url::parse(trusted).unwrap();
-            assert!(is_trusted_https_steam_cdn_url(&url), "expected trusted HTTPS Steam CDN: {trusted}");
+            assert!(
+                is_trusted_https_steam_cdn_url(&url),
+                "expected trusted HTTPS Steam CDN: {trusted}"
+            );
         }
         for untrusted in [
             "http://video.fastly.steamstatic.com/store_trailers/1/hls_master.m3u8",
@@ -1317,16 +1518,43 @@ mod tests {
             "https://127.0.0.1/movie.mp4",
         ] {
             let url = reqwest::Url::parse(untrusted).unwrap();
-            assert!(!is_trusted_https_steam_cdn_url(&url), "must not treat as trusted HTTPS Steam CDN: {untrusted}");
+            assert!(
+                !is_trusted_https_steam_cdn_url(&url),
+                "must not treat as trusted HTTPS Steam CDN: {untrusted}"
+            );
         }
         assert!(!is_trusted_steam_cdn_host("foo..steamstatic.com"));
-        for allowed_ip in ["1.1.1.1", "198.18.0.1", "100.64.0.1", "10.0.0.1", "192.168.1.1", "fc00::1", "fd12::1"] {
+        for allowed_ip in [
+            "1.1.1.1",
+            "198.18.0.1",
+            "100.64.0.1",
+            "10.0.0.1",
+            "192.168.1.1",
+            "fc00::1",
+            "fd12::1",
+        ] {
             let ip: std::net::IpAddr = allowed_ip.parse().unwrap();
-            assert!(is_allowed_trusted_cdn_ip(ip), "expected allowed trusted CDN IP: {allowed_ip}");
+            assert!(
+                is_allowed_trusted_cdn_ip(ip),
+                "expected allowed trusted CDN IP: {allowed_ip}"
+            );
         }
-        for blocked_ip in ["127.0.0.1", "::1", "::ffff:127.0.0.1", "169.254.169.254", "fe80::1", "0.0.0.0", "::", "224.0.0.1", "255.255.255.255"] {
+        for blocked_ip in [
+            "127.0.0.1",
+            "::1",
+            "::ffff:127.0.0.1",
+            "169.254.169.254",
+            "fe80::1",
+            "0.0.0.0",
+            "::",
+            "224.0.0.1",
+            "255.255.255.255",
+        ] {
             let ip: std::net::IpAddr = blocked_ip.parse().unwrap();
-            assert!(!is_allowed_trusted_cdn_ip(ip), "must reject disallowed trusted CDN IP: {blocked_ip}");
+            assert!(
+                !is_allowed_trusted_cdn_ip(ip),
+                "must reject disallowed trusted CDN IP: {blocked_ip}"
+            );
         }
         assert!(resolve_public_addrs("198.18.0.1").is_err());
         assert!(resolve_trusted_cdn_addrs("198.18.0.1").is_err());

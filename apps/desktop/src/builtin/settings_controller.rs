@@ -4,11 +4,13 @@
 
 use super::settings::switch;
 use client::{
-    BindingChoice, BindingOrigin, BuiltInTemplate, Command, CommunityCursor, CommunityLayout, ConnectionKind, Control,
-    ControllerFamily, ControllerSettings, DetectedController, InputConfigReport, LayoutDocument, LayoutRequest, Output,
-    PadCalibration, TemplateChoice,
+    BindingChoice, BindingOrigin, BuiltInTemplate, Command, CommunityCursor, CommunityLayout,
+    ConnectionKind, Control, ControllerFamily, ControllerSettings, DetectedController,
+    InputConfigReport, LayoutDocument, LayoutRequest, Output, PadCalibration, TemplateChoice,
 };
-use egui::{Align, Align2, CornerRadius, Layout, Margin, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use egui::{
+    Align, Align2, CornerRadius, Layout, Margin, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2,
+};
 use extensions::{Action, Ctx};
 use i18n::t;
 use model::AppId;
@@ -52,12 +54,19 @@ pub struct ControllerPage {
 impl ControllerPage {
     fn next_request(&mut self, account: u32, app_id: AppId) -> LayoutRequest {
         self.next_req_id = self.next_req_id.wrapping_add(1).max(1);
-        LayoutRequest { account, app_id, request_id: self.next_req_id }
+        LayoutRequest {
+            account,
+            app_id,
+            request_id: self.next_req_id,
+        }
     }
 
     /// Open with an optional navigation argument (`"controller"` or `"controller:<app_id>"`).
     pub fn open_arg(&mut self, arg: &str) {
-        if let Some(id) = arg.strip_prefix("controller:").and_then(|s| s.parse::<AppId>().ok()) {
+        if let Some(id) = arg
+            .strip_prefix("controller:")
+            .and_then(|s| s.parse::<AppId>().ok())
+        {
             self.selected_app = Some(id);
             self.inspected_app = None;
             self.community_app = None;
@@ -81,7 +90,11 @@ impl ControllerPage {
                     Ok(page) => {
                         self.community_error = None;
                         for item in &page.items {
-                            if !self.community_items.iter().any(|existing| existing.id == item.id) {
+                            if !self
+                                .community_items
+                                .iter()
+                                .any(|existing| existing.id == item.id)
+                            {
                                 self.community_items.push(item.clone());
                             }
                         }
@@ -118,7 +131,9 @@ impl ControllerPage {
             ui,
             t,
             t!("Controller"),
-            Some(t!("Detected controllers, live input testing, deadzones, Steam Input toggles and per-game bindings.")),
+            Some(t!(
+                "Detected controllers, live input testing, deadzones, Steam Input toggles and per-game bindings."
+            )),
         );
 
         let mut cfg = client::controller_settings();
@@ -509,7 +524,9 @@ impl ControllerPage {
         install_dir: &PathBuf,
         current_choice: &BindingChoice,
     ) {
-        let Some(report) = self.report.clone() else { return };
+        let Some(report) = self.report.clone() else {
+            return;
+        };
 
         let mut picked = current_choice.clone();
         let chosen_label = choice_label(&picked, &report);
@@ -519,60 +536,147 @@ impl ControllerPage {
             ui.label(w::text_medium(t!("Configuration:"), 13.0, t.text));
             w::dropdown(ui, t, &chosen_label, Some(290.0), |ui| {
                 let on_auto = picked == BindingChoice::Auto;
-                if w::menu_row(ui, t, if on_auto { icons::CHECK } else { "" }, t!("Automatic (default)"), on_auto).clicked() {
+                if w::menu_row(
+                    ui,
+                    t,
+                    if on_auto { icons::CHECK } else { "" },
+                    t!("Automatic (default)"),
+                    on_auto,
+                )
+                .clicked()
+                {
                     picked = BindingChoice::Auto;
                     ui.close();
                 }
-                let has_templates = report.available.iter().any(|o| o.origin == BindingOrigin::Template);
+                let has_templates = report
+                    .available
+                    .iter()
+                    .any(|o| o.origin == BindingOrigin::Template);
                 if has_templates {
                     w::menu_separator(ui, t);
                     ui.label(w::caption_text(t, t!("TEMPLATES")));
-                    for opt in report.available.iter().filter(|o| o.origin == BindingOrigin::Template) {
+                    for opt in report
+                        .available
+                        .iter()
+                        .filter(|o| o.origin == BindingOrigin::Template)
+                    {
                         let on = picked == opt.choice;
-                        if w::menu_row(ui, t, if on { icons::CHECK } else { "" }, &option_label(opt), on).clicked() {
+                        if w::menu_row(
+                            ui,
+                            t,
+                            if on { icons::CHECK } else { "" },
+                            &option_label(opt),
+                            on,
+                        )
+                        .clicked()
+                        {
                             picked = opt.choice.clone();
                             ui.close();
                         }
                     }
                 }
-                let has_others = report.available.iter().any(|o| o.origin != BindingOrigin::Template);
+                let has_others = report
+                    .available
+                    .iter()
+                    .any(|o| o.origin != BindingOrigin::Template);
                 if has_others {
                     w::menu_separator(ui, t);
                     ui.label(w::caption_text(t, t!("GAME & SAVED LAYOUTS")));
-                    for opt in report.available.iter().filter(|o| o.origin != BindingOrigin::Template) {
+                    for opt in report
+                        .available
+                        .iter()
+                        .filter(|o| o.origin != BindingOrigin::Template)
+                    {
                         let on = picked == opt.choice;
-                        if w::menu_row(ui, t, if on { icons::CHECK } else { "" }, &option_label(opt), on).clicked() {
+                        if w::menu_row(
+                            ui,
+                            t,
+                            if on { icons::CHECK } else { "" },
+                            &option_label(opt),
+                            on,
+                        )
+                        .clicked()
+                        {
                             picked = opt.choice.clone();
                             ui.close();
                         }
                     }
                 }
             });
-            if w::button(ui, t, Some(icons::FOLDER), t!("Browse .vdf…"), w::Kind::Secondary, w::Size::Sm).clicked() {
-                if let Some(path) = rfd::FileDialog::new().add_filter("Steam Input VDF", &["vdf"]).pick_file() {
+            if w::button(
+                ui,
+                t,
+                Some(icons::FOLDER),
+                t!("Browse .vdf…"),
+                w::Kind::Secondary,
+                w::Size::Sm,
+            )
+            .clicked()
+            {
+                if let Some(path) = rfd::FileDialog::new()
+                    .add_filter("Steam Input VDF", &["vdf"])
+                    .pick_file()
+                {
                     if client::read_layout(&path).is_ok() {
                         picked = BindingChoice::LocalFile(path);
                     } else {
-                        ctx.toast(t!("That file does not look like a Steam Input controller configuration."));
+                        ctx.toast(t!(
+                            "That file does not look like a Steam Input controller configuration."
+                        ));
                     }
                 }
             }
-            if w::button(ui, t, Some(icons::SLIDERS), t!("Edit Layout"), w::Kind::Secondary, w::Size::Sm).clicked() {
+            if w::button(
+                ui,
+                t,
+                Some(icons::SLIDERS),
+                t!("Edit Layout"),
+                w::Kind::Secondary,
+                w::Size::Sm,
+            )
+            .clicked()
+            {
                 self.load_editor_from_active(app_id, &report);
                 self.tab = BindingsTab::Editor;
             }
             if let Some(path) = report.active_path.as_ref() {
-                if w::button(ui, t, Some(icons::EXTERNAL), t!("Open"), w::Kind::Secondary, w::Size::Sm).clicked() {
+                if w::button(
+                    ui,
+                    t,
+                    Some(icons::EXTERNAL),
+                    t!("Open"),
+                    w::Kind::Secondary,
+                    w::Size::Sm,
+                )
+                .clicked()
+                {
                     let _ = open::that(path);
                 }
             } else if let Some(dir) = report.config_dir.as_ref() {
-                if w::button(ui, t, Some(icons::FOLDER), t!("Open folder"), w::Kind::Secondary, w::Size::Sm).clicked() {
+                if w::button(
+                    ui,
+                    t,
+                    Some(icons::FOLDER),
+                    t!("Open folder"),
+                    w::Kind::Secondary,
+                    w::Size::Sm,
+                )
+                .clicked()
+                {
                     let _ = std::fs::create_dir_all(dir);
                     local::open_folder(dir);
                 }
             }
             if *current_choice != BindingChoice::Auto
-                && w::button(ui, t, Some(icons::RESTORE), t!("Reset"), w::Kind::Ghost, w::Size::Sm).clicked()
+                && w::button(
+                    ui,
+                    t,
+                    Some(icons::RESTORE),
+                    t!("Reset"),
+                    w::Kind::Ghost,
+                    w::Size::Sm,
+                )
+                .clicked()
             {
                 picked = BindingChoice::Auto;
             }
@@ -684,14 +788,21 @@ impl ControllerPage {
             self.community_error = None;
         }
         self.community_app = Some(app_id);
-        if ctx.state.phase != client::state::Phase::LoggedIn || ctx.state.link != client::Link::Online {
+        if ctx.state.phase != client::state::Phase::LoggedIn
+            || ctx.state.link != client::Link::Online
+        {
             self.community_loading = false;
-            self.community_error = Some(t!("Sign in and go online to browse Community Layouts.").to_string());
+            self.community_error =
+                Some(t!("Sign in and go online to browse Community Layouts.").to_string());
             return;
         }
         let account = (ctx.state.steam_id & 0xFFFF_FFFF) as u32;
         let key = self.next_request(account, app_id);
-        let cursor = if reset { None } else { self.community_next.clone() };
+        let cursor = if reset {
+            None
+        } else {
+            self.community_next.clone()
+        };
         self.community_req = Some(key);
         self.community_loading = true;
         ctx.send(Command::QueryControllerLayouts { key, cursor });
@@ -717,7 +828,9 @@ impl ControllerPage {
                     ui.spinner();
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if editor_action_button(ui, t, Some(icons::REFRESH), t!("Refresh"), false).clicked() {
+                    if editor_action_button(ui, t, Some(icons::REFRESH), t!("Refresh"), false)
+                        .clicked()
+                    {
                         self.query_community(ctx, app_id, true);
                     }
                 });
@@ -731,7 +844,11 @@ impl ControllerPage {
 
             if self.community_items.is_empty() {
                 if !self.community_loading && self.community_error.is_none() {
-                    ui.label(w::text(t!("No community controller layouts found for this game yet."), 13.0, t.text_dim));
+                    ui.label(w::text(
+                        t!("No community controller layouts found for this game yet."),
+                        13.0,
+                        t.text_dim,
+                    ));
                 }
                 return;
             }
@@ -742,7 +859,14 @@ impl ControllerPage {
                 let busy = self.downloading_req.is_some_and(|(_, id)| id == item.id);
                 egui::Frame::new()
                     .fill(if active { w::active_fill(t) } else { t.surface })
-                    .stroke(Stroke::new(1.0, if active { t.accent } else { editor_button_border(t) }))
+                    .stroke(Stroke::new(
+                        1.0,
+                        if active {
+                            t.accent
+                        } else {
+                            editor_button_border(t)
+                        },
+                    ))
                     .corner_radius(t.corner_small())
                     .inner_margin(Margin::symmetric(12, 10))
                     .show(ui, |ui| {
@@ -757,7 +881,12 @@ impl ControllerPage {
                                     };
                                     ui.label(w::text_semibold(title, 13.5, t.text));
                                     if !item.controller_type.is_empty() {
-                                        w::pill(ui, &item.controller_type, t.accent, t.accent.gamma_multiply(0.14));
+                                        w::pill(
+                                            ui,
+                                            &item.controller_type,
+                                            t.accent,
+                                            t.accent.gamma_multiply(0.14),
+                                        );
                                     }
                                 });
                                 let persona = ctx.state.persona(item.author);
@@ -774,7 +903,14 @@ impl ControllerPage {
                                 );
                                 ui.label(w::text(stats, 11.5, t.text_dim));
                                 if !item.description.is_empty() {
-                                    ui.add(egui::Label::new(w::text(&item.description, 12.0, t.text_dim)).wrap());
+                                    ui.add(
+                                        egui::Label::new(w::text(
+                                            &item.description,
+                                            12.0,
+                                            t.text_dim,
+                                        ))
+                                        .wrap(),
+                                    );
                                 }
                             });
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -782,7 +918,16 @@ impl ControllerPage {
                                     w::pill(ui, t!("Active"), t.play, t.play.gamma_multiply(0.14));
                                 } else if busy {
                                     ui.spinner();
-                                } else if w::button(ui, t, None, t!("Download & Apply"), w::Kind::Primary, w::Size::Sm).clicked() {
+                                } else if w::button(
+                                    ui,
+                                    t,
+                                    None,
+                                    t!("Download & Apply"),
+                                    w::Kind::Primary,
+                                    w::Size::Sm,
+                                )
+                                .clicked()
+                                {
                                     download_id = Some(item.id);
                                 }
                             });
@@ -808,7 +953,10 @@ impl ControllerPage {
     }
 
     fn load_editor_from_active(&mut self, app_id: AppId, report: &InputConfigReport) {
-        let doc = report.document.clone().unwrap_or_else(LayoutDocument::automatic);
+        let doc = report
+            .document
+            .clone()
+            .unwrap_or_else(LayoutDocument::automatic);
         self.editor_title = doc.title().unwrap_or("Custom Layout").to_string();
         self.editor_doc = Some(doc);
         self.editor_app = Some(app_id);
@@ -852,8 +1000,14 @@ impl ControllerPage {
                     let choice = BindingChoice::Template(TemplateChoice::BuiltIn(tmpl));
                     let label = builtin_template_short_label(tmpl);
                     if editor_action_button(ui, t, None, label, false).clicked() {
-                        if let Some(doc) = client::binding_document(&choice, &ctx.local.steam_root, account, app_id) {
-                            self.editor_title = format!("{} (Custom)", doc.title().unwrap_or(label));
+                        if let Some(doc) = client::binding_document(
+                            &choice,
+                            &ctx.local.steam_root,
+                            account,
+                            app_id,
+                        ) {
+                            self.editor_title =
+                                format!("{} (Custom)", doc.title().unwrap_or(label));
                             self.editor_doc = Some(doc);
                             self.editor_dirty = true;
                         }
@@ -861,7 +1015,8 @@ impl ControllerPage {
                 }
                 if let Some(report) = self.report.clone()
                     && report.document.is_some()
-                    && editor_action_button(ui, t, Some(icons::RESTORE), t!("Active layout"), false).clicked()
+                    && editor_action_button(ui, t, Some(icons::RESTORE), t!("Active layout"), false)
+                        .clicked()
                 {
                     self.load_editor_from_active(app_id, &report);
                 }
@@ -870,13 +1025,18 @@ impl ControllerPage {
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 ui.label(w::text_medium(t!("Layout name:"), 13.0, t.text));
-                if ui.add(egui::TextEdit::singleline(&mut self.editor_title).desired_width(280.0)).changed() {
+                if ui
+                    .add(egui::TextEdit::singleline(&mut self.editor_title).desired_width(280.0))
+                    .changed()
+                {
                     self.editor_dirty = true;
                 }
             });
             ui.add_space(12.0);
 
-            let Some(mut doc) = self.editor_doc.clone() else { return };
+            let Some(mut doc) = self.editor_doc.clone() else {
+                return;
+            };
             let legacy = doc.legacy_map();
             let native_actions = doc.native_actions();
             let selected = self.editor_selected.unwrap_or(Control::A);
@@ -888,11 +1048,24 @@ impl ControllerPage {
                     ui.label(w::caption_text(t, t!("SELECT A CONTROL TO REMAP")));
                     ui.add_space(8.0);
                     let groups: &[(&str, &[Control])] = &[
-                        (t!("Face buttons"), &[Control::A, Control::B, Control::X, Control::Y]),
-                        (t!("Bumpers & Triggers"), &[Control::LB, Control::RB, Control::LT, Control::RT]),
+                        (
+                            t!("Face buttons"),
+                            &[Control::A, Control::B, Control::X, Control::Y],
+                        ),
+                        (
+                            t!("Bumpers & Triggers"),
+                            &[Control::LB, Control::RB, Control::LT, Control::RT],
+                        ),
                         (
                             t!("D-pad & Menu"),
-                            &[Control::Up, Control::Down, Control::Left, Control::Right, Control::Start, Control::Back],
+                            &[
+                                Control::Up,
+                                Control::Down,
+                                Control::Left,
+                                Control::Right,
+                                Control::Start,
+                                Control::Back,
+                            ],
                         ),
                         (
                             t!("Left stick"),
@@ -916,7 +1089,16 @@ impl ControllerPage {
                                 Control::RightStickRight,
                             ],
                         ),
-                        (t!("Back paddles & Gyro"), &[Control::L4, Control::R4, Control::L5, Control::R5, Control::Gyro]),
+                        (
+                            t!("Back paddles & Gyro"),
+                            &[
+                                Control::L4,
+                                Control::R4,
+                                Control::L5,
+                                Control::R5,
+                                Control::Gyro,
+                            ],
+                        ),
                     ];
                     for (idx, (heading, ctrls)) in groups.iter().enumerate() {
                         if idx > 0 {
@@ -928,8 +1110,14 @@ impl ControllerPage {
                             ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                             for &c in *ctrls {
                                 let is_sel = selected == c;
-                                let mapped = legacy.0.get(&c).and_then(|v| v.first()).map(Output::display_label);
-                                if editor_control_tile(ui, t, c.name(), mapped.as_deref(), is_sel).clicked() {
+                                let mapped = legacy
+                                    .0
+                                    .get(&c)
+                                    .and_then(|v| v.first())
+                                    .map(Output::display_label);
+                                if editor_control_tile(ui, t, c.name(), mapped.as_deref(), is_sel)
+                                    .clicked()
+                                {
                                     self.editor_selected = Some(c);
                                 }
                             }
@@ -958,7 +1146,11 @@ impl ControllerPage {
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.label(w::text_bold(
-                                t!("{control} → {target}", control = selected.name(), target = current_out.display_label()),
+                                t!(
+                                    "{control} → {target}",
+                                    control = selected.name(),
+                                    target = current_out.display_label()
+                                ),
                                 14.5,
                                 t.text,
                             ));
@@ -981,31 +1173,64 @@ impl ControllerPage {
                         {
                             chosen_out = Some(Output::Unassigned);
                         }
-                        if editor_action_button(ui, t, Some(icons::RESTORE), t!("Default"), !has_override).clicked() {
+                        if editor_action_button(
+                            ui,
+                            t,
+                            Some(icons::RESTORE),
+                            t!("Default"),
+                            !has_override,
+                        )
+                        .clicked()
+                        {
                             clear_override = true;
                         }
                     });
                     ui.add_space(10.0);
 
                     if selected.vector() {
-                        ui.label(w::text_semibold(t!("Analog / Pointer output"), 12.0, t.text_dim));
+                        ui.label(w::text_semibold(
+                            t!("Analog / Pointer output"),
+                            12.0,
+                            t.text_dim,
+                        ));
                         ui.add_space(4.0);
                         ui.horizontal_wrapped(|ui| {
                             ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                            for out in [Output::Pad(Control::LeftStick), Output::Pad(Control::RightStick), Output::MouseMove] {
-                                if editor_keycap(ui, t, &out.display_label(), current_out == out, 88.0).clicked() {
+                            for out in [
+                                Output::Pad(Control::LeftStick),
+                                Output::Pad(Control::RightStick),
+                                Output::MouseMove,
+                            ] {
+                                if editor_keycap(
+                                    ui,
+                                    t,
+                                    &out.display_label(),
+                                    current_out == out,
+                                    88.0,
+                                )
+                                .clicked()
+                                {
                                     chosen_out = Some(out);
                                 }
                             }
                         });
                     } else {
-                        ui.label(w::text_semibold(t!("Gamepad button / trigger"), 12.0, t.text_dim));
+                        ui.label(w::text_semibold(
+                            t!("Gamepad button / trigger"),
+                            12.0,
+                            t.text_dim,
+                        ));
                         ui.add_space(4.0);
                         ui.horizontal_wrapped(|ui| {
                             ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                            for &c in Control::ALL.iter().filter(|c| c.pad_output() && !c.vector()) {
+                            for &c in Control::ALL
+                                .iter()
+                                .filter(|c| c.pad_output() && !c.vector())
+                            {
                                 let out = Output::Pad(c);
-                                if editor_keycap(ui, t, c.name(), current_out == out, 42.0).clicked() {
+                                if editor_keycap(ui, t, c.name(), current_out == out, 42.0)
+                                    .clicked()
+                                {
                                     chosen_out = Some(out);
                                 }
                             }
@@ -1025,7 +1250,15 @@ impl ControllerPage {
                                 Output::Wheel(1),
                                 Output::Wheel(-1),
                             ] {
-                                if editor_keycap(ui, t, &out.display_label(), current_out == out, 64.0).clicked() {
+                                if editor_keycap(
+                                    ui,
+                                    t,
+                                    &out.display_label(),
+                                    current_out == out,
+                                    64.0,
+                                )
+                                .clicked()
+                                {
                                     chosen_out = Some(out);
                                 }
                             }
@@ -1046,8 +1279,14 @@ impl ControllerPage {
                                 ui.spacing_mut().item_spacing = vec2(5.0, 5.0);
                                 for &vk in keys {
                                     let out = Output::Key(vk);
-                                    if editor_keycap(ui, t, &client::controller_key_name(vk), current_out == out, 36.0)
-                                        .clicked()
+                                    if editor_keycap(
+                                        ui,
+                                        t,
+                                        &client::controller_key_name(vk),
+                                        current_out == out,
+                                        36.0,
+                                    )
+                                    .clicked()
                                     {
                                         chosen_out = Some(out);
                                     }
@@ -1064,7 +1303,15 @@ impl ControllerPage {
                                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                                 for (set, act) in native_actions.iter().take(32) {
                                     let out = Output::Native(set.clone(), act.clone());
-                                    if editor_keycap(ui, t, &format!("{set} · {act}"), current_out == out, 64.0).clicked() {
+                                    if editor_keycap(
+                                        ui,
+                                        t,
+                                        &format!("{set} · {act}"),
+                                        current_out == out,
+                                        64.0,
+                                    )
+                                    .clicked()
+                                    {
                                         chosen_out = Some(out);
                                     }
                                 }
@@ -1088,7 +1335,16 @@ impl ControllerPage {
             ui.add_space(12.0);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-                if w::button(ui, t, Some(icons::CONTROLLER), t!("Save & Apply"), w::Kind::Primary, w::Size::Sm).clicked() {
+                if w::button(
+                    ui,
+                    t,
+                    Some(icons::CONTROLLER),
+                    t!("Save & Apply"),
+                    w::Kind::Primary,
+                    w::Size::Sm,
+                )
+                .clicked()
+                {
                     match client::save_custom_layout(account, app_id, &doc) {
                         Ok(choice) => {
                             self.editor_dirty = false;
@@ -1101,7 +1357,9 @@ impl ControllerPage {
                         }
                     }
                 }
-                if editor_action_button(ui, t, Some(icons::FOLDER), t!("Export .vdf…"), false).clicked() {
+                if editor_action_button(ui, t, Some(icons::FOLDER), t!("Export .vdf…"), false)
+                    .clicked()
+                {
                     if let Some(path) = rfd::FileDialog::new()
                         .set_file_name(format!("aurora_{app_id}.vdf"))
                         .add_filter("Steam Input VDF", &["vdf"])
@@ -1114,22 +1372,43 @@ impl ControllerPage {
                     }
                 }
                 if self.editor_dirty {
-                    w::pill(ui, t!("Unsaved changes"), t.away, t.away.gamma_multiply(0.14));
+                    w::pill(
+                        ui,
+                        t!("Unsaved changes"),
+                        t.away,
+                        t.away.gamma_multiply(0.14),
+                    );
                 }
             });
         });
     }
 
-    fn inspect_now(&mut self, ctx: &Ctx, app_id: AppId, install_dir: &PathBuf, choice: &BindingChoice) {
+    fn inspect_now(
+        &mut self,
+        ctx: &Ctx,
+        app_id: AppId,
+        install_dir: &PathBuf,
+        choice: &BindingChoice,
+    ) {
         let account = (ctx.state.steam_id & 0xFFFF_FFFF) as u32;
-        self.report = Some(client::inspect_input_config_local(&ctx.local.steam_root, account, app_id, install_dir));
+        self.report = Some(client::inspect_input_config_local(
+            &ctx.local.steam_root,
+            account,
+            app_id,
+            install_dir,
+        ));
         self.inspected_app = Some(app_id);
         self.inspected_choice = Some(choice.clone());
-        if ctx.state.phase == client::state::Phase::LoggedIn && ctx.state.link == client::Link::Online {
+        if ctx.state.phase == client::state::Phase::LoggedIn
+            && ctx.state.link == client::Link::Online
+        {
             let key = self.next_request(account, app_id);
             self.inspect_req = Some(key);
             self.inspector_loading = true;
-            ctx.send(Command::InspectInputConfig { key, install_dir: install_dir.clone() });
+            ctx.send(Command::InspectInputConfig {
+                key,
+                install_dir: install_dir.clone(),
+            });
         } else {
             self.inspect_req = None;
             self.inspector_loading = false;
@@ -1185,9 +1464,22 @@ fn calibration_ui(ui: &mut Ui, t: &Theme, cal: &mut PadCalibration) {
     w::card(t).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
-            ui.label(w::text_semibold(t!("Calibration & Deadzones"), 16.0, t.text));
+            ui.label(w::text_semibold(
+                t!("Calibration & Deadzones"),
+                16.0,
+                t.text,
+            ));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if w::button(ui, t, Some(icons::RESTORE), t!("Reset to defaults"), w::Kind::Ghost, w::Size::Sm).clicked() {
+                if w::button(
+                    ui,
+                    t,
+                    Some(icons::RESTORE),
+                    t!("Reset to defaults"),
+                    w::Kind::Ghost,
+                    w::Size::Sm,
+                )
+                .clicked()
+                {
                     *cal = PadCalibration::default();
                 }
             });
@@ -1200,30 +1492,78 @@ fn calibration_ui(ui: &mut Ui, t: &Theme, cal: &mut PadCalibration) {
             .show(ui, |ui| {
                 ui.label(w::text_medium(t!("Left stick deadzone"), 13.5, t.text));
                 ui.horizontal(|ui| {
-                    w::slider_ex(ui, t, &mut cal.left_deadzone, 0.0..=0.50, 140.0, Some(0.01), false);
-                    ui.label(w::text_medium(format!("{:.0}%", cal.left_deadzone * 100.0), 13.0, t.text_dim));
+                    w::slider_ex(
+                        ui,
+                        t,
+                        &mut cal.left_deadzone,
+                        0.0..=0.50,
+                        140.0,
+                        Some(0.01),
+                        false,
+                    );
+                    ui.label(w::text_medium(
+                        format!("{:.0}%", cal.left_deadzone * 100.0),
+                        13.0,
+                        t.text_dim,
+                    ));
                 });
                 ui.end_row();
 
                 ui.label(w::text_medium(t!("Right stick deadzone"), 13.5, t.text));
                 ui.horizontal(|ui| {
-                    w::slider_ex(ui, t, &mut cal.right_deadzone, 0.0..=0.50, 140.0, Some(0.01), false);
-                    ui.label(w::text_medium(format!("{:.0}%", cal.right_deadzone * 100.0), 13.0, t.text_dim));
+                    w::slider_ex(
+                        ui,
+                        t,
+                        &mut cal.right_deadzone,
+                        0.0..=0.50,
+                        140.0,
+                        Some(0.01),
+                        false,
+                    );
+                    ui.label(w::text_medium(
+                        format!("{:.0}%", cal.right_deadzone * 100.0),
+                        13.0,
+                        t.text_dim,
+                    ));
                 });
                 ui.end_row();
 
                 ui.label(w::text_medium(t!("Trigger threshold"), 13.5, t.text));
                 ui.horizontal(|ui| {
-                    w::slider_ex(ui, t, &mut cal.trigger_threshold, 0.0..=0.50, 140.0, Some(0.01), false);
-                    ui.label(w::text_medium(format!("{:.0}%", cal.trigger_threshold * 100.0), 13.0, t.text_dim));
+                    w::slider_ex(
+                        ui,
+                        t,
+                        &mut cal.trigger_threshold,
+                        0.0..=0.50,
+                        140.0,
+                        Some(0.01),
+                        false,
+                    );
+                    ui.label(w::text_medium(
+                        format!("{:.0}%", cal.trigger_threshold * 100.0),
+                        13.0,
+                        t.text_dim,
+                    ));
                 });
                 ui.end_row();
 
                 ui.label(w::text_medium(t!("Gyro sensitivity"), 13.5, t.text));
                 ui.add_enabled_ui(cal.gyro_enabled, |ui| {
                     ui.horizontal(|ui| {
-                        w::slider_ex(ui, t, &mut cal.gyro_sensitivity, 0.1..=4.0, 140.0, Some(0.05), false);
-                        ui.label(w::text_medium(format!("{:.2}×", cal.gyro_sensitivity), 13.0, t.text_dim));
+                        w::slider_ex(
+                            ui,
+                            t,
+                            &mut cal.gyro_sensitivity,
+                            0.1..=4.0,
+                            140.0,
+                            Some(0.05),
+                            false,
+                        );
+                        ui.label(w::text_medium(
+                            format!("{:.2}×", cal.gyro_sensitivity),
+                            13.0,
+                            t.text_dim,
+                        ));
                     });
                 });
                 ui.end_row();
@@ -1284,20 +1624,39 @@ fn controller_status_line(c: &DetectedController) -> String {
 }
 
 const EDITOR_KEYS_LETTERS: &[u16] = &[
-    b'W' as u16, b'A' as u16, b'S' as u16, b'D' as u16,
-    b'E' as u16, b'R' as u16, b'F' as u16, b'Q' as u16,
-    b'C' as u16, b'V' as u16, b'G' as u16, b'X' as u16,
-    b'Z' as u16, b'T' as u16, b'I' as u16, b'M' as u16,
+    b'W' as u16,
+    b'A' as u16,
+    b'S' as u16,
+    b'D' as u16,
+    b'E' as u16,
+    b'R' as u16,
+    b'F' as u16,
+    b'Q' as u16,
+    b'C' as u16,
+    b'V' as u16,
+    b'G' as u16,
+    b'X' as u16,
+    b'Z' as u16,
+    b'T' as u16,
+    b'I' as u16,
+    b'M' as u16,
 ];
 
 const EDITOR_KEYS_MODIFIERS: &[u16] = &[
-    0x20, 0x10, 0x11, 0x12, 0x09, 0x0D, 0x1B, 0x08,
-    0x26, 0x28, 0x25, 0x27,
+    0x20, 0x10, 0x11, 0x12, 0x09, 0x0D, 0x1B, 0x08, 0x26, 0x28, 0x25, 0x27,
 ];
 
 const EDITOR_KEYS_NUMBERS: &[u16] = &[
-    b'1' as u16, b'2' as u16, b'3' as u16, b'4' as u16, b'5' as u16,
-    b'6' as u16, b'7' as u16, b'8' as u16, b'9' as u16, b'0' as u16,
+    b'1' as u16,
+    b'2' as u16,
+    b'3' as u16,
+    b'4' as u16,
+    b'5' as u16,
+    b'6' as u16,
+    b'7' as u16,
+    b'8' as u16,
+    b'9' as u16,
+    b'0' as u16,
 ];
 
 const EDITOR_KEYS_FUNCTION: &[u16] = &[
@@ -1324,7 +1683,13 @@ fn editor_section_card(t: &Theme) -> egui::Frame {
         .inner_margin(Margin::same(12))
 }
 
-fn editor_action_button(ui: &mut Ui, t: &Theme, icon: Option<&str>, label: &str, selected: bool) -> egui::Response {
+fn editor_action_button(
+    ui: &mut Ui,
+    t: &Theme,
+    icon: Option<&str>,
+    label: &str,
+    selected: bool,
+) -> egui::Response {
     let text = match icon {
         Some(i) => format!("{i}  {label}"),
         None => label.to_string(),
@@ -1332,14 +1697,28 @@ fn editor_action_button(ui: &mut Ui, t: &Theme, icon: Option<&str>, label: &str,
     editor_keycap(ui, t, &text, selected, 0.0)
 }
 
-fn editor_keycap(ui: &mut Ui, t: &Theme, label: &str, selected: bool, min_width: f32) -> egui::Response {
-    let font = if selected { w::font_semibold(12.5) } else { w::font_medium(12.5) };
-    let galley = ui.painter().layout_no_wrap(label.to_string(), font, egui::Color32::PLACEHOLDER);
+fn editor_keycap(
+    ui: &mut Ui,
+    t: &Theme,
+    label: &str,
+    selected: bool,
+    min_width: f32,
+) -> egui::Response {
+    let font = if selected {
+        w::font_semibold(12.5)
+    } else {
+        w::font_medium(12.5)
+    };
+    let galley = ui
+        .painter()
+        .layout_no_wrap(label.to_string(), font, egui::Color32::PLACEHOLDER);
     let width = (galley.size().x + 20.0).max(min_width);
     let height = 30.0;
     let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     if ui.is_rect_visible(rect) {
-        let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.10);
+        let hover = ui
+            .ctx()
+            .animate_bool_with_time(resp.id, resp.hovered(), 0.10);
         let pressed = resp.is_pointer_button_down_on();
         let base_fill = w::mix(t.raised, t.surface_hover, 0.28);
         let mut fill = if selected {
@@ -1359,7 +1738,12 @@ fn editor_keycap(ui: &mut Ui, t: &Theme, label: &str, selected: bool, min_width:
         let radius = CornerRadius::same(6);
         let p = ui.painter();
         p.rect_filled(rect, radius, fill);
-        p.rect_stroke(rect, radius, Stroke::new(if selected { 1.4 } else { 1.0 }, border), StrokeKind::Inside);
+        p.rect_stroke(
+            rect,
+            radius,
+            Stroke::new(if selected { 1.4 } else { 1.0 }, border),
+            StrokeKind::Inside,
+        );
         p.galley(rect.center() - galley.size() / 2.0, galley, fg);
     }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -1378,15 +1762,22 @@ fn editor_control_tile(
         egui::Color32::PLACEHOLDER,
     );
     let map_galley = mapped.map(|m| {
-        ui.painter().layout_no_wrap(format!("→ {m}"), w::font_medium(11.5), egui::Color32::PLACEHOLDER)
+        ui.painter().layout_no_wrap(
+            format!("→ {m}"),
+            w::font_medium(11.5),
+            egui::Color32::PLACEHOLDER,
+        )
     });
     let gap = if map_galley.is_some() { 8.0 } else { 0.0 };
-    let content_w = name_galley.size().x + gap + map_galley.as_ref().map_or(0.0, |g| g.size().x + 12.0);
+    let content_w =
+        name_galley.size().x + gap + map_galley.as_ref().map_or(0.0, |g| g.size().x + 12.0);
     let width = (content_w + 22.0).max(56.0);
     let height = 32.0;
     let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     if ui.is_rect_visible(rect) {
-        let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.10);
+        let hover = ui
+            .ctx()
+            .animate_bool_with_time(resp.id, resp.hovered(), 0.10);
         let pressed = resp.is_pointer_button_down_on();
         let has_map = map_galley.is_some();
         let base_fill = if has_map {
@@ -1412,12 +1803,21 @@ fn editor_control_tile(
         let radius = CornerRadius::same(7);
         let p = ui.painter();
         p.rect_filled(rect, radius, fill);
-        p.rect_stroke(rect, radius, Stroke::new(if selected { 1.5 } else { 1.0 }, border), StrokeKind::Inside);
+        p.rect_stroke(
+            rect,
+            radius,
+            Stroke::new(if selected { 1.5 } else { 1.0 }, border),
+            StrokeKind::Inside,
+        );
 
         let name_fg = if selected { t.on_accent } else { t.text };
         if let Some(mg) = map_galley {
             let x = rect.left() + 11.0;
-            p.galley(pos2(x, rect.center().y - name_galley.size().y / 2.0), name_galley, name_fg);
+            p.galley(
+                pos2(x, rect.center().y - name_galley.size().y / 2.0),
+                name_galley,
+                name_fg,
+            );
             let badge_left = x + content_w - (mg.size().x + 12.0);
             let badge_rect = Rect::from_min_size(
                 pos2(badge_left, rect.center().y - 10.0),
@@ -1432,7 +1832,11 @@ fn editor_control_tile(
             p.rect_filled(badge_rect, CornerRadius::same(5), badge_bg);
             p.galley(badge_rect.center() - mg.size() / 2.0, mg, badge_fg);
         } else {
-            p.galley(rect.center() - name_galley.size() / 2.0, name_galley, name_fg);
+            p.galley(
+                rect.center() - name_galley.size() / 2.0,
+                name_galley,
+                name_fg,
+            );
         }
     }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -1461,9 +1865,14 @@ fn choice_label(choice: &BindingChoice, report: &InputConfigReport) -> String {
     }
     match choice {
         BindingChoice::Auto => t!("Automatic (default)").to_string(),
-        BindingChoice::LocalFile(p) => p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+        BindingChoice::LocalFile(p) => p
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
         BindingChoice::Workshop(id) => t!("Workshop #{id}", id = id),
-        BindingChoice::Template(TemplateChoice::BuiltIn(tmpl)) => builtin_template_short_label(*tmpl).to_string(),
+        BindingChoice::Template(TemplateChoice::BuiltIn(tmpl)) => {
+            builtin_template_short_label(*tmpl).to_string()
+        }
         BindingChoice::Template(TemplateChoice::Installed(_)) => t!("Template").to_string(),
         BindingChoice::Community(id) => t!("Community #{id}", id = id),
         BindingChoice::Custom(_) => t!("Custom layout").to_string(),
@@ -1472,12 +1881,27 @@ fn choice_label(choice: &BindingChoice, report: &InputConfigReport) -> String {
 
 fn option_label(opt: &client::BindingOption) -> String {
     match opt.origin {
-        BindingOrigin::UserFile => t!("User: {name}", name = opt.label.strip_prefix("User: ").unwrap_or(&opt.label)),
+        BindingOrigin::UserFile => t!(
+            "User: {name}",
+            name = opt.label.strip_prefix("User: ").unwrap_or(&opt.label)
+        ),
         BindingOrigin::UserWorkshop(id) => t!("Your Workshop #{id}", id = id),
-        BindingOrigin::GameFile => t!("Game: {name}", name = opt.label.strip_prefix("Game: ").unwrap_or(&opt.label)),
-        BindingOrigin::Official(id) if opt.controller_type.is_empty() => t!("Official Workshop #{id}", id = id),
-        BindingOrigin::Official(id) => format!("{} ({})", t!("Official Workshop #{id}", id = id), opt.controller_type),
-        BindingOrigin::CustomFile => t!("Custom: {name}", name = opt.label.strip_prefix("Custom: ").unwrap_or(&opt.label)),
+        BindingOrigin::GameFile => t!(
+            "Game: {name}",
+            name = opt.label.strip_prefix("Game: ").unwrap_or(&opt.label)
+        ),
+        BindingOrigin::Official(id) if opt.controller_type.is_empty() => {
+            t!("Official Workshop #{id}", id = id)
+        }
+        BindingOrigin::Official(id) => format!(
+            "{} ({})",
+            t!("Official Workshop #{id}", id = id),
+            opt.controller_type
+        ),
+        BindingOrigin::CustomFile => t!(
+            "Custom: {name}",
+            name = opt.label.strip_prefix("Custom: ").unwrap_or(&opt.label)
+        ),
         BindingOrigin::Template => t!("Template: {name}", name = &opt.label),
         BindingOrigin::Community(id) if opt.label.is_empty() => t!("Community #{id}", id = id),
         BindingOrigin::Community(_) => t!("Community: {name}", name = &opt.label),
@@ -1497,24 +1921,52 @@ fn available_games(ctx: &Ctx) -> Vec<(AppId, String, PathBuf)> {
             }
         }
     }
-    list.sort_by(|a, b| b.3.cmp(&a.3).then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase())));
-    list.into_iter().map(|(id, name, dir, _)| (id, name, dir)).collect()
+    list.sort_by(|a, b| {
+        b.3.cmp(&a.3)
+            .then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase()))
+    });
+    list.into_iter()
+        .map(|(id, name, dir, _)| (id, name, dir))
+        .collect()
 }
 
 // ------------------------------------------------------------ Live visualizer widgets
 
-fn stick_pad(ui: &mut Ui, t: &Theme, label: &str, raw_x: f32, raw_y: f32, cal_x: f32, cal_y: f32, deadzone: f32, clicked: bool) {
+fn stick_pad(
+    ui: &mut Ui,
+    t: &Theme,
+    label: &str,
+    raw_x: f32,
+    raw_y: f32,
+    cal_x: f32,
+    cal_y: f32,
+    deadzone: f32,
+    clicked: bool,
+) {
     ui.label(w::text_medium(label, 12.5, t.text_dim));
     let radius = 44.0;
-    let (rect, _) = ui.allocate_exact_size(vec2(radius * 2.0 + 10.0, radius * 2.0 + 10.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(radius * 2.0 + 10.0, radius * 2.0 + 10.0),
+        Sense::hover(),
+    );
     let c = rect.center();
     let p = ui.painter();
 
     p.circle_filled(c, radius, t.raised);
-    p.circle_stroke(c, radius, Stroke::new(1.5, if clicked { t.accent } else { t.border }));
+    p.circle_stroke(
+        c,
+        radius,
+        Stroke::new(1.5, if clicked { t.accent } else { t.border }),
+    );
     // Axes crosshair
-    p.line_segment([pos2(c.x - radius, c.y), pos2(c.x + radius, c.y)], Stroke::new(1.0, t.border));
-    p.line_segment([pos2(c.x, c.y - radius), pos2(c.x, c.y + radius)], Stroke::new(1.0, t.border));
+    p.line_segment(
+        [pos2(c.x - radius, c.y), pos2(c.x + radius, c.y)],
+        Stroke::new(1.0, t.border),
+    );
+    p.line_segment(
+        [pos2(c.x, c.y - radius), pos2(c.x, c.y + radius)],
+        Stroke::new(1.0, t.border),
+    );
     // Deadzone ring
     let dz_r = radius * deadzone.clamp(0.0, 0.95);
     if dz_r > 1.0 {
@@ -1522,14 +1974,29 @@ fn stick_pad(ui: &mut Ui, t: &Theme, label: &str, raw_x: f32, raw_y: f32, cal_x:
         p.circle_stroke(c, dz_r, Stroke::new(1.0, t.accent.gamma_multiply(0.55)));
     }
     // Raw stick dot (subtle)
-    let raw_pos = pos2(c.x + raw_x.clamp(-1.0, 1.0) * radius, c.y - raw_y.clamp(-1.0, 1.0) * radius);
+    let raw_pos = pos2(
+        c.x + raw_x.clamp(-1.0, 1.0) * radius,
+        c.y - raw_y.clamp(-1.0, 1.0) * radius,
+    );
     p.circle_filled(raw_pos, 3.5, t.text_faint);
     // Calibrated stick dot
-    let cal_pos = pos2(c.x + cal_x.clamp(-1.0, 1.0) * radius, c.y - cal_y.clamp(-1.0, 1.0) * radius);
+    let cal_pos = pos2(
+        c.x + cal_x.clamp(-1.0, 1.0) * radius,
+        c.y - cal_y.clamp(-1.0, 1.0) * radius,
+    );
     p.circle_filled(cal_pos, 6.0, if clicked { t.play } else { t.accent });
 
     ui.label(w::text(format!("{cal_x:+.2}, {cal_y:+.2}"), 11.5, t.text_dim).monospace());
-    button_pill(ui, t, if label == t!("Left stick") { "LS" } else { "RS" }, clicked);
+    button_pill(
+        ui,
+        t,
+        if label == t!("Left stick") {
+            "LS"
+        } else {
+            "RS"
+        },
+        clicked,
+    );
 }
 
 fn trigger_bar(ui: &mut Ui, t: &Theme, label: &str, raw: f32, cal: f32, threshold: f32) {
@@ -1541,14 +2008,25 @@ fn trigger_bar(ui: &mut Ui, t: &Theme, label: &str, raw: f32, cal: f32, threshol
         p.rect_filled(rect, r, t.raised);
         if raw > 0.0 {
             let w_raw = rect.width() * raw.clamp(0.0, 1.0);
-            p.rect_filled(Rect::from_min_size(rect.min, vec2(w_raw, rect.height())), r, t.text_faint.gamma_multiply(0.35));
+            p.rect_filled(
+                Rect::from_min_size(rect.min, vec2(w_raw, rect.height())),
+                r,
+                t.text_faint.gamma_multiply(0.35),
+            );
         }
         if cal > 0.0 {
             let w_cal = rect.width() * cal.clamp(0.0, 1.0);
-            p.rect_filled(Rect::from_min_size(rect.min, vec2(w_cal, rect.height())), r, t.accent);
+            p.rect_filled(
+                Rect::from_min_size(rect.min, vec2(w_cal, rect.height())),
+                r,
+                t.accent,
+            );
         }
         let th_x = rect.left() + rect.width() * threshold.clamp(0.0, 0.95);
-        p.line_segment([pos2(th_x, rect.top()), pos2(th_x, rect.bottom())], Stroke::new(1.5, t.away));
+        p.line_segment(
+            [pos2(th_x, rect.top()), pos2(th_x, rect.bottom())],
+            Stroke::new(1.5, t.away),
+        );
         p.rect_stroke(rect, r, Stroke::new(1.0, t.border), StrokeKind::Inside);
         ui.label(w::text(format!("{:.0}%", cal * 100.0), 11.5, t.text_dim).monospace());
     });
@@ -1568,7 +2046,12 @@ fn dpad_cross(ui: &mut Ui, t: &Theme, up: bool, down: bool, left: bool, right: b
     let sz = 22.0;
     let (rect, _) = ui.allocate_exact_size(vec2(sz * 3.0, sz * 3.0), Sense::hover());
     let p = ui.painter();
-    let cell = |gx: f32, gy: f32| Rect::from_min_size(pos2(rect.left() + gx * sz, rect.top() + gy * sz), vec2(sz - 2.0, sz - 2.0));
+    let cell = |gx: f32, gy: f32| {
+        Rect::from_min_size(
+            pos2(rect.left() + gx * sz, rect.top() + gy * sz),
+            vec2(sz - 2.0, sz - 2.0),
+        )
+    };
     paint_key_box(p, t, cell(1.0, 0.0), "▲", up, CornerRadius::same(4));
     paint_key_box(p, t, cell(1.0, 2.0), "▼", down, CornerRadius::same(4));
     paint_key_box(p, t, cell(0.0, 1.0), "◀", left, CornerRadius::same(4));
@@ -1592,7 +2075,13 @@ fn face_diamond(
         let r = sz * 0.44;
         p.circle_filled(c, r, if on { t.accent } else { t.raised });
         p.circle_stroke(c, r, Stroke::new(1.2, if on { t.accent } else { t.border }));
-        p.text(c, Align2::CENTER_CENTER, lbl, w::font_bold(11.5), if on { t.on_accent } else { t.text });
+        p.text(
+            c,
+            Align2::CENTER_CENTER,
+            lbl,
+            w::font_bold(11.5),
+            if on { t.on_accent } else { t.text },
+        );
     };
     dot(1.0, 0.0, north);
     dot(2.0, 1.0, east);
@@ -1600,9 +2089,21 @@ fn face_diamond(
     dot(1.0, 2.0, south);
 }
 
-fn paint_key_box(p: &egui::Painter, t: &Theme, rect: Rect, label: &str, active: bool, radius: CornerRadius) {
+fn paint_key_box(
+    p: &egui::Painter,
+    t: &Theme,
+    rect: Rect,
+    label: &str,
+    active: bool,
+    radius: CornerRadius,
+) {
     p.rect_filled(rect, radius, if active { t.accent } else { t.raised });
-    p.rect_stroke(rect, radius, Stroke::new(1.0, if active { t.accent } else { t.border }), StrokeKind::Inside);
+    p.rect_stroke(
+        rect,
+        radius,
+        Stroke::new(1.0, if active { t.accent } else { t.border }),
+        StrokeKind::Inside,
+    );
     p.text(
         rect.center(),
         Align2::CENTER_CENTER,
@@ -1624,12 +2125,21 @@ fn motion_axis_group(ui: &mut Ui, t: &Theme, title: &str, vals: [f32; 3], scale:
             let norm = (val / scale).clamp(-1.0, 1.0);
             let mid = rect.center().x;
             let bar = if norm >= 0.0 {
-                Rect::from_min_max(pos2(mid, rect.top()), pos2(mid + rect.width() * 0.5 * norm, rect.bottom()))
+                Rect::from_min_max(
+                    pos2(mid, rect.top()),
+                    pos2(mid + rect.width() * 0.5 * norm, rect.bottom()),
+                )
             } else {
-                Rect::from_min_max(pos2(mid + rect.width() * 0.5 * norm, rect.top()), pos2(mid, rect.bottom()))
+                Rect::from_min_max(
+                    pos2(mid + rect.width() * 0.5 * norm, rect.top()),
+                    pos2(mid, rect.bottom()),
+                )
             };
             p.rect_filled(bar, r, t.accent);
-            p.line_segment([pos2(mid, rect.top()), pos2(mid, rect.bottom())], Stroke::new(1.0, t.border));
+            p.line_segment(
+                [pos2(mid, rect.top()), pos2(mid, rect.bottom())],
+                Stroke::new(1.0, t.border),
+            );
             ui.label(w::text(format!("{val:+.2}"), 11.5, t.text_dim).monospace());
         });
     }

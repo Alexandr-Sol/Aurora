@@ -88,7 +88,10 @@ pub fn install_zip(zip_path: &Path, themes_dir: &Path) -> Result<ThemeMeta, Erro
     } else if top_components.len() == 1 {
         let top = top_components.into_iter().next().unwrap();
         let candidate = Path::new(&top).join("theme.toml");
-        if entry_paths.iter().any(|(_, p, is_dir)| !is_dir && p == &candidate) {
+        if entry_paths
+            .iter()
+            .any(|(_, p, is_dir)| !is_dir && p == &candidate)
+        {
             Some(PathBuf::from(top))
         } else {
             return Err(Error::MissingManifest);
@@ -182,13 +185,18 @@ pub fn install_zip(zip_path: &Path, themes_dir: &Path) -> Result<ThemeMeta, Erro
             }
         }
         // Re-validate the extracted staged manifest and layout before publishing.
-        let staged_manifest_text = crate::read_bounded_text(&tmp_dir.join("theme.toml"), MAX_TOML_BYTES)?;
+        let staged_manifest_text =
+            crate::read_bounded_text(&tmp_dir.join("theme.toml"), MAX_TOML_BYTES)?;
         let staged_manifest = ThemeManifest::parse(&staged_manifest_text)?;
         if staged_manifest.meta.id != manifest.meta.id {
             return Err(Error::InvalidManifest("staged theme id mismatch".into()));
         }
-        let staged_layout_rel = staged_manifest.layout_file.as_deref().unwrap_or("layout.toml");
-        if let Some(staged_layout_path) = crate::manifest::safe_rel_path(&tmp_dir, staged_layout_rel)
+        let staged_layout_rel = staged_manifest
+            .layout_file
+            .as_deref()
+            .unwrap_or("layout.toml");
+        if let Some(staged_layout_path) =
+            crate::manifest::safe_rel_path(&tmp_dir, staged_layout_rel)
             && staged_layout_path.is_file()
         {
             let staged_layout_text = crate::read_bounded_text(&staged_layout_path, MAX_TOML_BYTES)?;
@@ -238,7 +246,14 @@ pub fn install_folder(src_dir: &Path, themes_dir: &Path) -> Result<ThemeMeta, Er
     let mut entry_count = 0usize;
     let mut file_count = 0usize;
     let mut total_bytes = 0u64;
-    if let Err(e) = copy_dir_safe(src_dir, &tmp_dir, 0, &mut entry_count, &mut file_count, &mut total_bytes) {
+    if let Err(e) = copy_dir_safe(
+        src_dir,
+        &tmp_dir,
+        0,
+        &mut entry_count,
+        &mut file_count,
+        &mut total_bytes,
+    ) {
         let _ = fs::remove_dir_all(&tmp_dir);
         return Err(e);
     }
@@ -277,13 +292,18 @@ pub(crate) fn commit_tmp_dir(tmp_dir: &Path, final_dir: &Path) -> Result<(), Err
     if !final_dir.try_exists()? {
         return Ok(fs::rename(tmp_dir, final_dir)?);
     }
-    let holder = tempfile::Builder::new().prefix(".theme-backup-").tempdir_in(final_dir.parent().unwrap_or(Path::new(".")))?;
+    let holder = tempfile::Builder::new()
+        .prefix(".theme-backup-")
+        .tempdir_in(final_dir.parent().unwrap_or(Path::new(".")))?;
     let backup = holder.path().join("previous");
     fs::rename(final_dir, &backup)?;
     if let Err(e) = fs::rename(tmp_dir, final_dir) {
         if let Err(restore) = fs::rename(&backup, final_dir) {
             let recovery = holder.keep();
-            return Err(Error::Io(io::Error::other(format!("{e}; restore failed: {restore}; backup in {}", recovery.display()))));
+            return Err(Error::Io(io::Error::other(format!(
+                "{e}; restore failed: {restore}; backup in {}",
+                recovery.display()
+            ))));
         }
         return Err(Error::Io(e));
     }
@@ -292,7 +312,9 @@ pub(crate) fn commit_tmp_dir(tmp_dir: &Path, final_dir: &Path) -> Result<(), Err
 }
 
 fn is_unix_symlink(entry: &zip::read::ZipFile<'_, File>) -> bool {
-    entry.unix_mode().is_some_and(|m| (m & 0o170000) == 0o120000)
+    entry
+        .unix_mode()
+        .is_some_and(|m| (m & 0o170000) == 0o120000)
 }
 
 fn copy_dir_safe(
@@ -334,7 +356,14 @@ fn copy_dir_safe(
                 }
             }
             fs::create_dir_all(&target)?;
-            copy_dir_safe(&entry.path(), &target, depth + 1, entry_count, file_count, total_bytes)?;
+            copy_dir_safe(
+                &entry.path(),
+                &target,
+                depth + 1,
+                entry_count,
+                file_count,
+                total_bytes,
+            )?;
         } else if file_type.is_file() {
             let src_file = match crate::open_regular_no_symlinks(&entry.path()) {
                 Ok(f) => f,

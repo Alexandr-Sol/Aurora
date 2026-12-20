@@ -15,7 +15,9 @@ struct Usage {
 
 impl Usage {
     fn reserve(&mut self, peer: u64, bytes: usize) -> bool {
-        if bytes > PROCESS_LIMIT - self.total || bytes > PEER_LIMIT - self.peers.get(&peer).copied().unwrap_or(0) {
+        if bytes > PROCESS_LIMIT - self.total
+            || bytes > PEER_LIMIT - self.peers.get(&peer).copied().unwrap_or(0)
+        {
             return false;
         }
         self.total += bytes;
@@ -24,7 +26,10 @@ impl Usage {
     }
 }
 
-struct Charge { peer: u64, bytes: usize }
+struct Charge {
+    peer: u64,
+    bytes: usize,
+}
 
 impl Drop for Charge {
     fn drop(&mut self) {
@@ -32,29 +37,43 @@ impl Drop for Charge {
         usage.total -= self.bytes;
         let bytes = usage.peers.get_mut(&self.peer).unwrap();
         *bytes -= self.bytes;
-        if *bytes == 0 { usage.peers.remove(&self.peer); }
+        if *bytes == 0 {
+            usage.peers.remove(&self.peer);
+        }
     }
 }
 
 pub struct Queue<T>(VecDeque<(T, Charge)>);
 impl<T> Default for Queue<T> {
-    fn default() -> Self { Self(VecDeque::new()) }
+    fn default() -> Self {
+        Self(VecDeque::new())
+    }
 }
 impl<T> Queue<T> {
     pub fn push(&mut self, peer: u64, capacity: usize, value: T) -> bool {
         // Include the queue entry itself so empty datagrams are bounded too.
         let bytes = capacity.saturating_add(std::mem::size_of::<(T, Charge)>());
-        if !USAGE.lock().unwrap().reserve(peer, bytes) { return false; }
+        if !USAGE.lock().unwrap().reserve(peer, bytes) {
+            return false;
+        }
         self.0.push_back((value, Charge { peer, bytes }));
         true
     }
-    pub fn front(&self) -> Option<&T> { self.0.front().map(|(v, _)| v) }
-    pub fn pop_front(&mut self) -> Option<T> { self.0.pop_front().map(|(v, _)| v) }
-    pub fn drain<R: std::ops::RangeBounds<usize>>(&mut self, range: R) -> impl Iterator<Item=T> {
+    pub fn front(&self) -> Option<&T> {
+        self.0.front().map(|(v, _)| v)
+    }
+    pub fn pop_front(&mut self) -> Option<T> {
+        self.0.pop_front().map(|(v, _)| v)
+    }
+    pub fn drain<R: std::ops::RangeBounds<usize>>(&mut self, range: R) -> impl Iterator<Item = T> {
         self.0.drain(range).map(|(v, _)| v)
     }
-    pub fn is_empty(&self) -> bool { self.0.is_empty() }
-    pub fn len(&self) -> usize { self.0.len() }
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
 }
 
 #[test]

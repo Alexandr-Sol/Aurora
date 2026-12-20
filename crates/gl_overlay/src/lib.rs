@@ -17,15 +17,15 @@ mod util;
 #[cfg(target_os = "linux")]
 mod linux {
     use super::util;
+    use VkLayer_aurora_overlay::input::{self, SurfaceKind};
+    use VkLayer_aurora_overlay::net::{self, Frame, TexOp};
+    use VkLayer_aurora_overlay::wire::{FromGame, TexSet, VERTEX_SIZE};
     use std::cell::Cell;
     use std::collections::{HashMap, HashSet};
     use std::ffi::{CStr, CString, c_char, c_int, c_uint, c_ulong, c_void};
     use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
     use std::sync::{LazyLock, Mutex, OnceLock};
     use std::time::Instant;
-    use VkLayer_aurora_overlay::input::{self, SurfaceKind};
-    use VkLayer_aurora_overlay::net::{self, Frame, TexOp};
-    use VkLayer_aurora_overlay::wire::{FromGame, TexSet, VERTEX_SIZE};
 
     const RTLD_DEFAULT: *mut c_void = std::ptr::null_mut();
     const RTLD_NEXT: *mut c_void = -1isize as *mut c_void;
@@ -37,18 +37,24 @@ mod linux {
 
     unsafe extern "C" {
         fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_void;
-        fn dlvsym(handle: *mut c_void, symbol: *const c_char, version: *const c_char) -> *mut c_void;
+        fn dlvsym(
+            handle: *mut c_void,
+            symbol: *const c_char,
+            version: *const c_char,
+        ) -> *mut c_void;
     }
 
     type DlsymFn = unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_void;
     type FilterSymFn = unsafe extern "C" fn(*const c_char, *mut c_void) -> *mut c_void;
 
     type EglSwapBuffersFn = unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_uint;
-    type EglSwapBuffersWithDamageFn = unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_int, c_int) -> c_uint;
+    type EglSwapBuffersWithDamageFn =
+        unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_int, c_int) -> c_uint;
     type EglGetProcAddressFn = unsafe extern "C" fn(*const c_char) -> *mut c_void;
     type EglDestroyContextFn = unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_uint;
     type EglGetCurrentContextFn = unsafe extern "C" fn() -> *mut c_void;
-    type EglQuerySurfaceFn = unsafe extern "C" fn(*mut c_void, *mut c_void, c_int, *mut c_int) -> c_uint;
+    type EglQuerySurfaceFn =
+        unsafe extern "C" fn(*mut c_void, *mut c_void, c_int, *mut c_int) -> c_uint;
 
     type GlxSwapBuffersFn = unsafe extern "C" fn(*mut c_void, c_ulong);
     type GlxDestroyContextFn = unsafe extern "C" fn(*mut c_void, *mut c_void);
@@ -77,7 +83,11 @@ mod linux {
                 }
             }
         }
-        if p.is_null() { None } else { Some(unsafe { std::mem::transmute::<*mut c_void, DlsymFn>(p) }) }
+        if p.is_null() {
+            None
+        } else {
+            Some(unsafe { std::mem::transmute::<*mut c_void, DlsymFn>(p) })
+        }
     }
 
     fn resolve_next(slot: &AtomicPtr<c_void>, name: &CStr, self_ptr: *mut c_void) -> *mut c_void {
@@ -97,7 +107,10 @@ mod linux {
     }
 
     #[unsafe(no_mangle)]
-    pub unsafe extern "C" fn aurora_gl_overlay_filter_sym(symbol: *const c_char, res: *mut c_void) -> *mut c_void {
+    pub unsafe extern "C" fn aurora_gl_overlay_filter_sym(
+        symbol: *const c_char,
+        res: *mut c_void,
+    ) -> *mut c_void {
         if !net::is_enabled() || res.is_null() || symbol.is_null() {
             return res;
         }
@@ -110,12 +123,22 @@ mod linux {
         };
         match name {
             b"eglSwapBuffers" => hook_for(&REAL_EGL_SWAP, eglSwapBuffers as *mut c_void),
-            b"eglSwapBuffersWithDamageKHR" => hook_for(&REAL_EGL_SWAP_DMG_KHR, eglSwapBuffersWithDamageKHR as *mut c_void),
-            b"eglSwapBuffersWithDamageEXT" => hook_for(&REAL_EGL_SWAP_DMG_EXT, eglSwapBuffersWithDamageEXT as *mut c_void),
+            b"eglSwapBuffersWithDamageKHR" => hook_for(
+                &REAL_EGL_SWAP_DMG_KHR,
+                eglSwapBuffersWithDamageKHR as *mut c_void,
+            ),
+            b"eglSwapBuffersWithDamageEXT" => hook_for(
+                &REAL_EGL_SWAP_DMG_EXT,
+                eglSwapBuffersWithDamageEXT as *mut c_void,
+            ),
             b"eglGetProcAddress" => hook_for(&REAL_EGL_GET_PROC, eglGetProcAddress as *mut c_void),
-            b"eglDestroyContext" => hook_for(&REAL_EGL_DESTROY_CTX, eglDestroyContext as *mut c_void),
+            b"eglDestroyContext" => {
+                hook_for(&REAL_EGL_DESTROY_CTX, eglDestroyContext as *mut c_void)
+            }
             b"glXSwapBuffers" => hook_for(&REAL_GLX_SWAP, glXSwapBuffers as *mut c_void),
-            b"glXDestroyContext" => hook_for(&REAL_GLX_DESTROY_CTX, glXDestroyContext as *mut c_void),
+            b"glXDestroyContext" => {
+                hook_for(&REAL_GLX_DESTROY_CTX, glXDestroyContext as *mut c_void)
+            }
             _ => res,
         }
     }
@@ -141,7 +164,8 @@ mod linux {
             }
         }
         if !html_filter.is_null() {
-            let filter: FilterSymFn = unsafe { std::mem::transmute::<*mut c_void, FilterSymFn>(html_filter) };
+            let filter: FilterSymFn =
+                unsafe { std::mem::transmute::<*mut c_void, FilterSymFn>(html_filter) };
             return unsafe { filter(symbol, res) };
         }
         res
@@ -149,7 +173,11 @@ mod linux {
 
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn eglGetProcAddress(procname: *const c_char) -> *mut c_void {
-        let real_ptr = resolve_next(&REAL_EGL_GET_PROC, c"eglGetProcAddress", eglGetProcAddress as *mut c_void);
+        let real_ptr = resolve_next(
+            &REAL_EGL_GET_PROC,
+            c"eglGetProcAddress",
+            eglGetProcAddress as *mut c_void,
+        );
         if real_ptr.is_null() {
             return std::ptr::null_mut();
         }
@@ -161,7 +189,11 @@ mod linux {
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn eglSwapBuffers(dpy: *mut c_void, surface: *mut c_void) -> c_uint {
         on_egl_swap(dpy, surface);
-        let real_ptr = resolve_next(&REAL_EGL_SWAP, c"eglSwapBuffers", eglSwapBuffers as *mut c_void);
+        let real_ptr = resolve_next(
+            &REAL_EGL_SWAP,
+            c"eglSwapBuffers",
+            eglSwapBuffers as *mut c_void,
+        );
         if real_ptr.is_null() {
             return 0;
         }
@@ -212,7 +244,11 @@ mod linux {
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn eglDestroyContext(dpy: *mut c_void, ctx: *mut c_void) -> c_uint {
         drop_context(ctx as usize);
-        let real_ptr = resolve_next(&REAL_EGL_DESTROY_CTX, c"eglDestroyContext", eglDestroyContext as *mut c_void);
+        let real_ptr = resolve_next(
+            &REAL_EGL_DESTROY_CTX,
+            c"eglDestroyContext",
+            eglDestroyContext as *mut c_void,
+        );
         if real_ptr.is_null() {
             return 0;
         }
@@ -223,7 +259,11 @@ mod linux {
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn glXSwapBuffers(dpy: *mut c_void, drawable: c_ulong) {
         on_glx_swap(drawable);
-        let real_ptr = resolve_next(&REAL_GLX_SWAP, c"glXSwapBuffers", glXSwapBuffers as *mut c_void);
+        let real_ptr = resolve_next(
+            &REAL_GLX_SWAP,
+            c"glXSwapBuffers",
+            glXSwapBuffers as *mut c_void,
+        );
         if !real_ptr.is_null() {
             let real: GlxSwapBuffersFn = unsafe { std::mem::transmute(real_ptr) };
             unsafe { real(dpy, drawable) };
@@ -233,7 +273,11 @@ mod linux {
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn glXDestroyContext(dpy: *mut c_void, ctx: *mut c_void) {
         drop_context(ctx as usize);
-        let real_ptr = resolve_next(&REAL_GLX_DESTROY_CTX, c"glXDestroyContext", glXDestroyContext as *mut c_void);
+        let real_ptr = resolve_next(
+            &REAL_GLX_DESTROY_CTX,
+            c"glXDestroyContext",
+            glXDestroyContext as *mut c_void,
+        );
         if !real_ptr.is_null() {
             let real: GlxDestroyContextFn = unsafe { std::mem::transmute(real_ptr) };
             unsafe { real(dpy, ctx) };
@@ -278,7 +322,11 @@ mod linux {
             if get_ctx.is_null() || query_surf.is_null() {
                 return None;
             }
-            let raw_gpa = resolve_next(&REAL_EGL_GET_PROC, c"eglGetProcAddress", eglGetProcAddress as *mut c_void);
+            let raw_gpa = resolve_next(
+                &REAL_EGL_GET_PROC,
+                c"eglGetProcAddress",
+                eglGetProcAddress as *mut c_void,
+            );
             let gpa = if !raw_gpa.is_null() {
                 Some(unsafe { std::mem::transmute::<*mut c_void, EglGetProcAddressFn>(raw_gpa) })
             } else {
@@ -287,8 +335,12 @@ mod linux {
                     .then(|| unsafe { std::mem::transmute::<*mut c_void, EglGetProcAddressFn>(p) })
             };
             Some(EglProcs {
-                get_current_context: unsafe { std::mem::transmute::<*mut c_void, EglGetCurrentContextFn>(get_ctx) },
-                query_surface: unsafe { std::mem::transmute::<*mut c_void, EglQuerySurfaceFn>(query_surf) },
+                get_current_context: unsafe {
+                    std::mem::transmute::<*mut c_void, EglGetCurrentContextFn>(get_ctx)
+                },
+                query_surface: unsafe {
+                    std::mem::transmute::<*mut c_void, EglQuerySurfaceFn>(query_surf)
+                },
                 get_proc_address: gpa,
             })
         })
@@ -309,14 +361,20 @@ mod linux {
                 .find(|p| !p.is_null())
                 .map(|p| unsafe { std::mem::transmute::<*mut c_void, GlxGetProcAddressFn>(p) });
             Some(GlxProcs {
-                get_current_context: unsafe { std::mem::transmute::<*mut c_void, GlxGetCurrentContextFn>(get_ctx) },
+                get_current_context: unsafe {
+                    std::mem::transmute::<*mut c_void, GlxGetCurrentContextFn>(get_ctx)
+                },
                 get_proc_address: gpa,
             })
         })
         .as_ref()
     }
 
-    fn resolve_gl_sym(proc_name: &str, egl_gpa: Option<EglGetProcAddressFn>, glx_gpa: Option<GlxGetProcAddressFn>) -> Option<*mut c_void> {
+    fn resolve_gl_sym(
+        proc_name: &str,
+        egl_gpa: Option<EglGetProcAddressFn>,
+        glx_gpa: Option<GlxGetProcAddressFn>,
+    ) -> Option<*mut c_void> {
         let cname = CString::new(proc_name).ok()?;
         if let Some(f) = egl_gpa {
             let p = unsafe { f(cname.as_ptr()) };
@@ -330,7 +388,15 @@ mod linux {
                 return Some(p);
             }
         }
-        let p = sym_from_libs(&[c"libOpenGL.so.0", c"libGL.so.1", c"libGLESv2.so.2", c"libEGL.so.1"], &cname);
+        let p = sym_from_libs(
+            &[
+                c"libOpenGL.so.0",
+                c"libGL.so.1",
+                c"libGLESv2.so.2",
+                c"libEGL.so.1",
+            ],
+            &cname,
+        );
         (!p.is_null()).then_some(p)
     }
 
@@ -382,7 +448,8 @@ mod linux {
             {
                 return;
             }
-            let surface_kind = if std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty()) {
+            let surface_kind = if std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty())
+            {
                 SurfaceKind::Wayland
             } else {
                 SurfaceKind::X11(0)
@@ -407,10 +474,12 @@ mod linux {
             if ctx.is_null() {
                 return;
             }
-            let Some(p_get_int) = resolve_gl_sym("glGetIntegerv", None, glx.get_proc_address) else {
+            let Some(p_get_int) = resolve_gl_sym("glGetIntegerv", None, glx.get_proc_address)
+            else {
                 return;
             };
-            let get_int: unsafe extern "C" fn(c_uint, *mut c_int) = unsafe { std::mem::transmute(p_get_int) };
+            let get_int: unsafe extern "C" fn(c_uint, *mut c_int) =
+                unsafe { std::mem::transmute(p_get_int) };
             let mut vp = [0i32; 4];
             unsafe { get_int(GL_VIEWPORT, vp.as_mut_ptr()) };
             if vp[2] < 128 || vp[3] < 128 {
@@ -438,7 +507,10 @@ mod linux {
         input::sync_wine_thread();
 
         if let Ok(mut g) = FPS.lock() {
-            let st = g.get_or_insert_with(|| FpsTracker { frames: 0, since: Instant::now() });
+            let st = g.get_or_insert_with(|| FpsTracker {
+                frames: 0,
+                since: Instant::now(),
+            });
             st.frames += 1;
             let elapsed = st.since.elapsed().as_secs_f32();
             if elapsed >= 1.0 {
@@ -472,7 +544,8 @@ mod linux {
                 }
                 return;
             }
-            let Ok(mut renderer) = (unsafe { GlRenderer::new(key, size, &mut resolve_proc) }) else {
+            let Ok(mut renderer) = (unsafe { GlRenderer::new(key, size, &mut resolve_proc) })
+            else {
                 if take_shot {
                     net::shared().send(FromGame::Screenshot(false));
                 }
@@ -528,8 +601,11 @@ mod linux {
                             && util::validate_tex_subrect([x, y], t.size, full.size)
                         {
                             full.linear = t.linear;
-                            for (row, bytes) in t.rgba.chunks_exact(t.size[0] as usize * 4).enumerate() {
-                                let offset = ((y as usize + row) * full.size[0] as usize + x as usize) * 4;
+                            for (row, bytes) in
+                                t.rgba.chunks_exact(t.size[0] as usize * 4).enumerate()
+                            {
+                                let offset =
+                                    ((y as usize + row) * full.size[0] as usize + x as usize) * 4;
                                 full.rgba[offset..offset + bytes.len()].copy_from_slice(bytes);
                             }
                         }
@@ -559,7 +635,10 @@ mod linux {
             r.dirty.extend(textures.keys().copied());
         }
         for id in std::mem::take(&mut r.dirty) {
-            let op = textures.get(&id).cloned().map_or(TexOp::Free(id), TexOp::Set);
+            let op = textures
+                .get(&id)
+                .cloned()
+                .map_or(TexOp::Free(id), TexOp::Set);
             unsafe { r.apply(op) };
         }
         if let Some(frame) = frame.filter(|f| !f.meshes.is_empty()) {
@@ -647,8 +726,28 @@ mod linux {
         delete_textures: unsafe extern "C" fn(c_int, *const c_uint),
         bind_texture: unsafe extern "C" fn(c_uint, c_uint),
         tex_parameteri: unsafe extern "C" fn(c_uint, c_uint, c_int),
-        tex_image_2d: unsafe extern "C" fn(c_uint, c_int, c_int, c_int, c_int, c_int, c_uint, c_uint, *const c_void),
-        tex_sub_image_2d: unsafe extern "C" fn(c_uint, c_int, c_int, c_int, c_int, c_int, c_uint, c_uint, *const c_void),
+        tex_image_2d: unsafe extern "C" fn(
+            c_uint,
+            c_int,
+            c_int,
+            c_int,
+            c_int,
+            c_int,
+            c_uint,
+            c_uint,
+            *const c_void,
+        ),
+        tex_sub_image_2d: unsafe extern "C" fn(
+            c_uint,
+            c_int,
+            c_int,
+            c_int,
+            c_int,
+            c_int,
+            c_uint,
+            c_uint,
+            *const c_void,
+        ),
         pixel_storei: unsafe extern "C" fn(c_uint, c_int),
         read_pixels: unsafe extern "C" fn(c_int, c_int, c_int, c_int, c_uint, c_uint, *mut c_void),
         draw_elements: unsafe extern "C" fn(c_uint, c_int, c_uint, *const c_void),
@@ -675,7 +774,8 @@ mod linux {
         bind_buffer: unsafe extern "C" fn(c_uint, c_uint),
         buffer_data: unsafe extern "C" fn(c_uint, isize, *const c_void, c_uint),
         enable_vertex_attrib_array: unsafe extern "C" fn(c_uint),
-        vertex_attrib_pointer: unsafe extern "C" fn(c_uint, c_int, c_uint, u8, c_int, *const c_void),
+        vertex_attrib_pointer:
+            unsafe extern "C" fn(c_uint, c_int, c_uint, u8, c_int, *const c_void),
         gen_vertex_arrays: Option<unsafe extern "C" fn(c_int, *mut c_uint)>,
         delete_vertex_arrays: Option<unsafe extern "C" fn(c_int, *const c_uint)>,
         bind_vertex_array: Option<unsafe extern "C" fn(c_uint)>,
@@ -685,7 +785,9 @@ mod linux {
 
     macro_rules! load_gl {
         ($resolve:ident, $name:literal) => {
-            std::mem::transmute($resolve($name).ok_or_else(|| format!("missing GL proc {}", $name))?)
+            std::mem::transmute(
+                $resolve($name).ok_or_else(|| format!("missing GL proc {}", $name))?,
+            )
         };
     }
 
@@ -696,7 +798,9 @@ mod linux {
     }
 
     impl GlFns {
-        unsafe fn load(resolve: &mut impl FnMut(&str) -> Option<*mut c_void>) -> Result<Self, String> {
+        unsafe fn load(
+            resolve: &mut impl FnMut(&str) -> Option<*mut c_void>,
+        ) -> Result<Self, String> {
             unsafe {
                 Ok(Self {
                     enable: load_gl!(resolve, "glEnable"),
@@ -1005,9 +1109,27 @@ mod linux {
                                 if util::validate_tex_subrect([x, y], t.size, tex.size) {
                                     tex.linear = t.linear;
                                     (gl.bind_texture)(GL_TEXTURE_2D, tex.id);
-                                    (gl.tex_parameteri)(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
-                                    (gl.tex_parameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
-                                    (gl.tex_sub_image_2d)(GL_TEXTURE_2D, 0, x as c_int, y as c_int, w as c_int, h as c_int, GL_RGBA, GL_UNSIGNED_BYTE, t.rgba.as_ptr().cast());
+                                    (gl.tex_parameteri)(
+                                        GL_TEXTURE_2D,
+                                        GL_TEXTURE_MIN_FILTER,
+                                        filter,
+                                    );
+                                    (gl.tex_parameteri)(
+                                        GL_TEXTURE_2D,
+                                        GL_TEXTURE_MAG_FILTER,
+                                        filter,
+                                    );
+                                    (gl.tex_sub_image_2d)(
+                                        GL_TEXTURE_2D,
+                                        0,
+                                        x as c_int,
+                                        y as c_int,
+                                        w as c_int,
+                                        h as c_int,
+                                        GL_RGBA,
+                                        GL_UNSIGNED_BYTE,
+                                        t.rgba.as_ptr().cast(),
+                                    );
                                 }
                             }
                         }
@@ -1024,8 +1146,25 @@ mod linux {
                             (gl.tex_parameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
                             (gl.tex_parameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
                             (gl.tex_parameteri)(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-                            (gl.tex_image_2d)(GL_TEXTURE_2D, 0, GL_RGBA as c_int, w as c_int, h as c_int, 0, GL_RGBA, GL_UNSIGNED_BYTE, t.rgba.as_ptr().cast());
-                            self.textures.insert(t.id, GlTex { id: gl_id, size: t.size, linear: t.linear });
+                            (gl.tex_image_2d)(
+                                GL_TEXTURE_2D,
+                                0,
+                                GL_RGBA as c_int,
+                                w as c_int,
+                                h as c_int,
+                                0,
+                                GL_RGBA,
+                                GL_UNSIGNED_BYTE,
+                                t.rgba.as_ptr().cast(),
+                            );
+                            self.textures.insert(
+                                t.id,
+                                GlTex {
+                                    id: gl_id,
+                                    size: t.size,
+                                    linear: t.linear,
+                                },
+                            );
                         }
                     }
 
@@ -1106,7 +1245,12 @@ mod linux {
                 }
                 (gl.enable)(GL_BLEND);
                 (gl.blend_equation_separate)(GL_FUNC_ADD, GL_FUNC_ADD);
-                (gl.blend_func_separate)(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE_MINUS_DST_ALPHA, GL_ONE);
+                (gl.blend_func_separate)(
+                    GL_ONE,
+                    GL_ONE_MINUS_SRC_ALPHA,
+                    GL_ONE_MINUS_DST_ALPHA,
+                    GL_ONE,
+                );
                 (gl.enable)(GL_SCISSOR_TEST);
                 (gl.disable)(GL_DEPTH_TEST);
                 (gl.disable)(GL_STENCIL_TEST);
@@ -1122,7 +1266,11 @@ mod linux {
                 let ppp = frame.pixels_per_point.max(0.1);
                 (gl.viewport)(0, 0, w, h);
                 (gl.use_program)(self.program);
-                (gl.uniform2f)(self.u_screen, self.size.0 as f32 / ppp, self.size.1 as f32 / ppp);
+                (gl.uniform2f)(
+                    self.u_screen,
+                    self.size.0 as f32 / ppp,
+                    self.size.1 as f32 / ppp,
+                );
                 (gl.uniform1i)(self.u_tex, 0);
 
                 if let Some(bind_vao) = gl.bind_vertex_array {
@@ -1131,25 +1279,65 @@ mod linux {
                 (gl.bind_buffer)(GL_ARRAY_BUFFER, self.vbo);
                 (gl.bind_buffer)(GL_ELEMENT_ARRAY_BUFFER, self.ebo);
                 (gl.enable_vertex_attrib_array)(self.a_pos);
-                (gl.vertex_attrib_pointer)(self.a_pos, 2, GL_FLOAT, GL_FALSE, VERTEX_SIZE as c_int, std::ptr::null());
+                (gl.vertex_attrib_pointer)(
+                    self.a_pos,
+                    2,
+                    GL_FLOAT,
+                    GL_FALSE,
+                    VERTEX_SIZE as c_int,
+                    std::ptr::null(),
+                );
                 (gl.enable_vertex_attrib_array)(self.a_uv);
-                (gl.vertex_attrib_pointer)(self.a_uv, 2, GL_FLOAT, GL_FALSE, VERTEX_SIZE as c_int, 8usize as *const c_void);
+                (gl.vertex_attrib_pointer)(
+                    self.a_uv,
+                    2,
+                    GL_FLOAT,
+                    GL_FALSE,
+                    VERTEX_SIZE as c_int,
+                    8usize as *const c_void,
+                );
                 (gl.enable_vertex_attrib_array)(self.a_col);
-                (gl.vertex_attrib_pointer)(self.a_col, 4, GL_UNSIGNED_BYTE, 1, VERTEX_SIZE as c_int, 16usize as *const c_void);
+                (gl.vertex_attrib_pointer)(
+                    self.a_col,
+                    4,
+                    GL_UNSIGNED_BYTE,
+                    1,
+                    VERTEX_SIZE as c_int,
+                    16usize as *const c_void,
+                );
 
                 for m in &frame.meshes {
                     if m.indices.is_empty() || m.vertices.is_empty() {
                         continue;
                     }
-                    let Some([sx, sy, sw, sh]) = util::gl_scissor_rect(m.clip, ppp, self.size.0, self.size.1) else {
+                    let Some([sx, sy, sw, sh]) =
+                        util::gl_scissor_rect(m.clip, ppp, self.size.0, self.size.1)
+                    else {
                         continue;
                     };
-                    let Some(tex) = self.textures.get(&m.texture) else { continue };
+                    let Some(tex) = self.textures.get(&m.texture) else {
+                        continue;
+                    };
                     (gl.scissor)(sx, sy, sw, sh);
                     (gl.bind_texture)(GL_TEXTURE_2D, tex.id);
-                    (gl.buffer_data)(GL_ARRAY_BUFFER, m.vertices.len() as isize, m.vertices.as_ptr().cast(), GL_STREAM_DRAW);
-                    (gl.buffer_data)(GL_ELEMENT_ARRAY_BUFFER, (m.indices.len() * 4) as isize, m.indices.as_ptr().cast(), GL_STREAM_DRAW);
-                    (gl.draw_elements)(GL_TRIANGLES, m.indices.len() as c_int, GL_UNSIGNED_INT, std::ptr::null());
+                    (gl.buffer_data)(
+                        GL_ARRAY_BUFFER,
+                        m.vertices.len() as isize,
+                        m.vertices.as_ptr().cast(),
+                        GL_STREAM_DRAW,
+                    );
+                    (gl.buffer_data)(
+                        GL_ELEMENT_ARRAY_BUFFER,
+                        (m.indices.len() * 4) as isize,
+                        m.indices.as_ptr().cast(),
+                        GL_STREAM_DRAW,
+                    );
+                    (gl.draw_elements)(
+                        GL_TRIANGLES,
+                        m.indices.len() as c_int,
+                        GL_UNSIGNED_INT,
+                        std::ptr::null(),
+                    );
                 }
 
                 (gl.use_program)(prev_prog as c_uint);
@@ -1168,12 +1356,22 @@ mod linux {
                     bind_fbo(GL_READ_FRAMEBUFFER, prev_read_fbo as c_uint);
                 }
                 (gl.viewport)(prev_vp[0], prev_vp[1], prev_vp[2], prev_vp[3]);
-                (gl.scissor)(prev_scissor[0], prev_scissor[1], prev_scissor[2], prev_scissor[3]);
+                (gl.scissor)(
+                    prev_scissor[0],
+                    prev_scissor[1],
+                    prev_scissor[2],
+                    prev_scissor[3],
+                );
                 if let Some(poly) = gl.polygon_mode {
                     poly(GL_FRONT_AND_BACK, prev_poly[0] as c_uint);
                 }
                 (gl.blend_equation_separate)(prev_eq_rgb as c_uint, prev_eq_a as c_uint);
-                (gl.blend_func_separate)(prev_src_rgb as c_uint, prev_dst_rgb as c_uint, prev_src_a as c_uint, prev_dst_a as c_uint);
+                (gl.blend_func_separate)(
+                    prev_src_rgb as c_uint,
+                    prev_dst_rgb as c_uint,
+                    prev_src_a as c_uint,
+                    prev_dst_a as c_uint,
+                );
                 let restore_cap = |cap, on| {
                     if on {
                         (gl.enable)(cap);
@@ -1208,7 +1406,15 @@ mod linux {
                     bind_fbo(GL_READ_FRAMEBUFFER, 0);
                 }
                 (gl.pixel_storei)(GL_PACK_ALIGNMENT, 1);
-                (gl.read_pixels)(0, 0, w as c_int, h as c_int, GL_RGBA, GL_UNSIGNED_BYTE, rgba.as_mut_ptr().cast());
+                (gl.read_pixels)(
+                    0,
+                    0,
+                    w as c_int,
+                    h as c_int,
+                    GL_RGBA,
+                    GL_UNSIGNED_BYTE,
+                    rgba.as_mut_ptr().cast(),
+                );
                 (gl.pixel_storei)(GL_PACK_ALIGNMENT, prev_align);
                 if let Some(bind_fbo) = gl.bind_framebuffer {
                     bind_fbo(GL_READ_FRAMEBUFFER, prev_read_fbo as c_uint);
@@ -1241,9 +1447,18 @@ mod linux {
 
         #[test]
         fn gl_scissor_rect_flips_y_and_clamps() {
-            assert_eq!(util::gl_scissor_rect([10.0, 20.0, 110.0, 70.0], 1.0, 800, 600), Some([10, 530, 100, 50]));
-            assert_eq!(util::gl_scissor_rect([0.0, 0.0, 100.0, 50.0], 2.0, 800, 600), Some([0, 500, 200, 100]));
-            assert_eq!(util::gl_scissor_rect([100.0, 20.0, 50.0, 70.0], 1.0, 800, 600), None);
+            assert_eq!(
+                util::gl_scissor_rect([10.0, 20.0, 110.0, 70.0], 1.0, 800, 600),
+                Some([10, 530, 100, 50])
+            );
+            assert_eq!(
+                util::gl_scissor_rect([0.0, 0.0, 100.0, 50.0], 2.0, 800, 600),
+                Some([0, 500, 200, 100])
+            );
+            assert_eq!(
+                util::gl_scissor_rect([100.0, 20.0, 50.0, 70.0], 1.0, 800, 600),
+                None
+            );
         }
 
         #[test]
