@@ -249,7 +249,7 @@ fn blur_bottom(image: &mut ColorImage) {
         if weight == 0 {
             continue;
         }
-        for (pixel, other) in sharp.iter_mut().zip(blurred.chunks_exact(4)) {
+        for (pixel, other) in sharp.iter_mut().zip(blurred.as_chunks::<4>().0) {
             let from = pixel.to_array();
             let mix = |i: usize| {
                 ((u16::from(from[i]) * (256 - weight) + u16::from(other[i]) * weight) / 256) as u8
@@ -279,7 +279,11 @@ fn blur_all(image: &mut ColorImage) {
         h as u32,
         FilterType::Triangle,
     );
-    for (pixel, other) in image.pixels.iter_mut().zip(soft.as_raw().chunks_exact(4)) {
+    for (pixel, other) in image
+        .pixels
+        .iter_mut()
+        .zip(soft.as_raw().as_chunks::<4>().0)
+    {
         *pixel = egui::Color32::from_rgba_premultiplied(other[0], other[1], other[2], other[3]);
     }
 }

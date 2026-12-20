@@ -153,9 +153,11 @@ pub fn group_from_summary(
             summary.avatar_ugc_url(),
             summary.appid(),
         ),
-        owner_id: (summary.accountid_owner() != 0)
-            .then(|| account_to_steam_id(summary.accountid_owner()))
-            .unwrap_or(0),
+        owner_id: if summary.accountid_owner() != 0 {
+            account_to_steam_id(summary.accountid_owner())
+        } else {
+            0
+        },
         clan_id: summary.clanid(),
         app_id: summary.appid(),
         default_chat_id: summary.default_chat_id(),
@@ -403,11 +405,11 @@ pub fn persona_from_proto(f: &c_msg_client_persona_state::Friend) -> Persona {
     let id = f.friendid();
     let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
     let mut game_app_id = f.game_played_app_id.filter(|g| *g != 0);
-    if game_app_id.is_none() {
-        if let Some(gid) = f.gameid.filter(|g| *g != 0) {
-            let app = (gid & 0xFF_FFFF) as AppId;
-            game_app_id = (app != 0 && (gid >> 56) == 0).then_some(app);
-        }
+    if game_app_id.is_none()
+        && let Some(gid) = f.gameid.filter(|g| *g != 0)
+    {
+        let app = (gid & 0xFF_FFFF) as AppId;
+        game_app_id = (app != 0 && (gid >> 56) == 0).then_some(app);
     }
     Persona {
         steam_id: id,
@@ -735,31 +737,31 @@ pub fn join_group(
     tokio::spawn(async move {
         let mut gid = group_id.unwrap_or(0);
         let mut cid = chat_id;
-        if gid == 0 {
-            if let Some(code) = &invite_code {
-                match conn
-                    .call::<_, CChatRoomGetInviteLinkInfoResponse>(
-                        "ChatRoom.GetInviteLinkInfo#1",
-                        &CChatRoomGetInviteLinkInfoRequest {
-                            invite_code: Some(code.clone()),
-                        },
-                    )
-                    .await
-                {
-                    Ok(info) => {
-                        gid = info
-                            .group_summary
-                            .as_ref()
-                            .map(|s| s.chat_group_id())
-                            .unwrap_or(0);
-                        if cid.is_none() && info.chat_id() != 0 {
-                            cid = Some(info.chat_id());
-                        }
+        if gid == 0
+            && let Some(code) = &invite_code
+        {
+            match conn
+                .call::<_, CChatRoomGetInviteLinkInfoResponse>(
+                    "ChatRoom.GetInviteLinkInfo#1",
+                    &CChatRoomGetInviteLinkInfoRequest {
+                        invite_code: Some(code.clone()),
+                    },
+                )
+                .await
+            {
+                Ok(info) => {
+                    gid = info
+                        .group_summary
+                        .as_ref()
+                        .map(|s| s.chat_group_id())
+                        .unwrap_or(0);
+                    if cid.is_none() && info.chat_id() != 0 {
+                        cid = Some(info.chat_id());
                     }
-                    Err(e) => {
-                        sink(Event::Error(format!("Invalid invite link: {e}")));
-                        return;
-                    }
+                }
+                Err(e) => {
+                    sink(Event::Error(format!("Invalid invite link: {e}")));
+                    return;
                 }
             }
         }

@@ -93,7 +93,7 @@ impl Library {
 
     /// The updates feed on a game's page.
     pub(super) fn updates_feed(&mut self, ui: &mut Ui, t: &Theme, id: AppId) {
-        ui.label(w::caption_text(&t, t!("UPDATES AND NEWS")));
+        ui.label(w::caption_text(t, t!("UPDATES AND NEWS")));
         ui.add_space(6.0);
         let Some(events) = self.events(id) else {
             for _ in 0..3 {
@@ -113,7 +113,7 @@ impl Library {
             return;
         }
         for (i, e) in events.iter().enumerate() {
-            ui.label(w::caption_text(&t, &date(e.time)));
+            ui.label(w::caption_text(t, &date(e.time)));
             ui.add_space(4.0);
             let art_url = [e.capsule.as_deref(), e.header.as_deref()]
                 .into_iter()
@@ -238,7 +238,7 @@ impl Library {
                                 11.5,
                                 kind_color(t, e.kind),
                             ));
-                            ui.label(w::caption_text(&t, t!("PUBLISHED")));
+                            ui.label(w::caption_text(t, t!("PUBLISHED")));
                             ui.label(w::text(date(e.time), 12.0, t.text_faint));
                         });
                         ui.add(

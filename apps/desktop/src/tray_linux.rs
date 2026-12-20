@@ -235,7 +235,7 @@ impl ksni::Tray for Sni {
 /// The app icon as ARGB32 (network byte order).
 fn icon(size: u32) -> ksni::Icon {
     let mut data = ui::brand::icon_rgba(size);
-    for px in data.chunks_exact_mut(4) {
+    for px in data.as_chunks_mut::<4>().0 {
         px.rotate_right(1); // RGBA → ARGB
     }
     ksni::Icon {

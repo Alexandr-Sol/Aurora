@@ -150,7 +150,7 @@ impl Cdn {
         }
         // All servers in the active pool are measured: send 1 in 8 requests to a
         // non-leader server so speed changes are noticed.
-        if pool > 1 && n % 8 == 0 {
+        if pool > 1 && n.is_multiple_of(8) {
             return Ok(servers[1 + ((n / 8) % (pool - 1))].0.clone());
         }
         Ok(servers[0].0.clone())

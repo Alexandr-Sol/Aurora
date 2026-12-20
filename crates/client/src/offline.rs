@@ -329,7 +329,7 @@ mod tests {
         assert_eq!(play_sessions_at(&p), vec![s1.clone(), s2.clone()]);
 
         // Mark only s1 reported; s2 stays pending.
-        mark_reported_at(&p, &[s1.clone()]);
+        mark_reported_at(&p, std::slice::from_ref(&s1));
         let after = play_sessions_at(&p);
         assert!(after[0].reported);
         assert!(!after[1].reported);

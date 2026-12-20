@@ -772,7 +772,7 @@ fn chart(ui: &mut Ui, t: &Theme, p: &MarketPrice, currency: i32) {
         let y = inner.bottom() - (((h.1.min(hi) - lo) / (hi - lo)) as f32) * inner.height();
         pos2(x, y)
     };
-    let line: Vec<_> = points.iter().map(|h| at(h)).collect();
+    let line: Vec<_> = points.iter().map(at).collect();
     // Soft fill under the line.
     let mesh_color = t.accent.gamma_multiply(0.12);
     for pair in line.windows(2) {

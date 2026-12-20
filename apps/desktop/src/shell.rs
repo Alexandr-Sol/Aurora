@@ -26,23 +26,23 @@ pub fn show_with_theme(
     resolved: Option<&themes::ResolvedTheme>,
     bg_tex: Option<&egui::TextureHandle>,
     logo_tex: Option<&egui::TextureHandle>,
-    mut paint_bg: Option<&mut dyn FnMut(&egui::Painter, Rect)>,
-    mut paint_chrome: Option<&mut dyn FnMut(&egui::Painter, Rect)>,
+    paint_bg: Option<&mut dyn FnMut(&egui::Painter, Rect)>,
+    paint_chrome: Option<&mut dyn FnMut(&egui::Painter, Rect)>,
 ) {
-    if let Some(res) = resolved {
-        if !res.layout.shell.is_empty() {
-            crate::theme_renderer::render_shell(
-                app,
-                ui,
-                actions,
-                res,
-                bg_tex,
-                logo_tex,
-                paint_bg,
-                paint_chrome,
-            );
-            return;
-        }
+    if let Some(res) = resolved
+        && !res.layout.shell.is_empty()
+    {
+        crate::theme_renderer::render_shell(
+            app,
+            ui,
+            actions,
+            res,
+            bg_tex,
+            logo_tex,
+            paint_bg,
+            paint_chrome,
+        );
+        return;
     }
 
     let t = app.prefs.theme.clone();
@@ -75,7 +75,7 @@ pub fn show_with_theme(
                 }),
         )
         .show(ui, |ui| {
-            if let Some(f) = paint_chrome.as_deref_mut() {
+            if let Some(f) = paint_chrome {
                 f(ui.painter(), ui.max_rect());
             }
             top_bar(app, ui, &t, actions);
@@ -119,7 +119,7 @@ pub fn show_with_theme(
                     res.background_tint,
                 );
             }
-            if let Some(f) = paint_bg.as_deref_mut() {
+            if let Some(f) = paint_bg {
                 f(ui.painter(), panel_rect);
             }
             show_active_page(app, ui, &t, actions);
@@ -219,8 +219,8 @@ pub fn show_small_mode(app: &mut SteamApp, ui: &mut Ui, actions: &mut Vec<Action
                 actions: &mut *actions,
             };
             app.registry
-                .with_ext::<crate::builtin::library::Library, _>("library", env, |lib, mut cx| {
-                    lib.show_small_mode(ui, &t, &mut cx);
+                .with_ext::<crate::builtin::library::Library, _>("library", env, |lib, cx| {
+                    lib.show_small_mode(ui, &t, cx);
                 });
         });
 }
@@ -2840,10 +2840,10 @@ pub(crate) fn friend_list_sections(
         }
         ui.add_space(8.0);
     }
-    if let Some(id) = clicked {
-        if selected.is_none() {
-            actions.push(Action::OpenChat(id));
-        }
+    if let Some(id) = clicked
+        && selected.is_none()
+    {
+        actions.push(Action::OpenChat(id));
     }
     clicked
 }
@@ -2982,46 +2982,45 @@ fn friend_row(
                 .map(String::from)
                 .unwrap_or_else(|| t!("the game").to_string());
             w::menu_separator(ui, t);
-            if let Some(args) = persona.join_args() {
-                if w::menu_item(ui, t, icons::PLAY, t!("Join game"))
+            if let Some(args) = persona.join_args()
+                && w::menu_item(ui, t, icons::PLAY, t!("Join game"))
                     .on_hover_text(&args)
                     .clicked()
-                {
-                    match app.local.games.iter().find(|g| g.app_id == game) {
-                        Some(g) => {
-                            app.client.send(Command::Launch {
-                                app_id: game,
-                                install_dir: g.install_dir.clone(),
-                                args: client::LaunchArgs::connect(args),
-                            });
-                            actions.push(Action::Toast(t!(
-                                "Joining {name} in {game}…",
-                                name = persona.display_name(),
-                                game = game_name
-                            )));
-                        }
-                        None => actions.push(Action::Toast(t!(
-                            "Install {game} to join {name}.",
-                            game = game_name,
-                            name = persona.display_name()
-                        ))),
+            {
+                match app.local.games.iter().find(|g| g.app_id == game) {
+                    Some(g) => {
+                        app.client.send(Command::Launch {
+                            app_id: game,
+                            install_dir: g.install_dir.clone(),
+                            args: client::LaunchArgs::connect(args),
+                        });
+                        actions.push(Action::Toast(t!(
+                            "Joining {name} in {game}…",
+                            name = persona.display_name(),
+                            game = game_name
+                        )));
                     }
-                    ui.close();
+                    None => actions.push(Action::Toast(t!(
+                        "Install {game} to join {name}.",
+                        game = game_name,
+                        name = persona.display_name()
+                    ))),
                 }
+                ui.close();
             }
-            if let Some(addr) = persona.server.clone() {
-                if w::menu_item(ui, t, icons::INFO, t!("View server info")).clicked() {
-                    app.client.send(Command::QueryServer { addr: addr.clone() });
-                    app.friend_dialog = Some((
-                        vp,
-                        FriendDialog::Server {
-                            name: persona.display_name(),
-                            game,
-                            addr,
-                        },
-                    ));
-                    ui.close();
-                }
+            if let Some(addr) = persona.server.clone()
+                && w::menu_item(ui, t, icons::INFO, t!("View server info")).clicked()
+            {
+                app.client.send(Command::QueryServer { addr: addr.clone() });
+                app.friend_dialog = Some((
+                    vp,
+                    FriendDialog::Server {
+                        name: persona.display_name(),
+                        game,
+                        addr,
+                    },
+                ));
+                ui.close();
             }
             if persona.broadcasting
                 && w::menu_item(ui, t, icons::EYE, t!("Watch game"))
@@ -3200,7 +3199,7 @@ fn friend_row(
             client: &app.client,
             actions: &mut *actions,
         };
-        app.registry.friend_menu(&persona, ui, env);
+        app.registry.friend_menu(persona, ui, env);
     });
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
         .clicked()
@@ -3357,12 +3356,11 @@ pub fn friend_dialogs(app: &mut SteamApp, ctx: &egui::Context) {
                 });
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
-                    if let Some(g) = app.local.games.iter().find(|g| g.app_id == *game) {
-                        if w::button(ui, &t, Some(icons::PLAY), t!("Join"), w::Kind::Primary, w::Size::Sm).clicked() {
+                    if let Some(g) = app.local.games.iter().find(|g| g.app_id == *game)
+                        && w::button(ui, &t, Some(icons::PLAY), t!("Join"), w::Kind::Primary, w::Size::Sm).clicked() {
                             app.client.send(Command::Launch { app_id: *game, install_dir: g.install_dir.clone(), args: client::LaunchArgs::connect(format!("+connect {addr}")) });
                             close = true;
                         }
-                    }
                     if w::button(ui, &t, Some(icons::REFRESH), t!("Refresh"), w::Kind::Secondary, w::Size::Sm).clicked() {
                         app.client.send(Command::QueryServer { addr: addr.clone() });
                     }
@@ -3412,9 +3410,10 @@ mod tests {
     use super::*;
 
     fn test_state(me: u64) -> client::State {
-        let mut s = client::State::default();
-        s.steam_id = me;
-        s
+        client::State {
+            steam_id: me,
+            ..client::State::default()
+        }
     }
 
     fn assert_nav(target: NotificationTarget, expected_page: &str, expected_arg: Option<&str>) {

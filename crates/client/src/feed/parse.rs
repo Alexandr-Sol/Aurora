@@ -369,10 +369,10 @@ fn explore_card(card: &str) -> Option<Post> {
     let label = div_inner(card, "apphub_CardContentType")
         .map(text)
         .unwrap_or_default();
-    if let Some((game, _)) = label.rsplit_once(": ") {
-        if p.game.is_empty() {
-            p.game = game.trim().to_string();
-        }
+    if let Some((game, _)) = label.rsplit_once(": ")
+        && p.game.is_empty()
+    {
+        p.game = game.trim().to_string();
     }
     // The kind from the card's markup: Steam writes the label in the
     // reader's language. Screenshots and artwork look the same; the label
@@ -508,12 +508,11 @@ fn explore_card(card: &str) -> Option<Post> {
                 .unwrap_or_default()
         }
     }
-    if p.kind != PostKind::Review {
-        if let Some(r) = div_inner(card, "apphub_CardRating").map(text) {
-            if !r.contains("rating") {
-                p.votes_up = first_number(&r);
-            }
-        }
+    if p.kind != PostKind::Review
+        && let Some(r) = div_inner(card, "apphub_CardRating").map(text)
+        && !r.contains("rating")
+    {
+        p.votes_up = first_number(&r);
     }
     p.comments = div_inner(card, "apphub_CardCommentCount")
         .map(|c| first_number(&text(c)))

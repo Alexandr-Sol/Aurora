@@ -11,3 +11,6 @@ name = "aurora_htmlsurface"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+
+[lints]
+workspace = true

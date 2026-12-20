@@ -1166,7 +1166,7 @@ mod tests {
             "raw #Title leaked: {labels:?}"
         );
         assert!(
-            !labels.iter().any(|l| *l == "Android Pad"),
+            !labels.contains(&"Android Pad"),
             "mobile template leaked: {labels:?}"
         );
         assert_eq!(

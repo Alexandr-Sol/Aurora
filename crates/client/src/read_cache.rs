@@ -62,15 +62,15 @@ impl<K: Clone + Eq + Hash, V, const LIMIT: usize> ReadCache<K, V, LIMIT> {
     }
 
     pub fn insert(&mut self, key: K, value: V) {
-        if !self.entries.contains_key(&key) && self.entries.len() >= LIMIT {
-            if let Some(oldest) = self
+        if !self.entries.contains_key(&key)
+            && self.entries.len() >= LIMIT
+            && let Some(oldest) = self
                 .entries
                 .iter()
                 .min_by_key(|(_, (_, touched))| touched.load(Relaxed))
                 .map(|(key, _)| key.clone())
-            {
-                self.entries.remove(&oldest);
-            }
+        {
+            self.entries.remove(&oldest);
         }
         self.entries.insert(
             key,

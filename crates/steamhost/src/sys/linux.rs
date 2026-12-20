@@ -214,7 +214,9 @@ pub(crate) fn class_name_with(
     let ptr_size = size_of::<usize>();
     let ptr_align = align_of::<usize>();
     let obj_addr = obj as usize;
-    if obj.is_null() || obj_addr % ptr_align != 0 || !range_in(maps, obj_addr, ptr_size, |m| m.read)
+    if obj.is_null()
+        || !obj_addr.is_multiple_of(ptr_align)
+        || !range_in(maps, obj_addr, ptr_size, |m| m.read)
     {
         return None;
     }
@@ -223,7 +225,7 @@ pub(crate) fn class_name_with(
     let vt_addr = vt as usize;
     let vt_prev = vt_addr.checked_sub(ptr_size)?;
     if vt.is_null()
-        || vt_addr % ptr_align != 0
+        || !vt_addr.is_multiple_of(ptr_align)
         || !range_in(maps, vt_prev, 2 * ptr_size, |m| m.read && m.is_steamclient)
         || (check_dladdr
             && (!in_steamclient(vt as *const c_void) || !in_steamclient(vt_prev as *const c_void)))
@@ -234,7 +236,7 @@ pub(crate) fn class_name_with(
     let ti = unsafe { *vt.offset(-1) };
     let ti_addr = ti as usize;
     if ti.is_null()
-        || ti_addr % ptr_align != 0
+        || !ti_addr.is_multiple_of(ptr_align)
         || !range_in(maps, ti_addr, 2 * ptr_size, |m| m.read && m.is_steamclient)
         || (check_dladdr && !in_steamclient(ti))
     {
@@ -280,7 +282,9 @@ pub(crate) fn verify_vtable_with(
     let ptr_size = size_of::<usize>();
     let ptr_align = align_of::<usize>();
     let obj_addr = obj as usize;
-    if obj.is_null() || obj_addr % ptr_align != 0 || !range_in(maps, obj_addr, ptr_size, |m| m.read)
+    if obj.is_null()
+        || !obj_addr.is_multiple_of(ptr_align)
+        || !range_in(maps, obj_addr, ptr_size, |m| m.read)
     {
         return Err(
             "unsupported Steam build: interface object pointer is invalid or unreadable".into(),
@@ -294,7 +298,7 @@ pub(crate) fn verify_vtable_with(
         .and_then(|n| n.checked_mul(ptr_size))
         .ok_or_else(|| "unsupported Steam build: vtable size overflow".to_string())?;
     if vt.is_null()
-        || vt_addr % ptr_align != 0
+        || !vt_addr.is_multiple_of(ptr_align)
         || !range_in(maps, vt_addr, table_bytes, |m| m.read && m.is_steamclient)
         || (check_dladdr && !in_steamclient(vt as *const c_void))
     {
@@ -332,7 +336,7 @@ pub fn verify_slot(obj: *mut c_void, slot: usize) -> Result<(), String> {
     let ptr_align = align_of::<usize>();
     let obj_addr = obj as usize;
     if obj.is_null()
-        || obj_addr % ptr_align != 0
+        || !obj_addr.is_multiple_of(ptr_align)
         || !range_in(&maps, obj_addr, ptr_size, |m| m.read)
     {
         return Err(
@@ -346,7 +350,7 @@ pub fn verify_slot(obj: *mut c_void, slot: usize) -> Result<(), String> {
         .and_then(|off| vt_addr.checked_add(off))
         .ok_or_else(|| "unsupported Steam build: vtable slot overflow".to_string())?;
     if vt.is_null()
-        || vt_addr % ptr_align != 0
+        || !vt_addr.is_multiple_of(ptr_align)
         || !range_in(&maps, slot_addr, ptr_size, |m| m.read && m.is_steamclient)
         || !in_steamclient(slot_addr as *const c_void)
     {

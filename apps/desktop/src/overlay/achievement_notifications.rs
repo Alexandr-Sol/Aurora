@@ -60,7 +60,8 @@ impl Notifications {
             self.queue.extend(
                 achievements
                     .iter()
-                    .filter_map(|(id, a)| self.seen.insert(*id).then(|| a.clone())),
+                    .filter(|&(id, _a)| self.seen.insert(*id))
+                    .map(|(_id, a)| a.clone()),
             );
         }
     }

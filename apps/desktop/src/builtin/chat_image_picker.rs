@@ -26,8 +26,10 @@ impl ImagePicker {
             })
             .or_else(|| std::env::current_dir().ok())
             .unwrap_or_else(|| PathBuf::from("."));
-        let mut picker = Self::default();
-        picker.address = directory.to_string_lossy().into_owned();
+        let mut picker = Self {
+            address: directory.to_string_lossy().into_owned(),
+            ..Self::default()
+        };
         picker.open(directory);
         picker
     }

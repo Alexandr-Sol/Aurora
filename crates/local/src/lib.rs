@@ -188,14 +188,13 @@ pub fn add_library(path: &Path) -> std::io::Result<()> {
         let text: String = list.iter().map(|p| format!("{}\n", p.display())).collect();
         fs::write(file, text)?;
     }
-    if let Some(root) = find_steam_root() {
-        if let Err(e) = sync_steam_library_folders(&root, std::slice::from_ref(&path.to_path_buf()))
-        {
-            tracing::warn!(
-                "couldn't sync {} into Steam's libraryfolders.vdf: {e}",
-                path.display()
-            );
-        }
+    if let Some(root) = find_steam_root()
+        && let Err(e) = sync_steam_library_folders(&root, std::slice::from_ref(&path.to_path_buf()))
+    {
+        tracing::warn!(
+            "couldn't sync {} into Steam's libraryfolders.vdf: {e}",
+            path.display()
+        );
     }
     Ok(())
 }
@@ -420,16 +419,16 @@ pub fn sync_steam_library_folders(
 pub fn library_folders(root: &Path) -> Result<Vec<PathBuf>> {
     let path = root.join("steamapps").join("libraryfolders.vdf");
     let mut libs = vec![root.to_path_buf()];
-    if let Ok(doc) = read_vdf(&path) {
-        if let Some(lf) = doc.obj("libraryfolders") {
-            for (_, v) in lf.iter() {
-                // Old format: "1" "D:\\Games". New format: "1" { "path" "..." }
-                let p = v
-                    .as_str()
-                    .or_else(|| v.get("path").and_then(|p| p.as_str()));
-                if let Some(p) = p {
-                    libs.push(PathBuf::from(p));
-                }
+    if let Ok(doc) = read_vdf(&path)
+        && let Some(lf) = doc.obj("libraryfolders")
+    {
+        for (_, v) in lf.iter() {
+            // Old format: "1" "D:\\Games". New format: "1" { "path" "..." }
+            let p = v
+                .as_str()
+                .or_else(|| v.get("path").and_then(|p| p.as_str()));
+            if let Some(p) = p {
+                libs.push(PathBuf::from(p));
             }
         }
     }
@@ -540,18 +539,7 @@ pub fn is_valid_folder_name(name: &str) -> bool {
 
 /// True when `meta` describes a symlink or Windows reparse point / junction.
 pub fn is_symlink_or_reparse(meta: &fs::Metadata) -> bool {
-    if meta.file_type().is_symlink() {
-        return true;
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
-        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-            return true;
-        }
-    }
-    false
+    meta.file_type().is_symlink()
 }
 
 /// Remove only the symlink or NTFS junction at `path` without recursing into

@@ -214,26 +214,26 @@ fn main() {
                 // Read-only check: lists cloud files, writes nothing.
                 // Download test into a temp folder: only for a game that saves
                 // through Steam's API (so nothing outside the temp folder is touched).
-                if std::env::var("SIR_CLOUD_DL").is_ok() {
-                    if let Some(a) = with_cloud.iter().find(|a| {
+                if std::env::var("SIR_CLOUD_DL").is_ok()
+                    && let Some(a) = with_cloud.iter().find(|a| {
                         a.app_id == 204360
                             && a.cloud.as_ref().is_some_and(|c| c.save_files.is_empty())
-                    }) {
-                        let tmp = std::env::temp_dir().join("sir-cloud-dl");
-                        c.send(Command::CloudSettings {
-                            steam_root: Some(tmp.clone()),
-                            disabled: vec![],
-                        });
-                        c.send(Command::CloudSync {
-                            app_id: a.app_id,
-                            install_dir: tmp.join("game"),
-                            mode: client::cloud::Mode::Download,
-                            keep_local: vec![],
-                            keep_cloud: vec![],
-                            then_launch: None,
-                        });
-                        println!("download test for {} into {}", a.name, tmp.display());
-                    }
+                    })
+                {
+                    let tmp = std::env::temp_dir().join("sir-cloud-dl");
+                    c.send(Command::CloudSettings {
+                        steam_root: Some(tmp.clone()),
+                        disabled: vec![],
+                    });
+                    c.send(Command::CloudSync {
+                        app_id: a.app_id,
+                        install_dir: tmp.join("game"),
+                        mode: client::cloud::Mode::Download,
+                        keep_local: vec![],
+                        keep_cloud: vec![],
+                        then_launch: None,
+                    });
+                    println!("download test for {} into {}", a.name, tmp.display());
                 }
                 for a in with_cloud
                     .iter()

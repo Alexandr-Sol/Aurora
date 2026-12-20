@@ -53,6 +53,11 @@ Run from the repository root. Use [rust-toolchain.toml](rust-toolchain.toml) and
 
 | Task | Command |
 | --- | --- |
+| Full local verification (matches CI) | `cargo xtask check` |
+| Install local git pre-commit hooks | `cargo xtask install-hooks` |
+| Architecture layer check | `cargo xtask arch` |
+| Format check | `cargo fmt --all -- --check` |
+| Lint (warnings denied) | `cargo clippy --locked --workspace --exclude steamclient --exclude installer --all-targets -- -D warnings` |
 | Build Linux runtime targets | `cargo build --locked -p aurora -p steamhost -p vk_overlay -p gl_overlay -p html_shim -p html_helper` |
 | Focused crate check | `cargo check --locked -p <crate>` |
 | Focused crate tests | `cargo test --locked -p <crate>` |
@@ -61,10 +66,10 @@ Run from the repository root. Use [rust-toolchain.toml](rust-toolchain.toml) and
 | Installer script checks | `bash -n scripts/install.sh && python3 scripts/tests/test_install.py` |
 | Cross-build Proton `steamclient` | `cargo build --locked -p steamclient --target x86_64-pc-windows-gnu && cargo build --locked -p steamclient --target i686-pc-windows-gnu` |
 
-Run `cargo check --locked -p <crate>` after each batch of Rust edits and run
-affected tests plus `cargo test --locked -p i18n` (when touching UI strings)
-before handing off. Avoid reformatting unrelated files until Wave 2 lands the
-repository-wide `cargo fmt --all` commit.
+Run `cargo check --locked -p <crate>` after each batch of Rust edits, and run
+`cargo xtask check` (plus `cargo test --locked -p i18n` when touching UI
+strings) before handing off. Local builds deny compiler warnings via
+`.cargo/config.toml` and `unsafe_op_in_unsafe_fn = "deny"` via `Cargo.toml`.
 
 ## Project skills
 

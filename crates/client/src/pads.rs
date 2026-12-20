@@ -65,9 +65,9 @@ impl ControllerFamily {
     /// vendor ID, and device name.
     pub fn classify(sdl_type: i32, vendor: u16, name: &str) -> Self {
         match sdl_type {
-            2 | 3 => return Self::Xbox,            // XBOX360 / XBOXONE
-            4 | 5 | 6 => return Self::PlayStation, // PS3 / PS4 / PS5
-            7..=10 => return Self::SwitchPro,      // SWITCH_PRO / JOYCON_*
+            2 | 3 => return Self::Xbox,        // XBOX360 / XBOXONE
+            4..=6 => return Self::PlayStation, // PS3 / PS4 / PS5
+            7..=10 => return Self::SwitchPro,  // SWITCH_PRO / JOYCON_*
             _ => {}
         }
         match vendor {
@@ -511,7 +511,9 @@ mod sdl_dyn {
         pub pump_events: Option<unsafe extern "C" fn()>,
         pub get_error: unsafe extern "C" fn() -> *const c_char,
         pub free: unsafe extern "C" fn(*mut c_void),
+        #[cfg(windows)]
         pub set_joystick_events: unsafe extern "C" fn(bool),
+        #[cfg(windows)]
         pub set_gamepad_events: unsafe extern "C" fn(bool),
         pub get_gamepads: unsafe extern "C" fn(*mut i32) -> *mut u32,
         pub type_for_id: unsafe extern "C" fn(u32) -> i32,
@@ -638,7 +640,11 @@ mod sdl_dyn {
                     tracing::warn!("controllers: SDL3 library has no {}", $name);
                     return None;
                 }
-                unsafe { std::mem::transmute::<*mut c_void, _>(p) }
+                // Target extern "C" fn type is fixed by the Sdl field.
+                #[allow(clippy::missing_transmute_annotations)]
+                unsafe {
+                    std::mem::transmute::<*mut c_void, _>(p)
+                }
             }};
         }
         macro_rules! opt {
@@ -647,6 +653,8 @@ mod sdl_dyn {
                 if p.is_null() {
                     None
                 } else {
+                    // Target extern "C" fn type is fixed by the Sdl field.
+                    #[allow(clippy::missing_transmute_annotations)]
                     Some(unsafe { std::mem::transmute::<*mut c_void, _>(p) })
                 }
             }};
@@ -659,7 +667,9 @@ mod sdl_dyn {
             pump_events: opt!("SDL_PumpEvents"),
             get_error: f!("SDL_GetError"),
             free: f!("SDL_free"),
+            #[cfg(windows)]
             set_joystick_events: f!("SDL_SetJoystickEventsEnabled"),
+            #[cfg(windows)]
             set_gamepad_events: f!("SDL_SetGamepadEventsEnabled"),
             get_gamepads: f!("SDL_GetGamepads"),
             type_for_id: f!("SDL_GetGamepadTypeForID"),
@@ -985,11 +995,11 @@ fn emit_launcher_frame(last: &mut Option<LauncherPadFrame>, frame: LauncherPadFr
     let mut guard = launcher_sub_lock()
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    if let Some(tx) = guard.as_ref() {
-        if tx.send(frame.clone()).is_err() {
-            *guard = None;
-            return;
-        }
+    if let Some(tx) = guard.as_ref()
+        && tx.send(frame.clone()).is_err()
+    {
+        *guard = None;
+        return;
     }
     *last = Some(frame);
 }
@@ -1537,10 +1547,10 @@ mod platform {
                 });
 
                 summary.total += 1;
-                if let Some(m) = &o.mapping {
-                    if !summary.sdl_mappings.contains(m) {
-                        summary.sdl_mappings.push(m.clone());
-                    }
+                if let Some(m) = &o.mapping
+                    && !summary.sdl_mappings.contains(m)
+                {
+                    summary.sdl_mappings.push(m.clone());
                 }
                 if cfg.families.is_enabled(o.family) {
                     if o.family == ControllerFamily::Xbox && !o.has_hid_path {
@@ -1905,14 +1915,13 @@ mod platform {
 
     pub fn ensure_ui_reader() {
         let mut running = RUNNING.lock().unwrap_or_else(|e| e.into_inner());
-        if !*running {
-            if std::thread::Builder::new()
+        if !*running
+            && std::thread::Builder::new()
                 .name("pads-linux".into())
                 .spawn(read_loop)
                 .is_ok()
-            {
-                *running = true;
-            }
+        {
+            *running = true;
         }
     }
 
@@ -2209,10 +2218,10 @@ mod platform {
                 });
 
                 summary.total += 1;
-                if let Some(m) = &o.mapping {
-                    if !summary.sdl_mappings.contains(m) {
-                        summary.sdl_mappings.push(m.clone());
-                    }
+                if let Some(m) = &o.mapping
+                    && !summary.sdl_mappings.contains(m)
+                {
+                    summary.sdl_mappings.push(m.clone());
                 }
                 if cfg.families.is_enabled(o.family) {
                     if o.family == ControllerFamily::Xbox {
@@ -2272,13 +2281,13 @@ mod platform {
                             lt: calibrated.lt,
                             rt: calibrated.rt,
                         });
-                        if let Some((low, high)) = vp.poll_rumble() {
-                            if cal.rumble_enabled {
-                                let ms = if low == 0 && high == 0 { 0 } else { 30_000 };
-                                let ok = unsafe { (sdl.rumble)(o.gp, low, high, ms) };
-                                if !ok && (low != 0 || high != 0) {
-                                    evdev_rumble_fallback(o.vendor, o.product);
-                                }
+                        if let Some((low, high)) = vp.poll_rumble()
+                            && cal.rumble_enabled
+                        {
+                            let ms = if low == 0 && high == 0 { 0 } else { 30_000 };
+                            let ok = unsafe { (sdl.rumble)(o.gp, low, high, ms) };
+                            if !ok && (low != 0 || high != 0) {
+                                evdev_rumble_fallback(o.vendor, o.product);
                             }
                         }
                         vpad_idx += 1;

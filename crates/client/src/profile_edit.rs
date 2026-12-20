@@ -162,18 +162,18 @@ pub async fn load(web: &Web, conn: &Connection, language: &str) -> Result<Profil
             .collect();
         apps.sort_unstable();
         apps.dedup();
-        if !apps.is_empty() {
-            if let Ok(names) = crate::pics::names(conn, &apps).await {
-                let names: std::collections::HashMap<u32, String> = names.into_iter().collect();
-                for i in e
-                    .backgrounds
-                    .iter_mut()
-                    .chain(e.mini_backgrounds.iter_mut())
-                    .chain(e.frames.iter_mut())
-                    .chain(e.animated_avatars.iter_mut())
-                {
-                    i.app_name = names.get(&i.app_id).cloned().unwrap_or_default();
-                }
+        if !apps.is_empty()
+            && let Ok(names) = crate::pics::names(conn, &apps).await
+        {
+            let names: std::collections::HashMap<u32, String> = names.into_iter().collect();
+            for i in e
+                .backgrounds
+                .iter_mut()
+                .chain(e.mini_backgrounds.iter_mut())
+                .chain(e.frames.iter_mut())
+                .chain(e.animated_avatars.iter_mut())
+            {
+                i.app_name = names.get(&i.app_id).cloned().unwrap_or_default();
             }
         }
     }

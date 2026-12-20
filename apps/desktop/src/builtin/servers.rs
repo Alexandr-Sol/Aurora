@@ -294,10 +294,11 @@ impl Servers {
         let q = self.search.trim().to_ascii_lowercase();
         let m_q = self.map_filter.trim().to_ascii_lowercase();
         rows.retain(|s| {
-            if let Some(app) = self.filter_app {
-                if s.app_id != 0 && s.app_id != app {
-                    return false;
-                }
+            if let Some(app) = self.filter_app
+                && s.app_id != 0
+                && s.app_id != app
+            {
+                return false;
             }
             if !q.is_empty()
                 && !s.name.to_ascii_lowercase().contains(&q)
@@ -382,14 +383,14 @@ impl Servers {
         if let Some(app) = self.filter_app {
             return Some(app);
         }
-        if !entry.game_dir.is_empty() {
-            if let Some(g) = ctx.local.games.iter().find(|g| {
+        if !entry.game_dir.is_empty()
+            && let Some(g) = ctx.local.games.iter().find(|g| {
                 g.install_dir
                     .file_name()
                     .is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(&entry.game_dir))
-            }) {
-                return Some(g.app_id);
-            }
+            })
+        {
+            return Some(g.app_id);
         }
         None
     }
@@ -710,15 +711,15 @@ impl Extension for Servers {
                     });
                     ui.add_space(4.0);
                 }
-                if self.tab == ServerTab::Internet {
-                    if let Some(err) = &self.internet_err {
-                        ui.label(w::text(
-                            format!("{}  {err}", icons::WARNING),
-                            13.0,
-                            t.danger,
-                        ));
-                        ui.add_space(4.0);
-                    }
+                if self.tab == ServerTab::Internet
+                    && let Some(err) = &self.internet_err
+                {
+                    ui.label(w::text(
+                        format!("{}  {err}", icons::WARNING),
+                        13.0,
+                        t.danger,
+                    ));
+                    ui.add_space(4.0);
                 }
 
                 let rows = self.current_rows(ctx);

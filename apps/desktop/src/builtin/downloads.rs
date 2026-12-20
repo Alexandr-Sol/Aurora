@@ -41,8 +41,8 @@ impl Default for DownloadSettings {
     }
 }
 
+#[derive(Default)]
 pub struct Downloads {
-    flags: super::settings::SharedFlags,
     /// Regions measured from this PC, fastest first.
     regions: Option<Vec<model::DownloadRegion>>,
     probing: bool,
@@ -75,20 +75,8 @@ fn running(state: &client::State) -> impl Iterator<Item = &model::DownloadStatus
 }
 
 impl Downloads {
-    pub fn new(flags: super::settings::SharedFlags) -> Self {
-        Self {
-            flags,
-            regions: None,
-            probing: false,
-            region_sent: false,
-            settings: Default::default(),
-            sent: None,
-            auto_paused: Vec::new(),
-            history: Default::default(),
-            last_sample: None,
-            dragging: None,
-            pending_order: None,
-        }
+    pub fn new() -> Self {
+        Self::default()
     }
 
     /// Record the current speeds once a second while anything runs; the

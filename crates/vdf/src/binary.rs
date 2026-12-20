@@ -106,9 +106,7 @@ mod tests {
             deep.push(0x00);
             deep.extend_from_slice(b"a\0");
         }
-        for _ in 0..66 {
-            deep.push(0x08);
-        }
+        deep.resize(deep.len() + 66, 0x08);
         assert!(
             super::parse(&deep).is_err(),
             "binary VDF deeper than MAX_DEPTH must fail"

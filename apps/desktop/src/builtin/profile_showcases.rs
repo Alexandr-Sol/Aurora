@@ -371,24 +371,17 @@ impl Profile {
                 }
             }
         });
-        if s.kind == kind::TRADE {
-            if let Some(notes) = s
+        if s.kind == kind::TRADE
+            && let Some(notes) = s
                 .slots
                 .iter()
                 .map(|x| x.notes.trim())
                 .find(|n| !n.is_empty())
-            {
-                ui.add_space(8.0);
-                let url = ui::steam_text::show(
-                    ui,
-                    t,
-                    notes,
-                    ui::steam_text::Mode::Markup,
-                    13.5,
-                    t.text_dim,
-                );
-                follow(ctx, url);
-            }
+        {
+            ui.add_space(8.0);
+            let url =
+                ui::steam_text::show(ui, t, notes, ui::steam_text::Mode::Markup, 13.5, t.text_dim);
+            follow(ctx, url);
         }
     }
 }
@@ -624,7 +617,7 @@ fn page_stats(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, list: &[model::PageStat]) {
                 .response;
             let mut resp = ui.interact(
                 r.rect,
-                ui.id().with(("page_stat", &s.label)),
+                ui.scope_id().with(("page_stat", &s.label)),
                 if s.url.is_empty() {
                     Sense::hover()
                 } else {
@@ -864,17 +857,17 @@ fn files(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, s: &Showcase) {
     if big {
         // Like Steam: the main picture at its own shape (animated GIFs play,
         // capped at 24 fps), the rest in a row below.
-        if let Some(first) = list.first() {
-            if let Some(url) = &first.image {
-                // Full width at its own height, however tall, like Steam
-                // (artwork comes in any shape).
-                let resp = w::picture_fit_width(ui, t, url, width, 6000.0, 24.0);
-                if resp
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .clicked()
-                {
-                    open = Some(first.id);
-                }
+        if let Some(first) = list.first()
+            && let Some(url) = &first.image
+        {
+            // Full width at its own height, however tall, like Steam
+            // (artwork comes in any shape).
+            let resp = w::picture_fit_width(ui, t, url, width, 6000.0, 24.0);
+            if resp
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .clicked()
+            {
+                open = Some(first.id);
             }
         }
         if list.len() > 1 {
@@ -884,13 +877,12 @@ fn files(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, s: &Showcase) {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 for f in list.iter().skip(1).take(4) {
-                    if let Some(url) = &f.image {
-                        if w::picture_fit_width(ui, t, url, each, each, 24.0)
+                    if let Some(url) = &f.image
+                        && w::picture_fit_width(ui, t, url, each, each, 24.0)
                             .on_hover_cursor(egui::CursorIcon::PointingHand)
                             .clicked()
-                        {
-                            open = Some(f.id);
-                        }
+                    {
+                        open = Some(f.id);
                     }
                 }
             });

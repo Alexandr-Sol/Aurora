@@ -8,3 +8,6 @@ license.workspace = true
 [dependencies]
 toml.workspace = true
 sys-locale.workspace = true
+
+[lints]
+workspace = true

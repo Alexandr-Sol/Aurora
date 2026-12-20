@@ -306,18 +306,18 @@ pub fn parse(html: &str) -> ProfilePage {
             .unwrap_or_default()
             .to_string();
     }
-    if !page.theme.is_empty() {
-        if let Some(rule) = between(html, &format!("body.{}Theme {{", page.theme), "}") {
-            page.theme_vars = rule
-                .split(';')
-                .filter_map(|decl| {
-                    let (k, v) = decl.split_once(':')?;
-                    let k = k.trim();
-                    k.starts_with("--")
-                        .then(|| (k.to_string(), v.trim().to_string()))
-                })
-                .collect();
-        }
+    if !page.theme.is_empty()
+        && let Some(rule) = between(html, &format!("body.{}Theme {{", page.theme), "}")
+    {
+        page.theme_vars = rule
+            .split(';')
+            .filter_map(|decl| {
+                let (k, v) = decl.split_once(':')?;
+                let k = k.trim();
+                k.starts_with("--")
+                    .then(|| (k.to_string(), v.trim().to_string()))
+            })
+            .collect();
     }
     // `<img class="profile_flag" src="…/countryflags/au.gif">`, attributes in any order.
     if let Some(i) = html.find("profile_flag") {

@@ -60,10 +60,8 @@ pub(crate) fn mode_with_host(
     let executable = launch_exe(app, install_dir).filter(|path| path.is_file());
     let use_host = host_ready && !force_official && executable.is_some();
     let ac = anti_cheat(app, install_dir);
-    if !use_host {
-        if let Some(ac) = ac {
-            return LaunchMode::OfficialSteam { anti_cheat: ac };
-        }
+    if !use_host && let Some(ac) = ac {
+        return LaunchMode::OfficialSteam { anti_cheat: ac };
     }
     let steam_drm =
         steam_drm_marked(app.app_id) || executable.is_some_and(|exe| has_steam_drm(&exe));
@@ -101,7 +99,7 @@ pub(crate) fn mode_with_host(
                 anti_cheat: "Steam for Linux".into(),
             };
         }
-        return match linux::plan(app, install_dir) {
+        match linux::plan(app, install_dir) {
             Ok(p) if linux::client_dll(&p, install_dir).is_some() => LaunchMode::Aurora,
             Ok(p) => LaunchMode::NoSteam {
                 reason: p.describe(),
@@ -109,10 +107,10 @@ pub(crate) fn mode_with_host(
             Err(_) => LaunchMode::OfficialSteam {
                 anti_cheat: "Steam for Linux".into(),
             },
-        };
+        }
     }
     #[cfg(windows)]
-    return windows_mode(app, install_dir);
+    windows_mode(app, install_dir)
 }
 
 /// Whether this launch actively needs controller translation / Steam Input
@@ -562,15 +560,13 @@ pub fn steamclient_dll(is64: bool) -> Option<PathBuf> {
     } else {
         vec![dir.join("steamclient32.dll"), dir.join("steamclient.dll")]
     };
-    if !is64 {
-        if let (Some(profile), Some(target)) = (dir.file_name(), dir.parent()) {
-            candidates.push(
-                target
-                    .join("i686-pc-windows-gnu")
-                    .join(profile)
-                    .join("steamclient.dll"),
-            );
-        }
+    if !is64 && let (Some(profile), Some(target)) = (dir.file_name(), dir.parent()) {
+        candidates.push(
+            target
+                .join("i686-pc-windows-gnu")
+                .join(profile)
+                .join("steamclient.dll"),
+        );
     }
     candidates
         .into_iter()
@@ -811,11 +807,10 @@ pub fn spawn_non_steam(
     {
         let mut cmd = linux::non_steam(&exe, &opts.args, steam_app_id)?;
         cmd.current_dir(&dir);
-        return opts
-            .wrap(cmd)
+        opts.wrap(cmd)
             .spawn()
             .map(Some)
-            .map_err(|e| format!("couldn't start {}: {e}", exe.display()));
+            .map_err(|e| format!("couldn't start {}: {e}", exe.display()))
     }
     #[cfg(windows)]
     {
@@ -1146,7 +1141,7 @@ fn post_exit_grace(
 /// (even outside `install_dir`) keep IPC and shared controller publishing
 /// alive through launcher handoff. Also check the install directory when the job
 /// is empty, since a launcher can spawn the game before job assignment.
-#[cfg(test)]
+#[cfg(all(test, windows))]
 pub fn wait_in_dir(app_id: AppId, install_dir: &Path, child: Child) -> AppId {
     wait_in_dir_cancellable(app_id, install_dir, child, None)
 }
@@ -3054,16 +3049,16 @@ fn restore_login_files() -> bool {
         config.as_ref().map(|c| c.0.as_str()).unwrap_or(""),
     );
     let (new_users, new_config) = undo_auto_login(u_text, c_text, &c);
-    if let Some((old, p)) = &users {
-        if *old == new_users || std::fs::write(p, &new_users).is_ok() {
-            c.auto_login.clear();
-            c.offline.clear();
-        }
+    if let Some((old, p)) = &users
+        && (*old == new_users || std::fs::write(p, &new_users).is_ok())
+    {
+        c.auto_login.clear();
+        c.offline.clear();
     }
-    if let Some((old, p)) = &config {
-        if *old == new_config || std::fs::write(p, &new_config).is_ok() {
-            c.chooser = None;
-        }
+    if let Some((old, p)) = &config
+        && (*old == new_config || std::fs::write(p, &new_config).is_ok())
+    {
+        c.chooser = None;
     }
     if save_pending(&c).is_err() {
         return false;
@@ -3211,10 +3206,11 @@ pub fn set_app_protons(map: std::collections::BTreeMap<AppId, String>) {
 pub fn default_proton(app: AppId) -> Option<String> {
     static CACHE: Mutex<Option<(Instant, AppId, Option<String>)>> = Mutex::new(None);
     let mut cache = CACHE.lock().unwrap();
-    if let Some((at, a, d)) = cache.as_ref() {
-        if *a == app && at.elapsed() < Duration::from_secs(5) {
-            return d.clone();
-        }
+    if let Some((at, a, d)) = cache.as_ref()
+        && *a == app
+        && at.elapsed() < Duration::from_secs(5)
+    {
+        return d.clone();
     }
     let d = default_proton_uncached(app);
     *cache = Some((Instant::now(), app, d.clone()));
@@ -3263,10 +3259,9 @@ pub fn proton_user_dir(app: &OwnedApp, install_dir: &Path) -> Option<PathBuf> {
     #[cfg(not(windows))]
     {
         let p = linux::plan(app, install_dir).ok()?;
-        return p
-            .uses_proton()
+        p.uses_proton()
             .then(|| local::compat::prefix_user_dir(install_dir, app.app_id))
-            .flatten();
+            .flatten()
     }
     #[cfg(windows)]
     {
@@ -3462,14 +3457,14 @@ mod linux {
         // A Linux build, unless the player forced a compatibility tool.
         let (native, windows) = builds(app, install_dir);
         let installed = |o: &LaunchOption| install_dir.join(normalize(&o.executable)).is_file();
-        if let Some(o) = native {
-            if use_native(forced, installed(o), windows.is_some_and(installed)) {
-                return Ok(Plan {
-                    option: o.clone(),
-                    tool: None,
-                    steam_root: root,
-                });
-            }
+        if let Some(o) = native
+            && use_native(forced, installed(o), windows.is_some_and(installed))
+        {
+            return Ok(Plan {
+                option: o.clone(),
+                tool: None,
+                steam_root: root,
+            });
         }
         let windows =
             windows.ok_or_else(|| format!("{} has no launch option for this system", app.name))?;
@@ -5319,7 +5314,7 @@ mod tests {
         assert!(manifest_text.contains("AURORA_VK_OVERLAY"));
         assert!(
             manifest_text.contains(
-                &std::fs::canonicalize(&lib)
+                std::fs::canonicalize(&lib)
                     .unwrap()
                     .to_string_lossy()
                     .as_ref()

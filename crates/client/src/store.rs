@@ -284,10 +284,10 @@ fn migrate_fallback_with(dir: &Path, backend: &impl SecretBackend) {
             }
         }
     }
-    if migrated > 0 {
-        if let Err(e) = fallback_store::save_all(dir, &map) {
-            tracing::warn!("could not update fallback credentials after migration: {e}");
-        }
+    if migrated > 0
+        && let Err(e) = fallback_store::save_all(dir, &map)
+    {
+        tracing::warn!("could not update fallback credentials after migration: {e}");
     }
 }
 
@@ -331,13 +331,13 @@ pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         std::io::Error::new(std::io::ErrorKind::InvalidInput, "missing parent directory")
     })?;
     ensure_private_dir(dir)?;
-    if let Ok(meta) = std::fs::symlink_metadata(path) {
-        if meta.file_type().is_symlink() {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "refusing to overwrite symlink",
-            ));
-        }
+    if let Ok(meta) = std::fs::symlink_metadata(path)
+        && meta.file_type().is_symlink()
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "refusing to overwrite symlink",
+        ));
     }
     let base_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
     let (mut f, tmp) = open_unique_temp(dir, base_name)?;

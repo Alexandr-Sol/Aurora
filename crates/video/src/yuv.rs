@@ -51,7 +51,7 @@ pub fn nv12_to_rgba(
         let crow = &uv[(row / 2) * stride..(row / 2) * stride + uv_bytes];
         let (o0, o1) = out[row * width..(row + 2) * width].split_at_mut(width);
         let c_pairs = &crow[..pairs * 2];
-        for (i, c) in c_pairs.chunks_exact(2).enumerate() {
+        for (i, c) in c_pairs.as_chunks::<2>().0.iter().enumerate() {
             let x = i * 2;
             let u = c[0] as i32 - 128;
             let v = c[1] as i32 - 128;
@@ -79,7 +79,7 @@ pub fn nv12_to_rgba(
         let y0 = &y[row * stride..row * stride + width];
         let crow = &uv[(row / 2) * stride..(row / 2) * stride + uv_bytes];
         let o0 = &mut out[row * width..(row + 1) * width];
-        for (i, c) in crow[..pairs * 2].chunks_exact(2).enumerate() {
+        for (i, c) in crow[..pairs * 2].as_chunks::<2>().0.iter().enumerate() {
             let x = i * 2;
             let u = c[0] as i32 - 128;
             let v = c[1] as i32 - 128;

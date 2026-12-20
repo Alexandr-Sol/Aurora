@@ -281,10 +281,10 @@ impl StoreClient {
             for part in html.split("data-ds-appid=\"").skip(1) {
                 // Bundles list several ids ("10,20"); the first is the main app.
                 let first = part.split(['"', ',']).next().unwrap_or_default();
-                if let Ok(id) = first.parse::<AppId>() {
-                    if !ids.contains(&id) {
-                        ids.push(id);
-                    }
+                if let Ok(id) = first.parse::<AppId>()
+                    && !ids.contains(&id)
+                {
+                    ids.push(id);
                 }
             }
             let total = resp
@@ -454,10 +454,12 @@ impl StoreClient {
 /// (the UI shows its own heading).
 fn requirements(src: &str) -> Vec<html::Block> {
     let mut blocks = html::parse(src);
-    if let Some(html::Block::Paragraph(runs)) = blocks.first() {
-        if runs.len() == 1 && runs[0].0.trim_end().ends_with(':') && runs[0].0.len() < 40 {
-            blocks.remove(0);
-        }
+    if let Some(html::Block::Paragraph(runs)) = blocks.first()
+        && runs.len() == 1
+        && runs[0].0.trim_end().ends_with(':')
+        && runs[0].0.len() < 40
+    {
+        blocks.remove(0);
     }
     blocks
 }

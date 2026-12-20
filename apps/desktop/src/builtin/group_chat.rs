@@ -135,10 +135,10 @@ impl GroupUiState {
 pub fn group_avatar(ui: &mut Ui, t: &Theme, g: &ChatGroup, name: &str, size: f32) {
     let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(size), Sense::hover());
     let radius = CornerRadius::same((size * 0.22).round() as u8);
-    if let Some(url) = &g.avatar_url {
-        if w::paint_cover(ui, rect, url, radius) {
-            return;
-        }
+    if let Some(url) = &g.avatar_url
+        && w::paint_cover(ui, rect, url, radius)
+    {
+        return;
     }
     ui.painter()
         .rect_filled(rect, radius, w::mix(t.raised, t.accent, 0.25));
@@ -339,7 +339,7 @@ fn group_list_impl(
                 );
             }
 
-            let g_clone = g.clone();
+            let g_clone = *g;
             let name_clone = name.clone();
             resp.context_menu(|ui| {
                 w::menu_spacing(ui);
@@ -353,22 +353,21 @@ fn group_list_impl(
                 if g_clone
                     .effective_permissions(steam_id_to_account(state.steam_id))
                     .can_invite
+                    && w::menu_item(ui, t, icons::USER_PLUS, t!("Invite friends…")).clicked()
                 {
-                    if w::menu_item(ui, t, icons::USER_PLUS, t!("Invite friends…")).clicked() {
-                        ui_state.modal = Some(GroupModal::InviteFriends {
-                            group_id: g_clone.id,
-                            chat_id: None,
-                            filter: String::new(),
-                        });
-                        ui.close();
-                    }
+                    ui_state.modal = Some(GroupModal::InviteFriends {
+                        group_id: g_clone.id,
+                        chat_id: None,
+                        filter: String::new(),
+                    });
+                    ui.close();
                 }
                 let mute_label = if g_clone.unread_muted {
                     t!("Unmute notifications")
                 } else {
                     t!("Mute notifications")
                 };
-                if w::menu_item(ui, t, icons::BELL, &mute_label).clicked() {
+                if w::menu_item(ui, t, icons::BELL, mute_label).clicked() {
                     client.send(Command::SetGroupNotificationPrefs {
                         group_id: g_clone.id,
                         unread_muted: !g_clone.unread_muted,
@@ -377,7 +376,7 @@ fn group_list_impl(
                     ui.close();
                 }
                 if w::menu_item(ui, t, icons::GEAR, t!("Group settings…")).clicked() {
-                    ui_state.open_settings(&g_clone);
+                    ui_state.open_settings(g_clone);
                     ui.close();
                 }
                 w::menu_separator(ui, t);
@@ -465,14 +464,14 @@ pub fn header_actions(
                 desktop_level: Some(g.desktop_notification_level),
             });
         }
-        if perms.can_create_rename_delete_channel {
-            if w::menu_item(ui, t, icons::PLUS, t!("New channel…")).clicked() {
-                ui_state.modal = Some(GroupModal::CreateChannel {
-                    group_id: g.id,
-                    name: String::new(),
-                    allow_voice: false,
-                });
-            }
+        if perms.can_create_rename_delete_channel
+            && w::menu_item(ui, t, icons::PLUS, t!("New channel…")).clicked()
+        {
+            ui_state.modal = Some(GroupModal::CreateChannel {
+                group_id: g.id,
+                name: String::new(),
+                allow_voice: false,
+            });
         }
         w::menu_separator(ui, t);
         if w::menu_item_tinted(
@@ -737,16 +736,15 @@ fn channel_bar(
                         resp.on_hover_text(tip);
                     }
                 }
-                if can_manage {
-                    if w::icon_button_sized(ui, t, icons::PLUS, t!("New channel"), false, 0, 28.0)
+                if can_manage
+                    && w::icon_button_sized(ui, t, icons::PLUS, t!("New channel"), false, 0, 28.0)
                         .clicked()
-                    {
-                        ui_state.modal = Some(GroupModal::CreateChannel {
-                            group_id: g.id,
-                            name: String::new(),
-                            allow_voice: false,
-                        });
-                    }
+                {
+                    ui_state.modal = Some(GroupModal::CreateChannel {
+                        group_id: g.id,
+                        name: String::new(),
+                        allow_voice: false,
+                    });
                 }
             });
         });
@@ -788,22 +786,22 @@ fn message_feed(
                 .auto_shrink([false, false])
                 .stick_to_bottom(true)
                 .show(ui, |ui| {
-                    if state.group_more_history.get(&(g.id, chat_id)) == Some(&true) {
-                        if let Some(oldest) = msgs.first() {
-                            ui.horizontal(|ui| {
-                                if ui
-                                    .link(w::text(t!("Load older messages"), 12.5, t.accent_text()))
-                                    .clicked()
-                                {
-                                    client.send(Command::LoadGroupHistory {
-                                        group_id: g.id,
-                                        chat_id,
-                                        before: Some((oldest.time as u32, oldest.ordinal)),
-                                    });
-                                }
-                            });
-                            ui.add_space(4.0);
-                        }
+                    if state.group_more_history.get(&(g.id, chat_id)) == Some(&true)
+                        && let Some(oldest) = msgs.first()
+                    {
+                        ui.horizontal(|ui| {
+                            if ui
+                                .link(w::text(t!("Load older messages"), 12.5, t.accent_text()))
+                                .clicked()
+                            {
+                                client.send(Command::LoadGroupHistory {
+                                    group_id: g.id,
+                                    chat_id,
+                                    before: Some((oldest.time as u32, oldest.ordinal)),
+                                });
+                            }
+                        });
+                        ui.add_space(4.0);
                     }
                     if msgs.is_empty() {
                         w::empty(
@@ -1358,7 +1356,7 @@ fn member_list(
                 }
                 w::caption(ui, t, &format!("{title} · {}", list.len()));
                 for (m, p) in list {
-                    member_row(ui, t, state, g, Some(m), &p, perms, ui_state, actions);
+                    member_row(ui, t, state, g, Some(m), p, perms, ui_state, actions);
                 }
                 ui.add_space(6.0);
             }
@@ -1459,16 +1457,16 @@ fn member_row(
                 ui.close();
             }
         }
-        if can_mod && perms.can_ban {
-            if w::menu_item_tinted(ui, t, icons::X, t!("Ban from group…"), Some(t.danger)).clicked()
-            {
-                ui_state.modal = Some(GroupModal::ConfirmBan {
-                    group_id: g.id,
-                    steam_id: sid,
-                    name: name.clone(),
-                });
-                ui.close();
-            }
+        if can_mod
+            && perms.can_ban
+            && w::menu_item_tinted(ui, t, icons::X, t!("Ban from group…"), Some(t.danger)).clicked()
+        {
+            ui_state.modal = Some(GroupModal::ConfirmBan {
+                group_id: g.id,
+                steam_id: sid,
+                name: name.clone(),
+            });
+            ui.close();
         }
     });
 }
@@ -1869,43 +1867,42 @@ pub fn modals(
                         }
                     }
                 }
-                if perms.can_ban {
-                    if let Some(Ok(bans)) = state
+                if perms.can_ban
+                    && let Some(Ok(bans)) = state
                         .group_bans
                         .get(group_id)
                         .filter(|r| !matches!(r, Ok(v) if v.is_empty()))
-                    {
-                        ui.separator();
-                        ui.label(w::caption_text(t, t!("Banned users")));
-                        for b in bans.iter().take(6) {
-                            let bp = state.persona(b.steam_id);
-                            let label = if bp.name.is_empty() {
-                                b.steam_id.to_string()
-                            } else {
-                                bp.display_name()
-                            };
-                            ui.horizontal(|ui| {
-                                ui.label(w::text(label, 12.5, t.text));
-                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    if w::button(
-                                        ui,
-                                        t,
-                                        None,
-                                        t!("Unban"),
-                                        w::Kind::Secondary,
-                                        w::Size::Sm,
-                                    )
-                                    .clicked()
-                                    {
-                                        client.send(Command::BanGroupMember {
-                                            group_id: *group_id,
-                                            steam_id: b.steam_id,
-                                            ban: false,
-                                        });
-                                    }
-                                });
+                {
+                    ui.separator();
+                    ui.label(w::caption_text(t, t!("Banned users")));
+                    for b in bans.iter().take(6) {
+                        let bp = state.persona(b.steam_id);
+                        let label = if bp.name.is_empty() {
+                            b.steam_id.to_string()
+                        } else {
+                            bp.display_name()
+                        };
+                        ui.horizontal(|ui| {
+                            ui.label(w::text(label, 12.5, t.text));
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if w::button(
+                                    ui,
+                                    t,
+                                    None,
+                                    t!("Unban"),
+                                    w::Kind::Secondary,
+                                    w::Size::Sm,
+                                )
+                                .clicked()
+                                {
+                                    client.send(Command::BanGroupMember {
+                                        group_id: *group_id,
+                                        steam_id: b.steam_id,
+                                        ban: false,
+                                    });
+                                }
                             });
-                        }
+                        });
                     }
                 }
             }

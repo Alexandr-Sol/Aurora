@@ -1483,7 +1483,7 @@ mod tests {
             assert!(info_events.iter().any(|e| matches!(e, Event::ProfileEdit(Ok(pe)) if pe.persona_name == "AuroraTester" && pe.location_text == "Vancouver, British Columbia, Canada")));
 
             let new_privacy = model::ProfilePrivacy { profile: 2, inventory: 2, gifts: 0, games: 2, playtime: 0, friends: 1, comments: 2 };
-            client.send(client::Command::SaveProfilePrivacy(new_privacy.clone()));
+            client.send(client::Command::SaveProfilePrivacy(new_privacy));
             let priv_events = recv_until(&mut rx, model::ProfileSave::Privacy).await;
             assert!(priv_events.iter().any(|e| matches!(e, Event::ProfileEdit(Ok(pe)) if pe.privacy == new_privacy)));
 

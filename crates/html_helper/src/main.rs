@@ -263,17 +263,16 @@ mod linux {
             let action = unsafe { (api.webkit_nav_decision_get_action)(decision) };
             if !action.is_null() {
                 let req = unsafe { (api.webkit_nav_action_get_request)(action) };
-                if !req.is_null() {
-                    if let Some(url) =
+                if !req.is_null()
+                    && let Some(url) =
                         uri_to_string(unsafe { (api.webkit_uri_request_get_uri)(req) })
+                {
+                    emit(&format!("START 0 {url}"));
+                    if decision_type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION
+                        && let Ok(c_url) = CString::new(url)
                     {
-                        emit(&format!("START 0 {url}"));
-                        if decision_type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION {
-                            if let Ok(c_url) = CString::new(url) {
-                                unsafe { (api.webkit_web_view_load_uri)(webview, c_url.as_ptr()) };
-                                return 1;
-                            }
-                        }
+                        unsafe { (api.webkit_web_view_load_uri)(webview, c_url.as_ptr()) };
+                        return 1;
                     }
                 }
             }
@@ -408,11 +407,11 @@ mod linux {
                 std::ptr::null(),
                 0,
             );
-            if let Some(url) = args.initial_url {
-                if let Ok(c_url) = CString::new(url) {
-                    (api.webkit_web_view_load_uri)(webview, c_url.as_ptr());
-                    (api.gtk_widget_show_all)(window);
-                }
+            if let Some(url) = args.initial_url
+                && let Ok(c_url) = CString::new(url)
+            {
+                (api.webkit_web_view_load_uri)(webview, c_url.as_ptr());
+                (api.gtk_widget_show_all)(window);
             }
         }
 

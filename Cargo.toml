@@ -7,8 +7,16 @@ default-members = ["apps/desktop", "crates/steamclient"]
 [workspace.package]
 version = "1.0.0-rc7" # x-release-please-version
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.100"
 license = "MIT"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+# egui UI builders and callback signatures routinely pass many parameters or compound types.
+too_many_arguments = "allow"
+type_complexity = "allow"
 
 [workspace.dependencies]
 # Internal crates

@@ -186,10 +186,10 @@ impl ThemeManager {
             if !path.is_dir() {
                 continue;
             }
-            if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                if name.starts_with('.') {
-                    continue;
-                }
+            if let Some(name) = path.file_name().and_then(|n| n.to_str())
+                && name.starts_with('.')
+            {
+                continue;
             }
             let manifest_path = path.join("theme.toml");
             if !manifest_path.is_file() {
@@ -225,14 +225,14 @@ impl ThemeManager {
                 .cmp(&b.manifest.meta.name.to_lowercase())
         });
 
-        if let Some(id) = self.active_id.clone() {
-            if self.resolve_active(&id).is_err() {
-                self.active_id = None;
-                self.resolved = None;
-                self.active_layout_file = None;
-                self.last_mtime = None;
-                self.active_option_values.clear();
-            }
+        if let Some(id) = self.active_id.clone()
+            && self.resolve_active(&id).is_err()
+        {
+            self.active_id = None;
+            self.resolved = None;
+            self.active_layout_file = None;
+            self.last_mtime = None;
+            self.active_option_values.clear();
         }
     }
 
@@ -632,13 +632,13 @@ fn load_custom_fonts(dir: &Path, cfg: &FontsConfig) -> Option<ui::CustomFonts> {
 fn theme_dir_mtime(dir: &Path, layout_file: Option<&str>) -> Option<SystemTime> {
     let mut latest: Option<SystemTime> = None;
     let mut check = |p: PathBuf| {
-        if let Ok(meta) = fs::metadata(p) {
-            if let Ok(mtime) = meta.modified() {
-                latest = Some(match latest {
-                    Some(prev) => prev.max(mtime),
-                    None => mtime,
-                });
-            }
+        if let Ok(meta) = fs::metadata(p)
+            && let Ok(mtime) = meta.modified()
+        {
+            latest = Some(match latest {
+                Some(prev) => prev.max(mtime),
+                None => mtime,
+            });
         }
     };
     check(dir.join("theme.toml"));

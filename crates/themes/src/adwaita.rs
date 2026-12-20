@@ -279,8 +279,8 @@ mod linux {
                 for row in 0..68 {
                     let bytes =
                         std::slice::from_raw_parts(base.add(row * row_stride as usize), 160 * 4);
-                    for pixel in bytes.chunks_exact(4) {
-                        let value = u32::from_ne_bytes(pixel.try_into().unwrap());
+                    for pixel in bytes.as_chunks::<4>().0 {
+                        let value = u32::from_ne_bytes(*pixel);
                         let alpha = (value >> 24) as u8;
                         let straight = |channel: u8| {
                             if alpha == 0 {

@@ -52,9 +52,7 @@ pub fn pending(app: &OwnedApp, install_dir: &Path) -> Option<Pending> {
     }
     // Native Linux games don't run Windows scripts.
     #[cfg(not(windows))]
-    if crate::launch::in_prefix(app, install_dir, "cmd", &[]).is_none() {
-        return None;
-    }
+    crate::launch::in_prefix(app, install_dir, "cmd", &[])?;
     let done = load_done();
     let scope = scope(app.app_id);
     let mut steps = Vec::new();

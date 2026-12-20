@@ -239,7 +239,7 @@ fn hex(s: &str) -> Option<Vec<u8>> {
         bytes
     };
     let mut out = Vec::with_capacity(src.len() / 2);
-    for pair in src.chunks_exact(2) {
+    for pair in src.as_chunks::<2>().0 {
         let pair_str = std::str::from_utf8(pair).ok()?;
         out.push(u8::from_str_radix(pair_str, 16).ok()?);
     }

@@ -266,8 +266,6 @@ pub struct BigPicture {
     pub(crate) bar_hide: f32,
     /// When the screenshot viewer last changed picture, and which way.
     shot_since: (f64, f32),
-    /// The on-screen key pressed last, and when (it pops).
-    pub(crate) key_pop: Option<(Id, f64)>,
     /// Mouse wheel turned in the screenshot viewer, not yet a flip.
     shot_wheel: f32,
     /// Chat: whose conversation is open, whether it sticks to the newest
@@ -1363,10 +1361,10 @@ impl BigPicture {
                     f.app.state.steam_id,
                     &f.app.client,
                     visible_h,
-                ) {
-                    if outcome.changed && page == Page::Search {
-                        self.query_changed = now;
-                    }
+                ) && outcome.changed
+                    && page == Page::Search
+                {
+                    self.query_changed = now;
                 }
                 if !self.osk_open() || action == osk::OverlayAction::Submit {
                     break;
@@ -1374,7 +1372,7 @@ impl BigPicture {
             }
         } else {
             let mut hint_ui = ui.new_child(egui::UiBuilder::new().max_rect(screen));
-            self.hint_bar(&mut hint_ui, &mut f, screen);
+            self.hint_bar(&mut hint_ui, &f, screen);
         }
         if !self.active {
             return;
@@ -1435,26 +1433,24 @@ impl BigPicture {
             Page::ProfileEdit => Some(f.app.state.steam_id),
             _ => None,
         };
-        if let Some(pid) = profile_id {
-            if let Some(bg_url) = f
+        if let Some(pid) = profile_id
+            && let Some(bg_url) = f
                 .app
                 .state
                 .profiles
                 .get(&pid)
                 .and_then(|i| i.background.as_deref())
-            {
-                if w::paint_cover(ui, screen, bg_url, egui::CornerRadius::ZERO) {
-                    p.rect_filled(screen, 0.0, t.bg.gamma_multiply(0.58));
-                    w::gradient(
-                        &p,
-                        screen,
-                        t.bg.gamma_multiply(0.25),
-                        t.bg.gamma_multiply(0.88),
-                        false,
-                    );
-                    return;
-                }
-            }
+            && w::paint_cover(ui, screen, bg_url, egui::CornerRadius::ZERO)
+        {
+            p.rect_filled(screen, 0.0, t.bg.gamma_multiply(0.58));
+            w::gradient(
+                &p,
+                screen,
+                t.bg.gamma_multiply(0.25),
+                t.bg.gamma_multiply(0.88),
+                false,
+            );
+            return;
         }
 
         if let Page::Game(id) | Page::GameManage(id) = self.page() {
@@ -2213,14 +2209,13 @@ fn apply_field_overlay_action(
     if outcome.request_paste {
         ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaste);
     }
-    if outcome.tab_dir != 0 && *page == Page::ProfileEdit {
-        if bp.profile.cycle_edit_field(outcome.tab_dir) {
-            if let Some(new_id) = typing_target_id(bp, page)
-                && let Some((osk, new_field)) = split_osk_field(bp, page)
-            {
-                osk.sync_target(new_id, new_field);
-            }
-        }
+    if outcome.tab_dir != 0
+        && *page == Page::ProfileEdit
+        && bp.profile.cycle_edit_field(outcome.tab_dir)
+        && let Some(new_id) = typing_target_id(bp, page)
+        && let Some((osk, new_field)) = split_osk_field(bp, page)
+    {
+        osk.sync_target(new_id, new_field);
     }
     if outcome.scroll_page != 0 {
         if matches!(page, Page::Chat(_)) {

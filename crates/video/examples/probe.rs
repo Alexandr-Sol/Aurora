@@ -67,12 +67,13 @@ fn main() {
                 p.error()
             );
         }
-        if let Some(s) = seek {
-            if !seeked && t > secs / 2.0 {
-                seeked = true;
-                println!("-- seek to {s}");
-                p.seek(s);
-            }
+        if let Some(s) = seek
+            && !seeked
+            && t > secs / 2.0
+        {
+            seeked = true;
+            println!("-- seek to {s}");
+            p.seek(s);
         }
         if p.take_ended() {
             println!("ended at t={t:.2}");

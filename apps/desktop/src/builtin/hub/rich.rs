@@ -416,15 +416,15 @@ fn percent_decode(s: &str) -> String {
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Some(b) = std::str::from_utf8(&bytes[i + 1..i + 3])
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let Some(b) = std::str::from_utf8(&bytes[i + 1..i + 3])
                 .ok()
                 .and_then(|h| u8::from_str_radix(h, 16).ok())
-            {
-                out.push(b);
-                i += 3;
-                continue;
-            }
+        {
+            out.push(b);
+            i += 3;
+            continue;
         }
         out.push(bytes[i]);
         i += 1;
@@ -950,16 +950,15 @@ fn handle_html(p: &mut Parser, name: &str, tag: &str, closing: bool, after: &str
                 p.push_block(Block::Code(client::hub::decode(&strip(&code))));
                 return (end + 6).min(after.len());
             }
-            if class.contains("YouTubeVideo") || class.contains("youtube") {
-                if let Some(id) = attr(tag, "data-youtube")
+            if (class.contains("YouTubeVideo") || class.contains("youtube"))
+                && let Some(id) = attr(tag, "data-youtube")
                     .or_else(|| {
                         attr(tag, "id").map(|i| i.trim_start_matches("youtubeEmbed_").to_string())
                     })
                     .and_then(|i| crate::links::valid_youtube_id(&i).map(str::to_string))
                     .filter(|i| i.len() >= 6)
-                {
-                    p.push_block(Block::Video(id));
-                }
+            {
+                p.push_block(Block::Video(id));
             }
             if has("bb_blockquote") || has("quote") {
                 p.flush();
@@ -1649,7 +1648,7 @@ fn show_blocks(
                     ui,
                     egui::pos2(tx, card.top() + 16.0),
                     tw,
-                    &i18n::t!("Store"),
+                    i18n::t!("Store"),
                     w::font_semibold(size),
                     t.accent_text(),
                     resp.hovered(),

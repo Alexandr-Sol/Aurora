@@ -49,6 +49,12 @@ Run all commands from the repository root with `--locked` so dependency
 resolution matches [Cargo.lock](Cargo.lock).
 
 ```bash
+# Run the full Linux verification suite matching CI (fmt, arch, clippy, tests, installer)
+cargo xtask check
+
+# Install local git pre-commit hooks (.githooks/pre-commit)
+cargo xtask install-hooks
+
 # Build all Linux runtime artifacts
 cargo build --locked -p aurora -p steamhost -p vk_overlay -p gl_overlay -p html_shim -p html_helper
 
@@ -71,11 +77,19 @@ cargo build --locked -p steamclient --target x86_64-pc-windows-gnu
 cargo build --locked -p steamclient --target i686-pc-windows-gnu
 ```
 
-> Note: Repository-wide formatting (`cargo fmt --all`) and strict workspace
-> lint enforcement are scheduled in Waves 2 and 3 of
-> [docs/research/rust-and-agent-practices.md](docs/research/rust-and-agent-practices.md).
-> Until Wave 2 merges, avoid reformatting unrelated files so diffs stay easy to
-> review.
+### Git pre-commit hooks and blame history
+
+Run `cargo xtask install-hooks` once per clone to point Git at `.githooks/`.
+Before commits touching Rust or Cargo files, `.githooks/pre-commit` runs
+`cargo fmt --all -- --check`, `cargo xtask arch`, and `cargo clippy` via
+`scripts/pre-commit-cargo.sh` (which prepends `$CARGO_HOME/bin` so GUI Git
+clients also find `cargo`).
+
+To hide the one-time Wave 2 formatting commit from `git blame`, configure:
+
+```bash
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+```
 
 ## Running Aurora safely in `--demo` mode
 

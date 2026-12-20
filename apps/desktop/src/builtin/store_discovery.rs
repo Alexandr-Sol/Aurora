@@ -71,19 +71,19 @@ impl Store {
     }
 
     fn is_followed(&self, ctx: &Ctx, id: AppId) -> bool {
-        if ctx.state.account == "demo" {
-            if let Some(&v) = self.demo_followed.get(&id) {
-                return v;
-            }
+        if ctx.state.account == "demo"
+            && let Some(&v) = self.demo_followed.get(&id)
+        {
+            return v;
         }
         ctx.state.followed_apps.contains(&id)
     }
 
     fn is_ignored(&self, ctx: &Ctx, id: AppId) -> bool {
-        if ctx.state.account == "demo" {
-            if let Some(&v) = self.demo_ignored.get(&id) {
-                return v;
-            }
+        if ctx.state.account == "demo"
+            && let Some(&v) = self.demo_ignored.get(&id)
+        {
+            return v;
         }
         ctx.state.ignored_apps.contains(&id)
     }

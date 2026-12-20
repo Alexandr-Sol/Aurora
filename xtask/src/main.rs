@@ -1,5 +1,8 @@
 //! Project chores, written in Rust so the repo needs no other tools.
 //!
+//!   cargo xtask check            run fmt, arch, clippy, Linux tests, and installer checks.
+//!   cargo xtask arch             validate crate dependency layer boundaries via cargo metadata.
+//!   cargo xtask install-hooks    configure git to use `.githooks/`.
 //!   cargo xtask package          release in target/package/dist: the setup
 //!                                (with the app inside), a portable zip and
 //!                                SHA256SUMS.txt. The release workflows run it.
@@ -17,15 +20,228 @@ type Result<T = ()> = std::result::Result<T, String>;
 fn main() {
     let task = std::env::args().nth(1).unwrap_or_default();
     let result = match task.as_str() {
+        "check" => check(),
+        "arch" => arch(),
+        "install-hooks" => install_hooks(),
         "package" => package(),
         "steamclient32" => steamclient32(std::env::args().any(|a| a == "--release"))
             .map(|dll| println!("Built {}", dll.display())),
-        _ => Err("usage: cargo xtask package | steamclient32 [--release]".into()),
+        _ => Err(
+            "usage: cargo xtask check | arch | install-hooks | package | steamclient32 [--release]"
+                .into(),
+        ),
     };
     if let Err(e) = result {
         eprintln!("error: {e}");
         std::process::exit(1);
     }
+}
+
+fn run(root: &Path, program: &str, args: &[&str]) -> Result {
+    let status = Command::new(program)
+        .current_dir(root)
+        .args(args)
+        .status()
+        .map_err(|e| format!("{program}: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("{program} {} failed", args.join(" ")))
+    }
+}
+
+/// Runs the Linux verification suite matching CI.
+fn check() -> Result {
+    let root = root();
+    cargo(&root, &["fmt", "--all", "--", "--check"], &[], None)?;
+    arch()?;
+    cargo(
+        &root,
+        &[
+            "clippy",
+            "--locked",
+            "--workspace",
+            "--exclude",
+            "steamclient",
+            "--exclude",
+            "installer",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
+        &[],
+        None,
+    )?;
+    cargo(
+        &root,
+        &[
+            "test",
+            "--locked",
+            "--workspace",
+            "--exclude",
+            "steamclient",
+            "--exclude",
+            "installer",
+        ],
+        &[],
+        None,
+    )?;
+    run(&root, "bash", &["-n", "scripts/install.sh"])?;
+    run(&root, "python3", &["scripts/tests/test_install.py"])?;
+    Ok(())
+}
+
+/// Points local git hooks at `.githooks/`.
+fn install_hooks() -> Result {
+    let root = root();
+    run(&root, "git", &["config", "core.hooksPath", ".githooks"])?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        for rel in [".githooks/pre-commit", "scripts/pre-commit-cargo.sh"] {
+            let path = root.join(rel);
+            let mut perms = fs::metadata(&path)
+                .map_err(|e| format!("{rel}: {e}"))?
+                .permissions();
+            perms.set_mode(perms.mode() | 0o111);
+            fs::set_permissions(&path, perms).map_err(|e| format!("{rel}: {e}"))?;
+        }
+    }
+    println!("Configured git core.hooksPath = .githooks");
+    Ok(())
+}
+
+/// Verifies workspace crate dependency boundaries against ARCHITECTURE.md.
+fn arch() -> Result {
+    let root = root();
+    let out = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+        .current_dir(&root)
+        .args(["metadata", "--format-version", "1", "--no-deps", "--locked"])
+        .output()
+        .map_err(|e| format!("cargo metadata: {e}"))?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("cargo metadata failed: {stderr}"));
+    }
+    let meta: serde_json::Value =
+        serde_json::from_slice(&out.stdout).map_err(|e| format!("parse metadata: {e}"))?;
+    let violations = check_arch_metadata(&meta)?;
+    if violations.is_empty() {
+        println!("Architecture dependency checks passed.");
+        Ok(())
+    } else {
+        Err(format!(
+            "architecture boundary violations:\n- {}",
+            violations.join("\n- ")
+        ))
+    }
+}
+
+fn check_arch_metadata(meta: &serde_json::Value) -> Result<Vec<String>> {
+    const LAYER1: &[&str] = &["model", "vdf", "proto", "i18n"];
+    const LAYER2: &[&str] = &[
+        "net", "auth", "depot", "local", "store", "plugins", "client",
+    ];
+    const LAYER3: &[&str] = &["ui", "themes", "video", "extensions"];
+    const LAYER4: &[&str] = &[
+        "vk_overlay",
+        "gl_overlay",
+        "steamclient",
+        "steamhost",
+        "html_shim",
+        "html_helper",
+    ];
+    const GUI_CRATES: &[&str] = &["egui", "eframe", "egui_extras"];
+
+    let packages = meta
+        .get("packages")
+        .and_then(|v| v.as_array())
+        .ok_or_else(|| "cargo metadata missing packages array".to_string())?;
+
+    let mut seen = std::collections::HashSet::new();
+    let mut violations = Vec::new();
+
+    for pkg in packages {
+        let Some(name) = pkg.get("name").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        seen.insert(name);
+        let deps = pkg
+            .get("dependencies")
+            .and_then(|v| v.as_array())
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+
+        if LAYER1.contains(&name) {
+            for dep in deps {
+                let dep_name = dep.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                if LAYER2.contains(&dep_name)
+                    || LAYER3.contains(&dep_name)
+                    || LAYER4.contains(&dep_name)
+                    || GUI_CRATES.contains(&dep_name)
+                {
+                    violations.push(format!(
+                        "Layer 1 crate `{name}` must not depend on `{dep_name}`"
+                    ));
+                }
+            }
+        }
+
+        if LAYER2.contains(&name) {
+            for dep in deps {
+                let dep_name = dep.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                if LAYER3.contains(&dep_name)
+                    || LAYER4.contains(&dep_name)
+                    || GUI_CRATES.contains(&dep_name)
+                {
+                    violations.push(format!(
+                        "Layer 2 crate `{name}` must not depend on `{dep_name}`"
+                    ));
+                }
+            }
+        }
+
+        if name == "gl_overlay" {
+            let vk_dep = deps
+                .iter()
+                .find(|d| d.get("name").and_then(|v| v.as_str()) == Some("vk_overlay"));
+            match vk_dep {
+                Some(dep) => {
+                    let uses_default = dep
+                        .get("uses_default_features")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(true);
+                    let enables_layer = dep
+                        .get("features")
+                        .and_then(|v| v.as_array())
+                        .is_some_and(|fs| fs.iter().any(|f| f.as_str() == Some("layer")));
+                    if uses_default || enables_layer {
+                        violations.push(
+                            "`gl_overlay` must depend on `vk_overlay` with default-features = false and without the `layer` feature"
+                                .into(),
+                        );
+                    }
+                }
+                None => {
+                    violations.push("`gl_overlay` missing expected `vk_overlay` dependency".into())
+                }
+            }
+        }
+    }
+
+    for expected in LAYER1
+        .iter()
+        .chain(LAYER2.iter())
+        .chain(LAYER3.iter())
+        .chain(LAYER4.iter())
+    {
+        if !seen.contains(expected) {
+            violations.push(format!("expected workspace crate `{expected}` not found"));
+        }
+    }
+
+    Ok(violations)
 }
 
 fn root() -> PathBuf {
@@ -280,4 +496,87 @@ fn zip_dir(dir: &Path, out: &Path) -> Result {
     }
     zip.finish().map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::check_arch_metadata;
+    use serde_json::json;
+
+    fn minimal_valid_metadata() -> serde_json::Value {
+        let mut pkgs: Vec<serde_json::Value> = [
+            "model",
+            "vdf",
+            "proto",
+            "i18n",
+            "net",
+            "auth",
+            "depot",
+            "local",
+            "store",
+            "plugins",
+            "client",
+            "ui",
+            "themes",
+            "video",
+            "extensions",
+            "vk_overlay",
+            "steamclient",
+            "steamhost",
+            "html_shim",
+            "html_helper",
+        ]
+        .into_iter()
+        .map(|name| json!({ "name": name, "dependencies": [] }))
+        .collect();
+        pkgs.push(json!({
+            "name": "gl_overlay",
+            "dependencies": [{
+                "name": "vk_overlay",
+                "uses_default_features": false,
+                "features": []
+            }]
+        }));
+        json!({ "packages": pkgs })
+    }
+
+    #[test]
+    fn accepts_valid_layer_graph() {
+        let violations = check_arch_metadata(&minimal_valid_metadata()).unwrap();
+        assert!(
+            violations.is_empty(),
+            "unexpected violations: {violations:?}"
+        );
+    }
+
+    #[test]
+    fn rejects_ui_dependency_in_layer2() {
+        let mut meta = minimal_valid_metadata();
+        for pkg in meta["packages"].as_array_mut().unwrap() {
+            if pkg["name"] == "depot" {
+                pkg["dependencies"] = json!([{ "name": "egui" }]);
+            }
+        }
+        let violations = check_arch_metadata(&meta).unwrap();
+        assert_eq!(violations.len(), 1);
+        assert!(violations[0].contains("depot"));
+        assert!(violations[0].contains("egui"));
+    }
+
+    #[test]
+    fn rejects_gl_overlay_exporting_vk_layer_features() {
+        let mut meta = minimal_valid_metadata();
+        for pkg in meta["packages"].as_array_mut().unwrap() {
+            if pkg["name"] == "gl_overlay" {
+                pkg["dependencies"] = json!([{
+                    "name": "vk_overlay",
+                    "uses_default_features": true,
+                    "features": []
+                }]);
+            }
+        }
+        let violations = check_arch_metadata(&meta).unwrap();
+        assert_eq!(violations.len(), 1);
+        assert!(violations[0].contains("gl_overlay"));
+    }
 }

@@ -512,17 +512,15 @@ const MAX_UGC_PREVIEW_BYTES: u64 = 10 * 1024 * 1024;
 const MAX_UGC_CONTENT_BYTES: u64 = 100 * 1024 * 1024;
 
 fn is_symlink_or_reparse(meta: &std::fs::Metadata) -> bool {
-    if meta.file_type().is_symlink() {
-        return true;
-    }
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
-        if (meta.file_attributes() & 0x0400) != 0 {
-            return true;
-        }
+        meta.file_type().is_symlink() || (meta.file_attributes() & 0x0400) != 0
     }
-    false
+    #[cfg(not(windows))]
+    {
+        meta.file_type().is_symlink()
+    }
 }
 
 /// Verify no existing path component (ancestors or leaf) is a symlink/reparse point.

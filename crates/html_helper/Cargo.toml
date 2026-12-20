@@ -15,3 +15,6 @@ path = "src/main.rs"
 [target.'cfg(windows)'.dependencies]
 tao = "0.33"
 wry = "0.51"
+
+[lints]
+workspace = true

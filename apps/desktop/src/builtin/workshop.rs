@@ -541,7 +541,7 @@ impl Workshop {
                 }
                 if self.tab == Tab::Trending {
                     ui.add_space(6.0);
-                    ui.label(w::caption_text(&t, t!("PERIOD")));
+                    ui.label(w::caption_text(t, t!("PERIOD")));
                     let current = if self.period == 0 { 7 } else { self.period };
                     for (days, label) in [
                         (1, t!("Today")),

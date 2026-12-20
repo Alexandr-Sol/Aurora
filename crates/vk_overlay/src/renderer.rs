@@ -62,12 +62,16 @@ pub fn vk_pixels_to_rgb(kind: PixelKind, raw: &[u8], width: u32, height: u32) ->
     let mut out = Vec::with_capacity(px.saturating_mul(3));
     match kind {
         PixelKind::Rgba8 => src
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .for_each(|p| out.extend_from_slice(&p[..3])),
         PixelKind::Bgra8 => src
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .for_each(|p| out.extend_from_slice(&[p[2], p[1], p[0]])),
-        PixelKind::Rgb10a2 => src.chunks_exact(4).for_each(|p| {
+        PixelKind::Rgb10a2 => src.as_chunks::<4>().0.iter().for_each(|p| {
             let v = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
             out.extend_from_slice(&[
                 ((v & 0x3FF) >> 2) as u8,
@@ -75,7 +79,7 @@ pub fn vk_pixels_to_rgb(kind: PixelKind, raw: &[u8], width: u32, height: u32) ->
                 (((v >> 20) & 0x3FF) >> 2) as u8,
             ]);
         }),
-        PixelKind::Bgr10a2 => src.chunks_exact(4).for_each(|p| {
+        PixelKind::Bgr10a2 => src.as_chunks::<4>().0.iter().for_each(|p| {
             let v = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
             out.extend_from_slice(&[
                 (((v >> 20) & 0x3FF) >> 2) as u8,
@@ -83,7 +87,7 @@ pub fn vk_pixels_to_rgb(kind: PixelKind, raw: &[u8], width: u32, height: u32) ->
                 ((v & 0x3FF) >> 2) as u8,
             ]);
         }),
-        PixelKind::Half => src.chunks_exact(8).for_each(|p| {
+        PixelKind::Half => src.as_chunks::<8>().0.iter().for_each(|p| {
             for c in 0..3 {
                 out.push(linear_to_srgb8(half_to_f32(u16::from_le_bytes([
                     p[c * 2],
@@ -757,10 +761,8 @@ impl OverlayRenderer {
 
     fn find_memory_type(&self, type_bits: u32, req_flags: VkFlags) -> Option<u32> {
         let count = (self.mem_props.memoryTypeCount as usize).min(32);
-        for i in 0..count {
-            if (type_bits & (1u32 << i)) != 0
-                && (self.mem_props.memoryTypes[i].propertyFlags & req_flags) == req_flags
-            {
+        for (i, mem_type) in self.mem_props.memoryTypes[..count].iter().enumerate() {
+            if (type_bits & (1u32 << i)) != 0 && (mem_type.propertyFlags & req_flags) == req_flags {
                 return Some(i as u32);
             }
         }
@@ -1569,44 +1571,41 @@ impl OverlayRenderer {
                         for m in &frame.meshes {
                             let vcount = (m.vertices.len() / VERTEX_SIZE) as i32;
                             let icount = m.indices.len() as u32;
-                            if vcount > 0 && icount > 0 {
-                                if let Some(tex) = self.textures.get(&m.texture) {
-                                    let min_x =
-                                        (m.clip[0] * ppp).floor().clamp(0.0, self.width as f32)
-                                            as i32;
-                                    let min_y =
-                                        (m.clip[1] * ppp).floor().clamp(0.0, self.height as f32)
-                                            as i32;
-                                    let max_x =
-                                        (m.clip[2] * ppp).ceil().clamp(0.0, self.width as f32)
-                                            as i32;
-                                    let max_y =
-                                        (m.clip[3] * ppp).ceil().clamp(0.0, self.height as f32)
-                                            as i32;
-                                    if max_x > min_x && max_y > min_y {
-                                        let sc = VkRect2D {
-                                            offset: VkOffset2D { x: min_x, y: min_y },
-                                            extent: VkExtent2D {
-                                                width: (max_x - min_x) as u32,
-                                                height: (max_y - min_y) as u32,
-                                            },
-                                        };
-                                        unsafe {
-                                            (self.dd.cmd_set_scissor)(cmd, 0, 1, &sc);
-                                            (self.dd.cmd_bind_descriptor_sets)(
-                                                cmd,
-                                                VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                                self.pipe_layout,
-                                                0,
-                                                1,
-                                                &tex.set,
-                                                0,
-                                                ptr::null(),
-                                            );
-                                            (self.dd.cmd_draw_indexed)(
-                                                cmd, icount, 1, idx_base, vtx_base, 0,
-                                            );
-                                        }
+                            if vcount > 0
+                                && icount > 0
+                                && let Some(tex) = self.textures.get(&m.texture)
+                            {
+                                let min_x =
+                                    (m.clip[0] * ppp).floor().clamp(0.0, self.width as f32) as i32;
+                                let min_y =
+                                    (m.clip[1] * ppp).floor().clamp(0.0, self.height as f32) as i32;
+                                let max_x =
+                                    (m.clip[2] * ppp).ceil().clamp(0.0, self.width as f32) as i32;
+                                let max_y =
+                                    (m.clip[3] * ppp).ceil().clamp(0.0, self.height as f32) as i32;
+                                if max_x > min_x && max_y > min_y {
+                                    let sc = VkRect2D {
+                                        offset: VkOffset2D { x: min_x, y: min_y },
+                                        extent: VkExtent2D {
+                                            width: (max_x - min_x) as u32,
+                                            height: (max_y - min_y) as u32,
+                                        },
+                                    };
+                                    unsafe {
+                                        (self.dd.cmd_set_scissor)(cmd, 0, 1, &sc);
+                                        (self.dd.cmd_bind_descriptor_sets)(
+                                            cmd,
+                                            VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                            self.pipe_layout,
+                                            0,
+                                            1,
+                                            &tex.set,
+                                            0,
+                                            ptr::null(),
+                                        );
+                                        (self.dd.cmd_draw_indexed)(
+                                            cmd, icount, 1, idx_base, vtx_base, 0,
+                                        );
                                     }
                                 }
                             }

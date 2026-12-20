@@ -30,7 +30,7 @@ impl DepotKey {
 
     /// Decrypt `data` into `out` (reusing `out`'s allocation).
     pub fn decrypt_into(&self, data: &[u8], out: &mut Vec<u8>) -> Result<()> {
-        if data.len() < 32 || data.len() % 16 != 0 {
+        if data.len() < 32 || !data.len().is_multiple_of(16) {
             return Err(Error::Crypto("ciphertext has a bad length".into()));
         }
         let mut iv = GenericArray::clone_from_slice(&data[..16]);
@@ -80,7 +80,7 @@ pub fn symmetric_decrypt(data: &[u8], key: &[u8]) -> Result<Vec<u8>> {
     if key.len() != 32 {
         return Err(Error::Crypto("depot key must be 32 bytes".into()));
     }
-    if data.len() < 32 || data.len() % 16 != 0 {
+    if data.len() < 32 || !data.len().is_multiple_of(16) {
         return Err(Error::Crypto("ciphertext has a bad length".into()));
     }
     let mut iv = GenericArray::clone_from_slice(&data[..16]);

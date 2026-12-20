@@ -65,7 +65,7 @@ pub(super) fn show(
     });
     ui.add_space(12.0);
     let mine = match io.state.achievement_list.get(&app) {
-        None => return w::loading(ui, t, &t!("Loading achievements…")),
+        None => return w::loading(ui, t, t!("Loading achievements…")),
         Some(Err(e)) => {
             if super::error(ui, t, &t!("Couldn't load achievements: {error}", error = e)) {
                 io.send(Command::LoadAchievements {
@@ -102,7 +102,7 @@ pub(super) fn show(
             ui,
             t,
             &art::avatar(io.state.me().and_then(|m| m.avatar_hash.as_deref())),
-            &t!("You"),
+            t!("You"),
             done,
             mine.len(),
         );
@@ -208,7 +208,7 @@ pub(super) fn show(
             ui,
             t,
             &mut hv.ach_filter,
-            &[(0, &t!("All")), (1, &t!("Unlocked")), (2, &t!("Locked"))],
+            &[(0, t!("All")), (1, t!("Unlocked")), (2, t!("Locked"))],
         );
         ui.add_space(6.0);
         w::segmented(
@@ -216,9 +216,9 @@ pub(super) fn show(
             t,
             &mut hv.ach_sort,
             &[
-                (0, &t!("Default order")),
-                (1, &t!("Recently unlocked")),
-                (2, &t!("Rarest first")),
+                (0, t!("Default order")),
+                (1, t!("Recently unlocked")),
+                (2, t!("Rarest first")),
             ],
         );
     });
@@ -273,7 +273,7 @@ fn summary(ui: &mut Ui, t: &Theme, avatar: &str, who: &str, done: usize, all: us
         w::avatar(ui, t, avatar, 34.0, None);
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 3.0;
-            let pct = if all == 0 { 0 } else { done * 100 / all };
+            let pct = (done * 100).checked_div(all).unwrap_or(0);
             ui.horizontal(|ui| {
                 ui.label(w::text_semibold(who, 13.5, t.text));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -401,11 +401,7 @@ fn row(ui: &mut Ui, t: &Theme, a: &Achievement, other: Option<&Achievement>, fri
     } else {
         r.right() - 12.0
     };
-    let align = if compare {
-        Align2::RIGHT_CENTER
-    } else {
-        Align2::RIGHT_CENTER
-    };
+    let align = Align2::RIGHT_CENTER;
     ui.painter().text(
         egui::pos2(col, r.center().y - 8.0),
         align,

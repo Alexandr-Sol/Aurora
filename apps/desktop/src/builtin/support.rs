@@ -185,7 +185,7 @@ impl Support {
                 ui,
                 t,
                 &mut self.search,
-                &t!("Find a game you own"),
+                t!("Find a game you own"),
                 ui.available_width().min(360.0),
             );
             ui.add_space(8.0);
@@ -386,10 +386,9 @@ impl Support {
                     t!("Open the game's folder"),
                     t!("See the installed files"),
                     false,
-                ) {
-                    if let Some(g) = &installed {
-                        local::open_folder(&g.install_dir);
-                    }
+                ) && let Some(g) = &installed
+                {
+                    local::open_folder(&g.install_dir);
                 }
                 ui.add_space(4.0);
                 if option(
@@ -595,14 +594,14 @@ impl Support {
             .map(|tk| tk.id.clone())
             .unwrap_or_else(|| id.to_string());
         let id = id.as_str();
-        if let Some(tk) = &ticket {
-            if !ctx.state.support_messages.contains_key(&tk.id) && self.asked.insert(tk.id.clone())
-            {
-                ctx.send(Command::LoadSupportTicket {
-                    id: tk.id.clone(),
-                    url: tk.url.clone(),
-                });
-            }
+        if let Some(tk) = &ticket
+            && !ctx.state.support_messages.contains_key(&tk.id)
+            && self.asked.insert(tk.id.clone())
+        {
+            ctx.send(Command::LoadSupportTicket {
+                id: tk.id.clone(),
+                url: tk.url.clone(),
+            });
         }
         ui.horizontal(|ui| {
             if w::button(

@@ -404,12 +404,12 @@ impl Store {
                 .rect_filled(rect, t.corner_small(), Color32::from_black_alpha(120));
         }
         let mut x_left = rect.left() + 8.0;
-        if let Some((pos, total)) = rank {
-            if reorder {
-                let rank_rect = Rect::from_min_size(rect.min + vec2(4.0, 0.0), vec2(44.0, h));
-                self.rank_column(ui, t, ctx, it.app_id, pos, total, rank_rect);
-                x_left = rank_rect.right() + 4.0;
-            }
+        if let Some((pos, total)) = rank
+            && reorder
+        {
+            let rank_rect = Rect::from_min_size(rect.min + vec2(4.0, 0.0), vec2(44.0, h));
+            self.rank_column(ui, t, ctx, it.app_id, pos, total, rank_rect);
+            x_left = rank_rect.right() + 4.0;
         }
         let img = Rect::from_min_size(
             pos2(x_left, rect.top() + ((h - img_h) * 0.5).round()),
@@ -578,28 +578,29 @@ impl Store {
                 .layout(Layout::right_to_left(Align::Max)),
         );
         b.set_clip_rect(side.intersect(ui.clip_rect()));
-        if !owned && !it.coming_soon {
-            if let Some(pkg) = it.package_id {
-                let clicked = if side.width() < 215.0 {
-                    w::icon_button(&mut b, t, icons::CART, t!("Add to cart"), false, 0).clicked()
-                } else {
-                    w::button(
-                        &mut b,
-                        t,
-                        Some(icons::CART),
-                        t!("Add to cart"),
-                        w::Kind::Primary,
-                        w::Size::Sm,
-                    )
-                    .clicked()
-                };
-                if clicked {
-                    let price = it
-                        .formatted_price
-                        .clone()
-                        .map(|p| (p, it.formatted_original.clone(), it.price.discount));
-                    self.add_to_cart(ctx, it.app_id, pkg, &it.name, price, owned);
-                }
+        if !owned
+            && !it.coming_soon
+            && let Some(pkg) = it.package_id
+        {
+            let clicked = if side.width() < 215.0 {
+                w::icon_button(&mut b, t, icons::CART, t!("Add to cart"), false, 0).clicked()
+            } else {
+                w::button(
+                    &mut b,
+                    t,
+                    Some(icons::CART),
+                    t!("Add to cart"),
+                    w::Kind::Primary,
+                    w::Size::Sm,
+                )
+                .clicked()
+            };
+            if clicked {
+                let price = it
+                    .formatted_price
+                    .clone()
+                    .map(|p| (p, it.formatted_original.clone(), it.price.discount));
+                self.add_to_cart(ctx, it.app_id, pkg, &it.name, price, owned);
             }
         }
         match &it.formatted_price {
@@ -676,7 +677,7 @@ impl Store {
                 let te = child.add(
                     egui::TextEdit::singleline(text)
                         .font(w::font_semibold(12.5))
-                        .horizontal_align(Align::Center)
+                        .align(Align2::CENTER_TOP)
                         .desired_width(num.width()),
                 );
                 w::autofocus(&te, *fresh);
@@ -1028,7 +1029,7 @@ impl Store {
         // Draw accent drop line across the row column.
         let p = ui.ctx().layer_painter(egui::LayerId::new(
             egui::Order::Foreground,
-            egui::Id::new("wish-drop-line"),
+            egui::Id::unique("wish-drop-line"),
         ));
         let x0 = first_rect.left();
         let x1 = first_rect.right();
@@ -1315,10 +1316,11 @@ impl Store {
             self.cart_popup = None;
             return;
         }
-        if !lines.is_empty() && pop.waiting {
-            if let Some(p) = &mut self.cart_popup {
-                p.waiting = false;
-            }
+        if !lines.is_empty()
+            && pop.waiting
+            && let Some(p) = &mut self.cart_popup
+        {
+            p.waiting = false;
         }
         let mut close = false;
         let mut acts = Vec::new();
@@ -1454,7 +1456,7 @@ impl Store {
             ui.label(w::text_bold(t!("Buy {name} as a gift", name = g.name), 19.0, t.text));
             ui.label(w::text(t!("Pick a friend. The gift goes into your cart and is delivered after checkout."), 13.0, t.text_dim));
             ui.add_space(8.0);
-            w::search(ui, t, &mut g.search, &t!("Search friends"), ui.available_width());
+            w::search(ui, t, &mut g.search, t!("Search friends"), ui.available_width());
             ui.add_space(6.0);
             // Online friends first, then by name; avatar and status on each row.
             let q = g.search.trim().to_lowercase();

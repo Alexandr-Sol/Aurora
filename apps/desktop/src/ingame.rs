@@ -339,23 +339,23 @@ impl Session {
         for c in &out.platform_output.commands {
             match c {
                 egui::OutputCommand::CopyText(t) => main.copy_text(t.clone()),
-                egui::OutputCommand::OpenUrl(u) => {
-                    if crate::links::validate_http_url(&u.url).is_some() {
-                        main.open_url(u.clone());
-                    }
+                egui::OutputCommand::OpenUrl(u)
+                    if crate::links::validate_http_url(&u.url).is_some() =>
+                {
+                    main.open_url(u.clone());
                 }
                 _ => {}
             }
         }
-        if let Some(info) = out.viewport_output.get(&egui::ViewportId::ROOT) {
-            if info.repaint_delay < Duration::from_secs(3600) {
-                let at = Instant::now() + info.repaint_delay;
-                let mut slot = self.wake_at.lock().unwrap();
-                if slot.is_none_or(|s| at < s) {
-                    *slot = Some(at);
-                }
-                wake(main, info.repaint_delay.max(MIN_FRAME_INTERVAL));
+        if let Some(info) = out.viewport_output.get(&egui::ViewportId::ROOT)
+            && info.repaint_delay < Duration::from_secs(3600)
+        {
+            let at = Instant::now() + info.repaint_delay;
+            let mut slot = self.wake_at.lock().unwrap();
+            if slot.is_none_or(|s| at < s) {
+                *slot = Some(at);
             }
+            wake(main, info.repaint_delay.max(MIN_FRAME_INTERVAL));
         }
         let cursor = cursor(out.platform_output.cursor_icon);
         let mut textures = std::mem::take(&mut out.textures_delta);
@@ -470,20 +470,6 @@ fn key_from_vk(vk: u32) -> Option<Key> {
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn keys() {
-        assert_eq!(key_from_vk(0x41), Some(Key::A));
-        assert_eq!(key_from_vk(0x35), Some(Key::Num5));
-        assert_eq!(key_from_vk(0x7B), Some(Key::F12));
-        assert_eq!(key_from_vk(0x1B), Some(Key::Escape));
-        assert_eq!(key_from_vk(0xFF), None);
-    }
-}
-
 /// The in-game UI only gets frames when the app's main window repaints, so
 /// fades and smooth scrolling stutter there. Hover and scroll change at once.
 fn no_animations(ctx: &egui::Context) {
@@ -504,4 +490,18 @@ pub fn tick() -> egui::ViewportId {
 pub fn wake(main: &egui::Context, delay: Duration) {
     main.request_repaint_after_for(delay, tick());
     main.request_repaint_after_for(delay, egui::ViewportId::ROOT);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys() {
+        assert_eq!(key_from_vk(0x41), Some(Key::A));
+        assert_eq!(key_from_vk(0x35), Some(Key::Num5));
+        assert_eq!(key_from_vk(0x7B), Some(Key::F12));
+        assert_eq!(key_from_vk(0x1B), Some(Key::Escape));
+        assert_eq!(key_from_vk(0xFF), None);
+    }
 }

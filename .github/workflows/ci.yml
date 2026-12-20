@@ -36,6 +36,7 @@ jobs:
             test
 
   test:
+    name: Linux build, lint, and tests
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -49,20 +50,59 @@ jobs:
             cmake ninja-build pkg-config libssl-dev libgtk-3-dev libxdo-dev \
             libayatana-appindicator3-dev libxkbcommon-dev libwayland-dev libudev-dev
 
-      - name: Rust (stable)
-        run: rustup toolchain install stable --profile minimal
+      - name: Install pinned Rust toolchain
+        run: rustup show active-toolchain
 
       - uses: Swatinem/rust-cache@v2
 
-      # steamclient is a Windows DLL (it doesn't link on Linux), so build the
-      # Linux binaries and test the crates that run on Linux.
-      - name: Build
+      - name: Format check
+        run: cargo fmt --all -- --check
+
+      - name: Architecture boundaries
+        run: cargo xtask arch
+
+      - name: Clippy
+        run: cargo clippy --locked --workspace --exclude steamclient --exclude installer --all-targets -- -D warnings
+
+      # steamclient is a Windows DLL (it does not link on Linux), so build all
+      # Linux runtime artifacts and test all Linux workspace crates.
+      - name: Build Linux runtime targets
         run: cargo build --locked -p aurora -p steamhost -p vk_overlay -p gl_overlay -p html_shim -p html_helper
 
-      - name: Test
-        run: cargo test --locked -p i18n -p ui -p vdf -p model -p store -p vk_overlay -p gl_overlay -p html_shim -p html_helper
+      - name: Test Linux workspace
+        run: cargo test --locked --workspace --exclude steamclient --exclude installer
+
+  steamclient:
+    name: Proton steamclient cross-build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MinGW and Rust Windows GNU targets
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc gcc-mingw-w64-x86-64 gcc-mingw-w64-i686
+          rustup show active-toolchain
+          rustup target add x86_64-pc-windows-gnu i686-pc-windows-gnu
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: steamclient-mingw
+
+      - name: Cross-build steamclient64 and steamclient32
+        run: |
+          cargo build --locked -p steamclient --target x86_64-pc-windows-gnu
+          cargo build --locked -p steamclient --target i686-pc-windows-gnu
+
+  deny:
+    name: Dependency and license audit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
 
   linux-installer:
+    name: Linux installer checks
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -75,18 +115,21 @@ jobs:
   pr-checks:
     name: PR checks
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
-    needs: [pr-title, test, linux-installer]
+    needs: [pr-title, test, steamclient, deny, linux-installer]
     runs-on: ubuntu-24.04
     steps:
       - env:
           EVENT: ${{ github.event_name }}
           TITLE_RESULT: ${{ needs.pr-title.result }}
           TEST_RESULT: ${{ needs.test.result }}
+          STEAMCLIENT_RESULT: ${{ needs.steamclient.result }}
+          DENY_RESULT: ${{ needs.deny.result }}
           INSTALLER_RESULT: ${{ needs.linux-installer.result }}
         run: |
           if [[ "$EVENT" == pull_request ]]; then
             test "$TITLE_RESULT" = success || exit 1
           fi
           test "$TEST_RESULT" = success &&
+          test "$STEAMCLIENT_RESULT" = success &&
+          test "$DENY_RESULT" = success &&
           test "$INSTALLER_RESULT" = success
-

@@ -103,6 +103,7 @@ impl OskState {
         }
     }
 
+    #[cfg(test)]
     pub fn max_cols(&self) -> usize {
         self.rows()
             .iter()
@@ -1618,10 +1619,10 @@ fn draw_panel(
                     ));
             }
         }
-    } else if let Some(hold) = state.pointer_hold.take() {
-        if hold.long_fired {
-            suppress_pointer_click = true;
-        }
+    } else if let Some(hold) = state.pointer_hold.take()
+        && hold.long_fired
+    {
+        suppress_pointer_click = true;
     }
 
     // Controller A / pointer click activation.

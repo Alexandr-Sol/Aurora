@@ -173,42 +173,42 @@ pub fn render_message_text(
         })
         .inner;
 
-    if !link_spans.is_empty() {
-        if let Some(pos) = resp.hover_pos() {
-            let mut hit_job = job;
-            hit_job.wrap.max_width = ui.available_width().max(resp.rect.width()).max(1.0);
-            let full_text = hit_job.text.clone();
-            let galley = ui.painter().layout_job(hit_job);
-            let c = galley.cursor_from_pos(pos - resp.rect.min);
-            let hovered_url = full_text
-                .char_indices()
-                .nth(c.index.0)
-                .and_then(|(byte, _)| {
-                    link_spans
-                        .iter()
-                        .find(|(range, _)| range.contains(&byte))
-                        .map(|(_, u)| u.clone())
-                });
-            if let Some(url) = hovered_url {
-                let no_drag =
-                    ui.input(
-                        |i| match (i.pointer.press_origin(), i.pointer.interact_pos()) {
-                            (Some(a), Some(b)) => a.distance(b) <= 4.0,
-                            _ => true,
-                        },
-                    );
-                let link_resp = resp
-                    .clone()
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .on_hover_text(&url);
-                if no_drag
-                    && link_resp.clicked()
-                    && let Some(url) = links::validate_http_url(&url)
-                {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(url.as_str()));
-                }
-                return link_resp;
+    if !link_spans.is_empty()
+        && let Some(pos) = resp.hover_pos()
+    {
+        let mut hit_job = job;
+        hit_job.wrap.max_width = ui.available_width().max(resp.rect.width()).max(1.0);
+        let full_text = hit_job.text.clone();
+        let galley = ui.painter().layout_job(hit_job);
+        let c = galley.cursor_from_pos(pos - resp.rect.min);
+        let hovered_url = full_text
+            .char_indices()
+            .nth(c.index.0)
+            .and_then(|(byte, _)| {
+                link_spans
+                    .iter()
+                    .find(|(range, _)| range.contains(&byte))
+                    .map(|(_, u)| u.clone())
+            });
+        if let Some(url) = hovered_url {
+            let no_drag =
+                ui.input(
+                    |i| match (i.pointer.press_origin(), i.pointer.interact_pos()) {
+                        (Some(a), Some(b)) => a.distance(b) <= 4.0,
+                        _ => true,
+                    },
+                );
+            let link_resp = resp
+                .clone()
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text(&url);
+            if no_drag
+                && link_resp.clicked()
+                && let Some(url) = links::validate_http_url(&url)
+            {
+                ui.ctx().open_url(egui::OpenUrl::new_tab(url.as_str()));
             }
+            return link_resp;
         }
     }
     resp
@@ -342,67 +342,67 @@ pub fn render_media(ui: &mut Ui, t: &Theme, text: &str, media: &[ChatMedia]) {
                 }
             }
             ChatMediaKind::Video => {
-                if let Some(id) = model::chat::youtube_id_from_url(&m.url) {
-                    if links::valid_youtube_id(&id).is_some() {
-                        ui.add_space(4.0);
-                        let thumb = format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg");
-                        let wdt = ui.available_width().min(320.0);
-                        let hgt = (wdt * 9.0 / 16.0).round();
-                        let (rect, resp) = ui.allocate_exact_size(vec2(wdt, hgt), Sense::click());
-                        w::image_or_skeleton(ui, t, rect, &thumb, t.corner_small());
-                        let hover = resp.hovered();
-                        ui.painter().circle_filled(
-                            rect.center(),
-                            22.0,
-                            if hover {
-                                t.accent
-                            } else {
-                                Color32::from_black_alpha(180)
-                            },
-                        );
-                        ui.painter().text(
-                            rect.center(),
-                            Align2::CENTER_CENTER,
-                            icons::PLAY,
-                            w::font(18.0),
-                            Color32::WHITE,
-                        );
-                        if resp
-                            .clone()
-                            .on_hover_cursor(egui::CursorIcon::PointingHand)
-                            .on_hover_text(&m.url)
-                            .clicked()
-                        {
-                            links::open_youtube(&id);
-                        }
-                        media_context_menu(resp, &m.url);
+                if let Some(id) = model::chat::youtube_id_from_url(&m.url)
+                    && links::valid_youtube_id(&id).is_some()
+                {
+                    ui.add_space(4.0);
+                    let thumb = format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg");
+                    let wdt = ui.available_width().min(320.0);
+                    let hgt = (wdt * 9.0 / 16.0).round();
+                    let (rect, resp) = ui.allocate_exact_size(vec2(wdt, hgt), Sense::click());
+                    w::image_or_skeleton(ui, t, rect, &thumb, t.corner_small());
+                    let hover = resp.hovered();
+                    ui.painter().circle_filled(
+                        rect.center(),
+                        22.0,
+                        if hover {
+                            t.accent
+                        } else {
+                            Color32::from_black_alpha(180)
+                        },
+                    );
+                    ui.painter().text(
+                        rect.center(),
+                        Align2::CENTER_CENTER,
+                        icons::PLAY,
+                        w::font(18.0),
+                        Color32::WHITE,
+                    );
+                    if resp
+                        .clone()
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .on_hover_text(&m.url)
+                        .clicked()
+                    {
+                        links::open_youtube(&id);
                     }
+                    media_context_menu(resp, &m.url);
                 }
             }
             ChatMediaKind::Link => {
-                if let Some(label) = m.label.as_deref().filter(|l| !l.trim().is_empty()) {
-                    if !text.contains(&m.url) {
-                        ui.add_space(3.0);
-                        let chip = ui
-                            .add(
-                                egui::Button::new(w::text(
-                                    format!("{}  {label}", icons::LINK),
-                                    12.5,
-                                    t.accent_text(),
-                                ))
-                                .fill(t.surface)
-                                .stroke(Stroke::new(1.0, t.border))
-                                .corner_radius(t.corner_small()),
-                            )
-                            .on_hover_cursor(egui::CursorIcon::PointingHand)
-                            .on_hover_text(&m.url);
-                        if chip.clicked() {
-                            if let Some(url) = links::validate_http_url(&m.url) {
-                                ui.ctx().open_url(egui::OpenUrl::new_tab(url.as_str()));
-                            }
-                        }
-                        media_context_menu(chip, &m.url);
+                if let Some(label) = m.label.as_deref().filter(|l| !l.trim().is_empty())
+                    && !text.contains(&m.url)
+                {
+                    ui.add_space(3.0);
+                    let chip = ui
+                        .add(
+                            egui::Button::new(w::text(
+                                format!("{}  {label}", icons::LINK),
+                                12.5,
+                                t.accent_text(),
+                            ))
+                            .fill(t.surface)
+                            .stroke(Stroke::new(1.0, t.border))
+                            .corner_radius(t.corner_small()),
+                        )
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .on_hover_text(&m.url);
+                    if chip.clicked()
+                        && let Some(url) = links::validate_http_url(&m.url)
+                    {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(url.as_str()));
                     }
+                    media_context_menu(chip, &m.url);
                 }
             }
         }

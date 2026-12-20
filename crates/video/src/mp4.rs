@@ -751,7 +751,7 @@ mod tests {
         let mut avc1_body = vec![0u8; 6 + 2 + 16];
         avc1_body.extend_from_slice(&65535u16.to_be_bytes());
         avc1_body.extend_from_slice(&65535u16.to_be_bytes());
-        avc1_body.extend_from_slice(&vec![0u8; 4 + 4 + 4 + 2 + 32 + 2 + 2]);
+        avc1_body.extend_from_slice(&[0u8; 4 + 4 + 4 + 2 + 32 + 2 + 2]);
         avc1_body.extend_from_slice(&bx(b"avcC", &[1, 0x64, 0, 0x1f, 0xff, 0xe0, 0]));
         let mut stsd = vec![0u8; 8];
         stsd.extend_from_slice(&bx(b"avc1", &avc1_body));
@@ -777,7 +777,7 @@ mod tests {
         let mut avc1_ok = vec![0u8; 6 + 2 + 16];
         avc1_ok.extend_from_slice(&320u16.to_be_bytes());
         avc1_ok.extend_from_slice(&180u16.to_be_bytes());
-        avc1_ok.extend_from_slice(&vec![0u8; 4 + 4 + 4 + 2 + 32 + 2 + 2]);
+        avc1_ok.extend_from_slice(&[0u8; 4 + 4 + 4 + 2 + 32 + 2 + 2]);
         avc1_ok.extend_from_slice(&bx(b"avcC", &[1, 0x64, 0, 0x1f, 0xff, 0xe0, 0]));
         let mut stsd_ok = vec![0u8; 8];
         stsd_ok.extend_from_slice(&bx(b"avc1", &avc1_ok));

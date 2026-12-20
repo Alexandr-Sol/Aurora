@@ -121,8 +121,7 @@ pub fn events() -> Vec<Event> {
             ..Default::default()
         },
     ];
-    let explore_posts = vec![
-        Post { kind: PostKind::Screenshot, app_id: 292030, game: "The Witcher 3: Wild Hunt".into(), author_name: "Marlow".into(), author: friend(5), avatar: avatar.clone(), title: "Toussaint at dawn".into(), images: vec![art::hero(292030)], votes_up: 336, comments: 19, file_id: 1001, url: "https://steamcommunity.com/sharedfiles/filedetails/?id=1001".into(), time: now - 3 * 3600, ..Default::default() },
+    let explore_posts = [Post { kind: PostKind::Screenshot, app_id: 292030, game: "The Witcher 3: Wild Hunt".into(), author_name: "Marlow".into(), author: friend(5), avatar: avatar.clone(), title: "Toussaint at dawn".into(), images: vec![art::hero(292030)], votes_up: 336, comments: 19, file_id: 1001, url: "https://steamcommunity.com/sharedfiles/filedetails/?id=1001".into(), time: now - 3 * 3600, ..Default::default() },
         Post {
             kind: PostKind::Review,
             app_id: 413150,
@@ -143,8 +142,7 @@ pub fn events() -> Vec<Event> {
         Post { kind: PostKind::Guide, app_id: 1145360, game: "Hades".into(), author_name: "Nova".into(), author: friend(1), avatar: avatar.clone(), title: "Your first escape: a calm walkthrough".into(), text: "Everything a new player needs for the first clear, step by step: weapons, boons and when to spend your darkness.".into(), votes_up: 980, comments: 21, file_id: 2001, url: "https://steamcommunity.com/sharedfiles/filedetails/?id=2001".into(), time: now - 86_400 * 2, ..Default::default() },
         Post { kind: PostKind::Artwork, app_id: 620, game: "Portal 2".into(), author_name: "Quartz".into(), author: friend(3), avatar: avatar.clone(), title: "Wheatley, in ink".into(), images: vec![art::capsule(620)], votes_up: 155, comments: 7, file_id: 1001, url: "https://steamcommunity.com/sharedfiles/filedetails/?id=1001".into(), time: now - 86_400, ..Default::default() },
         Post { kind: PostKind::Workshop, app_id: 413150, game: "Stardew Valley".into(), author_name: "Ferris".into(), author: friend(0), avatar: avatar.clone(), title: "Cozy Farmhouse Interiors".into(), images: vec![art::hero(413150)], votes_up: 2480, comments: 42, file_id: 1001, url: "https://steamcommunity.com/sharedfiles/filedetails/?id=1001".into(), time: now - 86_400 * 4, ..Default::default() },
-        Post { kind: PostKind::Video, app_id: 570, game: "Dota 2".into(), author_name: "Ferris".into(), author: friend(0), avatar: avatar.clone(), title: "Rampage in 40 seconds".into(), images: vec![art::hero(570)], votes_up: 88, comments: 12, file_id: 1001, url: "https://steamcommunity.com/sharedfiles/filedetails/?id=1001".into(), time: now - 86_400 * 3, ..Default::default() },
-    ];
+        Post { kind: PostKind::Video, app_id: 570, game: "Dota 2".into(), author_name: "Ferris".into(), author: friend(0), avatar: avatar.clone(), title: "Rampage in 40 seconds".into(), images: vec![art::hero(570)], votes_up: 88, comments: 12, file_id: 1001, url: "https://steamcommunity.com/sharedfiles/filedetails/?id=1001".into(), time: now - 86_400 * 3, ..Default::default() }];
     let news = |app: u32, items: &[(&str, &str, u64)]| {
         Event::Hub(Response::News {
             app_id: app,
@@ -284,7 +282,7 @@ fn hours(h: f32) -> String {
     let digits = whole.to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push_str(thousands);
         }
         out.push(c);

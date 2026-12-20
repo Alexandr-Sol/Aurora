@@ -129,7 +129,7 @@ pub fn connection_error(app: &mut SteamApp, ui: &mut Ui, t: &Theme, err: &Connec
             ui.spacing_mut().item_spacing.x = 10.0;
             // Center the row: each button is its label plus icon and padding.
             let label_w = |s: &str| ui.painter().layout_no_wrap(s.to_string(), w::font_medium(14.0), t.text).size().x + 56.0;
-            let width = label_w(&t!("Retry connection")) + label_w(&t!("Start in offline mode")) + label_w(&t!("Cancel")) + 20.0;
+            let width = label_w(t!("Retry connection")) + label_w(t!("Start in offline mode")) + label_w(t!("Cancel")) + 20.0;
             ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
             if w::button(ui, t, Some(icons::REFRESH), t!("Retry connection"), w::Kind::Secondary, w::Size::Md).clicked() {
                 retry = true;
