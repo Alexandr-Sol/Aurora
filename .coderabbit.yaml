@@ -1,4 +1,41 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+
 reviews:
+  profile: assertive
+  high_level_summary: true
+  poem: false
   path_filters:
     - "!vendor/**"
+    - "!Cargo.lock"
+    - "!crates/proto/protos/**"
+
+  path_instructions:
+    - path: "**/*.rs"
+      instructions: |
+        - Flag newly added `.unwrap()` or `.expect()` in non-test code (prefer typed `Result` propagation).
+        - Flag newly added bare `#[allow(...)]` suppressions that lack a concrete justification.
+        - Flag any code that bypasses, hooks, or weakens game anti-cheat (VAC, EAC, BattlEye) or moves Steam payments out of Steam's website.
+        - Flag unnecessary trait/abstraction boilerplate typical of AI-generated diffs.
+
+    - path: "crates/{vk_overlay,gl_overlay,steamclient,steamhost,html_shim,html_helper}/**"
+      instructions: |
+        - Require a concise `// SAFETY:` comment on every new or modified `unsafe` block and `# Safety` docs on `unsafe fn`, stating pointer validity, bounds, lifetime, and thread assumptions.
+        - Verify `extern "C"` entrypoints cannot unwind panics across FFI boundaries.
+        - Verify `gl_overlay` keeps `vk_overlay` on `default-features = false` so Vulkan (`vk*`) entrypoints are never exported into `LD_PRELOAD`.
+        - When `crates/steamclient/src/overlay/wire.rs` or `util.rs` changes, verify matching updates in `client::ingame`, `apps/desktop/src/ingame.rs`, `vk_overlay`, `gl_overlay`, and `steamclient`.
+        - Verify graceful teardown and failure containment so missing optional libs or disconnected pipes do not crash games.
+
+    - path: "{apps/desktop,crates/ui,crates/themes,crates/video}/**"
+      instructions: |
+        - Verify user-visible strings are wrapped in `t!("…")` with matching updates in `crates/i18n/locales/ru.toml`.
+        - Check that Wayland/X11 lifecycle, focus, and overlay viewport edge cases are handled cleanly.
+
+    - path: "crates/{model,vdf,proto,i18n,net,auth,depot,local,store,plugins,client}/**"
+      instructions: |
+        - Verify Layer 1 and Layer 2 crates do not introduce dependencies on `ui`, `themes`, `video`, `extensions`, `egui`, or `eframe`.
+        - Verify parsers (`vdf`, `local`, `depot`, `net`) handle malformed or truncated input without panicking and preserve backward compatibility with existing on-disk config/cache data.
+
+    - path: "scripts/**"
+      instructions: |
+        - Check quoting, `set -euo pipefail`, checksum verification, and safe rollback/error paths.

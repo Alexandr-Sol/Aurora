@@ -3,4 +3,5 @@
 .DS_Store
 *.log
 /media/
-AGENTS.md
+AGENTS.local.md
+CLAUDE.local.md
