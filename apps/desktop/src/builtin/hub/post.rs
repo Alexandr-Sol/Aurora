@@ -95,7 +95,7 @@ pub fn number(n: u32) -> String {
     let s = n.to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -281,7 +281,7 @@ fn author_row(ui: &mut Ui, t: &Theme, state: &State, p: &Post) -> Option<Click> 
             .map(|x| art::avatar(x.avatar_hash.as_deref()))
     });
     let starts = |s: &str| !s.is_empty() && p.action.starts_with(s);
-    let sentence = starts(&name) || starts(&p.author_name);
+    let sentence = starts(name) || starts(&p.author_name);
     let detail = match p.kind {
         PostKind::Broadcast if p.views > 0 => t!("{n} viewers", n = number(p.views)),
         _ if sentence => String::new(),
@@ -444,10 +444,8 @@ fn body(ui: &mut Ui, t: &Theme, p: &Post, width: f32) -> Option<Click> {
                         text_block(ui, t, &p.text, width, 5, 13.5);
                     }
                 }
-                PostKind::Status | PostKind::Other | PostKind::Purchase => {
-                    if !p.text.is_empty() {
-                        text_block(ui, t, &p.text, width, 8, 13.5);
-                    }
+                PostKind::Status | PostKind::Other | PostKind::Purchase if !p.text.is_empty() => {
+                    text_block(ui, t, &p.text, width, 8, 13.5);
                 }
                 _ => {}
             }

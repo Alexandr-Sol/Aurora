@@ -277,18 +277,17 @@ fn slashes(p: &Path) -> String {
 }
 
 fn is_symlink_or_reparse(meta: &std::fs::Metadata) -> bool {
-    if meta.file_type().is_symlink() {
-        return true;
-    }
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
         const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
-        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-            return true;
-        }
+        meta.file_type().is_symlink()
+            || (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0)
     }
-    false
+    #[cfg(not(windows))]
+    {
+        meta.file_type().is_symlink()
+    }
 }
 
 fn is_windows_reserved(seg: &str) -> bool {
@@ -777,9 +776,7 @@ pub async fn sync(
             time: r.time,
         })
         .collect();
-    report
-        .files
-        .sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    report.files.sort_by_key(|a| a.name.to_lowercase());
     if let Ok(q) = conn
         .call::<_, CCloudClientGetAppQuotaUsageResponse>(
             "Cloud.ClientGetAppQuotaUsage#1",
@@ -798,10 +795,10 @@ pub async fn sync(
     // What's on this PC.
     let mut local: BTreeMap<String, PathBuf> = t.scan_local();
     for name in remote.keys() {
-        if !local.contains_key(name) {
-            if let Some(p) = t.local_path(name) {
-                local.insert(name.clone(), p);
-            }
+        if !local.contains_key(name)
+            && let Some(p) = t.local_path(name)
+        {
+            local.insert(name.clone(), p);
         }
     }
     let mut snap = load_snapshot(t);
@@ -849,7 +846,7 @@ pub async fn sync(
                     name: name.clone(),
                     local_time: mtime(path),
                     cloud_time: r.time,
-                    local_size: local_size,
+                    local_size,
                     cloud_size: r.size,
                 });
             }
@@ -973,10 +970,10 @@ async fn download(
         return Err("refusing symlink cloud target".into());
     }
     tmp.persist(&verified).map_err(|e| e.to_string())?;
-    if r.time_stamp() > 0 {
-        if let Ok(f) = std::fs::File::options().write(true).open(&verified) {
-            let _ = f.set_modified(UNIX_EPOCH + Duration::from_secs(r.time_stamp()));
-        }
+    if r.time_stamp() > 0
+        && let Ok(f) = std::fs::File::options().write(true).open(&verified)
+    {
+        let _ = f.set_modified(UNIX_EPOCH + Duration::from_secs(r.time_stamp()));
     }
     Ok(hex(&sha))
 }
@@ -1389,7 +1386,8 @@ mod https_tests {
             let addr = listener.local_addr().unwrap();
             let server = tokio::spawn(async move {
                 let (mut stream, _) = listener.accept().await.unwrap();
-                stream.read(&mut [0; 4096]).await.unwrap();
+                let n = stream.read(&mut [0; 4096]).await.unwrap();
+                assert!(n > 0);
                 stream
                     .write_all(format!("HTTP/1.1 200 OK\r\n{response}").as_bytes())
                     .await

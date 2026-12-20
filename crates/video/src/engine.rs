@@ -211,10 +211,10 @@ fn emit(
     if pic.data.len() < need {
         return;
     }
-    if px.is_empty() {
-        if let Some(reused) = sh.lock().free_px.pop() {
-            *px = reused;
-        }
+    if px.is_empty()
+        && let Some(reused) = sh.lock().free_px.pop()
+    {
+        *px = reused;
     }
     yuv::nv12_to_rgba(&pic.data[..luma], &pic.data[luma..], pic.stride, w, h, px);
     let image = egui::ColorImage::new([w, h], std::mem::take(px));

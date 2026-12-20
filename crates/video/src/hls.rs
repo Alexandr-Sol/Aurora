@@ -24,10 +24,10 @@ pub fn resolve(base: &str, uri: &str) -> String {
     if uri.contains("://") {
         return uri.to_string();
     }
-    if let Ok(b) = reqwest::Url::parse(base) {
-        if let Ok(u) = b.join(uri) {
-            return u.to_string();
-        }
+    if let Ok(b) = reqwest::Url::parse(base)
+        && let Ok(u) = b.join(uri)
+    {
+        return u.to_string();
     }
     match base.rfind('/') {
         Some(i) => format!("{}/{}", &base[..i], uri),
@@ -77,13 +77,13 @@ pub fn parse_master(text: &str, base: &str) -> Vec<Variant> {
     for line in text.lines() {
         if let Some(a) = line.strip_prefix("#EXT-X-MEDIA:") {
             let a = attrs(a);
-            if get(&a, "TYPE") == Some("AUDIO") {
-                if let (Some(g), Some(u)) = (get(&a, "GROUP-ID"), get(&a, "URI")) {
-                    let default = get(&a, "DEFAULT") == Some("YES");
-                    if default || !audio_groups.iter().any(|(gg, _)| gg == g) {
-                        audio_groups.retain(|(gg, _)| gg != g);
-                        audio_groups.push((g.to_string(), resolve(base, u)));
-                    }
+            if get(&a, "TYPE") == Some("AUDIO")
+                && let (Some(g), Some(u)) = (get(&a, "GROUP-ID"), get(&a, "URI"))
+            {
+                let default = get(&a, "DEFAULT") == Some("YES");
+                if default || !audio_groups.iter().any(|(gg, _)| gg == g) {
+                    audio_groups.retain(|(gg, _)| gg != g);
+                    audio_groups.push((g.to_string(), resolve(base, u)));
                 }
             }
         }
@@ -93,28 +93,29 @@ pub fn parse_master(text: &str, base: &str) -> Vec<Variant> {
     for line in text.lines().map(str::trim) {
         if let Some(a) = line.strip_prefix("#EXT-X-STREAM-INF:") {
             pending = Some(attrs(a));
-        } else if !line.is_empty() && !line.starts_with('#') {
-            if let Some(a) = pending.take() {
-                if out.len() >= MAX_VARIANTS {
-                    break;
-                }
-                let (width, height) = get(&a, "RESOLUTION")
-                    .and_then(|r| r.split_once('x'))
-                    .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
-                    .unwrap_or((0, 0));
-                let audio = get(&a, "AUDIO")
-                    .and_then(|g| audio_groups.iter().find(|(gg, _)| gg == g))
-                    .map(|(_, u)| u.clone());
-                out.push(Variant {
-                    url: resolve(base, line),
-                    width,
-                    height,
-                    bandwidth: get(&a, "BANDWIDTH")
-                        .and_then(|b| b.parse().ok())
-                        .unwrap_or(0),
-                    audio,
-                });
+        } else if !line.is_empty()
+            && !line.starts_with('#')
+            && let Some(a) = pending.take()
+        {
+            if out.len() >= MAX_VARIANTS {
+                break;
             }
+            let (width, height) = get(&a, "RESOLUTION")
+                .and_then(|r| r.split_once('x'))
+                .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
+                .unwrap_or((0, 0));
+            let audio = get(&a, "AUDIO")
+                .and_then(|g| audio_groups.iter().find(|(gg, _)| gg == g))
+                .map(|(_, u)| u.clone());
+            out.push(Variant {
+                url: resolve(base, line),
+                width,
+                height,
+                bandwidth: get(&a, "BANDWIDTH")
+                    .and_then(|b| b.parse().ok())
+                    .unwrap_or(0),
+                audio,
+            });
         }
     }
     out.sort_by_key(|v| (v.height, v.bandwidth));

@@ -879,22 +879,22 @@ pub(crate) async fn handle(
                     .filter(|p| p.file_id != 0)
                     .map(|p| p.file_id)
                     .collect();
-                if !ids.is_empty() {
-                    if let Ok(found) = details(&conn, ids, &q.language, false).await {
-                        for d in found.iter().filter(|d| d.result() == 1) {
-                            for p in f
-                                .posts
-                                .iter_mut()
-                                .filter(|p| p.file_id == d.publishedfileid())
-                            {
-                                crate::feed::fill_from_details(
-                                    p,
-                                    d.creator(),
-                                    d.file_type(),
-                                    d.title(),
-                                    d.time_created() as u64,
-                                );
-                            }
+                if !ids.is_empty()
+                    && let Ok(found) = details(&conn, ids, &q.language, false).await
+                {
+                    for d in found.iter().filter(|d| d.result() == 1) {
+                        for p in f
+                            .posts
+                            .iter_mut()
+                            .filter(|p| p.file_id == d.publishedfileid())
+                        {
+                            crate::feed::fill_from_details(
+                                p,
+                                d.creator(),
+                                d.file_type(),
+                                d.title(),
+                                d.time_created() as u64,
+                            );
                         }
                     }
                 }
@@ -1029,7 +1029,7 @@ async fn files(conn: &Connection, q: &FileQuery) -> Result<FilePage, String> {
     let items = r
         .publishedfiledetails
         .iter()
-        .filter(|d| d.result() == 1 || d.result == None)
+        .filter(|d| d.result() == 1 || d.result.is_none())
         .map(entry)
         .filter(|e| q.mature || !e.mature)
         .collect();
@@ -1167,16 +1167,16 @@ async fn item(
             })
             .collect();
     }
-    if let Some(r) = vote {
-        if let Some(s) = r.summaries.first() {
-            it.my_vote = if s.vote_for() {
-                Some(true)
-            } else if s.vote_against() {
-                Some(false)
-            } else {
-                None
-            };
-        }
+    if let Some(r) = vote
+        && let Some(s) = r.summaries.first()
+    {
+        it.my_vote = if s.vote_for() {
+            Some(true)
+        } else if s.vote_against() {
+            Some(false)
+        } else {
+            None
+        };
     }
     Ok(it)
 }

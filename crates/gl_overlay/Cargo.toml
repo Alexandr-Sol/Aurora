@@ -12,3 +12,6 @@ crate-type = ["cdylib"]
 
 [dependencies]
 vk_overlay = { path = "../vk_overlay", default-features = false }
+
+[lints]
+workspace = true

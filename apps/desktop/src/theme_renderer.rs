@@ -107,10 +107,10 @@ fn gradient_mesh(rect: Rect, grad: &GradientSpec, t: &Theme) -> egui::Mesh {
 /// Paint per-edge borders (`border_top`, `border_bottom`, `border_left`, `border_right`).
 pub fn paint_edge_borders(painter: &egui::Painter, rect: Rect, style: &NodeStyle, t: &Theme) {
     let draw = |edge: Option<BorderEdge>, p1: egui::Pos2, p2: egui::Pos2| {
-        if let Some(e) = edge {
-            if e.width > 0.0 {
-                painter.line_segment([p1, p2], Stroke::new(e.width, e.color.resolve(t)));
-            }
+        if let Some(e) = edge
+            && e.width > 0.0
+        {
+            painter.line_segment([p1, p2], Stroke::new(e.width, e.color.resolve(t)));
         }
     };
     draw(
@@ -532,10 +532,10 @@ fn render_shell_node(rctx: &mut ShellRenderCtx<'_, '_, '_>, ui: &mut Ui, node: &
                         if let Some(f) = rctx.paint_bg.as_deref_mut() {
                             f(ui.painter(), full_rect);
                         }
-                    } else if matches!(side, PanelSide::Top | PanelSide::Left | PanelSide::Bottom) {
-                        if let Some(f) = rctx.paint_chrome.as_deref_mut() {
-                            f(ui.painter(), full_rect);
-                        }
+                    } else if matches!(side, PanelSide::Top | PanelSide::Left | PanelSide::Bottom)
+                        && let Some(f) = rctx.paint_chrome.as_deref_mut()
+                    {
+                        f(ui.painter(), full_rect);
                     }
                     if *drag_window {
                         crate::chrome::drag_area(ui, full_rect, true);
@@ -1259,10 +1259,10 @@ fn render_nav_tabs(
 
         match indicator {
             IndicatorStyle::None => {
-                if let Some(hbg) = style.hover_bg.map(|c| c.resolve(&t)) {
-                    if hover > 0.01 {
-                        p.rect_filled(rect, radius, w::mix(Color32::TRANSPARENT, hbg, hover));
-                    }
+                if let Some(hbg) = style.hover_bg.map(|c| c.resolve(&t))
+                    && hover > 0.01
+                {
+                    p.rect_filled(rect, radius, w::mix(Color32::TRANSPARENT, hbg, hover));
                 }
             }
             IndicatorStyle::Pill => {
@@ -1384,10 +1384,10 @@ fn render_nav_tabs(
                 menu.add(&p.id, &tab, crate::shell::tab_menu_items(rctx.app, &p.id));
             }
         }
-        if let Some(menu) = hover_menu {
-            if let Some(pick) = menu.show(ui, &t) {
-                crate::shell::apply_hover_pick(rctx.app, rctx.actions, pick);
-            }
+        if let Some(menu) = hover_menu
+            && let Some(pick) = menu.show(ui, &t)
+        {
+            crate::shell::apply_hover_pick(rctx.app, rctx.actions, pick);
         }
         let plugin_pages: Vec<_> = pages
             .iter()
@@ -1540,7 +1540,7 @@ fn render_account_node(
         let adwaita = t.widget_style == ui::WidgetStyle::Adwaita;
         let avatar_radius = CornerRadius::same(
             avatar_radius
-                .unwrap_or_else(|| {
+                .unwrap_or({
                     if adwaita {
                         (avatar_size * 0.5) as u8
                     } else {
@@ -1819,16 +1819,16 @@ fn render_styled_button_active(
             ui.painter().rect_filled(rect, radius, fill);
         }
     }
-    if let Some(b) = style.border {
-        if b.width > 0.0 {
-            let stroke = Stroke::new(b.width, b.color.resolve(t));
-            if is_circle {
-                ui.painter()
-                    .circle_stroke(rect.center(), (rect.width() - b.width) * 0.5, stroke);
-            } else {
-                ui.painter()
-                    .rect_stroke(rect, radius, stroke, egui::StrokeKind::Inside);
-            }
+    if let Some(b) = style.border
+        && b.width > 0.0
+    {
+        let stroke = Stroke::new(b.width, b.color.resolve(t));
+        if is_circle {
+            ui.painter()
+                .circle_stroke(rect.center(), (rect.width() - b.width) * 0.5, stroke);
+        } else {
+            ui.painter()
+                .rect_stroke(rect, radius, stroke, egui::StrokeKind::Inside);
         }
     }
     if resp.has_focus() {
@@ -1971,7 +1971,7 @@ fn render_row_generic(
 
         let row_h = match style.height {
             Some(SizeVal::Px(h)) => h,
-            _ => ui.available_height().min(48.0).max(24.0),
+            _ => ui.available_height().clamp(24.0, 48.0),
         }
         .max(style.min_height.unwrap_or(0.0));
 
@@ -3664,7 +3664,7 @@ mod tests {
                 _ => None,
             })
             .flat_map(|mesh| {
-                mesh.indices.chunks_exact(3).filter(move |tri| {
+                mesh.indices.as_chunks::<3>().0.iter().filter(move |tri| {
                     point_in_tri(
                         test_pt,
                         mesh.vertices[tri[0] as usize].pos,

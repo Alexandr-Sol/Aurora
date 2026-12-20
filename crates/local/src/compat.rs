@@ -187,10 +187,10 @@ pub fn forced_tool(root: &Path, app: AppId) -> bool {
 /// default, else the best installed Proton (Experimental, then the newest).
 pub fn tool_for(root: &Path, app: AppId) -> Option<CompatTool> {
     let tools = compat_tools(root);
-    if let Some((name, _)) = mapped_tool(root, app) {
-        if let Some(t) = tools.iter().find(|t| t.name.eq_ignore_ascii_case(&name)) {
-            return Some(t.clone());
-        }
+    if let Some((name, _)) = mapped_tool(root, app)
+        && let Some(t) = tools.iter().find(|t| t.name.eq_ignore_ascii_case(&name))
+    {
+        return Some(t.clone());
     }
     let rank = |t: &CompatTool| -> (u8, u32) {
         if t.name == "proton_experimental" {

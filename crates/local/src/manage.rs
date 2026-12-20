@@ -2191,7 +2191,7 @@ fn find_standard_backup(backup_dir: &Path) -> Result<BackupLayout, String> {
             let common_candidate = root.join("common").join(&install_dir);
             let direct_candidate = root.join(&install_dir);
             let game_dir = if fs::symlink_metadata(&common_candidate).is_ok() {
-                if let Ok(cm) = fs::symlink_metadata(&root.join("common"))
+                if let Ok(cm) = fs::symlink_metadata(root.join("common"))
                     && (crate::is_symlink_or_reparse(&cm) || !cm.is_dir())
                 {
                     return Err(format!(
@@ -3213,10 +3213,11 @@ fn cached_read<T: Clone + Send + 'static>(
         .map(|m| (m.modified().ok(), m.len()));
     let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
     let map = guard.get_or_insert_with(Default::default);
-    if let (Some((modified, len)), Some((m, l, v))) = (stamp, map.get(path)) {
-        if *m == modified && *l == len {
-            return v.clone();
-        }
+    if let (Some((modified, len)), Some((m, l, v))) = (stamp, map.get(path))
+        && *m == modified
+        && *l == len
+    {
+        return v.clone();
     }
     let value = parse(fs::read_to_string(path).ok());
     match stamp {

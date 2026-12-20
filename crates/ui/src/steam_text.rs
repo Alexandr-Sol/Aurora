@@ -168,40 +168,40 @@ impl Out {
                 rest = &rest[1..];
                 continue;
             }
-            if (c == ':' || c == EMOTICON_COLON) && !style.code {
-                if let Some((len, name)) = emoticon_at(rest, prev) {
-                    self.flush(&mut buf, &style);
-                    self.pieces
-                        .push(Piece::Emoticon(name.to_string(), style.clone()));
-                    rest = &rest[len..];
-                    prev = Some(':');
-                    continue;
-                }
+            if (c == ':' || c == EMOTICON_COLON)
+                && !style.code
+                && let Some((len, name)) = emoticon_at(rest, prev)
+            {
+                self.flush(&mut buf, &style);
+                self.pieces
+                    .push(Piece::Emoticon(name.to_string(), style.clone()));
+                rest = &rest[len..];
+                prev = Some(':');
+                continue;
             }
             if (c == 'h')
                 && style.link.is_none()
                 && prev.is_none_or(|p| p.is_whitespace() || p == '(')
+                && let Some(len) = bare_url_len(rest)
             {
-                if let Some(len) = bare_url_len(rest) {
-                    self.flush(&mut buf, &style);
-                    let url = rest[..len].to_string();
-                    let mut ls = style.clone();
-                    ls.link = Some(url.clone());
-                    self.pieces.push(Piece::Text(url, ls));
-                    rest = &rest[len..];
-                    prev = Some('/');
-                    continue;
-                }
+                self.flush(&mut buf, &style);
+                let url = rest[..len].to_string();
+                let mut ls = style.clone();
+                ls.link = Some(url.clone());
+                self.pieces.push(Piece::Text(url, ls));
+                rest = &rest[len..];
+                prev = Some('/');
+                continue;
             }
-            if !style.code {
-                if let Some((len, file)) = emoji_at(rest) {
-                    self.flush(&mut buf, &style);
-                    self.pieces
-                        .push(Piece::Emoji(file, rest[..len].to_string(), style.clone()));
-                    rest = &rest[len..];
-                    prev = Some(' ');
-                    continue;
-                }
+            if !style.code
+                && let Some((len, file)) = emoji_at(rest)
+            {
+                self.flush(&mut buf, &style);
+                self.pieces
+                    .push(Piece::Emoji(file, rest[..len].to_string(), style.clone()));
+                rest = &rest[len..];
+                prev = Some(' ');
+                continue;
             }
             buf.push(c);
             prev = Some(c);
@@ -735,10 +735,10 @@ fn html_tag(out: &mut Out, st: &mut State, tag: &str, before: &str) -> Option<Co
                     out.pieces
                         .push(Piece::Emoticon(name.to_string(), st.style()));
                 }
-            } else if let Some((_, name)) = src.split_once("/sticker/") {
-                if valid_media_name(name) {
-                    out.pieces.push(Piece::Sticker(name.to_string()));
-                }
+            } else if let Some((_, name)) = src.split_once("/sticker/")
+                && valid_media_name(name)
+            {
+                out.pieces.push(Piece::Sticker(name.to_string()));
             }
         }
         _ => {}
@@ -858,12 +858,13 @@ fn percent_decode(s: &str) -> String {
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Ok(b) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(b);
-                i += 3;
-                continue;
-            }
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let Ok(b) = u8::from_str_radix(&s[i + 1..i + 3], 16)
+        {
+            out.push(b);
+            i += 3;
+            continue;
         }
         out.push(if bytes[i] == b'+' { b' ' } else { bytes[i] });
         i += 1;
@@ -874,15 +875,15 @@ fn percent_decode(s: &str) -> String {
 /// The real address behind Steam's link filter, entities decoded.
 pub fn clean_link(href: &str) -> String {
     let href = decode_entities(href.trim());
-    if href.contains("steamcommunity.com/linkfilter/") {
-        if let Some(q) = href.split_once('?').map(|x| x.1) {
-            for pair in q.split('&') {
-                if let Some(v) = pair
-                    .strip_prefix("u=")
-                    .or_else(|| pair.strip_prefix("url="))
-                {
-                    return percent_decode(v);
-                }
+    if href.contains("steamcommunity.com/linkfilter/")
+        && let Some(q) = href.split_once('?').map(|x| x.1)
+    {
+        for pair in q.split('&') {
+            if let Some(v) = pair
+                .strip_prefix("u=")
+                .or_else(|| pair.strip_prefix("url="))
+            {
+                return percent_decode(v);
             }
         }
     }
@@ -1199,14 +1200,13 @@ pub fn show_pieces(
                     let url = emoticon_url(name, pic > 40.0);
                     if let Some(resp) = picture(ui, &url, pic, &format!(":{name}:"), size, color) {
                         let resp = resp.on_hover_text(format!(":{name}:"));
-                        if let Some(link) = &st.link {
-                            if resp
+                        if let Some(link) = &st.link
+                            && resp
                                 .interact(Sense::click())
                                 .on_hover_cursor(egui::CursorIcon::PointingHand)
                                 .clicked()
-                            {
-                                clicked = Some(link.clone());
-                            }
+                        {
+                            clicked = Some(link.clone());
                         }
                     }
                     row_empty = false;

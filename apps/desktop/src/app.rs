@@ -344,11 +344,11 @@ impl SteamApp {
         }
         theme_manager.scan();
         let mut last_error = None;
-        if let Some(id) = prefs.active_theme_id.as_deref() {
-            if let Err(e) = theme_manager.activate(Some(id)) {
-                tracing::warn!("activate theme '{id}': {e}");
-                last_error = Some(e.to_string());
-            }
+        if let Some(id) = prefs.active_theme_id.as_deref()
+            && let Err(e) = theme_manager.activate(Some(id))
+        {
+            tracing::warn!("activate theme '{id}': {e}");
+            last_error = Some(e.to_string());
         }
         let initial_lib_nodes = theme_manager
             .resolved
@@ -360,7 +360,7 @@ impl SteamApp {
             .resolved
             .as_ref()
             .map(|r| r.theme.clone())
-            .unwrap_or_else(Theme::default);
+            .unwrap_or_default();
         let themes = Arc::new(Mutex::new(ThemeState {
             manager: theme_manager,
             hot_reload: prefs.hot_reload_themes,
@@ -477,26 +477,24 @@ impl SteamApp {
         // Someone who already signed in here has used the app before.
         let ask_language = ask_language.filter(|_| saved.is_empty());
         let mut auto_account = None;
-        if !demo {
-            if let Some(acc) = prefs
+        if !demo
+            && let Some(acc) = prefs
                 .auto_login
                 .as_ref()
                 .filter(|_| !prefs.ask_account && !std::env::args().any(|a| a == "--no-auto-login"))
-            {
-                if saved.iter().any(|s| &s.account_name == acc) {
-                    auto_account = Some(acc.clone());
-                    // Offline mode sticks across restarts until "Go online".
-                    client.send(if prefs.wants_offline {
-                        Command::StartOffline {
-                            account: acc.clone(),
-                        }
-                    } else {
-                        Command::LoginSaved {
-                            account: acc.clone(),
-                        }
-                    });
+            && saved.iter().any(|s| &s.account_name == acc)
+        {
+            auto_account = Some(acc.clone());
+            // Offline mode sticks across restarts until "Go online".
+            client.send(if prefs.wants_offline {
+                Command::StartOffline {
+                    account: acc.clone(),
                 }
-            }
+            } else {
+                Command::LoginSaved {
+                    account: acc.clone(),
+                }
+            });
         }
 
         let overlay = crate::overlay::Overlay::new(&cc.egui_ctx);
@@ -671,21 +669,17 @@ impl SteamApp {
                     && !open_main
                     && !open_fw
                     && self.prefs.toast_messages
+                    && let Some(g) = self.state.chat_groups.get(&m.group_id)
                 {
-                    if let Some(g) = self.state.chat_groups.get(&m.group_id) {
-                        let ch_muted = g.channel(m.chat_id).is_some_and(|c| c.unread_muted);
-                        let should = !g.unread_muted
-                            && !ch_muted
-                            && (m.mentioned_me
-                                || !g.is_saved()
-                                || g.desktop_notification_level == 4);
-                        if should {
-                            let group_name = self.state.group_display_name(g);
-                            let sender = self.state.persona(m.from).display_name();
-                            let preview =
-                                crate::builtin::chat_render::toast_preview(&m.text, &m.media);
-                            self.notify(ctx, now, group_name, format!("{sender}: {preview}"));
-                        }
+                    let ch_muted = g.channel(m.chat_id).is_some_and(|c| c.unread_muted);
+                    let should = !g.unread_muted
+                        && !ch_muted
+                        && (m.mentioned_me || !g.is_saved() || g.desktop_notification_level == 4);
+                    if should {
+                        let group_name = self.state.group_display_name(g);
+                        let sender = self.state.persona(m.from).display_name();
+                        let preview = crate::builtin::chat_render::toast_preview(&m.text, &m.media);
+                        self.notify(ctx, now, group_name, format!("{sender}: {preview}"));
                     }
                 }
             }
@@ -1143,21 +1137,20 @@ impl SteamApp {
                 let watcher = self
                     .native_appearance
                     .get_or_insert_with(themes::native::NativeAppearanceWatcher::new);
-                if let Some(appearance) = watcher.latest() {
-                    if st.manager.set_native_appearance(appearance) {
-                        st.revision = st.revision.wrapping_add(1);
-                        st.dirty = true;
-                    }
+                if let Some(appearance) = watcher.latest()
+                    && st.manager.set_native_appearance(appearance)
+                {
+                    st.revision = st.revision.wrapping_add(1);
+                    st.dirty = true;
                 }
-                if let Some(artwork) = watcher.latest_artwork() {
-                    if !self
+                if let Some(artwork) = watcher.latest_artwork()
+                    && !self
                         .applied_native_artwork
                         .as_ref()
                         .is_some_and(|old| Arc::ptr_eq(old, &artwork))
-                        && ui::native_style::install(ctx, &artwork)
-                    {
-                        self.applied_native_artwork = Some(artwork);
-                    }
+                    && ui::native_style::install(ctx, &artwork)
+                {
+                    self.applied_native_artwork = Some(artwork);
                 }
                 ctx.request_repaint_after(std::time::Duration::from_millis(500));
             } else {
@@ -1289,7 +1282,7 @@ impl SteamApp {
         let theme = &self.prefs.theme;
         let mut play = false;
         let mut cancel = false;
-        let modal = w::modal(ctx, egui::Id::new(("anti-cheat-launch", app_id))).show(ctx, |ui| {
+        let modal = w::modal(ctx, egui::Id::unique(("anti-cheat-launch", app_id))).show(ctx, |ui| {
             ui.set_width(480.0);
             ui.label(w::text(icons::WARNING, 28.0, theme.danger));
             ui.label(w::text_bold(t!("Play anti-cheat games at your own risk"), 20.0, theme.text));
@@ -1649,7 +1642,7 @@ impl SteamApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         } else if tray {
             self.confirm_exit = false;
-            self.hide_to_tray(&ctx);
+            self.hide_to_tray(ctx);
         } else if cancel {
             self.confirm_exit = false;
         }
@@ -2564,8 +2557,10 @@ mod tests {
         assert!(legacy.show_whats_new);
         assert!(Prefs::default().show_whats_new);
 
-        let mut prefs = Prefs::default();
-        prefs.show_whats_new = false;
+        let prefs = Prefs {
+            show_whats_new: false,
+            ..Default::default()
+        };
         let json = serde_json::to_string(&prefs).unwrap();
         let restored: Prefs = serde_json::from_str(&json).unwrap();
         assert!(!restored.show_whats_new);
@@ -2577,8 +2572,10 @@ mod tests {
         assert!(!legacy.small_mode);
         assert!(!Prefs::default().small_mode);
 
-        let mut prefs = Prefs::default();
-        prefs.small_mode = true;
+        let prefs = Prefs {
+            small_mode: true,
+            ..Default::default()
+        };
         let json = serde_json::to_string(&prefs).unwrap();
         let restored: Prefs = serde_json::from_str(&json).unwrap();
         assert!(restored.small_mode);
@@ -2590,8 +2587,10 @@ mod tests {
         assert!(legacy.toast_friend_activity);
         assert!(Prefs::default().toast_friend_activity);
 
-        let mut prefs = Prefs::default();
-        prefs.toast_friend_activity = false;
+        let prefs = Prefs {
+            toast_friend_activity: false,
+            ..Default::default()
+        };
         let json = serde_json::to_string(&prefs).unwrap();
         let restored: Prefs = serde_json::from_str(&json).unwrap();
         assert!(!restored.toast_friend_activity);
@@ -2603,8 +2602,10 @@ mod tests {
         assert_eq!(legacy.persona_state, model::PersonaState::Online);
         assert_eq!(Prefs::default().persona_state, model::PersonaState::Online);
 
-        let mut prefs = Prefs::default();
-        prefs.persona_state = model::PersonaState::Invisible;
+        let prefs = Prefs {
+            persona_state: model::PersonaState::Invisible,
+            ..Default::default()
+        };
         let json = serde_json::to_string(&prefs).unwrap();
         let restored: Prefs = serde_json::from_str(&json).unwrap();
         assert_eq!(restored.persona_state, model::PersonaState::Invisible);

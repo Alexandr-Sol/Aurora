@@ -4546,10 +4546,8 @@ dependencies = [
  "model",
  "rhai",
  "serde",
- "serde_json",
  "thiserror 2.0.21",
  "toml 1.2.1+spec-1.1.0",
- "tracing",
 ]
 
 [[package]]
@@ -8098,6 +8096,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 name = "xtask"
 version = "1.0.0-rc7"
 dependencies = [
+ "serde_json",
  "sha2",
  "zip",
 ]

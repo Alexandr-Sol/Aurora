@@ -774,41 +774,40 @@ impl State {
                 reactor,
                 is_add,
             } => {
-                if let Some(list) = self.group_messages.get_mut(&(*group_id, *chat_id)) {
-                    if let Some(msg) = list
+                if let Some(list) = self.group_messages.get_mut(&(*group_id, *chat_id))
+                    && let Some(msg) = list
                         .iter_mut()
                         .find(|m| m.time as u32 == *timestamp && m.ordinal == *ordinal)
+                {
+                    let mine = *reactor == self.steam_id;
+                    if let Some(r) = msg
+                        .reactions
+                        .iter_mut()
+                        .find(|r| r.reaction_type == *reaction_type && r.reaction == *reaction)
                     {
-                        let mine = *reactor == self.steam_id;
-                        if let Some(r) = msg
-                            .reactions
-                            .iter_mut()
-                            .find(|r| r.reaction_type == *reaction_type && r.reaction == *reaction)
-                        {
-                            if *is_add {
-                                if !mine || !r.reacted {
-                                    r.count = r.count.saturating_add(1);
-                                }
-                                if mine {
-                                    r.reacted = true;
-                                }
-                            } else {
-                                if !mine || r.reacted {
-                                    r.count = r.count.saturating_sub(1);
-                                }
-                                if mine {
-                                    r.reacted = false;
-                                }
+                        if *is_add {
+                            if !mine || !r.reacted {
+                                r.count = r.count.saturating_add(1);
                             }
-                            msg.reactions.retain(|r| r.count > 0);
-                        } else if *is_add {
-                            msg.reactions.push(model::MessageReaction {
-                                reaction_type: *reaction_type,
-                                reaction: reaction.clone(),
-                                count: 1,
-                                reacted: mine,
-                            });
+                            if mine {
+                                r.reacted = true;
+                            }
+                        } else {
+                            if !mine || r.reacted {
+                                r.count = r.count.saturating_sub(1);
+                            }
+                            if mine {
+                                r.reacted = false;
+                            }
                         }
+                        msg.reactions.retain(|r| r.count > 0);
+                    } else if *is_add {
+                        msg.reactions.push(model::MessageReaction {
+                            reaction_type: *reaction_type,
+                            reaction: reaction.clone(),
+                            count: 1,
+                            reacted: mine,
+                        });
                     }
                 }
             }

@@ -14,7 +14,7 @@ use egui::{
 use extensions::{Action, Ctx};
 use i18n::t;
 use model::AppId;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use ui::{Theme, icons, widgets as w};
 
@@ -521,7 +521,7 @@ impl ControllerPage {
         t: &Theme,
         ctx: &mut Ctx,
         app_id: AppId,
-        install_dir: &PathBuf,
+        install_dir: &Path,
         current_choice: &BindingChoice,
     ) {
         let Some(report) = self.report.clone() else {
@@ -612,18 +612,16 @@ impl ControllerPage {
                 w::Size::Sm,
             )
             .clicked()
-            {
-                if let Some(path) = rfd::FileDialog::new()
+                && let Some(path) = rfd::FileDialog::new()
                     .add_filter("Steam Input VDF", &["vdf"])
                     .pick_file()
-                {
-                    if client::read_layout(&path).is_ok() {
-                        picked = BindingChoice::LocalFile(path);
-                    } else {
-                        ctx.toast(t!(
-                            "That file does not look like a Steam Input controller configuration."
-                        ));
-                    }
+            {
+                if client::read_layout(&path).is_ok() {
+                    picked = BindingChoice::LocalFile(path);
+                } else {
+                    ctx.toast(t!(
+                        "That file does not look like a Steam Input controller configuration."
+                    ));
                 }
             }
             if w::button(
@@ -652,8 +650,8 @@ impl ControllerPage {
                 {
                     let _ = open::that(path);
                 }
-            } else if let Some(dir) = report.config_dir.as_ref() {
-                if w::button(
+            } else if let Some(dir) = report.config_dir.as_ref()
+                && w::button(
                     ui,
                     t,
                     Some(icons::FOLDER),
@@ -662,10 +660,9 @@ impl ControllerPage {
                     w::Size::Sm,
                 )
                 .clicked()
-                {
-                    let _ = std::fs::create_dir_all(dir);
-                    local::open_folder(dir);
-                }
+            {
+                let _ = std::fs::create_dir_all(dir);
+                local::open_folder(dir);
             }
             if *current_choice != BindingChoice::Auto
                 && w::button(
@@ -970,7 +967,7 @@ impl ControllerPage {
         t: &Theme,
         ctx: &mut Ctx,
         app_id: AppId,
-        install_dir: &PathBuf,
+        install_dir: &Path,
     ) {
         if self.editor_app != Some(app_id) || self.editor_doc.is_none() {
             if let Some(report) = self.report.clone() {
@@ -999,18 +996,17 @@ impl ControllerPage {
                 for tmpl in BuiltInTemplate::ALL {
                     let choice = BindingChoice::Template(TemplateChoice::BuiltIn(tmpl));
                     let label = builtin_template_short_label(tmpl);
-                    if editor_action_button(ui, t, None, label, false).clicked() {
-                        if let Some(doc) = client::binding_document(
+                    if editor_action_button(ui, t, None, label, false).clicked()
+                        && let Some(doc) = client::binding_document(
                             &choice,
                             &ctx.local.steam_root,
                             account,
                             app_id,
-                        ) {
-                            self.editor_title =
-                                format!("{} (Custom)", doc.title().unwrap_or(label));
-                            self.editor_doc = Some(doc);
-                            self.editor_dirty = true;
-                        }
+                        )
+                    {
+                        self.editor_title = format!("{} (Custom)", doc.title().unwrap_or(label));
+                        self.editor_doc = Some(doc);
+                        self.editor_dirty = true;
                     }
                 }
                 if let Some(report) = self.report.clone()
@@ -1359,16 +1355,14 @@ impl ControllerPage {
                 }
                 if editor_action_button(ui, t, Some(icons::FOLDER), t!("Export .vdf…"), false)
                     .clicked()
-                {
-                    if let Some(path) = rfd::FileDialog::new()
+                    && let Some(path) = rfd::FileDialog::new()
                         .set_file_name(format!("aurora_{app_id}.vdf"))
                         .add_filter("Steam Input VDF", &["vdf"])
                         .save_file()
-                    {
-                        match std::fs::write(&path, doc.write()) {
-                            Ok(()) => ctx.toast(t!("Exported controller layout.")),
-                            Err(err) => ctx.toast(t!("Could not export layout: {err}", err = err)),
-                        }
+                {
+                    match std::fs::write(&path, doc.write()) {
+                        Ok(()) => ctx.toast(t!("Exported controller layout.")),
+                        Err(err) => ctx.toast(t!("Could not export layout: {err}", err = err)),
                     }
                 }
                 if self.editor_dirty {
@@ -1387,7 +1381,7 @@ impl ControllerPage {
         &mut self,
         ctx: &Ctx,
         app_id: AppId,
-        install_dir: &PathBuf,
+        install_dir: &Path,
         choice: &BindingChoice,
     ) {
         let account = (ctx.state.steam_id & 0xFFFF_FFFF) as u32;
@@ -1407,7 +1401,7 @@ impl ControllerPage {
             self.inspector_loading = true;
             ctx.send(Command::InspectInputConfig {
                 key,
-                install_dir: install_dir.clone(),
+                install_dir: install_dir.to_path_buf(),
             });
         } else {
             self.inspect_req = None;

@@ -348,10 +348,9 @@ fn find_helper_binary() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("AURORA_HTML_HELPER")
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
+        && p.is_file()
     {
-        if p.is_file() {
-            return Some(p);
-        }
+        return Some(p);
     }
     #[cfg(target_os = "linux")]
     if let Some(dir) = interpose::self_lib_dir() {
@@ -398,24 +397,24 @@ fn spawn_helper_for(handle: u32, initial_size: (u32, u32)) -> Option<HelperProc>
             let line = line.trim_end_matches(['\r', '\n']);
             trace_log(format_args!("helper[{}] -> {}", handle, line));
             if let Some(rest) = line.strip_prefix("START ") {
-                if let Some((redir, url)) = rest.split_once(' ') {
-                    if let Ok(c_url) = CString::new(url) {
-                        enqueue_event(QueuedCallback::StartRequest {
-                            handle,
-                            url: c_url,
-                            is_redirect: redir == "1",
-                        });
-                    }
+                if let Some((redir, url)) = rest.split_once(' ')
+                    && let Ok(c_url) = CString::new(url)
+                {
+                    enqueue_event(QueuedCallback::StartRequest {
+                        handle,
+                        url: c_url,
+                        is_redirect: redir == "1",
+                    });
                 }
             } else if let Some(rest) = line.strip_prefix("URL ") {
-                if let Some((redir, url)) = rest.split_once(' ') {
-                    if let Ok(c_url) = CString::new(url) {
-                        enqueue_event(QueuedCallback::UrlChanged {
-                            handle,
-                            url: c_url,
-                            is_redirect: redir == "1",
-                        });
-                    }
+                if let Some((redir, url)) = rest.split_once(' ')
+                    && let Ok(c_url) = CString::new(url)
+                {
+                    enqueue_event(QueuedCallback::UrlChanged {
+                        handle,
+                        url: c_url,
+                        is_redirect: redir == "1",
+                    });
                 }
             } else if let Some(url) = line.strip_prefix("FINISHED ") {
                 if let Ok(c_url) = CString::new(url) {
@@ -446,10 +445,10 @@ fn helper_load_url(handle: u32, url: &str) {
     let Ok(mut map) = helpers().lock() else {
         return;
     };
-    if !map.contains_key(&handle) {
-        if let Some(proc) = spawn_helper_for(handle, (700, 720)) {
-            map.insert(handle, proc);
-        }
+    if let std::collections::hash_map::Entry::Vacant(e) = map.entry(handle)
+        && let Some(proc) = spawn_helper_for(handle, (700, 720))
+    {
+        e.insert(proc);
     }
     if let Some(proc) = map.get_mut(&handle) {
         let _ = writeln!(proc.stdin, "LOAD {clean}");
@@ -464,12 +463,12 @@ fn helper_set_size(handle: u32, w: u32, h: u32) {
     let Ok(mut map) = helpers().lock() else {
         return;
     };
-    if let Some(proc) = map.get_mut(&handle) {
-        if proc.last_size != (w, h) {
-            proc.last_size = (w, h);
-            let _ = writeln!(proc.stdin, "SIZE {w} {h}");
-            let _ = proc.stdin.flush();
-        }
+    if let Some(proc) = map.get_mut(&handle)
+        && proc.last_size != (w, h)
+    {
+        proc.last_size = (w, h);
+        let _ = writeln!(proc.stdin, "SIZE {w} {h}");
+        let _ = proc.stdin.flush();
     }
 }
 
@@ -684,16 +683,15 @@ unsafe extern "C" fn my_get_generic(
     pipe: i32,
     ver: *const c_char,
 ) -> *mut c_void {
-    if !ver.is_null() {
-        if let Ok(s) = unsafe { CStr::from_ptr(ver) }.to_str() {
-            if s.starts_with("STEAMHTMLSURFACE_INTERFACE_VERSION") {
-                trace_log(format_args!(
-                    "GetISteamGenericInterface(ver={:?}) -> HTML_OBJ",
-                    s
-                ));
-                return &raw const HTML_OBJ as *mut c_void;
-            }
-        }
+    if !ver.is_null()
+        && let Ok(s) = unsafe { CStr::from_ptr(ver) }.to_str()
+        && s.starts_with("STEAMHTMLSURFACE_INTERFACE_VERSION")
+    {
+        trace_log(format_args!(
+            "GetISteamGenericInterface(ver={:?}) -> HTML_OBJ",
+            s
+        ));
+        return &raw const HTML_OBJ as *mut c_void;
     }
     let real = unsafe { real_client(self_) };
     if real.is_null() {
@@ -712,16 +710,15 @@ unsafe extern "C" fn my_get_html_surface<const SLOT: usize>(
     pipe: i32,
     ver: *const c_char,
 ) -> *mut c_void {
-    if !ver.is_null() {
-        if let Ok(s) = unsafe { CStr::from_ptr(ver) }.to_str() {
-            if s.starts_with("STEAMHTMLSURFACE_INTERFACE_VERSION") {
-                trace_log(format_args!(
-                    "GetISteamHTMLSurface<{}>(ver={:?}) -> HTML_OBJ",
-                    SLOT, s
-                ));
-                return &raw const HTML_OBJ as *mut c_void;
-            }
-        }
+    if !ver.is_null()
+        && let Ok(s) = unsafe { CStr::from_ptr(ver) }.to_str()
+        && s.starts_with("STEAMHTMLSURFACE_INTERFACE_VERSION")
+    {
+        trace_log(format_args!(
+            "GetISteamHTMLSurface<{}>(ver={:?}) -> HTML_OBJ",
+            SLOT, s
+        ));
+        return &raw const HTML_OBJ as *mut c_void;
     }
     let real = unsafe { real_client(self_) };
     if real.is_null() {
@@ -946,34 +943,34 @@ unsafe extern "C" fn my_create_interface(name: *const c_char, rc: *mut c_int) ->
     if res.is_null() || name.is_null() {
         return res;
     }
-    if let Ok(s) = unsafe { CStr::from_ptr(name) }.to_str() {
-        if let Some(wrapper) = client_wrapper_for_version(s) {
-            trace_log(format_args!(
-                "CreateInterface({:?}) -> wrapped (real={:?})",
-                s, res
-            ));
-            wrapper.real.store(res, Ordering::Release);
-            return (wrapper as *const ClientObject).cast_mut().cast::<c_void>();
-        }
+    if let Ok(s) = unsafe { CStr::from_ptr(name) }.to_str()
+        && let Some(wrapper) = client_wrapper_for_version(s)
+    {
+        trace_log(format_args!(
+            "CreateInterface({:?}) -> wrapped (real={:?})",
+            s, res
+        ));
+        wrapper.real.store(res, Ordering::Release);
+        return (wrapper as *const ClientObject).cast_mut().cast::<c_void>();
     }
     res
 }
 
 unsafe extern "C" fn my_bget_callback(pipe: i32, msg: *mut CallbackMsg) -> u8 {
-    if !msg.is_null() {
-        if let Some((cb_id, ptr, len)) = pop_next_callback() {
-            trace_log(format_args!(
-                "Steam_BGetCallback(pipe={}) -> synthetic cb={} len={}",
-                pipe, cb_id, len
-            ));
-            unsafe {
-                (*msg).h_steam_user = 1;
-                (*msg).i_callback = cb_id;
-                (*msg).pub_param = ptr;
-                (*msg).cub_param = len;
-            }
-            return 1;
+    if !msg.is_null()
+        && let Some((cb_id, ptr, len)) = pop_next_callback()
+    {
+        trace_log(format_args!(
+            "Steam_BGetCallback(pipe={}) -> synthetic cb={} len={}",
+            pipe, cb_id, len
+        ));
+        unsafe {
+            (*msg).h_steam_user = 1;
+            (*msg).i_callback = cb_id;
+            (*msg).pub_param = ptr;
+            (*msg).cub_param = len;
         }
+        return 1;
     }
     let real = REAL_BGET_CB.load(Ordering::Acquire);
     if real.is_null() {
@@ -1004,26 +1001,26 @@ unsafe extern "C" fn my_get_api_call_result(
     failed: *mut u8,
 ) -> u8 {
     if is_fake_call(call) {
-        if expected == K_I_HTML_BROWSER_READY {
-            if let Some(handle) = take_api_call_result(call) {
-                trace_log(format_args!(
-                    "Steam_GetAPICallResult(call={:#x}, expected={}) -> handle={}",
-                    call, expected, handle
-                ));
-                if !buf.is_null() && cub >= 4 {
-                    unsafe {
-                        std::ptr::copy_nonoverlapping(
-                            handle.to_le_bytes().as_ptr(),
-                            buf.cast::<u8>(),
-                            4,
-                        );
-                    }
+        if expected == K_I_HTML_BROWSER_READY
+            && let Some(handle) = take_api_call_result(call)
+        {
+            trace_log(format_args!(
+                "Steam_GetAPICallResult(call={:#x}, expected={}) -> handle={}",
+                call, expected, handle
+            ));
+            if !buf.is_null() && cub >= 4 {
+                unsafe {
+                    std::ptr::copy_nonoverlapping(
+                        handle.to_le_bytes().as_ptr(),
+                        buf.cast::<u8>(),
+                        4,
+                    );
                 }
-                if !failed.is_null() {
-                    unsafe { *failed = 0 };
-                }
-                return 1;
             }
+            if !failed.is_null() {
+                unsafe { *failed = 0 };
+            }
+            return 1;
         }
         trace_log(format_args!(
             "Steam_GetAPICallResult(call={:#x}, expected={}) -> FAILED",
@@ -1132,7 +1129,8 @@ mod interpose {
         if p.is_null() {
             None
         } else {
-            Some(unsafe { std::mem::transmute(p) })
+            // SAFETY: dlvsym returned a non-null pointer to libc's dlsym matching DlsymFn.
+            Some(unsafe { std::mem::transmute::<*mut c_void, DlsymFn>(p) })
         }
     }
 

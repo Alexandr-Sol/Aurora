@@ -682,11 +682,6 @@ fn paint_contain_texture_alpha(
         .paint_at(ui, target);
 }
 
-#[cfg(test)]
-fn decode_test_gif(bytes: &[u8]) -> Option<(Vec<egui::ColorImage>, Vec<u32>)> {
-    decode_animation(bytes, |_, _| {})
-}
-
 // ---------- animated pictures (avatars, avatar frames) ----------
 
 /// Decoded APNG frames: Steam's animated avatar frames are APNGs, which
@@ -853,12 +848,12 @@ fn decode_animation(
         let Ok(frame) = frame else { break };
         let (n, d) = frame.delay().numer_denom_ms();
         let delay = (n / d.max(1)).max(1);
-        if seen % stride != 0 {
+        if !seen.is_multiple_of(stride) {
             if let Some(last) = delays.last_mut() {
                 *last = last.saturating_add(delay);
             }
             seen += 1;
-            if seen % 24 == 0 {
+            if seen.is_multiple_of(24) {
                 preview(&images, &delays);
             }
             continue;
@@ -900,7 +895,7 @@ fn decode_animation(
         ));
         delays.push(delay);
         // Start playing while the rest of a long animation is decoded.
-        if seen % 24 == 0 {
+        if seen.is_multiple_of(24) {
             preview(&images, &delays);
         }
     }
@@ -2723,20 +2718,19 @@ pub fn search_sized(
 pub fn field(ui: &mut Ui, t: &Theme, label: &str, value: &mut String, password: bool) -> Response {
     ui.label(text_medium(label, 12.5, t.text_dim));
     ui.add_space(-2.0);
-    let resp = ui
-        .add(
-            egui::TextEdit::singleline(value)
-                .password(password)
-                .font(font(15.0))
-                .desired_width(f32::INFINITY)
-                .margin(if t.widget_style == WidgetStyle::Adwaita {
-                    vec2(9.0, 7.0)
-                } else {
-                    vec2(12.0, 10.0)
-                }),
-        )
-        .with_edit_menu();
-    resp
+
+    ui.add(
+        egui::TextEdit::singleline(value)
+            .password(password)
+            .font(font(15.0))
+            .desired_width(f32::INFINITY)
+            .margin(if t.widget_style == WidgetStyle::Adwaita {
+                vec2(9.0, 7.0)
+            } else {
+                vec2(12.0, 10.0)
+            }),
+    )
+    .with_edit_menu()
 }
 
 // ---------- people ----------

@@ -2440,11 +2440,11 @@ impl Online {
                         entry.game_app_id = (g != 0).then_some(g);
                     }
                     // Some games only fill the 64-bit game id (app id in the low 24 bits).
-                    if entry.game_app_id.is_none() {
-                        if let Some(gid) = f.gameid.filter(|g| *g != 0) {
-                            let app = (gid & 0xFF_FFFF) as AppId;
-                            entry.game_app_id = (app != 0 && (gid >> 56) == 0).then_some(app);
-                        }
+                    if entry.game_app_id.is_none()
+                        && let Some(gid) = f.gameid.filter(|g| *g != 0)
+                    {
+                        let app = (gid & 0xFF_FFFF) as AppId;
+                        entry.game_app_id = (app != 0 && (gid >> 56) == 0).then_some(app);
                     }
                     if f.persona_state.is_some() || f.game_played_app_id.is_some() {
                         let status = f
@@ -2475,10 +2475,11 @@ impl Online {
                     if let Some(nick) = self.nicknames.get(&id) {
                         entry.nickname = Some(nick.clone());
                     }
-                    if let Some(app) = entry.game_app_id {
-                        if !self.apps.contains_key(&app) && self.names_asked.insert(app) {
-                            unknown_games.push(app);
-                        }
+                    if let Some(app) = entry.game_app_id
+                        && !self.apps.contains_key(&app)
+                        && self.names_asked.insert(app)
+                    {
+                        unknown_games.push(app);
                     }
                     if let Some(n) = f.game_name {
                         entry.game_name = (!n.is_empty()).then_some(n);
@@ -2751,10 +2752,10 @@ impl Online {
     }
 
     fn with_progress(&self, app_id: AppId, f: impl FnOnce(&depot::Progress)) {
-        if let Some((id, p)) = &self.active {
-            if *id == app_id {
-                f(p);
-            }
+        if let Some((id, p)) = &self.active
+            && *id == app_id
+        {
+            f(p);
         }
     }
 
@@ -2885,10 +2886,10 @@ impl Online {
         let path = self.downloads_path();
         if list.is_empty() {
             let _ = std::fs::remove_file(&path);
-        } else if let Ok(text) = serde_json::to_string_pretty(&list) {
-            if let Err(e) = store::write_private(&path, text.as_bytes()) {
-                tracing::warn!("couldn't save {}: {e}", path.display());
-            }
+        } else if let Ok(text) = serde_json::to_string_pretty(&list)
+            && let Err(e) = store::write_private(&path, text.as_bytes())
+        {
+            tracing::warn!("couldn't save {}: {e}", path.display());
         }
     }
 
@@ -2943,7 +2944,6 @@ impl Online {
         });
     }
 
-    #[allow(clippy::too_many_arguments)]
     #[allow(clippy::too_many_arguments)]
     fn workshop_query(
         &self,
@@ -5171,10 +5171,10 @@ impl Online {
             }
         }
         // Downloads wait for the connection (Steam pauses them too).
-        if let Some((_, p)) = &self.active {
-            if !p.paused.swap(true, std::sync::atomic::Ordering::Relaxed) {
-                self.auto_paused = true;
-            }
+        if let Some((_, p)) = &self.active
+            && !p.paused.swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            self.auto_paused = true;
         }
         self.set_link(
             if offline_mode {
@@ -5438,29 +5438,26 @@ impl Online {
         let (conn, sink, me) = (self.conn.clone(), sink.clone(), self.me);
         tokio::spawn(async move {
             let sessions = offline::play_sessions(me);
-            if offline::SEND_TO_STEAM {
-                if let Some((req, unsent)) = build_disconnected_playtime_request(me, &sessions) {
-                    // What Steam's own client sends for time played while disconnected.
-                    match conn
-                        .call::<_, CPlayerRecordDisconnectedPlaytimeResponse>(
-                            "Player.RecordDisconnectedPlaytime#1",
-                            &req,
-                        )
-                        .await
-                    {
-                        Ok(_) => {
-                            tracing::info!(
-                                "sent {} offline play session(s) to Steam",
-                                unsent.len()
-                            );
-                            offline::mark_reported(me, &unsent);
-                        }
-                        Err(e) => tracing::warn!("offline play time not sent: {e}"),
+            if offline::SEND_TO_STEAM
+                && let Some((req, unsent)) = build_disconnected_playtime_request(me, &sessions)
+            {
+                // What Steam's own client sends for time played while disconnected.
+                match conn
+                    .call::<_, CPlayerRecordDisconnectedPlaytimeResponse>(
+                        "Player.RecordDisconnectedPlaytime#1",
+                        &req,
+                    )
+                    .await
+                {
+                    Ok(_) => {
+                        tracing::info!("sent {} offline play session(s) to Steam", unsent.len());
+                        offline::mark_reported(me, &unsent);
                     }
-                    sink(Event::OfflinePlaytime(offline::playtime_totals(
-                        &offline::play_sessions(me),
-                    )));
+                    Err(e) => tracing::warn!("offline play time not sent: {e}"),
                 }
+                sink(Event::OfflinePlaytime(offline::playtime_totals(
+                    &offline::play_sessions(me),
+                )));
             }
             if offline::SEND_TO_STEAM {
                 for app_id in offline::stats_pending(me) {

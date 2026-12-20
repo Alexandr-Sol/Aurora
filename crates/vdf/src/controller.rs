@@ -186,19 +186,19 @@ impl LayoutDocument {
             for (_, raw) in group.obj("inputs").into_iter().flat_map(Obj::iter) {
                 let Some(inp) = raw.as_obj() else { continue };
                 for cmd in commands(inp) {
-                    if let Some(Output::Native(set, act)) = Output::parse(cmd) {
-                        if !out.iter().any(|(s, a)| s == &set && a == &act) {
-                            out.push((set, act));
-                        }
+                    if let Some(Output::Native(set, act)) = Output::parse(cmd)
+                        && !out.iter().any(|(s, a)| s == &set && a == &act)
+                    {
+                        out.push((set, act));
                     }
                 }
             }
             if let Some(ga) = group.obj("gameactions") {
                 for (set, act) in ga.iter() {
-                    if let Some(act_name) = act.as_str() {
-                        if !out.iter().any(|(s, a)| s == set && a == act_name) {
-                            out.push((set.to_string(), act_name.to_string()));
-                        }
+                    if let Some(act_name) = act.as_str()
+                        && !out.iter().any(|(s, a)| s == set && a == act_name)
+                    {
+                        out.push((set.to_string(), act_name.to_string()));
                     }
                 }
             }

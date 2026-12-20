@@ -456,10 +456,10 @@ impl Registry {
     }
 
     pub fn navigate(&mut self, page: &str, arg: Option<&str>) {
-        if let Some(i) = self.owner_of(page) {
-            if let Some(x) = self.entries[i].ext.as_mut() {
-                x.on_navigate(page, arg);
-            }
+        if let Some(i) = self.owner_of(page)
+            && let Some(x) = self.entries[i].ext.as_mut()
+        {
+            x.on_navigate(page, arg);
         }
     }
 

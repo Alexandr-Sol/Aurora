@@ -784,11 +784,12 @@ fn page_bar(
                     );
                     if !search.trim().is_empty() {
                         let matches = game_matches(ctx.state, search, 8);
-                        if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                            if let Some((app, _)) = matches.first() {
-                                ctx.navigate("hub", Some(app.to_string()));
-                                search.clear();
-                            }
+                        if r.lost_focus()
+                            && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                            && let Some((app, _)) = matches.first()
+                        {
+                            ctx.navigate("hub", Some(app.to_string()));
+                            search.clear();
                         }
                         if r.has_focus() {
                             out = Some(search.clone());
@@ -997,11 +998,12 @@ impl CommunityHome {
         let r = w::search_sized(&mut child, t, &mut self.search, t!("Search…"), sw, 44.0);
         if !self.search.trim().is_empty() {
             let matches = game_matches(ctx.state, &self.search, 6);
-            if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                if let Some((app, _)) = matches.first() {
-                    ctx.navigate("hub", Some(app.to_string()));
-                    self.search.clear();
-                }
+            if r.lost_focus()
+                && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                && let Some((app, _)) = matches.first()
+            {
+                ctx.navigate("hub", Some(app.to_string()));
+                self.search.clear();
             }
             let id = egui::Id::unique("community-hero-search");
             egui::Area::new(id)
@@ -1307,7 +1309,7 @@ impl CommunityHome {
                             .filter(|(_, n)| q.is_empty() || n.to_lowercase().contains(&q))
                             .take(40)
                         {
-                            if w::menu_item(ui, t, icons::CONTROLLER, &name).clicked() {
+                            if w::menu_item(ui, t, icons::CONTROLLER, name).clicked() {
                                 self.status.game = Some((app, name.to_owned()));
                                 ui.close();
                             }
@@ -1543,7 +1545,7 @@ impl CommunityHome {
                         });
                         loading = true;
                     }
-                    Some(Ok(list)) => news.extend(list.iter().map(|n| news_post(app, &name, n))),
+                    Some(Ok(list)) => news.extend(list.iter().map(|n| news_post(app, name, n))),
                     Some(Err(_)) => {}
                 }
             }
@@ -1806,9 +1808,10 @@ mod tests {
     use super::*;
 
     fn signed_in() -> State {
-        let mut state = State::default();
-        state.steam_id = 76561197960265729;
-        state
+        State {
+            steam_id: 76561197960265729,
+            ..State::default()
+        }
     }
 
     #[test]

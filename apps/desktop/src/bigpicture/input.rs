@@ -437,10 +437,10 @@ fn read_pads(
                     return;
                 }
             }
-            if let Some(scroll) = state.due_scroll(now) {
-                if !send(PadEvent::Press(Press::Scroll(scroll))) {
-                    return;
-                }
+            if let Some(scroll) = state.due_scroll(now)
+                && !send(PadEvent::Press(Press::Scroll(scroll)))
+            {
+                return;
             }
         }
     }

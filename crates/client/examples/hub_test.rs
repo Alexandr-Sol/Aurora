@@ -123,32 +123,34 @@ fn main() {
                                 i.preview.is_some()
                             );
                         }
-                        if key.contains("Guides") && !asked_guide {
-                            if let Some(g) = p.items.first() {
-                                asked_guide = true;
-                                c.send(hub(Request::Guide {
-                                    file_id: g.id,
-                                    language: "english".into(),
-                                }));
-                                c.send(hub(Request::Item {
-                                    file_id: g.id,
-                                    language: "english".into(),
-                                }));
-                                c.send(hub(Request::FileComments {
-                                    file_id: g.id,
-                                    creator: g.creator,
-                                    start: 0,
-                                }));
-                            }
+                        if key.contains("Guides")
+                            && !asked_guide
+                            && let Some(g) = p.items.first()
+                        {
+                            asked_guide = true;
+                            c.send(hub(Request::Guide {
+                                file_id: g.id,
+                                language: "english".into(),
+                            }));
+                            c.send(hub(Request::Item {
+                                file_id: g.id,
+                                language: "english".into(),
+                            }));
+                            c.send(hub(Request::FileComments {
+                                file_id: g.id,
+                                creator: g.creator,
+                                start: 0,
+                            }));
                         }
-                        if key.contains("Items") && !asked_item {
-                            if let Some(i) = p.items.first() {
-                                asked_item = true;
-                                c.send(hub(Request::Item {
-                                    file_id: i.id,
-                                    language: "english".into(),
-                                }));
-                            }
+                        if key.contains("Items")
+                            && !asked_item
+                            && let Some(i) = p.items.first()
+                        {
+                            asked_item = true;
+                            c.send(hub(Request::Item {
+                                file_id: i.id,
+                                language: "english".into(),
+                            }));
                         }
                     }
                     Err(e) => println!("files {key}: ERROR {e}"),
@@ -191,15 +193,15 @@ fn main() {
                             p.total,
                             p.forums.iter().map(|f| &f.name).collect::<Vec<_>>()
                         );
-                        if let Some(t) = p.topics.iter().find(|t| !t.pinned && t.replies > 0) {
-                            if !asked_thread {
-                                asked_thread = true;
-                                c.send(hub(Request::Thread {
-                                    url: t.url.clone(),
-                                    page: 1,
-                                    language: "english".into(),
-                                }));
-                            }
+                        if let Some(t) = p.topics.iter().find(|t| !t.pinned && t.replies > 0)
+                            && !asked_thread
+                        {
+                            asked_thread = true;
+                            c.send(hub(Request::Thread {
+                                url: t.url.clone(),
+                                page: 1,
+                                language: "english".into(),
+                            }));
                         }
                     }
                     Err(e) => println!("forum {key}: ERROR {e}"),

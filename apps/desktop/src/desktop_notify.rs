@@ -10,10 +10,11 @@ enum GameKey<'a> {
 fn game_key(p: &model::Persona) -> Option<GameKey<'_>> {
     if let Some(id) = p.game_app_id {
         Some(GameKey::App(id))
-    } else if let Some(name) = p.game_name.as_deref().filter(|s| !s.is_empty()) {
-        Some(GameKey::NonSteam(name))
     } else {
-        None
+        p.game_name
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .map(GameKey::NonSteam)
     }
 }
 
@@ -187,22 +188,23 @@ mod tests {
     }
 
     fn state_with_friend(friend_id: u64) -> client::State {
-        let mut s = client::State::default();
-        s.steam_id = 1;
-        s.friends.insert(friend_id, Relationship::Friend);
-        s.apps = Some(
-            [(
-                730,
-                OwnedApp {
-                    app_id: 730,
-                    name: "Counter-Strike 2".into(),
-                    ..Default::default()
-                },
-            )]
-            .into_iter()
-            .collect(),
-        );
-        s
+        client::State {
+            steam_id: 1,
+            friends: [(friend_id, Relationship::Friend)].into_iter().collect(),
+            apps: Some(
+                [(
+                    730,
+                    OwnedApp {
+                        app_id: 730,
+                        name: "Counter-Strike 2".into(),
+                        ..Default::default()
+                    },
+                )]
+                .into_iter()
+                .collect(),
+            ),
+            ..client::State::default()
+        }
     }
 
     #[test]

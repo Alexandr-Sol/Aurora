@@ -561,9 +561,7 @@ impl Plugin {
     }
 
     pub fn page(&mut self) -> Vec<Widget> {
-        self.call("page", ())
-            .map(|d| widgets(d))
-            .unwrap_or_default()
+        self.call("page", ()).map(widgets).unwrap_or_default()
     }
 
     pub fn click(&mut self, id: &str) {

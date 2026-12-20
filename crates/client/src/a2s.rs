@@ -302,7 +302,7 @@ mod tests {
         assert_eq!(players[1].score, -3);
 
         let mut r = vec![0xFF, 0xFF, 0xFF, 0xFF, b'E', 2, 0];
-        r.extend_from_slice(b"sv_gravity\0800\0mp_timelimit\030\0");
+        r.extend_from_slice(b"sv_gravity\x00800\x00mp_timelimit\x0030\x00");
         let rules = super::parse_rules(&r).unwrap();
         assert_eq!(
             rules,

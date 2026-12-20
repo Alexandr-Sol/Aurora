@@ -45,7 +45,7 @@ pub fn registry(
     r.register(community_home::CommunityHome::new(rt.clone(), ctx.clone()));
     r.register(community::Community::default());
     r.register(profile::Profile::new(flags.clone()));
-    r.register(downloads::Downloads::new(flags.clone()));
+    r.register(downloads::Downloads::new());
     r.register(workshop::Workshop::default());
     r.register(hub::Hub::default());
     r.register(inventory::Inventory::default());

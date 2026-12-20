@@ -105,11 +105,11 @@ impl Shared {
 
     pub fn set_open_local(&self, open: bool) {
         let prev = self.open.swap(open, Ordering::SeqCst);
-        if prev != open {
-            if let Ok(mut g) = self.open_cv.0.lock() {
-                *g = open;
-                self.open_cv.1.notify_all();
-            }
+        if prev != open
+            && let Ok(mut g) = self.open_cv.0.lock()
+        {
+            *g = open;
+            self.open_cv.1.notify_all();
         }
     }
 
@@ -154,10 +154,10 @@ impl Shared {
     }
 
     pub fn send(&self, msg: FromGame) {
-        if let Ok(g) = self.out_tx.lock() {
-            if let Some(tx) = g.as_ref() {
-                let _ = tx.send(msg);
-            }
+        if let Ok(g) = self.out_tx.lock()
+            && let Some(tx) = g.as_ref()
+        {
+            let _ = tx.send(msg);
         }
     }
 
@@ -171,21 +171,21 @@ impl Shared {
     /// Holds `out_tx` across the whole Start/Chunk/End sequence so concurrent
     /// swapchains cannot interleave screenshot chunks.
     pub fn send_screenshot_rgb(&self, width: u32, height: u32, rgb: Vec<u8>) {
-        if let Ok(g) = self.out_tx.lock() {
-            if let Some(tx) = g.as_ref() {
-                if tx
-                    .send(FromGame::ScreenshotStart { width, height })
-                    .is_err()
-                {
+        if let Ok(g) = self.out_tx.lock()
+            && let Some(tx) = g.as_ref()
+        {
+            if tx
+                .send(FromGame::ScreenshotStart { width, height })
+                .is_err()
+            {
+                return;
+            }
+            for chunk in rgb.chunks(32 * 1024) {
+                if tx.send(FromGame::ScreenshotChunk(chunk.to_vec())).is_err() {
                     return;
                 }
-                for chunk in rgb.chunks(32 * 1024) {
-                    if tx.send(FromGame::ScreenshotChunk(chunk.to_vec())).is_err() {
-                        return;
-                    }
-                }
-                let _ = tx.send(FromGame::ScreenshotEnd);
             }
+            let _ = tx.send(FromGame::ScreenshotEnd);
         }
     }
 

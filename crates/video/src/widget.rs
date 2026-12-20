@@ -444,19 +444,18 @@ fn controls(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, fullscreen: bool
     let seek = ui.interact(bar, id.with("seek"), Sense::click_and_drag());
     let frac_at = |x: f32| ((x - bar.left()) / bar.width()).clamp(0.0, 1.0) as f64;
     if dur > 0.0 {
-        if let Some(pos) = seek.interact_pointer_pos() {
-            if seek.dragged() || seek.is_pointer_button_down_on() {
-                p.ui.drag = Some(frac_at(pos.x) * dur);
-            }
+        if let Some(pos) = seek.interact_pointer_pos()
+            && (seek.dragged() || seek.is_pointer_button_down_on())
+        {
+            p.ui.drag = Some(frac_at(pos.x) * dur);
         }
-        if seek.drag_stopped() || seek.clicked() {
-            if let Some(tgt) =
+        if (seek.drag_stopped() || seek.clicked())
+            && let Some(tgt) =
                 p.ui.drag
                     .take()
                     .or_else(|| seek.interact_pointer_pos().map(|q| frac_at(q.x) * dur))
-            {
-                p.seek(tgt);
-            }
+        {
+            p.seek(tgt);
         }
     }
     let shown_pos = p.ui.drag.unwrap_or(p.position());
@@ -489,20 +488,20 @@ fn controls(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, fullscreen: bool
     );
     if seek.hovered() || p.ui.drag.is_some() {
         painter.circle_filled(pos2(x_of(shown_pos), line.center().y), 7.0, Color32::WHITE);
-        if let Some(h) = seek.hover_pos().or(seek.interact_pointer_pos()) {
-            if dur > 0.0 {
-                let s = time(frac_at(h.x) * dur);
-                let g = painter.layout_no_wrap(s, w::font(12.0), Color32::WHITE);
-                let r = Rect::from_center_size(
-                    pos2(
-                        h.x.clamp(bar.left() + 24.0, bar.right() - 24.0),
-                        bar.top() - 14.0,
-                    ),
-                    g.size() + vec2(12.0, 6.0),
-                );
-                painter.rect_filled(r, CornerRadius::same(4), Color32::from_black_alpha(200));
-                painter.galley(r.min + vec2(6.0, 3.0), g, Color32::WHITE);
-            }
+        if let Some(h) = seek.hover_pos().or(seek.interact_pointer_pos())
+            && dur > 0.0
+        {
+            let s = time(frac_at(h.x) * dur);
+            let g = painter.layout_no_wrap(s, w::font(12.0), Color32::WHITE);
+            let r = Rect::from_center_size(
+                pos2(
+                    h.x.clamp(bar.left() + 24.0, bar.right() - 24.0),
+                    bar.top() - 14.0,
+                ),
+                g.size() + vec2(12.0, 6.0),
+            );
+            painter.rect_filled(r, CornerRadius::same(4), Color32::from_black_alpha(200));
+            painter.galley(r.min + vec2(6.0, 3.0), g, Color32::WHITE);
         }
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -524,7 +523,7 @@ fn controls(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, fullscreen: bool
     } else {
         (PLAY, t!("Play video"))
     };
-    if icon_button(ui, &painter, slot(bs), id.with("play"), icon, 18.0, &tip).clicked() {
+    if icon_button(ui, &painter, slot(bs), id.with("play"), icon, 18.0, tip).clicked() {
         p.toggle();
     }
     if p.has_audio() {
@@ -537,7 +536,7 @@ fn controls(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, fullscreen: bool
             SPEAKER_HIGH
         };
         let tip = if muted { t!("Unmute") } else { t!("Mute") };
-        if icon_button(ui, &painter, slot(bs), id.with("mute"), icon, 18.0, &tip).clicked() {
+        if icon_button(ui, &painter, slot(bs), id.with("mute"), icon, 18.0, tip).clicked() {
             if muted {
                 unmute(&ctx, p);
             } else {
@@ -548,13 +547,13 @@ fn controls(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, fullscreen: bool
         // Volume slider.
         let vr = slot(72.0);
         let vs = ui.interact(vr, id.with("volume"), Sense::click_and_drag());
-        if let Some(q) = vs.interact_pointer_pos() {
-            if vs.dragged() || vs.clicked() || vs.is_pointer_button_down_on() {
-                let v = ((q.x - vr.left() - 4.0) / (vr.width() - 8.0)).clamp(0.0, 1.0);
-                p.set_volume(v);
-                p.set_muted(v <= 0.0);
-                save_prefs(&ctx, v, v <= 0.0);
-            }
+        if let Some(q) = vs.interact_pointer_pos()
+            && (vs.dragged() || vs.clicked() || vs.is_pointer_button_down_on())
+        {
+            let v = ((q.x - vr.left() - 4.0) / (vr.width() - 8.0)).clamp(0.0, 1.0);
+            p.set_volume(v);
+            p.set_muted(v <= 0.0);
+            save_prefs(&ctx, v, v <= 0.0);
         }
         if let Some(scroll) = vs
             .hover_pos()
@@ -608,7 +607,7 @@ fn controls(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, fullscreen: bool
     } else {
         (FULLSCREEN, t!("Full screen"))
     };
-    if icon_button(ui, &painter, fs, id.with("fs"), icon, 18.0, &tip).clicked() {
+    if icon_button(ui, &painter, fs, id.with("fs"), icon, 18.0, tip).clicked() {
         p.fullscreen = !fullscreen;
     }
     let qualities = p.qualities();
@@ -626,15 +625,7 @@ fn controls(ui: &mut Ui, t: &Theme, rect: Rect, p: &mut Player, fullscreen: bool
             w::font(11.5),
             Color32::from_white_alpha(170),
         );
-        let gear = icon_button(
-            ui,
-            &painter,
-            gr,
-            id.with("gear"),
-            GEAR,
-            17.0,
-            &t!("Quality"),
-        );
+        let gear = icon_button(ui, &painter, gr, id.with("gear"), GEAR, 17.0, t!("Quality"));
         if gear.clicked() {
             p.ui.menu = !p.ui.menu;
         }

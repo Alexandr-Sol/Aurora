@@ -18,11 +18,11 @@ use std::io::{self, Read, Write};
 /// Pipe name for a game's overlay connection, or `tcp:<host>:<port>` under
 /// Proton.
 pub fn pipe_name(ipc_pipe: &str) -> String {
-    if let Some(rest) = ipc_pipe.strip_prefix("tcp:") {
-        if let Some((addr, port)) = rest.split_once('/') {
-            let host = addr.rsplit_once(':').map(|(h, _)| h).unwrap_or("127.0.0.1");
-            return format!("tcp:{host}:{port}");
-        }
+    if let Some(rest) = ipc_pipe.strip_prefix("tcp:")
+        && let Some((addr, port)) = rest.split_once('/')
+    {
+        let host = addr.rsplit_once(':').map(|(h, _)| h).unwrap_or("127.0.0.1");
+        return format!("tcp:{host}:{port}");
     }
     format!("{ipc_pipe}-overlay")
 }
@@ -551,8 +551,10 @@ impl ToGame {
                     let k = r.count(4)?;
                     let raw = r.take(k * 4)?;
                     let indices = raw
-                        .chunks_exact(4)
-                        .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|c| u32::from_le_bytes(*c))
                         .collect();
                     meshes.push(Mesh {
                         clip,

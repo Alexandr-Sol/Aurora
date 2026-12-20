@@ -330,7 +330,7 @@ impl Overlay {
                         self.game_front = probe.in_game
                             && probe
                                 .game_window
-                                .map_or(true, |window| window == foreground_window());
+                                .is_none_or(|window| window == foreground_window());
                         if let Some((addr, ws_id, ws_name)) = probe.hypr_window {
                             self.game_hypr_addr = Some(addr);
                             self.game_hypr_ws = Some((ws_id, ws_name));
@@ -450,14 +450,14 @@ impl Overlay {
     }
 
     fn flush_notes(&mut self) {
-        if let Some(app_id) = self.notes_app {
-            if self.notes_dirty.take().is_some() {
-                let path = notes_path(app_id);
-                if let Some(parent) = path.parent() {
-                    let _ = std::fs::create_dir_all(parent);
-                }
-                let _ = std::fs::write(path, &self.notes);
+        if let Some(app_id) = self.notes_app
+            && self.notes_dirty.take().is_some()
+        {
+            let path = notes_path(app_id);
+            if let Some(parent) = path.parent() {
+                let _ = std::fs::create_dir_all(parent);
             }
+            let _ = std::fs::write(path, &self.notes);
         }
     }
 
@@ -472,13 +472,12 @@ impl Overlay {
             self.hypr_placed = false;
             self.game_window = foreground_window();
             #[cfg(target_os = "linux")]
-            if crate::hyprland::is_available() {
-                if let Some(aw) = crate::hyprland::active_window() {
-                    if aw.pid != std::process::id() {
-                        self.game_hypr_addr = Some(aw.address);
-                        self.game_hypr_ws = Some((aw.workspace_id, aw.workspace_name));
-                    }
-                }
+            if crate::hyprland::is_available()
+                && let Some(aw) = crate::hyprland::active_window()
+                && aw.pid != std::process::id()
+            {
+                self.game_hypr_addr = Some(aw.address);
+                self.game_hypr_ws = Some((aw.workspace_id, aw.workspace_name));
             }
         }
     }
@@ -499,15 +498,14 @@ impl Overlay {
             };
             st.cancel_placement();
             drop(st);
-            if !suspended && crate::hyprland::is_available() {
-                if let Some(addr) = self.game_hypr_addr.as_deref() {
-                    match crate::hyprland::focus_game_keeping_overlay_top(
-                        addr,
-                        overlay_addr.as_deref(),
-                    ) {
-                        Ok(()) => return,
-                        Err(err) => tracing::warn!("Hyprland focus restore failed: {err}"),
-                    }
+            if !suspended
+                && crate::hyprland::is_available()
+                && let Some(addr) = self.game_hypr_addr.as_deref()
+            {
+                match crate::hyprland::focus_game_keeping_overlay_top(addr, overlay_addr.as_deref())
+                {
+                    Ok(()) => return,
+                    Err(err) => tracing::warn!("Hyprland focus restore failed: {err}"),
                 }
             }
         }
@@ -690,21 +688,21 @@ fn foreground_is_in(dir: &std::path::Path) -> bool {
 #[cfg(target_os = "linux")]
 fn foreground_probe(dir: &std::path::Path) -> ForegroundProbe {
     let our_pid = std::process::id();
-    if crate::hyprland::is_available() {
-        if let Some(aw) = crate::hyprland::active_window() {
-            if aw.pid != our_pid && process_in(aw.pid, dir) {
-                return ForegroundProbe {
-                    in_game: true,
-                    game_window: None,
-                    hypr_window: Some((aw.address, aw.workspace_id, aw.workspace_name)),
-                };
-            }
+    if crate::hyprland::is_available()
+        && let Some(aw) = crate::hyprland::active_window()
+    {
+        if aw.pid != our_pid && process_in(aw.pid, dir) {
             return ForegroundProbe {
-                in_game: false,
+                in_game: true,
                 game_window: None,
-                hypr_window: None,
+                hypr_window: Some((aw.address, aw.workspace_id, aw.workspace_name)),
             };
         }
+        return ForegroundProbe {
+            in_game: false,
+            game_window: None,
+            hypr_window: None,
+        };
     }
     ForegroundProbe {
         in_game: foreground_is_in(dir),
@@ -2156,7 +2154,7 @@ fn overview_window(app: &mut SteamApp, ctx: &egui::Context, t: &Theme) {
         ctx,
         t,
         Win::Overview,
-        &t!("Game overview"),
+        t!("Game overview"),
         pos,
         vec2(460.0, 600.0),
         |app, ui| {
@@ -2184,14 +2182,14 @@ fn overview_window(app: &mut SteamApp, ctx: &egui::Context, t: &Theme) {
                         .num_columns(2)
                         .spacing(vec2(16.0, 4.0))
                         .show(ui, |ui| {
-                            ui.label(w::caption_text(&t, t!("THIS SESSION")));
+                            ui.label(w::caption_text(t, t!("THIS SESSION")));
                             ui.label(w::text(session_text(since), 13.0, t.text));
                             ui.end_row();
                             if let Some((all, recent)) = total {
-                                ui.label(w::caption_text(&t, t!("PLAYED IN TOTAL")));
+                                ui.label(w::caption_text(t, t!("PLAYED IN TOTAL")));
                                 ui.label(w::text(hours(all), 13.0, t.text));
                                 ui.end_row();
-                                ui.label(w::caption_text(&t, t!("LAST TWO WEEKS")));
+                                ui.label(w::caption_text(t, t!("LAST TWO WEEKS")));
                                 ui.label(w::text(hours(recent), 13.0, t.text));
                                 ui.end_row();
                             }
@@ -2201,7 +2199,7 @@ fn overview_window(app: &mut SteamApp, ctx: &egui::Context, t: &Theme) {
                     match app.state.achievements.get(&id).copied() {
                         Some((done, all)) if all > 0 => {
                             ui.horizontal(|ui| {
-                                ui.label(w::caption_text(&t, t!("ACHIEVEMENTS")));
+                                ui.label(w::caption_text(t, t!("ACHIEVEMENTS")));
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                     ui.label(w::text(
                                         t!("{done} of {all}", done = done, all = all),
@@ -2312,7 +2310,7 @@ fn achievements_window(app: &mut SteamApp, ctx: &egui::Context, t: &Theme) {
         ctx,
         t,
         Win::Achievements,
-        &t!("Achievements"),
+        t!("Achievements"),
         pos,
         vec2(600.0, 620.0),
         |app, ui| {
@@ -2408,7 +2406,7 @@ fn friends_window(app: &mut SteamApp, ctx: &egui::Context, t: &Theme, actions: &
         ctx,
         t,
         Win::Friends,
-        &t!("Friends"),
+        t!("Friends"),
         pos,
         vec2(330.0, 600.0),
         |app, ui| {
@@ -2416,7 +2414,7 @@ fn friends_window(app: &mut SteamApp, ctx: &egui::Context, t: &Theme, actions: &
                 ui,
                 t,
                 &mut app.overlay.search,
-                &t!("Search friends & groups"),
+                t!("Search friends & groups"),
                 ui.available_width(),
             );
             ui.add_space(8.0);
@@ -2609,10 +2607,10 @@ fn friend_row(
             );
             b.on_hover_text(tip).clicked()
         };
-        if let Some((best, label)) = options.first() {
-            if button(ui, icons::USER_PLUS, label) {
-                invite = Some(best.clone());
-            }
+        if let Some((best, label)) = options.first()
+            && button(ui, icons::USER_PLUS, label)
+        {
+            invite = Some(best.clone());
         }
         if button(ui, icons::CHAT, t!("Send a message")) {
             open_chat(app, p.steam_id, actions);
@@ -2819,7 +2817,7 @@ fn notes_window(app: &mut SteamApp, ctx: &egui::Context, t: &Theme) {
         ctx,
         t,
         Win::Notes,
-        &t!("Notes"),
+        t!("Notes"),
         pos,
         vec2(360.0, 420.0),
         |app, ui| {
@@ -2862,7 +2860,7 @@ fn screenshots_window(app: &mut SteamApp, ctx: &egui::Context, t: &Theme) {
         ctx,
         t,
         Win::Screenshots,
-        &t!("Screenshots"),
+        t!("Screenshots"),
         pos,
         vec2(520.0, (screen.height() - STRIP - 140.0).clamp(320.0, 620.0)),
         |app, ui| {
@@ -2979,10 +2977,10 @@ fn screenshots_window(app: &mut SteamApp, ctx: &egui::Context, t: &Theme) {
                 });
         },
     );
-    if let Some(path) = delete_path {
-        if client::ingame::delete_screenshot(&path).is_ok() {
-            app.overlay.screenshots_dirty = true;
-        }
+    if let Some(path) = delete_path
+        && client::ingame::delete_screenshot(&path).is_ok()
+    {
+        app.overlay.screenshots_dirty = true;
     }
 }
 
@@ -3005,7 +3003,7 @@ fn controller_window(
         ctx,
         t,
         Win::Controller,
-        &t!("Controller"),
+        t!("Controller"),
         pos,
         vec2(460.0, (screen.height() - STRIP - 140.0).clamp(320.0, 560.0)),
         |app, ui| {
@@ -3242,50 +3240,6 @@ fn fps_hud_text(fps: u32) -> String {
     format!("{fps:>3} FPS")
 }
 
-#[cfg(test)]
-mod win_path_tests {
-    use super::win_exe_in_dir;
-
-    #[test]
-    fn respects_path_component_boundaries() {
-        assert!(win_exe_in_dir(r"C:\Games\App\game.exe", r"C:\Games\App"));
-        assert!(win_exe_in_dir(
-            r"c:/games/app/sub/game.exe",
-            r"C:\Games\App\"
-        ));
-        assert!(!win_exe_in_dir(r"C:\Games\App2\game.exe", r"C:\Games\App"));
-        assert!(!win_exe_in_dir(r"C:\Games\App", r"C:\Games\App"));
-        assert!(!win_exe_in_dir(r"C:\Games\App\game.exe", ""));
-    }
-
-    #[test]
-    fn fps_hud_keeps_constant_width_between_two_and_three_digits() {
-        let a = super::fps_hud_text(60);
-        let b = super::fps_hud_text(144);
-        assert_eq!(a.chars().count(), b.chars().count());
-        let ctx = egui::Context::default();
-        ui::install_fonts(&ctx);
-        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            let font = egui::FontId::monospace(13.0);
-            let wa = ui
-                .painter()
-                .layout_no_wrap(a.clone(), font.clone(), egui::Color32::WHITE)
-                .size()
-                .x;
-            let wb = ui
-                .painter()
-                .layout_no_wrap(b.clone(), font, egui::Color32::WHITE)
-                .size()
-                .x;
-            assert!(
-                (wa - wb).abs() < 0.01,
-                "expected equal widths, got {wa} vs {wb}"
-            );
-        });
-        out.textures_delta.clear();
-    }
-}
-
 fn toasts_hud(app: &SteamApp, ctx: &egui::Context, t: &Theme) {
     if app.toasts.is_empty() || app.overlay.ingame.is_none() {
         return;
@@ -3338,4 +3292,48 @@ fn toasts_hud(app: &SteamApp, ctx: &egui::Context, t: &Theme) {
                 ui.add_space(6.0);
             }
         });
+}
+
+#[cfg(test)]
+mod win_path_tests {
+    use super::win_exe_in_dir;
+
+    #[test]
+    fn respects_path_component_boundaries() {
+        assert!(win_exe_in_dir(r"C:\Games\App\game.exe", r"C:\Games\App"));
+        assert!(win_exe_in_dir(
+            r"c:/games/app/sub/game.exe",
+            r"C:\Games\App\"
+        ));
+        assert!(!win_exe_in_dir(r"C:\Games\App2\game.exe", r"C:\Games\App"));
+        assert!(!win_exe_in_dir(r"C:\Games\App", r"C:\Games\App"));
+        assert!(!win_exe_in_dir(r"C:\Games\App\game.exe", ""));
+    }
+
+    #[test]
+    fn fps_hud_keeps_constant_width_between_two_and_three_digits() {
+        let a = super::fps_hud_text(60);
+        let b = super::fps_hud_text(144);
+        assert_eq!(a.chars().count(), b.chars().count());
+        let ctx = egui::Context::default();
+        ui::install_fonts(&ctx);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let font = egui::FontId::monospace(13.0);
+            let wa = ui
+                .painter()
+                .layout_no_wrap(a.clone(), font.clone(), egui::Color32::WHITE)
+                .size()
+                .x;
+            let wb = ui
+                .painter()
+                .layout_no_wrap(b.clone(), font, egui::Color32::WHITE)
+                .size()
+                .x;
+            assert!(
+                (wa - wb).abs() < 0.01,
+                "expected equal widths, got {wa} vs {wb}"
+            );
+        });
+        out.textures_delta.clear();
+    }
 }

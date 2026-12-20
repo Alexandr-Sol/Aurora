@@ -88,11 +88,10 @@ impl Profile {
                                 ui.add_space(10.0);
                                 ui.horizontal(|ui| {
                                     ui.label(w::text_bold(&display_name, 30.0, Color32::WHITE));
-                                    if mine {
-                                        if let Some(level) = ctx.state.level {
+                                    if mine
+                                        && let Some(level) = ctx.state.level {
                                             level_badge(ui, t, level);
                                         }
-                                    }
                                 });
                                 if let Some(i) = &info {
                                     let mut sub = Vec::new();
@@ -110,11 +109,10 @@ impl Profile {
                                     w::skeleton(ui, t, r, CornerRadius::same(4));
                                 }
                                 let r = ui.add(egui::Label::new(w::text_medium(crate::shell::status_text(ctx.state, &persona), 14.0, crate::shell::status_color(t, &persona))).sense(Sense::click()));
-                                if let Some(game) = persona.game_app_id.filter(|_| persona.in_game()) {
-                                    if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                                if let Some(game) = persona.game_app_id.filter(|_| persona.in_game())
+                                    && r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                         ctx.act(crate::shell::game_page(ctx.state, game));
                                     }
-                                }
                                 ui.add_space(10.0);
                                 match info.as_ref().map(|i| i.summary.trim().to_string()) {
                                     Some(s) if !s.is_empty() => {

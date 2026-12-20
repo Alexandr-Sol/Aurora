@@ -911,10 +911,10 @@ impl Extension for Store {
                     }
                 }
             });
-        if let Some(r) = &mut self.reviews {
-            if !r.show(ui, &t, ctx) {
-                self.reviews = None;
-            }
+        if let Some(r) = &mut self.reviews
+            && !r.show(ui, &t, ctx)
+        {
+            self.reviews = None;
         }
         self.flush_ratings();
         self.micro_end_frame();
@@ -1552,10 +1552,10 @@ impl Store {
         });
 
         if let Some((full, thumb)) = hovered_shot {
-            w::image_or_thumb(&mut slide_ui, t, img, &full, &thumb, r_img);
+            w::image_or_thumb(&slide_ui, t, img, &full, &thumb, r_img);
         } else {
             w::image_or_skeleton(
-                &mut slide_ui,
+                &slide_ui,
                 t,
                 img,
                 item.large.as_deref().unwrap_or(&item.header),
@@ -1563,7 +1563,7 @@ impl Store {
             );
         }
         if owned {
-            in_library_badge(&mut slide_ui, t, img);
+            in_library_badge(&slide_ui, t, img);
         }
         (thumb_size, thumb_count)
     }
@@ -1667,7 +1667,7 @@ impl Store {
             }
         }
         let dots_w = n as f32 * 18.0;
-        for i in 0..n {
+        for (i, &slide_item) in items.iter().enumerate() {
             let c = pos2(
                 rect.center().x - dots_w / 2.0 + i as f32 * 18.0 + 9.0,
                 rect.bottom() + 16.0,
@@ -1682,7 +1682,7 @@ impl Store {
                 w::mix(t.border, t.accent, dot_t),
             );
             if d.hovered() && !on && visible {
-                self.prefetch_slide(ui, items[i], img_size, thumb_size, thumb_count);
+                self.prefetch_slide(ui, slide_item, img_size, thumb_size, thumb_count);
             }
             if d.clicked() && i != self.hero {
                 self.hero_prev = Some(self.hero);
@@ -1930,10 +1930,10 @@ impl Store {
                 }
                 if let Some(g) = d.genres.first() {
                     ui.label(w::text(icons::CARET_RIGHT, 13.0, t.text_dim));
-                    if link(ui, t, g, 13.0, t.text_dim).clicked() {
-                        if let Some(tag) = self.tag_by_name(g) {
-                            self.open_tag(tag);
-                        }
+                    if link(ui, t, g, 13.0, t.text_dim).clicked()
+                        && let Some(tag) = self.tag_by_name(g)
+                    {
+                        self.open_tag(tag);
                     }
                 }
             });
@@ -1998,7 +1998,7 @@ impl Store {
                         .spacing(vec2(14.0, 6.0))
                         .show(ui, |ui| {
                             if let Some(r) = info.as_ref().and_then(|i| i.reviews.clone()) {
-                                ui.label(w::caption_text(&t, t!("REVIEWS")));
+                                ui.label(w::caption_text(t, t!("REVIEWS")));
                                 ui.horizontal_wrapped(|ui| {
                                     ui.label(w::text_semibold(
                                         i18n::tr_dyn(&r.label),
@@ -2025,7 +2025,7 @@ impl Store {
                                 );
                             }
                             if let Some(m) = d.metacritic {
-                                ui.label(w::caption_text(&t, t!("METACRITIC")));
+                                ui.label(w::caption_text(t, t!("METACRITIC")));
                                 let col = if m >= 75 {
                                     t.play
                                 } else if m >= 50 {
@@ -2037,7 +2037,7 @@ impl Store {
                                 ui.end_row();
                             }
                             if let Some(n) = self.current_players(id) {
-                                ui.label(w::caption_text(&t, t!("PLAYING NOW")));
+                                ui.label(w::caption_text(t, t!("PLAYING NOW")));
                                 ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = 6.0;
                                     let (dot, _) =
@@ -2097,10 +2097,10 @@ impl Store {
                             tags
                         };
                         for (id, name) in &list {
-                            if tag_chip(ui, t, name).clicked() {
-                                if let Some(tag) = id.or_else(|| self.tag_by_name(name)) {
-                                    self.open_tag(tag);
-                                }
+                            if tag_chip(ui, t, name).clicked()
+                                && let Some(tag) = id.or_else(|| self.tag_by_name(name))
+                            {
+                                self.open_tag(tag);
                             }
                         }
                     });
@@ -2454,7 +2454,7 @@ pub(crate) fn thousands(n: u64) -> String {
     let s = n.to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -3162,6 +3162,104 @@ pub(super) fn query_card(q: store::query::QueryItem) -> Item {
     }
 }
 
+/// For Big Picture: trailers, review summaries and a trailer player.
+impl Store {
+    pub(crate) fn trailers_for(&mut self, id: AppId) -> Vec<store::browse::Trailer> {
+        self.browse_info(id)
+            .map(|b| b.trailers.clone())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn ratings_for(&mut self, id: AppId) -> Option<(u32, u64)> {
+        self.browse_info(id)
+            .and_then(|b| b.reviews.as_ref().map(|r| (r.percent_positive, r.count)))
+    }
+
+    /// Play trailer `i` of a game in `rect` (started if it isn't the one
+    /// playing). True when it ended.
+    pub(crate) fn play_trailer(
+        &mut self,
+        ui: &mut Ui,
+        t: &Theme,
+        rect: Rect,
+        id: AppId,
+        i: usize,
+    ) -> bool {
+        let trailers = self.trailers_for(id);
+        let Some(tr) = trailers.get(i) else {
+            return false;
+        };
+        let Some(src) = tr
+            .hls
+            .clone()
+            .map(video::Source::Hls)
+            .or_else(|| tr.micro_mp4.clone().map(video::Source::Mp4))
+        else {
+            w::image_or_skeleton(ui, t, rect, &tr.thumbnail, t.corner());
+            return false;
+        };
+        // The registry's idle cleanup also runs while Big Picture draws this player.
+        self.drawn_frame = self.frames;
+        if self
+            .trailer
+            .as_ref()
+            .is_none_or(|(url, _)| url != src.url())
+        {
+            let url = src.url().to_string();
+            let mut p =
+                video::Player::new(&self.rt, ui.ctx(), src, video::widget::options(ui.ctx()));
+            p.play();
+            self.trailer = Some((url, p));
+        }
+        let (_, p) = self.trailer.as_mut().expect("just set");
+        p.fullscreen = false;
+        video::widget::show(ui, t, rect, p, &tr.thumbnail, &tr.name).ended
+    }
+
+    /// Pause/play, or move by `seconds`, the trailer playing.
+    pub(crate) fn trailer_control(&mut self, toggle: bool, seconds: f64) {
+        if let Some((_, p)) = self.trailer.as_mut() {
+            if toggle {
+                p.toggle();
+            }
+            if seconds != 0.0 {
+                let to = (p.position() + seconds).clamp(0.0, p.duration().max(0.0));
+                p.seek(to);
+            }
+        }
+    }
+
+    pub(crate) fn stop_trailer(&mut self) {
+        self.trailer = None;
+    }
+}
+
+fn update_hero_thumb(
+    current: &mut Option<(AppId, usize)>,
+    app: AppId,
+    alpha: f32,
+    hovered_idx: Option<usize>,
+    in_thumbs_grid: bool,
+) -> Option<usize> {
+    if alpha < 0.999 {
+        if current.is_some_and(|(a, _)| a == app) {
+            *current = None;
+        }
+        return None;
+    }
+    if let Some(idx) = hovered_idx {
+        *current = Some((app, idx));
+        return Some(idx);
+    }
+    if in_thumbs_grid {
+        return current.filter(|(a, _)| *a == app).map(|(_, i)| i);
+    }
+    if current.is_some_and(|(a, _)| a == app) {
+        *current = None;
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::{View, view_arg};
@@ -3178,8 +3276,10 @@ mod tests {
 
     #[test]
     fn adwaita_store_subnav_keeps_search_box_visible_at_narrow_widths() {
-        let mut state = client::State::default();
-        state.steam_id = 76561198000000000;
+        let state = client::State {
+            steam_id: 76561198000000000,
+            ..client::State::default()
+        };
         let local = local::LocalState::default();
         let theme = ui::Theme::adwaita(true);
         let rt = tokio::runtime::Runtime::new().unwrap();
@@ -3344,102 +3444,4 @@ mod tests {
         );
         assert!((left_rect.center().y - actions_rect.center().y).abs() < 20.0);
     }
-}
-
-/// For Big Picture: trailers, review summaries and a trailer player.
-impl Store {
-    pub(crate) fn trailers_for(&mut self, id: AppId) -> Vec<store::browse::Trailer> {
-        self.browse_info(id)
-            .map(|b| b.trailers.clone())
-            .unwrap_or_default()
-    }
-
-    pub(crate) fn ratings_for(&mut self, id: AppId) -> Option<(u32, u64)> {
-        self.browse_info(id)
-            .and_then(|b| b.reviews.as_ref().map(|r| (r.percent_positive, r.count)))
-    }
-
-    /// Play trailer `i` of a game in `rect` (started if it isn't the one
-    /// playing). True when it ended.
-    pub(crate) fn play_trailer(
-        &mut self,
-        ui: &mut Ui,
-        t: &Theme,
-        rect: Rect,
-        id: AppId,
-        i: usize,
-    ) -> bool {
-        let trailers = self.trailers_for(id);
-        let Some(tr) = trailers.get(i) else {
-            return false;
-        };
-        let Some(src) = tr
-            .hls
-            .clone()
-            .map(video::Source::Hls)
-            .or_else(|| tr.micro_mp4.clone().map(video::Source::Mp4))
-        else {
-            w::image_or_skeleton(ui, t, rect, &tr.thumbnail, t.corner());
-            return false;
-        };
-        // The registry's idle cleanup also runs while Big Picture draws this player.
-        self.drawn_frame = self.frames;
-        if self
-            .trailer
-            .as_ref()
-            .is_none_or(|(url, _)| url != src.url())
-        {
-            let url = src.url().to_string();
-            let mut p =
-                video::Player::new(&self.rt, ui.ctx(), src, video::widget::options(ui.ctx()));
-            p.play();
-            self.trailer = Some((url, p));
-        }
-        let (_, p) = self.trailer.as_mut().expect("just set");
-        p.fullscreen = false;
-        video::widget::show(ui, t, rect, p, &tr.thumbnail, &tr.name).ended
-    }
-
-    /// Pause/play, or move by `seconds`, the trailer playing.
-    pub(crate) fn trailer_control(&mut self, toggle: bool, seconds: f64) {
-        if let Some((_, p)) = self.trailer.as_mut() {
-            if toggle {
-                p.toggle();
-            }
-            if seconds != 0.0 {
-                let to = (p.position() + seconds).clamp(0.0, p.duration().max(0.0));
-                p.seek(to);
-            }
-        }
-    }
-
-    pub(crate) fn stop_trailer(&mut self) {
-        self.trailer = None;
-    }
-}
-
-fn update_hero_thumb(
-    current: &mut Option<(AppId, usize)>,
-    app: AppId,
-    alpha: f32,
-    hovered_idx: Option<usize>,
-    in_thumbs_grid: bool,
-) -> Option<usize> {
-    if alpha < 0.999 {
-        if current.is_some_and(|(a, _)| a == app) {
-            *current = None;
-        }
-        return None;
-    }
-    if let Some(idx) = hovered_idx {
-        *current = Some((app, idx));
-        return Some(idx);
-    }
-    if in_thumbs_grid {
-        return current.filter(|(a, _)| *a == app).map(|(_, i)| i);
-    }
-    if current.is_some_and(|(a, _)| a == app) {
-        *current = None;
-    }
-    None
 }

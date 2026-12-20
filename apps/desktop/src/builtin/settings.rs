@@ -912,10 +912,10 @@ fn steam_download_settings(ui: &mut Ui, t: &Theme) {
         };
         let mut on = was;
         ui.add_enabled_ui(locked.is_none(), |ui| switch(ui, t, title, body, &mut on));
-        if on != was {
-            if let Err(e) = client::set_steam_setting(s, on) {
-                tracing::warn!("Steam setting {s:?}: {e}");
-            }
+        if on != was
+            && let Err(e) = client::set_steam_setting(s, on)
+        {
+            tracing::warn!("Steam setting {s:?}: {e}");
         }
     };
     // Aurora's choice, put into Steam's settings before every game.
@@ -1153,23 +1153,21 @@ fn appearance(
                 w::Size::Md,
             )
             .clicked()
-            {
-                if let Some(zip_path) = rfd::FileDialog::new()
+                && let Some(zip_path) = rfd::FileDialog::new()
                     .add_filter(t!("Aurora Theme"), &["zip", "aurora-theme"])
                     .pick_file()
-                {
-                    match themes::install_zip(&zip_path, &themes_dir) {
-                        Ok(meta) => {
-                            {
-                                let mut st = themes_state.lock().unwrap();
-                                st.manager.note_theme_installed(&meta.id);
-                                st.manager.scan();
-                            }
-                            ctx.act(Action::ActivateTheme(Some(meta.id.clone())));
-                            ctx.toast(t!("Installed and activated {name}", name = meta.name));
+            {
+                match themes::install_zip(&zip_path, &themes_dir) {
+                    Ok(meta) => {
+                        {
+                            let mut st = themes_state.lock().unwrap();
+                            st.manager.note_theme_installed(&meta.id);
+                            st.manager.scan();
                         }
-                        Err(e) => ctx.toast(t!("Install failed: {error}", error = e)),
+                        ctx.act(Action::ActivateTheme(Some(meta.id.clone())));
+                        ctx.toast(t!("Installed and activated {name}", name = meta.name));
                     }
+                    Err(e) => ctx.toast(t!("Install failed: {error}", error = e)),
                 }
             }
             if w::button(

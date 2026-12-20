@@ -126,21 +126,20 @@ impl MoveDialog {
                 w::Size::Sm,
             )
             .clicked()
+                && let Some(p) = rfd::FileDialog::new().pick_folder()
             {
-                if let Some(p) = rfd::FileDialog::new().pick_folder() {
-                    if same_lib(&p, &self.game.library) {
-                        ctx.toast(t!("Choose a different library folder."));
+                if same_lib(&p, &self.game.library) {
+                    ctx.toast(t!("Choose a different library folder."));
+                } else {
+                    if let Err(e) = local::add_library(&p) {
+                        ctx.toast(format!("{}: {e}", p.display()));
                     } else {
-                        if let Err(e) = local::add_library(&p) {
-                            ctx.toast(format!("{}: {e}", p.display()));
-                        } else {
-                            ctx.act(Action::ReloadLocal);
-                        }
-                        if !self.libraries.iter().any(|l| same_lib(l, &p)) {
-                            self.libraries.push(p.clone());
-                        }
-                        self.dest = Some(p);
+                        ctx.act(Action::ReloadLocal);
                     }
+                    if !self.libraries.iter().any(|l| same_lib(l, &p)) {
+                        self.libraries.push(p.clone());
+                    }
+                    self.dest = Some(p);
                 }
             }
             ui.add_space(8.0);
@@ -267,12 +266,11 @@ impl BackupDialog {
             ui.add(egui::Label::new(w::text(t!("Creates a verified copy of the game files and manifest so you can restore it later without re-downloading."), 13.0, t.text_dim)).wrap());
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                if w::button(ui, t, Some(icons::FOLDER), t!("Choose backup folder…"), w::Kind::Secondary, w::Size::Sm).clicked() {
-                    if let Some(p) = rfd::FileDialog::new().pick_folder() {
+                if w::button(ui, t, Some(icons::FOLDER), t!("Choose backup folder…"), w::Kind::Secondary, w::Size::Sm).clicked()
+                    && let Some(p) = rfd::FileDialog::new().pick_folder() {
                         self.target = Some(Self::compute_target(&p, &self.name, app));
                         self.folder = Some(p);
                     }
-                }
                 if let Some(f) = &self.folder {
                     ui.add(egui::Label::new(w::text(f.display().to_string(), 12.5, t.text).monospace()).truncate());
                 } else {
@@ -360,12 +358,11 @@ impl RestoreDialog {
 
             ui.label(w::text_medium(t!("Backup folder"), 12.5, t.text_dim));
             ui.horizontal(|ui| {
-                if w::button(ui, t, Some(icons::FOLDER), t!("Choose backup folder…"), w::Kind::Secondary, w::Size::Sm).clicked() {
-                    if let Some(p) = rfd::FileDialog::new().pick_folder() {
+                if w::button(ui, t, Some(icons::FOLDER), t!("Choose backup folder…"), w::Kind::Secondary, w::Size::Sm).clicked()
+                    && let Some(p) = rfd::FileDialog::new().pick_folder() {
                         self.inspected = Some(local::manage::inspect_backup(&p));
                         self.backup_dir = Some(p);
                     }
-                }
                 if let Some(p) = &self.backup_dir {
                     ui.add(egui::Label::new(w::text(p.display().to_string(), 12.5, t.text).monospace()).truncate());
                 } else {
@@ -418,8 +415,8 @@ impl RestoreDialog {
                     self.dest_library = Some(picked_lib.clone());
                 }
             }
-            if w::button(ui, t, Some(icons::FOLDER), t!("Choose another folder…"), w::Kind::Ghost, w::Size::Sm).clicked() {
-                if let Some(p) = rfd::FileDialog::new().pick_folder() {
+            if w::button(ui, t, Some(icons::FOLDER), t!("Choose another folder…"), w::Kind::Ghost, w::Size::Sm).clicked()
+                && let Some(p) = rfd::FileDialog::new().pick_folder() {
                     if let Err(e) = local::add_library(&p) {
                         ctx.toast(format!("{}: {e}", p.display()));
                     } else {
@@ -430,7 +427,6 @@ impl RestoreDialog {
                     }
                     self.dest_library = Some(p);
                 }
-            }
 
             let info_ok = self.inspected.as_ref().and_then(|r| r.as_ref().ok());
             let already_installed = info_ok.is_some_and(|info| {

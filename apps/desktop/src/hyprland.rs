@@ -404,36 +404,29 @@ fn window_area(w: &HyprWindow) -> i64 {
 }
 
 /// Select the best matching window from a list by PID set and optional title.
+#[cfg(test)]
 pub fn select_window_by_pid_title<'a>(
     windows: &'a [HyprWindow],
     pids: &[u32],
     title: &str,
 ) -> Option<&'a HyprWindow> {
-    if !pids.is_empty() {
-        if let Some(best) = windows
+    if !pids.is_empty()
+        && let Some(best) = windows
             .iter()
             .filter(|w| w.mapped && !w.hidden && w.pid != 0 && pids.contains(&w.pid))
             .max_by_key(|w| window_area(w))
-        {
-            return Some(best);
-        }
+    {
+        return Some(best);
     }
-    if !title.is_empty() {
-        if let Some(best) = windows
+    if !title.is_empty()
+        && let Some(best) = windows
             .iter()
             .filter(|w| w.mapped && !w.hidden && w.title == title)
             .max_by_key(|w| window_area(w))
-        {
-            return Some(best);
-        }
+    {
+        return Some(best);
     }
     None
-}
-
-/// Find a game/client window matching any candidate PID, falling back to exact title.
-pub fn find_window_by_pid_title(pids: &[u32], title: &str) -> Option<HyprWindow> {
-    let all = clients();
-    select_window_by_pid_title(&all, pids, title).cloned()
 }
 
 /// Select Aurora's overlay viewport window belonging to `our_pid`.
@@ -448,28 +441,20 @@ pub fn select_overlay_window<'a>(
         .max_by_key(|w| (w.mapped as u8, !w.hidden as u8, window_area(w)))
 }
 
-/// Find Aurora's overlay window managed by Hyprland.
-pub fn find_overlay_window(our_pid: u32, overlay_title: &str) -> Option<HyprWindow> {
-    let all = clients();
-    select_overlay_window(&all, our_pid, overlay_title).cloned()
-}
-
 /// Select the logical `[x, y, width, height]` geometry for the target monitor.
 pub fn select_monitor_geom(
     monitors: &[HyprMonitor],
     game: Option<&HyprWindow>,
     ws_id: i64,
 ) -> Option<[i32; 4]> {
-    if let Some(g) = game {
-        if g.monitor >= 0 {
-            if let Some(geom) = monitors
-                .iter()
-                .find(|m| m.id == g.monitor)
-                .and_then(HyprMonitor::logical_geom)
-            {
-                return Some(geom);
-            }
-        }
+    if let Some(g) = game
+        && g.monitor >= 0
+        && let Some(geom) = monitors
+            .iter()
+            .find(|m| m.id == g.monitor)
+            .and_then(HyprMonitor::logical_geom)
+    {
+        return Some(geom);
     }
     if let Some(geom) = monitors
         .iter()
@@ -478,10 +463,12 @@ pub fn select_monitor_geom(
     {
         return Some(geom);
     }
-    if let Some(g) = game {
-        if g.fullscreen != 0 && g.size[0] > 0 && g.size[1] > 0 {
-            return Some([g.at[0], g.at[1], g.size[0], g.size[1]]);
-        }
+    if let Some(g) = game
+        && g.fullscreen != 0
+        && g.size[0] > 0
+        && g.size[1] > 0
+    {
+        return Some([g.at[0], g.at[1], g.size[0], g.size[1]]);
     }
     None
 }
@@ -544,24 +531,25 @@ fn prepare_overlay_commands(
             ]
         }
     };
-    if let Some([x, y, w, h]) = p.monitor_geom {
-        if w > 0 && h > 0 {
-            match syntax {
-                DispatchSyntax::Legacy => {
-                    commands.push(format!(
-                        "dispatch resizewindowpixel exact {w} {h},{address}"
-                    ));
-                    commands.push(format!("dispatch movewindowpixel exact {x} {y},{address}"));
-                }
-                DispatchSyntax::Lua => {
-                    let win = lua_string(&address);
-                    commands.push(format!(
+    if let Some([x, y, w, h]) = p.monitor_geom
+        && w > 0
+        && h > 0
+    {
+        match syntax {
+            DispatchSyntax::Legacy => {
+                commands.push(format!(
+                    "dispatch resizewindowpixel exact {w} {h},{address}"
+                ));
+                commands.push(format!("dispatch movewindowpixel exact {x} {y},{address}"));
+            }
+            DispatchSyntax::Lua => {
+                let win = lua_string(&address);
+                commands.push(format!(
                         "dispatch hl.dsp.window.resize({{ x = {w}, y = {h}, relative = false, window = {win} }})"
                     ));
-                    commands.push(format!(
+                commands.push(format!(
                         "dispatch hl.dsp.window.move({{ x = {x}, y = {y}, relative = false, window = {win} }})"
                     ));
-                }
             }
         }
     }

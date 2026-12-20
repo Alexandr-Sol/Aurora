@@ -2827,10 +2827,10 @@ pub(super) fn cards_page(
                 pos2(br.left() + 48.0 * s, br.center().y),
                 vec2(66.0 * s, 66.0 * s),
             );
-            if let Some(u) = &b.icon {
-                if !w::paint_contain(ui, ir, u, Align2::CENTER_CENTER) {
-                    paint::skeleton(ui, &f.t, ir, paint::radius(8.0 * s));
-                }
+            if let Some(u) = &b.icon
+                && !w::paint_contain(ui, ir, u, Align2::CENTER_CENTER)
+            {
+                paint::skeleton(ui, &f.t, ir, paint::radius(8.0 * s));
             }
             let tx = ir.right() + 18.0 * s;
             let p = ui.painter();
@@ -3420,10 +3420,11 @@ pub(super) fn edit_page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> f32 
             .client
             .send(Command::LoadProfileEdit { language: lang() });
     }
-    if bp.profile.edit.draft.is_none() && !bp.profile.edit.reloading {
-        if let Some(Ok(e)) = &f.app.state.profile_edit {
-            bp.profile.edit.draft = Some(e.clone());
-        }
+    if bp.profile.edit.draft.is_none()
+        && !bp.profile.edit.reloading
+        && let Some(Ok(e)) = &f.app.state.profile_edit
+    {
+        bp.profile.edit.draft = Some(e.clone());
     }
 
     let left = f.view.left() + f.pad;
@@ -3517,13 +3518,11 @@ pub(super) fn edit_page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> f32 
                 bp.profile.edit.body_scroll = Scroller::default();
             }
         }
-        if hit.activated {
-            if bp.profile.edit.section != sec {
-                bp.profile.edit.section = sec;
-                bp.profile.edit.active_field = None;
-                bp.profile.edit.filter.clear();
-                bp.profile.edit.body_scroll = Scroller::default();
-            }
+        if hit.activated && bp.profile.edit.section != sec {
+            bp.profile.edit.section = sec;
+            bp.profile.edit.active_field = None;
+            bp.profile.edit.filter.clear();
+            bp.profile.edit.body_scroll = Scroller::default();
         }
         ry += nav_step;
     }
@@ -3634,7 +3633,7 @@ pub(super) fn edit_page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> f32 
         y += 66.0 * s;
         let (_, retry) = button(
             bp,
-            &mut body_ui,
+            &body_ui,
             f,
             Id::unique("bp-pedit-retry"),
             pos2(body_left, y),
@@ -3764,7 +3763,7 @@ fn edit_text_row(
     field: EditField,
     label: &str,
     hint: &str,
-    value: &mut String,
+    value: &mut str,
 ) {
     let s = f.s;
     let active = bp.profile.edit.active_field == Some(field);
@@ -4288,14 +4287,14 @@ fn edit_avatar(
         Kind::Primary,
         None,
     );
-    if up_hit.activated && !saving {
-        if let Some(path) = rfd::FileDialog::new()
+    if up_hit.activated
+        && !saving
+        && let Some(path) = rfd::FileDialog::new()
             .add_filter(t!("Images").to_string(), &["jpg", "jpeg", "png"])
             .pick_file()
-        {
-            bp.profile.edit.pending += 1;
-            f.app.client.send(Command::UploadAvatar { path });
-        }
+    {
+        bp.profile.edit.pending += 1;
+        f.app.client.send(Command::UploadAvatar { path });
     }
     let note_r = paint::wrapped(
         ui.painter(),

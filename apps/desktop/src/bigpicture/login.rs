@@ -185,10 +185,10 @@ fn show_inner(bp: &mut BigPicture, app: &mut SteamApp, ui: &mut Ui) {
     }
     if screen_kind != LoginScreen::Saved {
         app.login.bp_forget_confirm = None;
-    } else if let Some((_, expires)) = app.login.bp_forget_confirm {
-        if now >= expires {
-            app.login.bp_forget_confirm = None;
-        }
+    } else if let Some((_, expires)) = app.login.bp_forget_confirm
+        && now >= expires
+    {
+        app.login.bp_forget_confirm = None;
     }
 
     // Sync active field with focus when OSK is closed on the Form screen.
@@ -815,9 +815,7 @@ fn text_box(
 // ---------- 1. Language picker ----------
 
 fn draw_language(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> Option<Id> {
-    let Some(mut pick) = f.app.ask_language else {
-        return None;
-    };
+    let mut pick = f.app.ask_language?;
     let s = f.s;
     let p = ui.painter();
     let card_w = (f.view.width() - 2.0 * f.pad).min(560.0 * s);
@@ -1175,9 +1173,7 @@ fn draw_guard(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, guards: &[Guard])
 // ---------- 3. Connection error ----------
 
 fn draw_connection_error(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> Option<Id> {
-    let Some(err) = f.app.login.connection_error.clone() else {
-        return None;
-    };
+    let err = f.app.login.connection_error.clone()?;
     let s = f.s;
     let p = ui.painter().clone();
     let col_w = (f.view.width() - 2.0 * f.pad).min(820.0 * s);
@@ -1824,12 +1820,11 @@ fn draw_saved(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> Option<Id> {
     }
 
     // Disarm if focus moved away from the armed account.
-    if let Some((armed_acc, _)) = &f.app.login.bp_forget_confirm {
-        if focused_account.as_deref() != Some(armed_acc.as_str())
-            && forget_click.as_deref() != Some(armed_acc.as_str())
-        {
-            f.app.login.bp_forget_confirm = None;
-        }
+    if let Some((armed_acc, _)) = &f.app.login.bp_forget_confirm
+        && focused_account.as_deref() != Some(armed_acc.as_str())
+        && forget_click.as_deref() != Some(armed_acc.as_str())
+    {
+        f.app.login.bp_forget_confirm = None;
     }
 
     let mut trigger_forget = forget_click;

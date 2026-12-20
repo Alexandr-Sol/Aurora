@@ -358,7 +358,7 @@ impl Extension for Inventory {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-                w::search(ui, &t, &mut self.search, &t!("Search items"), 240.0);
+                w::search(ui, &t, &mut self.search, t!("Search items"), 240.0);
                 divider(ui);
                 w::toggle_chip(ui, &t, t!("Tradable"), &mut self.tradable_only);
                 w::toggle_chip(ui, &t, t!("Marketable"), &mut self.marketable_only);
@@ -376,7 +376,7 @@ impl Extension for Inventory {
                 }
                 divider(ui);
                 ui.label(w::text(t!("Sort"), 13.0, t.text_faint));
-                w::segmented(ui, &t, &mut self.sort, &[(Sort::Newest, &t!("Newest")), (Sort::Name, &t!("Name")), (Sort::Kind, &t!("Type")), (Sort::Price, &t!("Price"))]);
+                w::segmented(ui, &t, &mut self.sort, &[(Sort::Newest, t!("Newest")), (Sort::Name, t!("Name")), (Sort::Kind, t!("Type")), (Sort::Price, t!("Price"))]);
             });
             });
             if self.sort == Sort::Price {
@@ -435,12 +435,11 @@ impl Extension for Inventory {
                     }
                 }
                 let now = ui.input(|i| i.time);
-                if now >= self.next_price_at {
-                    if let Some((a, h)) = self.price_queue.pop_front() {
+                if now >= self.next_price_at
+                    && let Some((a, h)) = self.price_queue.pop_front() {
                         ctx.send(Command::MarketPrice { app_id: a, hash_name: h, currency: wallet_currency(ctx), country: ctx.state.country.clone(), full: false });
                         self.next_price_at = now + 3.2;
                     }
-                }
                 if !self.price_queue.is_empty() {
                     ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
                 }

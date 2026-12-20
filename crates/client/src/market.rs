@@ -47,10 +47,10 @@ pub async fn web(
     cache: &WebCache,
 ) -> Result<Arc<Web>, String> {
     let mut slot = cache.lock().await;
-    if let Some((w, at)) = slot.as_ref() {
-        if at.elapsed() < Duration::from_secs(20 * 60) {
-            return Ok(w.clone());
-        }
+    if let Some((w, at)) = slot.as_ref()
+        && at.elapsed() < Duration::from_secs(20 * 60)
+    {
+        return Ok(w.clone());
     }
     let req = CAuthenticationAccessTokenGenerateForAppRequest {
         refresh_token: Some(refresh.to_string()),
@@ -506,28 +506,28 @@ pub async fn price(
                 .unwrap_or_default();
         }
     }
-    if out.lowest_sell.is_none() {
-        if let Some(id) = page.name_id {
-            let h: Value = http
-                .get(format!("{COMMUNITY}/market/itemordershistogram"))
-                .query(&[
-                    ("country", country.to_uppercase()),
-                    ("language", "english".into()),
-                    ("currency", currency.to_string()),
-                    ("item_nameid", id.to_string()),
-                    ("two_factor", "0".into()),
-                ])
-                .send()
-                .await
-                .map_err(|e| e.to_string())?
-                .json()
-                .await
-                .unwrap_or(Value::Null);
-            out.highest_buy = h.get("highest_buy_order").and_then(num);
-            out.lowest_sell = h.get("lowest_sell_order").and_then(num);
-            out.buy_count = h.get("buy_order_count").and_then(num);
-            out.sell_count = h.get("sell_order_count").and_then(num);
-        }
+    if out.lowest_sell.is_none()
+        && let Some(id) = page.name_id
+    {
+        let h: Value = http
+            .get(format!("{COMMUNITY}/market/itemordershistogram"))
+            .query(&[
+                ("country", country.to_uppercase()),
+                ("language", "english".into()),
+                ("currency", currency.to_string()),
+                ("item_nameid", id.to_string()),
+                ("two_factor", "0".into()),
+            ])
+            .send()
+            .await
+            .map_err(|e| e.to_string())?
+            .json()
+            .await
+            .unwrap_or(Value::Null);
+        out.highest_buy = h.get("highest_buy_order").and_then(num);
+        out.lowest_sell = h.get("lowest_sell_order").and_then(num);
+        out.buy_count = h.get("buy_order_count").and_then(num);
+        out.sell_count = h.get("sell_order_count").and_then(num);
     }
     if out.lowest.is_none() && out.lowest_sell.is_none() && out.volume.is_none() {
         return Err("Nobody is selling this item right now".into());
@@ -810,6 +810,18 @@ fn buy_order(x: &Value) -> Option<model::BuyOrder> {
     })
 }
 
+/// Fetch a signed-in Steam web page (for features without an API).
+pub async fn page(web: &Web, url: &str) -> Result<String, String> {
+    let url = validate_steam_url_hosts(url, &STEAM_WEB_HOSTS)?;
+    let r = web.http.get(url).send().await.map_err(|e| e.to_string())?;
+    let status = r.status();
+    let body = r.text().await.map_err(|e| e.to_string())?;
+    if !status.is_success() {
+        return Err(format!("Steam answered {status}"));
+    }
+    Ok(body)
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -913,16 +925,4 @@ var g_strInventoryLoadURL = "x";</script>"#;
         );
         srv.join().unwrap();
     }
-}
-
-/// Fetch a signed-in Steam web page (for features without an API).
-pub async fn page(web: &Web, url: &str) -> Result<String, String> {
-    let url = validate_steam_url_hosts(url, &STEAM_WEB_HOSTS)?;
-    let r = web.http.get(url).send().await.map_err(|e| e.to_string())?;
-    let status = r.status();
-    let body = r.text().await.map_err(|e| e.to_string())?;
-    if !status.is_success() {
-        return Err(format!("Steam answered {status}"));
-    }
-    Ok(body)
 }

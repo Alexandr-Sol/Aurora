@@ -640,14 +640,14 @@ pub fn extract_raw_motion_deltas_with(
     for bit in 0..max_bits {
         let is_set = (mask[bit >> 3] & (1u8 << (bit & 7))) != 0;
         if is_set {
-            if let Some(v) = read_val(idx) {
-                if v.is_finite() {
-                    let clamped = v.clamp(-4096.0, 4096.0);
-                    if bit == 0 {
-                        dx = clamped;
-                    } else if bit == 1 {
-                        dy = clamped;
-                    }
+            if let Some(v) = read_val(idx)
+                && v.is_finite()
+            {
+                let clamped = v.clamp(-4096.0, 4096.0);
+                if bit == 0 {
+                    dx = clamped;
+                } else if bit == 1 {
+                    dy = clamped;
                 }
             }
             idx += 1;
@@ -962,10 +962,10 @@ fn query_parent(x11: &X11, dpy: *mut Display, w: Window) -> Option<(Window, Wind
             &mut nchildren,
         )
     };
-    if !children.is_null() {
-        if let Some(free_fn) = x11.XFree {
-            unsafe { free_fn(children.cast()) };
-        }
+    if !children.is_null()
+        && let Some(free_fn) = x11.XFree
+    {
+        unsafe { free_fn(children.cast()) };
     }
     (ok != 0).then_some((root, parent))
 }
@@ -1009,10 +1009,13 @@ where
     }
     // Also accept sibling child windows inside the same non-root parent
     // (e.g. a Wine child input/IME HWND alongside a child Vulkan HWND).
-    if let (Some((root_w, p_win)), Some((root_f, p_focus))) = (parent_of(win), parent_of(focus)) {
-        if p_win != 0 && p_win != root_w && p_win == p_focus && p_focus != root_f {
-            return true;
-        }
+    if let (Some((root_w, p_win)), Some((root_f, p_focus))) = (parent_of(win), parent_of(focus))
+        && p_win != 0
+        && p_win != root_w
+        && p_win == p_focus
+        && p_focus != root_f
+    {
+        return true;
     }
     false
 }
@@ -1219,12 +1222,14 @@ unsafe fn handle_xkey_event(
             },
         );
     }
-    if down && n > 0 && (*mods & (MOD_CTRL | MOD_ALT) == 0) {
-        if let Ok(s) = std::str::from_utf8(&buf[..n as usize]) {
-            let printable: String = s.chars().filter(|c| !c.is_control()).collect();
-            if !printable.is_empty() {
-                push_event(events, held, Input::Text(printable));
-            }
+    if down
+        && n > 0
+        && (*mods & (MOD_CTRL | MOD_ALT) == 0)
+        && let Ok(s) = std::str::from_utf8(&buf[..n as usize])
+    {
+        let printable: String = s.chars().filter(|c| !c.is_control()).collect();
+        if !printable.is_empty() {
+            push_event(events, held, Input::Text(printable));
         }
     }
 }
@@ -1637,12 +1642,12 @@ impl WinelandInputState {
                             },
                         );
                     }
-                    if down && (mods & (MOD_CTRL | MOD_ALT)) == 0 {
-                        if let Some(ch) =
+                    if down
+                        && (mods & (MOD_CTRL | MOD_ALT)) == 0
+                        && let Some(ch) =
                             evdev_to_char(ev.code, mods & MOD_SHIFT != 0, self.caps_lock)
-                        {
-                            push_event(&mut events, &mut self.held, Input::Text(ch.to_string()));
-                        }
+                    {
+                        push_event(&mut events, &mut self.held, Input::Text(ch.to_string()));
                     }
                     if down {
                         self.record_consumed_key(ev.code);
@@ -1650,11 +1655,11 @@ impl WinelandInputState {
                         self.consumed_keys.retain(|&c| c != ev.code);
                     }
                     consumed = true;
-                } else if !down {
-                    if let Some(pos) = self.consumed_keys.iter().position(|&c| c == ev.code) {
-                        self.consumed_keys.swap_remove(pos);
-                        consumed = true;
-                    }
+                } else if !down
+                    && let Some(pos) = self.consumed_keys.iter().position(|&c| c == ev.code)
+                {
+                    self.consumed_keys.swap_remove(pos);
+                    consumed = true;
                 }
             }
             _ => {}
@@ -2067,10 +2072,10 @@ fn input_loop() {
                 if kbd_grabbed {
                     unsafe { (x11.XUngrabKeyboard)(dpy, CURRENT_TIME) };
                 }
-                if shield != 0 {
-                    if let Some(destroy_fn) = x11.XDestroyWindow {
-                        unsafe { destroy_fn(dpy, shield) };
-                    }
+                if shield != 0
+                    && let Some(destroy_fn) = x11.XDestroyWindow
+                {
+                    unsafe { destroy_fn(dpy, shield) };
                 }
                 unsafe {
                     x11.sync_or_flush(dpy);
@@ -2093,22 +2098,22 @@ fn input_loop() {
                     grab_status_name(ptr_code),
                     grab_status_name(kbd_code),
                 );
-            } else if ticks % 30 == 0 {
+            } else if ticks.is_multiple_of(30) {
                 let geom = query_geom(win);
                 if geom.0 > 0 && geom.1 > 0 && geom != (win_w, win_h) {
                     (win_w, win_h) = geom;
                     virt_cursor.set_clamped(virt_cursor.x, virt_cursor.y, win_w, win_h);
-                    if shield != 0 {
-                        if let Some(resize_fn) = x11.XResizeWindow {
-                            unsafe { resize_fn(dpy, shield, win_w.max(128), win_h.max(128)) };
-                        }
+                    if shield != 0
+                        && let Some(resize_fn) = x11.XResizeWindow
+                    {
+                        unsafe { resize_fn(dpy, shield, win_w.max(128), win_h.max(128)) };
                     }
                 }
             }
             // If focus leaves the game (Alt+Tab, Super, compositor dialog),
             // release grabs and close the overlay so we never freeze or trigger
             // Mutter's "not responding" dialog.
-            if ticks > 25 && ticks % 8 == 0 {
+            if ticks > 25 && ticks.is_multiple_of(8) {
                 if window_has_focus(&x11, dpy, win, shield) {
                     unfocused_checks = 0;
                 } else {
@@ -2378,7 +2383,7 @@ fn input_loop() {
             // Defer grab retries until after event draining and only when no
             // buttons/keys are currently held on that device so source handoff
             // never drops a release event.
-            if ticks % 12 == 0 {
+            if ticks.is_multiple_of(12) {
                 let prev = (ptr_grabbed, ptr_code, kbd_grabbed, kbd_code);
                 let mut changed_grab = false;
                 if !ptr_grabbed && !held.any_buttons_held() {
@@ -2422,10 +2427,8 @@ fn input_loop() {
         shared().send_input(0, held.release_all(sx, sy));
 
         unsafe {
-            if xi2_active {
-                if let Some(xi) = xi2.as_ref() {
-                    let _ = xi.select_raw(&x11, dpy, false);
-                }
+            if xi2_active && let Some(xi) = xi2.as_ref() {
+                let _ = xi.select_raw(&x11, dpy, false);
             }
             if ptr_grabbed {
                 (x11.XUngrabPointer)(dpy, CURRENT_TIME);
@@ -2433,18 +2436,18 @@ fn input_loop() {
             if kbd_grabbed {
                 (x11.XUngrabKeyboard)(dpy, CURRENT_TIME);
             }
-            if shield != 0 {
-                if let Some(destroy_fn) = x11.XDestroyWindow {
-                    destroy_fn(dpy, shield);
-                }
-                // Do NOT call XSetInputFocus(win) here: opening the child
-                // InputOnly shield did not change top-level WM focus, and
-                // writing focus on close can undo Alt+Tab after focus loss.
+            if shield != 0
+                && let Some(destroy_fn) = x11.XDestroyWindow
+            {
+                destroy_fn(dpy, shield);
             }
-            if arrow_cursor != 0 {
-                if let Some(free_fn) = x11.XFreeCursor {
-                    free_fn(dpy, arrow_cursor);
-                }
+            // Do NOT call XSetInputFocus(win) here: opening the child
+            // InputOnly shield did not change top-level WM focus, and
+            // writing focus on close can undo Alt+Tab after focus loss.
+            if arrow_cursor != 0
+                && let Some(free_fn) = x11.XFreeCursor
+            {
+                free_fn(dpy, arrow_cursor);
             }
             x11.sync_or_flush(dpy);
             x11.drain_pending(dpy);

@@ -1384,7 +1384,7 @@ mod tests {
             tmp.join("DejaVuSans-Regular.ttf"),
         );
 
-        let discovered = linux_fonts::discover_fonts_in_dirs(&[tmp.clone()], 8);
+        let discovered = linux_fonts::discover_fonts_in_dirs(std::slice::from_ref(&tmp), 8);
         assert_eq!(discovered.len(), 8);
         // NotoSansCJK-Regular.ttc chosen over Bold/Italic.
         assert!(

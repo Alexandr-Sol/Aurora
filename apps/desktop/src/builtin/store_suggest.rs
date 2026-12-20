@@ -57,10 +57,10 @@ impl Store {
                     PAUSE - (now - self.suggest.since) + 0.02,
                 ));
         }
-        if let Some((a, slot)) = &self.suggest.asked {
-            if let Load::Ready(v) = &*slot.lock().unwrap() {
-                self.suggest.last = Some((a.clone(), v.clone()));
-            }
+        if let Some((a, slot)) = &self.suggest.asked
+            && let Load::Ready(v) = &*slot.lock().unwrap()
+        {
+            self.suggest.last = Some((a.clone(), v.clone()));
         }
         let (_, items) = self.suggest.last.clone()?;
         let shown: Vec<Item> = items
@@ -184,7 +184,7 @@ pub(crate) fn suggestion_popup(
         .min(screen.right() - width - 8.0)
         .max(screen.left() + 8.0);
     let mut clicked = None;
-    let area = egui::Area::new(egui::Id::new("store-suggestions"))
+    let area = egui::Area::new(egui::Id::unique("store-suggestions"))
         .order(egui::Order::Foreground)
         .fixed_pos(pos2(x, anchor.bottom() + 6.0))
         .show(ctx, |ui| {

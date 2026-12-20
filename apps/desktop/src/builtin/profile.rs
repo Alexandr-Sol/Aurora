@@ -186,13 +186,13 @@ impl Extension for Profile {
 
     fn on_navigate(&mut self, _page: &str, arg: Option<&str>) {
         // "edit" or "edit/<section>": your profile's settings.
-        if let Some(rest) = arg.and_then(|a| a.strip_prefix("edit")) {
-            if rest.is_empty() || rest.starts_with('/') {
-                self.viewing = None;
-                self.section = Section::Edit;
-                self.edit.section = edit::Section::from_arg(rest.trim_start_matches('/'));
-                return;
-            }
+        if let Some(rest) = arg.and_then(|a| a.strip_prefix("edit"))
+            && (rest.is_empty() || rest.starts_with('/'))
+        {
+            self.viewing = None;
+            self.section = Section::Edit;
+            self.edit.section = edit::Section::from_arg(rest.trim_start_matches('/'));
+            return;
         }
         // "<id>/<part>", or just "<part>" ("games", "badges"…) for your own.
         // "id:<name>/<part>": a custom profile URL, resolved before showing.
@@ -1257,16 +1257,16 @@ impl Profile {
             ui.label(w::text(sub, 13.5, t.text_dim));
             ui.add_space(12.0);
             ui.horizontal(|ui| {
-                w::search(ui, t, &mut self.games_search, &t!("Search games"), 280.0);
+                w::search(ui, t, &mut self.games_search, t!("Search games"), 280.0);
                 ui.add_space(8.0);
                 w::segmented(
                     ui,
                     t,
                     &mut self.games_sort,
                     &[
-                        (GameSort::Recent, &t!("Recently played")),
-                        (GameSort::Playtime, &t!("Playtime")),
-                        (GameSort::Name, &t!("Name")),
+                        (GameSort::Recent, t!("Recently played")),
+                        (GameSort::Playtime, t!("Playtime")),
+                        (GameSort::Name, t!("Name")),
                     ],
                 );
             });

@@ -2811,17 +2811,18 @@ pub mod chat {
                 .collect();
             if segs.first() == Some(&"watch") || segs.is_empty() {
                 for pair in query.split('&') {
-                    if let Some(v) = pair.strip_prefix("v=") {
-                        if valid_yt_id(v) {
-                            return Some(v.to_string());
-                        }
+                    if let Some(v) = pair.strip_prefix("v=")
+                        && valid_yt_id(v)
+                    {
+                        return Some(v.to_string());
                     }
                 }
             }
-            if let [kind, id, ..] = segs.as_slice() {
-                if matches!(*kind, "shorts" | "embed" | "live" | "v") && valid_yt_id(id) {
-                    return Some((*id).to_string());
-                }
+            if let [kind, id, ..] = segs.as_slice()
+                && matches!(*kind, "shorts" | "embed" | "live" | "v")
+                && valid_yt_id(id)
+            {
+                return Some((*id).to_string());
             }
         }
         None
@@ -2952,10 +2953,10 @@ pub mod chat {
     fn invite_from(tag: &str) -> Option<GameInvite> {
         let app_id = attr(tag, "appid")?.parse().ok()?;
         let mut connect = attr(tag, "connect").unwrap_or_default();
-        if connect.is_empty() {
-            if let Some(lobby) = attr(tag, "lobbyid").filter(|l| !l.is_empty() && l != "0") {
-                connect = format!("+connect_lobby {lobby}");
-            }
+        if connect.is_empty()
+            && let Some(lobby) = attr(tag, "lobbyid").filter(|l| !l.is_empty() && l != "0")
+        {
+            connect = format!("+connect_lobby {lobby}");
         }
         Some(GameInvite { app_id, connect })
     }
@@ -3015,73 +3016,68 @@ pub mod chat {
                 rest = after;
                 continue;
             }
-            if c == '[' {
-                if let Some(end) = rest.find(']') {
-                    let tag = &rest[1..end];
-                    let closing = tag.starts_with('/');
-                    let name = tag
-                        .trim_start_matches('/')
-                        .split(|c: char| c.is_whitespace() || c == '=')
-                        .next()
-                        .unwrap_or("");
-                    if !name.is_empty()
-                        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-                    {
-                        let lower_name = name.to_ascii_lowercase();
-                        match lower_name.as_str() {
-                            "gameinvite" | "lobbyinvite" if !closing => {
-                                invite = invite.or_else(|| invite_from(tag))
-                            }
-                            "invite" | "inviteurl" if !closing => {
-                                group_invite = group_invite.or_else(|| group_invite_from(tag))
-                            }
-                            "emoticon" => out.push(':'),
-                            "sticker" if !closing => out.push_str(&format!(
-                                "[{}]",
-                                attr(tag, "type").unwrap_or_else(|| "sticker".into())
-                            )),
-                            "img" if !closing => {
-                                let src = tag
-                                    .strip_prefix(name)
-                                    .and_then(|t| t.trim_start().strip_prefix('='))
-                                    .map(|v| v.trim().trim_matches('"').to_string())
-                                    .filter(|v| !v.is_empty())
-                                    .or_else(|| attr(tag, "src"));
-                                open_img = Some((src, String::new()));
-                            }
-                            "img" if closing => {
-                                if let Some((src, inner)) = open_img.take() {
-                                    let url = src.filter(|s| !s.is_empty()).unwrap_or(inner);
-                                    push_media_classified(&mut media, &url, None, true);
-                                }
-                            }
-                            "url" if !closing => {
-                                let href = tag
-                                    .strip_prefix(name)
-                                    .and_then(|t| t.trim_start().strip_prefix('='))
-                                    .map(|v| v.trim().trim_matches('"').to_string())
-                                    .filter(|v| !v.is_empty())
-                                    .or_else(|| attr(tag, "href"));
-                                open_url = Some((href, out.len()));
-                            }
-                            "url" if closing => {
-                                if let Some((href_opt, start)) = open_url.take() {
-                                    let label = out[start..].trim().to_string();
-                                    let href = href_opt.unwrap_or_else(|| label.clone());
-                                    if label.is_empty()
-                                        && !href.is_empty()
-                                        && is_safe_http_url(&href)
-                                    {
-                                        out.push_str(&href);
-                                    }
-                                    push_media_classified(&mut media, &href, Some(label), false);
-                                }
-                            }
-                            _ => {}
+            if c == '['
+                && let Some(end) = rest.find(']')
+            {
+                let tag = &rest[1..end];
+                let closing = tag.starts_with('/');
+                let name = tag
+                    .trim_start_matches('/')
+                    .split(|c: char| c.is_whitespace() || c == '=')
+                    .next()
+                    .unwrap_or("");
+                if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                    let lower_name = name.to_ascii_lowercase();
+                    match lower_name.as_str() {
+                        "gameinvite" | "lobbyinvite" if !closing => {
+                            invite = invite.or_else(|| invite_from(tag))
                         }
-                        rest = &rest[end + 1..];
-                        continue;
+                        "invite" | "inviteurl" if !closing => {
+                            group_invite = group_invite.or_else(|| group_invite_from(tag))
+                        }
+                        "emoticon" => out.push(':'),
+                        "sticker" if !closing => out.push_str(&format!(
+                            "[{}]",
+                            attr(tag, "type").unwrap_or_else(|| "sticker".into())
+                        )),
+                        "img" if !closing => {
+                            let src = tag
+                                .strip_prefix(name)
+                                .and_then(|t| t.trim_start().strip_prefix('='))
+                                .map(|v| v.trim().trim_matches('"').to_string())
+                                .filter(|v| !v.is_empty())
+                                .or_else(|| attr(tag, "src"));
+                            open_img = Some((src, String::new()));
+                        }
+                        "img" if closing => {
+                            if let Some((src, inner)) = open_img.take() {
+                                let url = src.filter(|s| !s.is_empty()).unwrap_or(inner);
+                                push_media_classified(&mut media, &url, None, true);
+                            }
+                        }
+                        "url" if !closing => {
+                            let href = tag
+                                .strip_prefix(name)
+                                .and_then(|t| t.trim_start().strip_prefix('='))
+                                .map(|v| v.trim().trim_matches('"').to_string())
+                                .filter(|v| !v.is_empty())
+                                .or_else(|| attr(tag, "href"));
+                            open_url = Some((href, out.len()));
+                        }
+                        "url" if closing => {
+                            if let Some((href_opt, start)) = open_url.take() {
+                                let label = out[start..].trim().to_string();
+                                let href = href_opt.unwrap_or_else(|| label.clone());
+                                if label.is_empty() && !href.is_empty() && is_safe_http_url(&href) {
+                                    out.push_str(&href);
+                                }
+                                push_media_classified(&mut media, &href, Some(label), false);
+                            }
+                        }
+                        _ => {}
                     }
+                    rest = &rest[end + 1..];
+                    continue;
                 }
             }
             if let Some((_, buf)) = &mut open_img {

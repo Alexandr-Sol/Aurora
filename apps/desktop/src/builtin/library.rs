@@ -820,10 +820,10 @@ impl Extension for Library {
         {
             self.storage_dialog = Some(dlg);
         }
-        if let Some(r) = &mut self.reviews {
-            if !r.show(ui, &t, ctx) {
-                self.reviews = None;
-            }
+        if let Some(r) = &mut self.reviews
+            && !r.show(ui, &t, ctx)
+        {
+            self.reviews = None;
         }
         if let Some((id, act)) = self.menu_request.take() {
             self.apply_menu(ctx, id, act);
@@ -1147,15 +1147,15 @@ impl Library {
         new.sort_by_key(|c| c.name.to_lowercase());
         kept.extend(new);
         self.collections = kept;
-        if let Filter::Collection(i) = self.filter {
-            if i >= self.collections.len() {
-                self.filter = Filter::All;
-            }
+        if let Filter::Collection(i) = self.filter
+            && i >= self.collections.len()
+        {
+            self.filter = Filter::All;
         }
-        if let Some(CollectionsView::Detail(i)) = self.collections_view {
-            if i >= self.collections.len() {
-                self.collections_view = Some(CollectionsView::Overview);
-            }
+        if let Some(CollectionsView::Detail(i)) = self.collections_view
+            && i >= self.collections.len()
+        {
+            self.collections_view = Some(CollectionsView::Overview);
         }
         self.collections_base = Some((account, remote));
         self.collections_loaded = true;
@@ -1311,9 +1311,9 @@ impl Library {
                     let file = c.name.rsplit(['/', '%']).next().unwrap_or(&c.name);
                     ui.label(w::text_semibold(file, 13.5, t.text)).on_hover_text(&c.name);
                     ui.columns(2, |cols| {
-                        cols[0].label(w::caption_text(&t, t!("ON THIS PC")));
+                        cols[0].label(w::caption_text(t, t!("ON THIS PC")));
                         cols[0].label(w::text(format!("{} · {}", ui::date(c.local_time), ui::bytes(c.local_size)), 12.5, t.text));
-                        cols[1].label(w::caption_text(&t, t!("IN STEAM CLOUD")));
+                        cols[1].label(w::caption_text(t, t!("IN STEAM CLOUD")));
                         cols[1].label(w::text(format!("{} · {}", ui::date(c.cloud_time), ui::bytes(c.cloud_size)), 12.5, t.text));
                     });
                 });
@@ -1827,11 +1827,11 @@ impl Library {
                 })
             }
             MenuAct::ToggleCollection(i) => {
-                if let Some(c) = self.collections.get_mut(i) {
-                    if !c.games.remove(&id) {
-                        c.games.insert(id);
-                        ctx.toast(t!("Added to {name}", name = c.name));
-                    }
+                if let Some(c) = self.collections.get_mut(i)
+                    && !c.games.remove(&id)
+                {
+                    c.games.insert(id);
+                    ctx.toast(t!("Added to {name}", name = c.name));
                 }
             }
             MenuAct::NewCollection => self.naming = Some((None, String::new(), Some(id))),
@@ -3794,10 +3794,10 @@ impl Library {
         if let Some(app_id) = dropped_game {
             self.add_game_to_collection(i, app_id, ctx);
         }
-        if let Some(app_id) = remove_game {
-            if let Some(c) = self.collections.get_mut(i) {
-                c.games.remove(&app_id);
-            }
+        if let Some(app_id) = remove_game
+            && let Some(c) = self.collections.get_mut(i)
+        {
+            c.games.remove(&app_id);
         }
         if back {
             self.collections_view = Some(CollectionsView::Overview);
@@ -3862,8 +3862,8 @@ impl Library {
                         Err(e) => ctx.toast(e),
                     }
                 }
-                if let Some(dir) = std::path::Path::new(g.exe.trim().trim_matches('"')).parent() {
-                    if w::button(
+                if let Some(dir) = std::path::Path::new(g.exe.trim().trim_matches('"')).parent()
+                    && w::button(
                         ui,
                         t,
                         Some(icons::FOLDER),
@@ -3872,13 +3872,12 @@ impl Library {
                         w::Size::Lg,
                     )
                     .clicked()
-                    {
-                        local::open_folder(dir);
-                    }
+                {
+                    local::open_folder(dir);
                 }
                 #[cfg(not(windows))]
-                if let Some(pfx) = client::non_steam_compat_data(&g.exe, g.steam_app_id) {
-                    if w::button(
+                if let Some(pfx) = client::non_steam_compat_data(&g.exe, g.steam_app_id)
+                    && w::button(
                         ui,
                         t,
                         Some(icons::FOLDER),
@@ -3887,9 +3886,8 @@ impl Library {
                         w::Size::Lg,
                     )
                     .clicked()
-                    {
-                        local::open_folder(&pfx);
-                    }
+                {
+                    local::open_folder(&pfx);
                 }
                 if w::button(
                     ui,
@@ -4607,10 +4605,10 @@ impl Library {
                 local::open_folder(&g.install_dir);
             }
             #[cfg(not(windows))]
-            if let Some(dir) = local::compat::prefix_dir(&g.install_dir, id) {
-                if item(ui, icons::FOLDER, t!("Browse Proton prefix"), t.text) {
-                    local::open_folder(&dir);
-                }
+            if let Some(dir) = local::compat::prefix_dir(&g.install_dir, id)
+                && item(ui, icons::FOLDER, t!("Browse Proton prefix"), t.text)
+            {
+                local::open_folder(&dir);
             }
             if item(ui, icons::SHIELD, t!("Verify game files"), t.text) {
                 self.start_verify(ctx, g);
@@ -4818,7 +4816,7 @@ impl Library {
         // Notes.
         w::card(t).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(w::caption_text(&t, t!("NOTES")));
+            ui.label(w::caption_text(t, t!("NOTES")));
             ui.add_space(4.0);
             let s = self.games.entry(id).or_default();
             ui.add(
@@ -4835,7 +4833,7 @@ impl Library {
         let friends = ctx.state.friends_playing(id);
         w::card(t).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(w::caption_text(&t, t!("FRIENDS PLAYING NOW")));
+            ui.label(w::caption_text(t, t!("FRIENDS PLAYING NOW")));
             ui.add_space(4.0);
             if friends.is_empty() {
                 ui.label(w::text(
@@ -4865,7 +4863,7 @@ impl Library {
             if !items.is_empty() {
                 w::card(t).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(w::caption_text(&t, t!("STEAM WORKSHOP")));
+                    ui.label(w::caption_text(t, t!("STEAM WORKSHOP")));
                     ui.add_space(4.0);
                     let total: u64 = items.iter().map(|i| i.size).sum();
                     ui.label(w::text(
@@ -4908,17 +4906,17 @@ impl Library {
         // Details.
         w::card(t).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(w::caption_text(&t, t!("DETAILS")));
+            ui.label(w::caption_text(t, t!("DETAILS")));
             ui.add_space(4.0);
             egui::Grid::new("game-details")
                 .num_columns(2)
                 .spacing(vec2(14.0, 6.0))
                 .show(ui, |ui| {
-                    ui.label(w::caption_text(&t, t!("APP ID")));
+                    ui.label(w::caption_text(t, t!("APP ID")));
                     ui.label(w::text(id.to_string(), 13.0, t.text));
                     ui.end_row();
                     if let Some(n) = self.current_players(id) {
-                        ui.label(w::caption_text(&t, t!("PLAYING NOW")));
+                        ui.label(w::caption_text(t, t!("PLAYING NOW")));
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 6.0;
                             let (dot, _) = ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
@@ -4933,7 +4931,7 @@ impl Library {
                     }
                     if let Some(g) = installed {
                         let (build, branch) = local::manage::installed_build(g);
-                        ui.label(w::caption_text(&t, t!("BUILD")));
+                        ui.label(w::caption_text(t, t!("BUILD")));
                         ui.label(w::text(
                             format!(
                                 "{build}{}",
@@ -4947,7 +4945,7 @@ impl Library {
                             t.text,
                         ));
                         ui.end_row();
-                        ui.label(w::caption_text(&t, t!("LAST UPDATED")));
+                        ui.label(w::caption_text(t, t!("LAST UPDATED")));
                         ui.label(w::text(
                             g.last_updated.map(news::date).unwrap_or_else(|| "—".into()),
                             13.0,
@@ -4955,12 +4953,12 @@ impl Library {
                         ));
                         ui.end_row();
                     }
-                    if let Some(o) = owned {
-                        if !o.branches.is_empty() {
-                            ui.label(w::caption_text(&t, t!("VERSIONS")));
-                            ui.label(w::text(o.branches.len().to_string(), 13.0, t.text));
-                            ui.end_row();
-                        }
+                    if let Some(o) = owned
+                        && !o.branches.is_empty()
+                    {
+                        ui.label(w::caption_text(t, t!("VERSIONS")));
+                        ui.label(w::text(o.branches.len().to_string(), 13.0, t.text));
+                        ui.end_row();
                     }
                 });
         });
@@ -5047,8 +5045,8 @@ impl Library {
                 let label = format!("{}   ·   {}", lib.display(), t!("{size} free", size = free.map(ui::bytes).unwrap_or_else(|| "?".into())));
                 w::radio_value(ui, t, &mut dlg.library, lib.clone(), w::text(label, 13.5, t.text));
             }
-            if w::button(ui, t, Some(icons::FOLDER), t!("Choose another folder…"), w::Kind::Ghost, w::Size::Sm).clicked() {
-                if let Some(p) = rfd::FileDialog::new().pick_folder() {
+            if w::button(ui, t, Some(icons::FOLDER), t!("Choose another folder…"), w::Kind::Ghost, w::Size::Sm).clicked()
+                && let Some(p) = rfd::FileDialog::new().pick_folder() {
                     // Remembered, so games installed there show up (with or
                     // without a Steam install).
                     if let Err(e) = local::add_library(&p) {
@@ -5057,7 +5055,6 @@ impl Library {
                     dlg.libraries.push(p.clone());
                     dlg.library = p;
                 }
-            }
             if dlg.choose_platform {
                 ui.add_space(8.0);
                 ui.label(w::text_medium(t!("Version"), 12.5, t.text_dim));
@@ -6040,7 +6037,7 @@ impl Library {
         let steam_root = local::find_steam_root();
         let mut close = ui.input(|i| i.key_pressed(egui::Key::Escape));
         let mut play = false;
-        ui::widgets::modal(ui.ctx(), egui::Id::new(("drm-notice", id))).show(ui.ctx(), |ui| {
+        ui::widgets::modal(ui.ctx(), egui::Id::unique(("drm-notice", id))).show(ui.ctx(), |ui| {
             ui.set_width(480.0);
             ui.label(w::text(icons::SHIELD, 28.0, t.accent));
             ui.label(w::text_bold(t!("Before {name} starts", name = name), 20.0, t.text));
@@ -8985,13 +8982,15 @@ mod themed_library_tests {
     fn steam_collections_button_opens_overview_and_drops_dragged_games() {
         use crate::theme_renderer::LibraryHost as _;
         let ctx = egui::Context::default();
-        let mut library = Library::default();
-        library.selected = Some(42);
-        library.collections.push(Collection {
-            name: "My collection".into(),
-            games: BTreeSet::new(),
-            steam_id: None,
-        });
+        let mut library = Library {
+            selected: Some(42),
+            collections: vec![Collection {
+                name: "My collection".into(),
+                games: BTreeSet::new(),
+                steam_id: None,
+            }],
+            ..Library::default()
+        };
 
         // Clicking the Collections button opens the Your Collections view and clears game selection.
         library.toggle_collections_overview();
@@ -9089,10 +9088,12 @@ mod themed_library_tests {
     #[test]
     fn steam_featured_pane_and_text_follow_theme_roles_and_stay_inside_card() {
         let ctx = egui::Context::default();
-        let mut theme = Theme::default();
-        theme.raised = Color32::from_rgb(50, 54, 48);
-        theme.text = Color32::LIGHT_GREEN;
-        theme.text_dim = Color32::YELLOW;
+        let theme = Theme {
+            raised: Color32::from_rgb(50, 54, 48),
+            text: Color32::LIGHT_GREEN,
+            text_dim: Color32::YELLOW,
+            ..Theme::default()
+        };
         let bar = Rect::from_min_size(pos2(0.0, 0.0), vec2(150.0, 92.0));
         let button = Rect::from_min_size(pos2(8.0, 15.0), vec2(62.0, 62.0));
         let mut output = ctx.run_ui(
@@ -9329,19 +9330,21 @@ mod themed_library_tests {
     fn sidebar_collection_dropdown_toggles_persists_and_cleans_up_on_delete() {
         let ctx = egui::Context::default();
         let theme = Theme::default();
-        let mut lib = Library::default();
-        lib.collections = vec![
-            Collection {
-                name: "Capcom".into(),
-                games: [1].into_iter().collect(),
-                steam_id: Some("uc-1".into()),
-            },
-            Collection {
-                name: "Valve".into(),
-                games: [2].into_iter().collect(),
-                steam_id: Some("uc-2".into()),
-            },
-        ];
+        let mut lib = Library {
+            collections: vec![
+                Collection {
+                    name: "Capcom".into(),
+                    games: [1].into_iter().collect(),
+                    steam_id: Some("uc-1".into()),
+                },
+                Collection {
+                    name: "Valve".into(),
+                    games: [2].into_iter().collect(),
+                    steam_id: Some("uc-2".into()),
+                },
+            ],
+            ..Library::default()
+        };
         let key = collection_key(&lib.collections[0]);
         let header_center = std::cell::Cell::new(egui::Pos2::ZERO);
         let render = |events: Vec<egui::Event>, lib: &mut Library| {
@@ -9401,8 +9404,10 @@ mod themed_library_tests {
     fn play_bar_stats_clip_and_fade_only_on_overflow() {
         let ctx = egui::Context::default();
         ui::install_fonts(&ctx);
-        let mut theme = Theme::default();
-        theme.chrome = Color32::from_rgb(30, 32, 36);
+        let theme = Theme {
+            chrome: Color32::from_rgb(30, 32, 36),
+            ..Theme::default()
+        };
 
         let draw_sample_stats = |ui: &mut Ui, t: &Theme| {
             w::stat(ui, t, "Last played", "2 days ago");
@@ -9490,23 +9495,23 @@ mod themed_library_tests {
         ];
         let mut seen_stat_texts = 0;
         for shape in &narrow_out.shapes {
-            if let egui::Shape::Text(text) = &shape.shape {
-                if stat_texts.contains(&text.galley.job.text.as_str()) {
-                    seen_stat_texts += 1;
-                    assert_eq!(
-                        text.galley.rows.len(),
-                        1,
-                        "stat text '{}' wrapped instead of staying single-line",
-                        text.galley.job.text
-                    );
-                    assert!(
-                        shape.clip_rect.right() <= stats_rect.right() + 0.01,
-                        "stat text '{}' escaped clip: {:?} vs {}",
-                        text.galley.job.text,
-                        shape.clip_rect,
-                        stats_rect.right()
-                    );
-                }
+            if let egui::Shape::Text(text) = &shape.shape
+                && stat_texts.contains(&text.galley.job.text.as_str())
+            {
+                seen_stat_texts += 1;
+                assert_eq!(
+                    text.galley.rows.len(),
+                    1,
+                    "stat text '{}' wrapped instead of staying single-line",
+                    text.galley.job.text
+                );
+                assert!(
+                    shape.clip_rect.right() <= stats_rect.right() + 0.01,
+                    "stat text '{}' escaped clip: {:?} vs {}",
+                    text.galley.job.text,
+                    shape.clip_rect,
+                    stats_rect.right()
+                );
             }
         }
         assert!(
@@ -9827,7 +9832,7 @@ impl Library {
             favorite: self.favorites.contains(&id),
             hidden: self.hidden.contains(&id),
             cloud_off: s.is_some_and(|g| g.cloud_off),
-            overlay_on: s.map_or(true, |g| g.overlay_on),
+            overlay_on: s.is_none_or(|g| g.overlay_on),
             auto_update: s.map_or(0, |g| g.auto_update),
             background: s.map_or(0, |g| g.background),
             branch: s.map(|g| g.branch.clone()).unwrap_or_default(),

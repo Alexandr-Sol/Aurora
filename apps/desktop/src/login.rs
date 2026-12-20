@@ -781,10 +781,9 @@ fn form_and_qr(app: &mut SteamApp, ui: &mut Ui, t: &Theme, phase: &Phase) {
         };
         if let Some(key) =
             crate::bigpicture::login::draw_desktop(ui, &mut app.login.osk, t, go_label)
+            && let Some(cmd) = apply_form_osk_key(&mut app.login, key, busy)
         {
-            if let Some(cmd) = apply_form_osk_key(&mut app.login, key, busy) {
-                app.client.send(cmd);
-            }
+            app.client.send(cmd);
         }
     }
 }
@@ -980,10 +979,9 @@ fn guard(app: &mut SteamApp, ui: &mut Ui, t: &Theme, guards: &[Guard]) {
         ui.add_space(10.0);
         if let Some(key) =
             crate::bigpicture::login::draw_desktop(ui, &mut app.login.osk, t, t!("Continue"))
+            && let Some(cmd) = apply_guard_osk_key(&mut app.login, key)
         {
-            if let Some(cmd) = apply_guard_osk_key(&mut app.login, key) {
-                app.client.send(cmd);
-            }
+            app.client.send(cmd);
         }
     }
 }

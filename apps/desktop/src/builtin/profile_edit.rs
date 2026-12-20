@@ -92,10 +92,11 @@ impl Profile {
             self.edit.asked = true;
             ctx.send(Command::LoadProfileEdit { language: lang() });
         }
-        if self.edit.draft.is_none() && !self.edit.reloading {
-            if let Some(Ok(e)) = &ctx.state.profile_edit {
-                self.edit.draft = Some(e.clone());
-            }
+        if self.edit.draft.is_none()
+            && !self.edit.reloading
+            && let Some(Ok(e)) = &ctx.state.profile_edit
+        {
+            self.edit.draft = Some(e.clone());
         }
         ui.horizontal(|ui| {
             if w::button(

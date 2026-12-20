@@ -338,9 +338,11 @@ fn main_rows(rows: &mut DrawerRows<'_>, f: &Frame<'_>) -> Option<MenuAction> {
                 && state.personas.get(id).is_some_and(friend_is_online)
         })
         .count();
-    let downloads = (downloads > 0)
-        .then(|| downloads.to_string())
-        .unwrap_or_default();
+    let downloads = if downloads > 0 {
+        downloads.to_string()
+    } else {
+        Default::default()
+    };
     let online = t!("{n} online", n = online);
     for (key, icon, tab, value) in [
         ("home", icons::HOUSE, Tab::Home, ""),

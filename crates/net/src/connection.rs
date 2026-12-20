@@ -384,11 +384,11 @@ impl Inner {
     fn route(&self, p: Packet, events: &mpsc::UnboundedSender<Packet>) {
         tracing::debug!("<- {}", emsg::name(p.emsg));
         let target = p.header.jobid_target.unwrap_or(NO_JOB);
-        if target != NO_JOB {
-            if let Some(tx) = self.jobs.lock().unwrap().get(&target) {
-                let _ = tx.send(p);
-                return;
-            }
+        if target != NO_JOB
+            && let Some(tx) = self.jobs.lock().unwrap().get(&target)
+        {
+            let _ = tx.send(p);
+            return;
         }
         let _ = events.send(p);
     }

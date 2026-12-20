@@ -2002,13 +2002,13 @@ pub fn page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> f32 {
     }
     sc.clamp(height, view);
     sc.step(ui);
-    if enter_rows || into_rows {
-        if let Some(id) = first_row {
-            bp.focus.current = Some(id);
-            bp.settings.last_focus = Some(id);
-            let sc = bp.scroller("rows");
-            sc.target = 0.0;
-        }
+    if (enter_rows || into_rows)
+        && let Some(id) = first_row
+    {
+        bp.focus.current = Some(id);
+        bp.settings.last_focus = Some(id);
+        let sc = bp.scroller("rows");
+        sc.target = 0.0;
     }
     let ctx = ui.ctx().clone();
     if let Some((s_act, delta)) = picked_step {

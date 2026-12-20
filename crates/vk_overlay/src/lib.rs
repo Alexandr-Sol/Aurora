@@ -239,7 +239,7 @@ mod layer {
         let Some(f) = f else { return -3 };
         let res = unsafe { f(instance, p_create_info, p_allocator, p_surface) };
         if res == VK_SUCCESS && !p_create_info.is_null() && !p_surface.is_null() {
-            let win = unsafe { (*p_create_info).window as u64 };
+            let win = unsafe { (*p_create_info).window };
             let surf = unsafe { *p_surface };
             SURFACES
                 .lock()

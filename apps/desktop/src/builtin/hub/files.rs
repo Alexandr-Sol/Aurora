@@ -165,12 +165,12 @@ fn all(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, app: AppId) {
         }
     }
     ui.horizontal(|ui| {
-        ui.label(w::caption_text(&t, t!("MOST POPULAR THIS WEEK")));
+        ui.label(w::caption_text(t, t!("MOST POPULAR THIS WEEK")));
     });
     ui.add_space(4.0);
     if mixed.is_empty() {
         if loading {
-            w::loading(ui, t, &t!("Loading…"));
+            w::loading(ui, t, t!("Loading…"));
         } else {
             w::empty(
                 ui,
@@ -368,11 +368,11 @@ fn sort_bar(ui: &mut Ui, t: &Theme, l: &mut ListState, sorts: &[(u32, String)]) 
                 t,
                 &mut l.days,
                 &[
-                    (1, &t!("Today")),
-                    (7, &t!("Week")),
-                    (30, &t!("Month")),
-                    (90, &t!("3 months")),
-                    (365, &t!("Year")),
+                    (1, t!("Today")),
+                    (7, t!("Week")),
+                    (30, t!("Month")),
+                    (90, t!("3 months")),
+                    (365, t!("Year")),
                 ],
             );
             changed |= before != l.days;
@@ -406,7 +406,7 @@ fn media_tab(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, app: AppId, 
     }
     if items.is_empty() {
         if loading {
-            w::loading(ui, t, &t!("Loading…"));
+            w::loading(ui, t, t!("Loading…"));
         } else {
             let icon = match kind {
                 FileKind::Videos => FILM,
@@ -438,10 +438,9 @@ fn media_tab(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, app: AppId, 
                 w::Size::Md,
             )
             .clicked()
+                && let Some(l) = hv.lists.get_mut(&(app, tab))
             {
-                if let Some(l) = hv.lists.get_mut(&(app, tab)) {
-                    l.page += 1;
-                }
+                l.page += 1;
             }
         });
     }
@@ -455,7 +454,7 @@ fn news(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, app: AppId) {
         count: 20,
     });
     let list = match io.state.hub.news.get(&app) {
-        None => return w::loading(ui, t, &t!("Loading…")),
+        None => return w::loading(ui, t, t!("Loading…")),
         Some(Err(e)) => {
             if error(ui, t, e) {
                 hv.retry(
@@ -597,7 +596,7 @@ pub(super) fn guides(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, app:
         (21, t!("Recently updated").to_string()),
     ];
     let search = |ui: &mut Ui, l: &mut ListState, width: f32| {
-        let r = w::search(ui, t, &mut l.search, &t!("Search guides"), width);
+        let r = w::search(ui, t, &mut l.search, t!("Search guides"), width);
         r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
     };
     // Search beside the sorts when there's room, under them otherwise.
@@ -622,7 +621,7 @@ pub(super) fn guides(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, app:
     ui.add_space(6.0);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-        ui.label(w::caption_text(&t, t!("CATEGORY")));
+        ui.label(w::caption_text(t, t!("CATEGORY")));
         for tag in GUIDE_CATEGORIES {
             let on = l.tags.contains(tag);
             if w::chip(ui, t, &category_label(tag), on).clicked() {
@@ -635,7 +634,7 @@ pub(super) fn guides(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, app:
             }
         }
         ui.add_space(8.0);
-        if w::toggle_chip(ui, t, &t!("Only in my language"), &mut l.my_language).clicked() {
+        if w::toggle_chip(ui, t, t!("Only in my language"), &mut l.my_language).clicked() {
             changed = true;
         }
     });
@@ -650,7 +649,7 @@ pub(super) fn guides(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, app:
     let have = io.state.hub.files.contains_key(&key);
     hv.ask(io, key.clone(), have, || Request::Files(q.clone()));
     let page = match io.state.hub.files.get(&key) {
-        None => return w::loading(ui, t, &t!("Loading…")),
+        None => return w::loading(ui, t, t!("Loading…")),
         Some(Err(e)) => {
             if error(ui, t, e) {
                 hv.retry(io, Request::Files(q));
@@ -685,10 +684,10 @@ pub(super) fn guides(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, app:
         ui.add_space(gap);
     }
     let pages = (page.total.div_ceil(per as u64) as u32).clamp(1, 1000);
-    if let Some(p) = pager(ui, t, l.page, pages) {
-        if let Some(l) = hv.lists.get_mut(&(app, HubTab::Guides)) {
-            l.page = p;
-        }
+    if let Some(p) = pager(ui, t, l.page, pages)
+        && let Some(l) = hv.lists.get_mut(&(app, HubTab::Guides))
+    {
+        l.page = p;
     }
 }
 
@@ -760,7 +759,7 @@ pub(super) fn item(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, id: u6
     let it = match io.state.hub.items.get(&id) {
         None => {
             ui.add_space(20.0);
-            return w::loading(ui, t, &t!("Loading…"));
+            return w::loading(ui, t, t!("Loading…"));
         }
         Some(Err(e)) => {
             if error(ui, t, e) {
@@ -903,7 +902,7 @@ pub(super) fn item(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, id: u6
             media(hv, ui, t, io, &it);
             if !it.description.trim().is_empty() {
                 ui.add_space(14.0);
-                ui.label(w::caption_text(&t, t!("DESCRIPTION")));
+                ui.label(w::caption_text(t, t!("DESCRIPTION")));
                 ui.add_space(4.0);
                 let doc = rich::parse(&it.description);
                 if let Some(click) = rich::show(ui, t, &doc, 14.0) {
@@ -939,17 +938,17 @@ fn media(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, it: &hub::Item) 
         }
     }
     // Screenshots and artwork: the full-size picture first.
-    if matches!(it.file_type, 3 | 5) {
-        if let Some(full) = &it.entry.image {
-            previews.retain(|p| p.url.as_ref() != it.entry.preview.as_ref());
-            previews.insert(
-                0,
-                hub::Preview {
-                    url: Some(full.clone()),
-                    youtube: None,
-                },
-            );
-        }
+    if matches!(it.file_type, 3 | 5)
+        && let Some(full) = &it.entry.image
+    {
+        previews.retain(|p| p.url.as_ref() != it.entry.preview.as_ref());
+        previews.insert(
+            0,
+            hub::Preview {
+                url: Some(full.clone()),
+                youtube: None,
+            },
+        );
     }
     if previews.is_empty() {
         return;
@@ -1072,7 +1071,7 @@ fn media(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, it: &hub::Item) 
 
 fn change_notes(hv: &mut HubView, ui: &mut Ui, t: &Theme, it: &hub::Item) {
     ui.horizontal(|ui| {
-        ui.label(w::caption_text(&t, t!("CHANGE NOTES")));
+        ui.label(w::caption_text(t, t!("CHANGE NOTES")));
         ui.label(w::text(
             t!(
                 "{n} in total",
@@ -1131,13 +1130,13 @@ fn item_side(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, it: &hub::It
                 .games
                 .iter()
                 .find(|g| g.app_id == e.app_id)
-                .map(|g| local::manage::workshop_items(g))
+                .map(local::manage::workshop_items)
                 .unwrap_or_default();
             let local_item = installed.iter().find(|i| i.id == e.id).cloned();
             let on = super::subscribed(e.id).unwrap_or(it.subscribed || local_item.is_some());
             if on {
                 ui.horizontal(|ui| {
-                    w::pill(ui, &t!("Subscribed"), t.play, t.play.gamma_multiply(0.15));
+                    w::pill(ui, t!("Subscribed"), t.play, t.play.gamma_multiply(0.15));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if w::button(
                             ui,
@@ -1249,7 +1248,7 @@ fn item_side(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, it: &hub::It
     });
     if !e.tags.is_empty() {
         ui.add_space(12.0);
-        ui.label(w::caption_text(&t, t!("TAGS")));
+        ui.label(w::caption_text(t, t!("TAGS")));
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(5.0, 5.0);
             for tag in &e.tags {
@@ -1259,7 +1258,7 @@ fn item_side(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, it: &hub::It
     }
     if !it.required.is_empty() {
         ui.add_space(12.0);
-        ui.label(w::caption_text(&t, t!("REQUIRED ITEMS")));
+        ui.label(w::caption_text(t, t!("REQUIRED ITEMS")));
         ui.label(w::text(
             t!("This item needs all of these to work."),
             12.0,
@@ -1314,13 +1313,13 @@ fn rating(ui: &mut Ui, t: &Theme, io: &mut Io, it: &hub::Item) {
         ui.label(w::text(t!("Rate:"), 12.5, t.text_dim));
         let up = it.my_vote == Some(true);
         let down = it.my_vote == Some(false);
-        if w::icon_button(ui, t, icons::THUMBS_UP, &t!("Rate up"), up, 0).clicked() && !up {
+        if w::icon_button(ui, t, icons::THUMBS_UP, t!("Rate up"), up, 0).clicked() && !up {
             io.send(Command::Hub(Request::Vote {
                 file_id: e.id,
                 up: true,
             }));
         }
-        if w::icon_button(ui, t, THUMBS_DOWN, &t!("Rate down"), down, 0).clicked() && !down {
+        if w::icon_button(ui, t, THUMBS_DOWN, t!("Rate down"), down, 0).clicked() && !down {
             io.send(Command::Hub(Request::Vote {
                 file_id: e.id,
                 up: false,
@@ -1334,7 +1333,7 @@ pub(super) fn group(n: u64) -> String {
     let s = n.to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -1362,7 +1361,7 @@ fn comments(
             start,
         }
     });
-    ui.label(w::caption_text(&t, t!("COMMENTS")));
+    ui.label(w::caption_text(t, t!("COMMENTS")));
     ui.add_space(4.0);
     let data = match io.state.hub.comments.get(&id) {
         None => {
@@ -1487,7 +1486,7 @@ fn guide_body(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, it: &hub::I
                 });
             ui.add_space(14.0);
             let Some(g) = &guide else {
-                w::loading(ui, t, &t!("Loading…"));
+                w::loading(ui, t, t!("Loading…"));
                 return;
             };
             for (i, s) in g.sections.iter().enumerate() {
@@ -1548,25 +1547,25 @@ fn guide_body(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, it: &hub::I
                 }
             });
             ui.add_space(12.0);
-            if let Some(g) = &guide {
-                if !g.sections.is_empty() {
-                    w::card(t).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.label(w::caption_text(&t, t!("GUIDE INDEX")));
-                        ui.add_space(4.0);
-                        for (i, s) in g.sections.iter().enumerate() {
-                            let r = ui.add(
-                                egui::Label::new(w::text(&s.title, 13.0, t.text_dim))
-                                    .truncate()
-                                    .sense(Sense::click()),
-                            );
-                            if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                                jump = Some(i);
-                            }
+            if let Some(g) = &guide
+                && !g.sections.is_empty()
+            {
+                w::card(t).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(w::caption_text(t, t!("GUIDE INDEX")));
+                    ui.add_space(4.0);
+                    for (i, s) in g.sections.iter().enumerate() {
+                        let r = ui.add(
+                            egui::Label::new(w::text(&s.title, 13.0, t.text_dim))
+                                .truncate()
+                                .sense(Sense::click()),
+                        );
+                        if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                            jump = Some(i);
                         }
-                    });
-                    ui.add_space(12.0);
-                }
+                    }
+                });
+                ui.add_space(12.0);
             }
             w::card(t).show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -1589,7 +1588,7 @@ fn guide_body(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, it: &hub::I
             });
             if !it.entry.tags.is_empty() {
                 ui.add_space(12.0);
-                ui.label(w::caption_text(&t, t!("CATEGORY")));
+                ui.label(w::caption_text(t, t!("CATEGORY")));
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = vec2(5.0, 5.0);
                     for tag in &it.entry.tags {
@@ -1796,7 +1795,7 @@ pub(super) fn user_files(
     let have = io.state.hub.files.contains_key(&key);
     hv.ask(io, key.clone(), have, req);
     let data = match io.state.hub.files.get(&key) {
-        None => return w::loading(ui, t, &t!("Loading…")),
+        None => return w::loading(ui, t, t!("Loading…")),
         Some(Err(e)) if e == "private" => {
             return w::empty(
                 ui,

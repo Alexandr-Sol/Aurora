@@ -198,10 +198,10 @@ pub(crate) async fn upload(
         .map_err(|_| "Couldn't confirm the attachment with Steam Chat.")?
         .error_for_status()
         .map_err(|e| format!("Steam Chat couldn't deliver the attachment ({e})."))?;
-    if let Ok(body) = response.json::<serde_json::Value>().await {
-        if matches!(body.get("success"), Some(result) if result == false || result == 0) {
-            return Err("Steam Chat rejected the attachment.".into());
-        }
+    if let Ok(body) = response.json::<serde_json::Value>().await
+        && matches!(body.get("success"), Some(result) if result == false || result == 0)
+    {
+        return Err("Steam Chat rejected the attachment.".into());
     }
     Ok(())
 }

@@ -168,10 +168,10 @@ fn enter_namespace(
             {
                 return fail();
             }
-            if let Some(dir) = &cwd {
-                if libc::chdir(dir.as_ptr()) != 0 {
-                    return fail();
-                }
+            if let Some(dir) = &cwd
+                && libc::chdir(dir.as_ptr()) != 0
+            {
+                return fail();
             }
             Ok(())
         });
@@ -301,7 +301,7 @@ fn mono_game_starts_from_a_colon_path() {
             .spawn()
             .unwrap();
         let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
-        let code = loop {
+        loop {
             if let Some(s) = child.try_wait().unwrap() {
                 break s.code();
             }
@@ -312,8 +312,7 @@ fn mono_game_starts_from_a_colon_path() {
                 break None; // still running: past Mono for sure
             }
             std::thread::sleep(std::time::Duration::from_millis(200));
-        };
-        code
+        }
     };
     assert_eq!(
         run(false),

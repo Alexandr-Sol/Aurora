@@ -488,7 +488,7 @@ mod linux {
             on_present(
                 ctx as usize,
                 (vp[2] as u32, vp[3] as u32),
-                SurfaceKind::X11(drawable as u64),
+                SurfaceKind::X11(drawable),
                 |name| resolve_gl_sym(name, None, glx.get_proc_address),
             );
         }));
@@ -583,10 +583,10 @@ mod linux {
                             r.dirty.insert(*id);
                         }
                     }
-                    if let Some(r) = contexts.get_mut(&key) {
-                        if !r.dirty.contains(id) {
-                            unsafe { r.apply(op) };
-                        }
+                    if let Some(r) = contexts.get_mut(&key)
+                        && !r.dirty.contains(id)
+                    {
+                        unsafe { r.apply(op) };
                     }
                 }
                 TexOp::Set(t) if util::validate_tex_rgba(t.size, t.rgba.len()).is_some() => {
@@ -612,10 +612,10 @@ mod linux {
                     } else {
                         textures.insert(id, t.clone());
                     }
-                    if let Some(r) = contexts.get_mut(&key) {
-                        if !r.dirty.contains(&id) {
-                            unsafe { r.apply(op) };
-                        }
+                    if let Some(r) = contexts.get_mut(&key)
+                        && !r.dirty.contains(&id)
+                    {
+                        unsafe { r.apply(op) };
                     }
                 }
                 _ => {}
@@ -784,16 +784,24 @@ mod linux {
     }
 
     macro_rules! load_gl {
-        ($resolve:ident, $name:literal) => {
-            std::mem::transmute(
+        ($resolve:ident, $name:literal) => {{
+            // Target extern "C" fn type is fixed by the GlFns field.
+            #[allow(clippy::missing_transmute_annotations)]
+            let f = std::mem::transmute(
                 $resolve($name).ok_or_else(|| format!("missing GL proc {}", $name))?,
-            )
-        };
+            );
+            f
+        }};
     }
 
     macro_rules! load_gl_opt {
         ($resolve:ident, $name:literal) => {
-            $resolve($name).map(|p| std::mem::transmute(p))
+            $resolve($name).map(|p| {
+                // Target extern "C" fn type is fixed by the GlFns field.
+                #[allow(clippy::missing_transmute_annotations)]
+                let f = std::mem::transmute(p);
+                f
+            })
         };
     }
 
@@ -1105,32 +1113,24 @@ mod linux {
                     let filter = if t.linear { GL_LINEAR } else { GL_NEAREST };
                     match t.pos {
                         Some([x, y]) => {
-                            if let Some(tex) = self.textures.get_mut(&t.id) {
-                                if util::validate_tex_subrect([x, y], t.size, tex.size) {
-                                    tex.linear = t.linear;
-                                    (gl.bind_texture)(GL_TEXTURE_2D, tex.id);
-                                    (gl.tex_parameteri)(
-                                        GL_TEXTURE_2D,
-                                        GL_TEXTURE_MIN_FILTER,
-                                        filter,
-                                    );
-                                    (gl.tex_parameteri)(
-                                        GL_TEXTURE_2D,
-                                        GL_TEXTURE_MAG_FILTER,
-                                        filter,
-                                    );
-                                    (gl.tex_sub_image_2d)(
-                                        GL_TEXTURE_2D,
-                                        0,
-                                        x as c_int,
-                                        y as c_int,
-                                        w as c_int,
-                                        h as c_int,
-                                        GL_RGBA,
-                                        GL_UNSIGNED_BYTE,
-                                        t.rgba.as_ptr().cast(),
-                                    );
-                                }
+                            if let Some(tex) = self.textures.get_mut(&t.id)
+                                && util::validate_tex_subrect([x, y], t.size, tex.size)
+                            {
+                                tex.linear = t.linear;
+                                (gl.bind_texture)(GL_TEXTURE_2D, tex.id);
+                                (gl.tex_parameteri)(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+                                (gl.tex_parameteri)(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+                                (gl.tex_sub_image_2d)(
+                                    GL_TEXTURE_2D,
+                                    0,
+                                    x as c_int,
+                                    y as c_int,
+                                    w as c_int,
+                                    h as c_int,
+                                    GL_RGBA,
+                                    GL_UNSIGNED_BYTE,
+                                    t.rgba.as_ptr().cast(),
+                                );
                             }
                         }
                         None => {
@@ -1434,7 +1434,7 @@ mod linux {
         let mut rgb = Vec::with_capacity(w.saturating_mul(h).saturating_mul(3));
         for y in (0..h).rev() {
             let row = &rgba[y * row_bytes..(y + 1) * row_bytes];
-            for px in row.chunks_exact(4) {
+            for px in row.as_chunks::<4>().0 {
                 rgb.extend_from_slice(&px[..3]);
             }
         }

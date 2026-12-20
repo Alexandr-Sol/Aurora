@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+staged="$(git diff --cached --name-only --diff-filter=ACM)"
+if [[ -z "$staged" ]]; then
+  exit 0
+fi
+
+# Run Rust format, architecture, and lint checks when staged files affect the Rust build.
+if printf '%s\n' "$staged" | grep -qE '(^|/)(Cargo\.(toml|lock)|rust-toolchain(\.toml)?|\.?(rustfmt|clippy)\.toml)$|\.rs$|^(\.cargo/.*\.toml|\.githooks/pre-commit|scripts/pre-commit-cargo\.sh)$'; then
+  bash scripts/pre-commit-cargo.sh fmt --all -- --check
+  bash scripts/pre-commit-cargo.sh xtask arch
+  bash scripts/pre-commit-cargo.sh clippy --locked --workspace --exclude steamclient --exclude installer --all-targets -- -D warnings
+fi
+
+if printf '%s\n' "$staged" | grep -qE '^(scripts/install\.sh|scripts/tests/test_install\.py|\.githooks/pre-commit)$'; then
+  bash -n scripts/install.sh
+  python3 scripts/tests/test_install.py
+fi

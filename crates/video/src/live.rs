@@ -393,10 +393,10 @@ impl LivePlayer {
                                 }
                             }
                         }
-                        let push_dvr = frame_idx % DVR_STRIDE == 0;
+                        let push_dvr = frame_idx.is_multiple_of(DVR_STRIDE);
                         frame_idx = frame_idx.wrapping_add(1);
                         free_pixels.clear();
-                        free_pixels.extend(buf.chunks_exact(3).map(|rgb| egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2])));
+                        free_pixels.extend(buf.as_chunks::<3>().0.iter().map(|rgb| egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2])));
                         let image = Arc::new(egui::ColorImage::new([LIVE_W, LIVE_H], free_pixels));
                         let old = dvr_v.lock().unwrap().push_video(image, &buf, push_dvr);
                         free_pixels = old.and_then(|img| Arc::try_unwrap(img).ok()).map_or_else(Vec::new, |img| img.pixels);
@@ -433,7 +433,7 @@ impl LivePlayer {
                             }
                             let count = got / 4;
                             let mut chunk = Vec::with_capacity(count);
-                            for ch in raw[..count * 4].chunks_exact(4) {
+                            for ch in raw[..count * 4].as_chunks::<4>().0 {
                                 chunk.push(f32::from_le_bytes([ch[0], ch[1], ch[2], ch[3]]));
                             }
                             let to_play = dvr_a.lock().unwrap().push_audio_and_pick(chunk);
@@ -637,134 +637,6 @@ impl Drop for LivePlayer {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[cfg(unix)]
-    #[test]
-    #[ignore = "requires local ffmpeg HLS fixtures"]
-    fn ffmpeg_broadcast_handles_audio_and_silent_feeds() {
-        let ctx = egui::Context::default();
-        for (env, expect_audio) in [
-            ("AURORA_TEST_HLS_AV", true),
-            ("AURORA_TEST_HLS_SILENT", false),
-        ] {
-            let player = LivePlayer::start(&ctx, std::env::var(env).expect(env));
-            let start = std::time::Instant::now();
-            while start.elapsed() < std::time::Duration::from_secs(8) {
-                assert!(player.error().is_none(), "{:?}", player.error());
-                if player.has_frame()
-                    && (!expect_audio || !player.dvr.lock().unwrap().audio.is_empty())
-                {
-                    break;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(40));
-            }
-            assert!(player.has_frame());
-            let dvr = player.dvr.lock().unwrap();
-            assert_eq!(dvr.live_frame.as_ref().unwrap().size, [LIVE_W, LIVE_H]);
-            assert_eq!(!dvr.audio.is_empty(), expect_audio);
-            assert_eq!(player.procs.lock().unwrap().len(), 1);
-        }
-    }
-
-    #[test]
-    fn dvr_rewind_pause_and_jump_to_live() {
-        let mut st = DvrState::default();
-        let push = |st: &mut DvrState, i| {
-            let rgb = vec![i; LIVE_W * LIVE_H * 3];
-            st.push_video(
-                Arc::new(egui::ColorImage::from_rgb([LIVE_W, LIVE_H], &rgb)),
-                &rgb,
-                true,
-            );
-        };
-        for i in 0..30u8 {
-            push(&mut st, i);
-            let _ = st.push_audio_and_pick(vec![i as f32; 8]);
-        }
-        assert!(st.buffered_secs() >= 2.8);
-        assert!(st.is_live());
-        // Live returns full-res latest frame.
-        let frame = st.current_frame().unwrap();
-        assert_eq!(frame.size, [LIVE_W, LIVE_H]);
-        assert_eq!(frame.pixels[0].r(), 29);
-
-        // Rewind 1.0s (10 chunks back) returns downscaled DVR frame & matching audio.
-        st.behind = 1.0;
-        assert!(!st.is_live());
-        let frame = st.current_frame().unwrap();
-        assert_eq!(frame.size, [DVR_W, DVR_H]);
-        assert_eq!(frame.pixels[0].r(), 19);
-
-        // Pause freezes frame and silences audio while live continues buffering.
-        st.paused = true;
-        push(&mut st, 30);
-        assert!(st.push_audio_and_pick(vec![30.0; 8]).is_none());
-        assert_eq!(st.current_frame().unwrap().pixels[0].r(), 19);
-    }
-
-    #[cfg(not(windows))]
-    #[test]
-    fn rewrites_hls_auth_params_for_playlists_maps_and_segments() {
-        let auth = "&token=ip=1.2.3.4~hmac=abc";
-        let base = "http://127.0.0.1:42000";
-        let mut playlists = vec!["https://cdn/master.m3u8?origin=x".to_string()];
-        let master = concat!(
-            "#EXTM3U\n",
-            "#EXT-X-MEDIA:TYPE=AUDIO,URI=\"https://cdn/audio.m3u8?origin=x\"\n",
-            "#EXT-X-STREAM-INF:BANDWIDTH=1000\n",
-            "https://cdn/video.m3u8?origin=x\n",
-        );
-        let rewritten_master = rewrite_hls_playlist(master, auth, base, &mut playlists);
-        assert!(rewritten_master.contains("URI=\"http://127.0.0.1:42000/p/1.m3u8\""));
-        assert!(rewritten_master.contains("\nhttp://127.0.0.1:42000/p/2.m3u8\n"));
-        assert_eq!(playlists.len(), 3);
-
-        let media = concat!(
-            "#EXTM3U\n",
-            "#EXT-X-MAP:URI=\"https://cdn/init/audio?origin=x\"\n",
-            "#EXTINF:2.0,\n",
-            "https://cdn/segment/audio/1/100/?origin=x\n",
-        );
-        let rewritten_media = rewrite_hls_playlist(media, auth, base, &mut playlists);
-        assert!(
-            rewritten_media
-                .contains("URI=\"https://cdn/init/audio?origin=x&token=ip=1.2.3.4~hmac=abc\"")
-        );
-        assert!(
-            rewritten_media
-                .contains("https://cdn/segment/audio/1/100/?origin=x&token=ip=1.2.3.4~hmac=abc")
-        );
-    }
-
-    #[test]
-    fn validates_live_hls_urls_against_ssrf_and_flag_injection() {
-        assert!(
-            validate_live_hls_url("https://video.akamai.steamstatic.com/hls/master.m3u8").is_ok()
-        );
-        for bad in [
-            "",
-            "-f",
-            "file:///etc/passwd",
-            "http://video.akamai.steamstatic.com/hls/master.m3u8",
-            "https://localhost/master.m3u8",
-            "https://127.0.0.1/master.m3u8",
-            "https://10.0.0.1/master.m3u8",
-            "https://192.168.1.5/master.m3u8",
-            "https://169.254.169.254/latest/meta-data",
-            "https://[::1]/master.m3u8",
-            "https://example.com/\nfoo",
-        ] {
-            assert!(
-                validate_live_hls_url(bad).is_err(),
-                "expected rejection for {bad:?}"
-            );
-        }
-    }
-}
-
 #[cfg(not(windows))]
 fn append_auth(url: &str, auth: &str) -> String {
     if auth.is_empty() || url.contains("token=") {
@@ -909,4 +781,132 @@ fn start_hls_auth_proxy(
     })?;
 
     Ok(entry)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    #[ignore = "requires local ffmpeg HLS fixtures"]
+    fn ffmpeg_broadcast_handles_audio_and_silent_feeds() {
+        let ctx = egui::Context::default();
+        for (env, expect_audio) in [
+            ("AURORA_TEST_HLS_AV", true),
+            ("AURORA_TEST_HLS_SILENT", false),
+        ] {
+            let player = LivePlayer::start(&ctx, std::env::var(env).expect(env));
+            let start = std::time::Instant::now();
+            while start.elapsed() < std::time::Duration::from_secs(8) {
+                assert!(player.error().is_none(), "{:?}", player.error());
+                if player.has_frame()
+                    && (!expect_audio || !player.dvr.lock().unwrap().audio.is_empty())
+                {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(40));
+            }
+            assert!(player.has_frame());
+            let dvr = player.dvr.lock().unwrap();
+            assert_eq!(dvr.live_frame.as_ref().unwrap().size, [LIVE_W, LIVE_H]);
+            assert_eq!(!dvr.audio.is_empty(), expect_audio);
+            assert_eq!(player.procs.lock().unwrap().len(), 1);
+        }
+    }
+
+    #[test]
+    fn dvr_rewind_pause_and_jump_to_live() {
+        let mut st = DvrState::default();
+        let push = |st: &mut DvrState, i| {
+            let rgb = vec![i; LIVE_W * LIVE_H * 3];
+            st.push_video(
+                Arc::new(egui::ColorImage::from_rgb([LIVE_W, LIVE_H], &rgb)),
+                &rgb,
+                true,
+            );
+        };
+        for i in 0..30u8 {
+            push(&mut st, i);
+            let _ = st.push_audio_and_pick(vec![i as f32; 8]);
+        }
+        assert!(st.buffered_secs() >= 2.8);
+        assert!(st.is_live());
+        // Live returns full-res latest frame.
+        let frame = st.current_frame().unwrap();
+        assert_eq!(frame.size, [LIVE_W, LIVE_H]);
+        assert_eq!(frame.pixels[0].r(), 29);
+
+        // Rewind 1.0s (10 chunks back) returns downscaled DVR frame & matching audio.
+        st.behind = 1.0;
+        assert!(!st.is_live());
+        let frame = st.current_frame().unwrap();
+        assert_eq!(frame.size, [DVR_W, DVR_H]);
+        assert_eq!(frame.pixels[0].r(), 19);
+
+        // Pause freezes frame and silences audio while live continues buffering.
+        st.paused = true;
+        push(&mut st, 30);
+        assert!(st.push_audio_and_pick(vec![30.0; 8]).is_none());
+        assert_eq!(st.current_frame().unwrap().pixels[0].r(), 19);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn rewrites_hls_auth_params_for_playlists_maps_and_segments() {
+        let auth = "&token=ip=1.2.3.4~hmac=abc";
+        let base = "http://127.0.0.1:42000";
+        let mut playlists = vec!["https://cdn/master.m3u8?origin=x".to_string()];
+        let master = concat!(
+            "#EXTM3U\n",
+            "#EXT-X-MEDIA:TYPE=AUDIO,URI=\"https://cdn/audio.m3u8?origin=x\"\n",
+            "#EXT-X-STREAM-INF:BANDWIDTH=1000\n",
+            "https://cdn/video.m3u8?origin=x\n",
+        );
+        let rewritten_master = rewrite_hls_playlist(master, auth, base, &mut playlists);
+        assert!(rewritten_master.contains("URI=\"http://127.0.0.1:42000/p/1.m3u8\""));
+        assert!(rewritten_master.contains("\nhttp://127.0.0.1:42000/p/2.m3u8\n"));
+        assert_eq!(playlists.len(), 3);
+
+        let media = concat!(
+            "#EXTM3U\n",
+            "#EXT-X-MAP:URI=\"https://cdn/init/audio?origin=x\"\n",
+            "#EXTINF:2.0,\n",
+            "https://cdn/segment/audio/1/100/?origin=x\n",
+        );
+        let rewritten_media = rewrite_hls_playlist(media, auth, base, &mut playlists);
+        assert!(
+            rewritten_media
+                .contains("URI=\"https://cdn/init/audio?origin=x&token=ip=1.2.3.4~hmac=abc\"")
+        );
+        assert!(
+            rewritten_media
+                .contains("https://cdn/segment/audio/1/100/?origin=x&token=ip=1.2.3.4~hmac=abc")
+        );
+    }
+
+    #[test]
+    fn validates_live_hls_urls_against_ssrf_and_flag_injection() {
+        assert!(
+            validate_live_hls_url("https://video.akamai.steamstatic.com/hls/master.m3u8").is_ok()
+        );
+        for bad in [
+            "",
+            "-f",
+            "file:///etc/passwd",
+            "http://video.akamai.steamstatic.com/hls/master.m3u8",
+            "https://localhost/master.m3u8",
+            "https://127.0.0.1/master.m3u8",
+            "https://10.0.0.1/master.m3u8",
+            "https://192.168.1.5/master.m3u8",
+            "https://169.254.169.254/latest/meta-data",
+            "https://[::1]/master.m3u8",
+            "https://example.com/\nfoo",
+        ] {
+            assert!(
+                validate_live_hls_url(bad).is_err(),
+                "expected rejection for {bad:?}"
+            );
+        }
+    }
 }

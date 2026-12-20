@@ -1,4 +1,5 @@
-# Linux fork: the native stable toolchain (upstream pins
-# stable-x86_64-pc-windows-gnu for its Windows-only build).
+# Pin the Rust toolchain so local checks and CI run identical rustc, clippy, and rustfmt.
 [toolchain]
-channel = "stable"
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

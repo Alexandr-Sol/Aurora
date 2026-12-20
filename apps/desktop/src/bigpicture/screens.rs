@@ -547,7 +547,7 @@ fn home(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32) -> f32 {
     // Prioritize a currently running game as hero, then most recently played installed game.
     let playing = f.app.state.playing;
     let hero = playing
-        .and_then(|pid| {
+        .map(|pid| {
             let inst = f.app.local.games.iter().find(|g| g.app_id == pid);
             let name = f
                 .app
@@ -556,13 +556,13 @@ fn home(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32) -> f32 {
                 .map(String::from)
                 .or_else(|| inst.map(|g| g.name.clone()))
                 .unwrap_or_default();
-            Some((
+            (
                 pid,
                 name,
                 inst.and_then(|g| g.playtime_minutes),
                 inst.and_then(|g| g.last_played),
                 true,
-            ))
+            )
         })
         .or_else(|| {
             f.app
@@ -693,10 +693,9 @@ fn home(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32) -> f32 {
                 t!("Nothing installed yet"),
                 t!("Install a game from your library to see it here."),
                 Some((icons::BOOKS, t!("Go to your library"))),
-            ) {
-                if go {
-                    bp.switch_tab(Tab::Library, f.now, true);
-                }
+            ) && go
+            {
+                bp.switch_tab(Tab::Library, f.now, true);
             }
             y += 480.0 * s;
         }
@@ -1074,7 +1073,7 @@ fn ensure_library_cache(bp: &mut BigPicture, f: &mut Frame) {
         .iter()
         .filter(|e| !hidden.contains(&e.app_id))
         .map(|e| {
-            let runs = e.installed.is_some() || e.owned.is_none_or(|o| runs_here(o));
+            let runs = e.installed.is_some() || e.owned.is_none_or(runs_here);
             let (acct_min, acct_last) = playtime_map.get(&e.app_id).copied().unwrap_or((0, 0));
             let inst_min = e.installed.and_then(|g| g.playtime_minutes).unwrap_or(0);
             let inst_last = e.installed.and_then(|g| g.last_played).unwrap_or(0);
@@ -1267,7 +1266,7 @@ fn library_tab(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32) -> f32
             bp.library_filter = Some(value.clone());
         }
     }
-    let sort_label = format!("{}", bp.library_sort.label());
+    let sort_label = bp.library_sort.label().to_string();
     if place_chip(
         bp,
         ui,
@@ -2821,43 +2820,43 @@ fn store_app(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: AppI
     }
 
     // Screenshots.
-    if let Some(d) = &details {
-        if !d.screenshots.is_empty() {
-            heading(ui, f, &mut y, t!("Screenshots"));
-            let shots = d.screenshots.clone();
-            let tiles = shelf(
-                bp,
-                ui,
-                f,
-                &mut y,
-                "shots",
-                shots.len(),
-                vec2(480.0 * s, 270.0 * s),
-                |i| Id::unique(("bp-shot", i)),
+    if let Some(d) = &details
+        && !d.screenshots.is_empty()
+    {
+        heading(ui, f, &mut y, t!("Screenshots"));
+        let shots = d.screenshots.clone();
+        let tiles = shelf(
+            bp,
+            ui,
+            f,
+            &mut y,
+            "shots",
+            shots.len(),
+            vec2(480.0 * s, 270.0 * s),
+            |i| Id::unique(("bp-shot", i)),
+        );
+        for (i, r, hit) in tiles {
+            let (k, dy) = appear(ui, bp, i + 1);
+            let mut c = paint::faded(ui, r.expand(40.0 * s), k);
+            let sheen = (f.now - bp.focus.changed_at) as f32 / 0.7;
+            let shown = paint::art_tile(
+                &mut c,
+                &f.t,
+                r.translate(vec2(0.0, dy * s)),
+                &[&shots[i].thumb],
+                "",
+                &hit,
+                s,
+                sheen,
             );
-            for (i, r, hit) in tiles {
-                let (k, dy) = appear(ui, bp, i + 1);
-                let mut c = paint::faded(ui, r.expand(40.0 * s), k);
-                let sheen = (f.now - bp.focus.changed_at) as f32 / 0.7;
-                let shown = paint::art_tile(
-                    &mut c,
-                    &f.t,
-                    r.translate(vec2(0.0, dy * s)),
-                    &[&shots[i].thumb],
-                    "",
-                    &hit,
-                    s,
-                    sheen,
-                );
-                if hit.focused {
-                    bp.focus.ring_around(shown, 10.0 * s);
-                }
-                if hit.activated {
-                    bp.open(Page::Shots(id, i), f.now);
-                }
+            if hit.focused {
+                bp.focus.ring_around(shown, 10.0 * s);
             }
-            y += 60.0 * s;
+            if hit.activated {
+                bp.open(Page::Shots(id, i), f.now);
+            }
         }
+        y += 60.0 * s;
     }
 
     store_reviews(bp, ui, f, id, &mut y);
@@ -3175,10 +3174,10 @@ fn install_page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: A
     if bp.install.as_ref().is_none_or(|(g, _, _, _)| *g != id) {
         bp.install = Some((id, plan.default.clone(), true, platform));
     }
-    if f.x {
-        if let Some(choice) = bp.install.as_mut() {
-            choice.2 = !choice.2;
-        }
+    if f.x
+        && let Some(choice) = bp.install.as_mut()
+    {
+        choice.2 = !choice.2;
     }
     let (_, chosen, shortcut, platform) = bp.install.clone().expect("just set");
     let name = f.app.state.app_name(id).unwrap_or_default().to_string();
@@ -3280,14 +3279,14 @@ fn install_page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: A
             Kind::Secondary,
             None,
         );
-        if hit.activated {
-            if let Some(choice) = bp.install.as_mut() {
-                choice.3 = if platform == "linux" {
-                    "windows"
-                } else {
-                    "linux"
-                };
-            }
+        if hit.activated
+            && let Some(choice) = bp.install.as_mut()
+        {
+            choice.3 = if platform == "linux" {
+                "windows"
+            } else {
+                "linux"
+            };
         }
         y += 86.0 * s;
     }
@@ -3311,10 +3310,10 @@ fn install_page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: A
             if on { Kind::Primary } else { Kind::Secondary },
             None,
         );
-        if hit.activated {
-            if let Some(choice) = bp.install.as_mut() {
-                choice.1 = lib.clone();
-            }
+        if hit.activated
+            && let Some(choice) = bp.install.as_mut()
+        {
+            choice.1 = lib.clone();
         }
         y += 72.0 * s + 14.0 * s;
     }
@@ -3336,10 +3335,10 @@ fn install_page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32, id: A
         Kind::Secondary,
         None,
     );
-    if hit.activated {
-        if let Some(choice) = bp.install.as_mut() {
-            choice.2 = !choice.2;
-        }
+    if hit.activated
+        && let Some(choice) = bp.install.as_mut()
+    {
+        choice.2 = !choice.2;
     }
     y += 72.0 * s + 40.0 * s;
     let go_id = Id::unique(("bp-install-go", id));
@@ -4379,27 +4378,27 @@ fn friend_page(
             .map(String::from)
             .unwrap_or_else(|| t!("the game").to_string())
     });
-    if let (Some(g), Some(args)) = (game, fr.join_args()) {
-        if next(bp, ui, f, "join", icons::PLAY, t!("Join game"), Kind::Play) {
-            let name = game_name.clone().unwrap_or_default();
-            match f.app.local.games.iter().find(|x| x.app_id == g) {
-                Some(installed) => {
-                    f.actions.push(Action::JoinGame {
-                        app_id: installed.app_id,
-                        connect: args,
-                    });
-                    f.actions.push(Action::Toast(t!(
-                        "Joining {name} in {game}…",
-                        name = fr.display_name(),
-                        game = name
-                    )));
-                }
-                None => f.actions.push(Action::Toast(t!(
-                    "Install {game} to join {name}.",
-                    game = name,
-                    name = fr.display_name()
-                ))),
+    if let (Some(g), Some(args)) = (game, fr.join_args())
+        && next(bp, ui, f, "join", icons::PLAY, t!("Join game"), Kind::Play)
+    {
+        let name = game_name.clone().unwrap_or_default();
+        match f.app.local.games.iter().find(|x| x.app_id == g) {
+            Some(installed) => {
+                f.actions.push(Action::JoinGame {
+                    app_id: installed.app_id,
+                    connect: args,
+                });
+                f.actions.push(Action::Toast(t!(
+                    "Joining {name} in {game}…",
+                    name = fr.display_name(),
+                    game = name
+                )));
             }
+            None => f.actions.push(Action::Toast(t!(
+                "Install {game} to join {name}.",
+                game = name,
+                name = fr.display_name()
+            ))),
         }
     }
     if next(
@@ -4433,8 +4432,8 @@ fn friend_page(
             crate::shell::send_invite(f.app, &fr, invite, f.actions);
         }
     }
-    if let Some(g) = game {
-        if next(
+    if let Some(g) = game
+        && next(
             bp,
             ui,
             f,
@@ -4442,9 +4441,9 @@ fn friend_page(
             icons::CONTROLLER,
             t!("Game details"),
             Kind::Secondary,
-        ) {
-            open_game(bp, f, g);
-        }
+        )
+    {
+        open_game(bp, f, g);
     }
     if next(
         bp,

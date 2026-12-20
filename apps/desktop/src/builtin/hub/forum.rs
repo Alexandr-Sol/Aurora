@@ -29,7 +29,7 @@ pub(super) fn forum(
     let have = io.state.hub.topics.contains_key(&key);
     hv.ask(io, key.clone(), have, req);
     let data = match io.state.hub.topics.get(&key) {
-        None => return w::loading(ui, t, &t!("Loading…")),
+        None => return w::loading(ui, t, t!("Loading…")),
         Some(Err(e)) => {
             if error(ui, t, e) {
                 hv.retry(io, req());
@@ -268,7 +268,7 @@ pub(super) fn thread(hv: &mut HubView, ui: &mut Ui, t: &Theme, io: &mut Io, url:
     let have = io.state.hub.threads.contains_key(&key);
     hv.ask(io, key.clone(), have, req);
     let data = match io.state.hub.threads.get(&key) {
-        None => return w::loading(ui, t, &t!("Loading…")),
+        None => return w::loading(ui, t, t!("Loading…")),
         Some(Err(e)) => {
             if error(ui, t, e) {
                 hv.retry(io, req());
@@ -357,13 +357,13 @@ fn pager_compact(ui: &mut Ui, t: &Theme, page: u32, pages: u32) -> Option<u32> {
     }
     let mut to = None;
     ui.add_enabled_ui(page < pages, |ui| {
-        if w::icon_button(ui, t, icons::CARET_RIGHT, &t!("Next"), false, 0).clicked() {
+        if w::icon_button(ui, t, icons::CARET_RIGHT, t!("Next"), false, 0).clicked() {
             to = Some(page + 1);
         }
     });
     ui.label(w::text(format!("{page} / {pages}"), 12.5, t.text_dim));
     ui.add_enabled_ui(page > 1, |ui| {
-        if w::icon_button(ui, t, icons::CARET_LEFT, &t!("Previous"), false, 0).clicked() {
+        if w::icon_button(ui, t, icons::CARET_LEFT, t!("Previous"), false, 0).clicked() {
             to = Some(page - 1);
         }
     });

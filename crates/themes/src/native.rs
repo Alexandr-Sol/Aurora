@@ -541,13 +541,12 @@ fn watch_linux_appearance(
         match msg {
             Some(MonitorMsg::Stop) => break,
             Some(MonitorMsg::Exited(idx)) => {
-                if let Ok(mut list) = children.lock() {
-                    if let Some(slot) = list.get_mut(idx) {
-                        if let Some(mut c) = slot.take() {
-                            let _ = c.wait();
-                            alive_monitors = alive_monitors.saturating_sub(1);
-                        }
-                    }
+                if let Ok(mut list) = children.lock()
+                    && let Some(slot) = list.get_mut(idx)
+                    && let Some(mut c) = slot.take()
+                {
+                    let _ = c.wait();
+                    alive_monitors = alive_monitors.saturating_sub(1);
                 }
             }
             Some(MonitorMsg::Changed) | None => {
@@ -557,13 +556,12 @@ fn watch_linux_appearance(
                     match extra {
                         MonitorMsg::Stop => should_stop = true,
                         MonitorMsg::Exited(idx) => {
-                            if let Ok(mut list) = children.lock() {
-                                if let Some(slot) = list.get_mut(idx) {
-                                    if let Some(mut c) = slot.take() {
-                                        let _ = c.wait();
-                                        alive_monitors = alive_monitors.saturating_sub(1);
-                                    }
-                                }
+                            if let Ok(mut list) = children.lock()
+                                && let Some(slot) = list.get_mut(idx)
+                                && let Some(mut c) = slot.take()
+                            {
+                                let _ = c.wait();
+                                alive_monitors = alive_monitors.saturating_sub(1);
                             }
                         }
                         MonitorMsg::Changed => should_poll_gsettings = true,

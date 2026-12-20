@@ -49,10 +49,10 @@ pub fn safe_rel_path(base_dir: &Path, rel: &str) -> Option<PathBuf> {
     let mut cur = base_dir.to_path_buf();
     for seg in clean.components() {
         cur.push(seg);
-        if let Ok(m) = std::fs::symlink_metadata(&cur) {
-            if m.file_type().is_symlink() {
-                return None;
-            }
+        if let Ok(m) = std::fs::symlink_metadata(&cur)
+            && m.file_type().is_symlink()
+        {
+            return None;
         }
     }
     if joined.exists() {
@@ -132,10 +132,10 @@ impl BackgroundOverrides {
         if let Some(v) = self.fit {
             target.fit = v;
         }
-        if let Some(v) = self.opacity {
-            if v.is_finite() {
-                target.opacity = v.clamp(0.0, 1.0);
-            }
+        if let Some(v) = self.opacity
+            && v.is_finite()
+        {
+            target.opacity = v.clamp(0.0, 1.0);
         }
         if let Some(v) = self.tint {
             target.tint = Some(v);
@@ -174,10 +174,10 @@ pub struct ThemeOverrides {
 
 impl ThemeOverrides {
     pub fn apply_to(&self, theme: &mut ui::Theme) {
-        if let Some(base_name) = &self.base {
-            if let Some(preset) = ui::Theme::preset_by_name(base_name) {
-                *theme = preset;
-            }
+        if let Some(base_name) = &self.base
+            && let Some(preset) = ui::Theme::preset_by_name(base_name)
+        {
+            *theme = preset;
         }
         if let Some(v) = self.dark {
             theme.dark = v;
@@ -242,10 +242,10 @@ impl ThemeOverrides {
         if let Some(v) = self.weight_preset {
             theme.weight_preset = v;
         }
-        if let Some(v) = self.font_scale {
-            if v.is_finite() {
-                theme.font_scale = v.clamp(0.75, 1.5);
-            }
+        if let Some(v) = self.font_scale
+            && v.is_finite()
+        {
+            theme.font_scale = v.clamp(0.75, 1.5);
         }
         if let Some(v) = self.widget_style {
             theme.widget_style = v;
@@ -485,19 +485,18 @@ impl ThemeOption {
                 }
             }
             OptionKind::Select => {
-                if let Some(selected) = effective.as_str() {
-                    if let Some(choice) = self.choices.iter().find(|c| c.value == selected) {
-                        if let Some(b) = &choice.overrides {
-                            b.apply_to(theme, background, layout_file);
-                        }
-                    }
+                if let Some(selected) = effective.as_str()
+                    && let Some(choice) = self.choices.iter().find(|c| c.value == selected)
+                    && let Some(b) = &choice.overrides
+                {
+                    b.apply_to(theme, background, layout_file);
                 }
             }
             OptionKind::Color => {
-                if let (Some(target), Some(hex)) = (self.target.as_deref(), effective.as_str()) {
-                    if let Ok(color) = parse_hex_color(hex) {
-                        apply_color_target(target, color, theme, background);
-                    }
+                if let (Some(target), Some(hex)) = (self.target.as_deref(), effective.as_str())
+                    && let Ok(color) = parse_hex_color(hex)
+                {
+                    apply_color_target(target, color, theme, background);
                 }
             }
             OptionKind::Slider => {
@@ -602,23 +601,21 @@ pub struct ResolvedManifestParts {
 }
 
 fn validate_override_bundle(b: &OverrideBundle, label: &str) -> Result<(), Error> {
-    if let Some(t) = &b.theme {
-        if let Some(fs) = t.font_scale {
-            if !fs.is_finite() {
-                return Err(Error::InvalidManifest(format!(
-                    "{label}.theme.font_scale must be finite"
-                )));
-            }
-        }
+    if let Some(t) = &b.theme
+        && let Some(fs) = t.font_scale
+        && !fs.is_finite()
+    {
+        return Err(Error::InvalidManifest(format!(
+            "{label}.theme.font_scale must be finite"
+        )));
     }
-    if let Some(bg) = &b.background {
-        if let Some(op) = bg.opacity {
-            if !op.is_finite() {
-                return Err(Error::InvalidManifest(format!(
-                    "{label}.background.opacity must be finite"
-                )));
-            }
-        }
+    if let Some(bg) = &b.background
+        && let Some(op) = bg.opacity
+        && !op.is_finite()
+    {
+        return Err(Error::InvalidManifest(format!(
+            "{label}.background.opacity must be finite"
+        )));
     }
     Ok(())
 }
@@ -641,20 +638,20 @@ impl ThemeManifest {
                 "background.opacity must be finite".into(),
             ));
         }
-        if let Some(fs) = manifest.theme.font_scale {
-            if !fs.is_finite() {
-                return Err(Error::InvalidManifest(
-                    "theme.font_scale must be finite".into(),
-                ));
-            }
+        if let Some(fs) = manifest.theme.font_scale
+            && !fs.is_finite()
+        {
+            return Err(Error::InvalidManifest(
+                "theme.font_scale must be finite".into(),
+            ));
         }
         for (key, opt) in &manifest.options {
-            if let OptionValue::Number(n) = opt.default {
-                if !n.is_finite() {
-                    return Err(Error::InvalidManifest(format!(
-                        "option '{key}' default must be finite"
-                    )));
-                }
+            if let OptionValue::Number(n) = opt.default
+                && !n.is_finite()
+            {
+                return Err(Error::InvalidManifest(format!(
+                    "option '{key}' default must be finite"
+                )));
             }
             if let Some(b) = &opt.on_overrides {
                 validate_override_bundle(b, key)?;
@@ -675,12 +672,12 @@ impl ThemeManifest {
                         "slider option '{key}' has invalid bounds ({min}..={max})"
                     )));
                 }
-                if let Some(step) = opt.step {
-                    if !step.is_finite() || step <= 0.0 {
-                        return Err(Error::InvalidManifest(format!(
-                            "slider option '{key}' step must be finite and positive"
-                        )));
-                    }
+                if let Some(step) = opt.step
+                    && (!step.is_finite() || step <= 0.0)
+                {
+                    return Err(Error::InvalidManifest(format!(
+                        "slider option '{key}' step must be finite and positive"
+                    )));
                 }
             }
         }

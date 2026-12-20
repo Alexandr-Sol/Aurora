@@ -126,7 +126,7 @@ pub fn gl_scissor_rect(clip: [f32; 4], ppp: f32, width: u32, height: u32) -> Opt
 /// (`[B, G, R, A]` in memory).
 pub fn rgba_to_bgra(rgba: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(rgba.len());
-    for px in rgba.chunks_exact(4) {
+    for px in rgba.as_chunks::<4>().0 {
         out.extend_from_slice(&[px[2], px[1], px[0], px[3]]);
     }
     out
@@ -672,28 +672,32 @@ pub enum PixelKind {
 pub fn to_rgb(kind: PixelKind, row: &[u8], out: &mut Vec<u8>) {
     match kind {
         PixelKind::Rgba8 => row
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .for_each(|p| out.extend_from_slice(&p[..3])),
         PixelKind::Bgra8 => row
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .for_each(|p| out.extend_from_slice(&[p[2], p[1], p[0]])),
-        PixelKind::Rgb10a2 => row.chunks_exact(4).for_each(|p| {
-            let v = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
+        PixelKind::Rgb10a2 => row.as_chunks::<4>().0.iter().for_each(|p| {
+            let v = u32::from_le_bytes(*p);
             out.extend_from_slice(&[
                 ((v & 0x3FF) >> 2) as u8,
                 (((v >> 10) & 0x3FF) >> 2) as u8,
                 (((v >> 20) & 0x3FF) >> 2) as u8,
             ]);
         }),
-        PixelKind::Bgr10a2 => row.chunks_exact(4).for_each(|p| {
-            let v = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
+        PixelKind::Bgr10a2 => row.as_chunks::<4>().0.iter().for_each(|p| {
+            let v = u32::from_le_bytes(*p);
             out.extend_from_slice(&[
                 (((v >> 20) & 0x3FF) >> 2) as u8,
                 (((v >> 10) & 0x3FF) >> 2) as u8,
                 ((v & 0x3FF) >> 2) as u8,
             ]);
         }),
-        PixelKind::Half => row.chunks_exact(8).for_each(|p| {
+        PixelKind::Half => row.as_chunks::<8>().0.iter().for_each(|p| {
             for c in 0..3 {
                 out.push(linear_to_srgb8(half_to_f32(u16::from_le_bytes([
                     p[c * 2],
@@ -758,12 +762,15 @@ pub fn parse_hotkey_env(s: Option<&str>, default: (u8, u32)) -> (u8, u32) {
     }
 }
 
+// Shared via `#[path]` across `client` and overlays, constructed by overlays and `steamclient`.
+#[allow(dead_code)]
 /// Tracks presented frames and returns an integer FPS once per second.
 pub struct FpsCounter {
     frames: u32,
     since: std::time::Instant,
 }
 
+#[allow(dead_code)]
 impl FpsCounter {
     pub fn new() -> Self {
         Self {

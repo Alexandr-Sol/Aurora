@@ -18,7 +18,7 @@ use egui::load::{Bytes, BytesLoadResult, BytesLoader, BytesPoll, LoadError};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -41,13 +41,13 @@ const MAX_READY_BYTES: usize = 32 * 1024 * 1024;
 static WRITES_SINCE_TRIM: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static TRIM_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-fn maybe_schedule_trim(rt: &tokio::runtime::Handle, dir: &PathBuf) {
+fn maybe_schedule_trim(rt: &tokio::runtime::Handle, dir: &Path) {
     use std::sync::atomic::Ordering;
     if WRITES_SINCE_TRIM.fetch_add(1, Ordering::Relaxed) >= 64
         && !TRIM_RUNNING.swap(true, Ordering::AcqRel)
     {
         WRITES_SINCE_TRIM.store(0, Ordering::Relaxed);
-        let trim_dir = dir.clone();
+        let trim_dir = dir.to_path_buf();
         rt.spawn_blocking(move || {
             trim(&trim_dir);
             TRIM_RUNNING.store(false, Ordering::Release);
@@ -156,14 +156,14 @@ impl ImageCache {
     }
 }
 
-fn read_meta(path: &PathBuf) -> Meta {
+fn read_meta(path: &Path) -> Meta {
     std::fs::read_to_string(path.with_extension("json"))
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()
 }
 
-fn age(path: &PathBuf) -> Option<Duration> {
+fn age(path: &Path) -> Option<Duration> {
     std::fs::metadata(path)
         .and_then(|m| m.modified())
         .ok()
@@ -553,7 +553,7 @@ impl egui::load::TextureLoader for UnloadUnused {
 
 /// Delete expired `.missing` markers and the oldest pictures until the folder
 /// is under 80% of the limit.
-fn trim(dir: &PathBuf) {
+fn trim(dir: &Path) {
     let Ok(read) = std::fs::read_dir(dir) else {
         return;
     };
@@ -561,10 +561,8 @@ fn trim(dir: &PathBuf) {
     for e in read.flatten() {
         let path = e.path();
         match path.extension().and_then(|s| s.to_str()) {
-            Some("missing") => {
-                if age(&path).is_some_and(|a| a >= FRESH_FOR) {
-                    let _ = std::fs::remove_file(&path);
-                }
+            Some("missing") if age(&path).is_some_and(|a| a >= FRESH_FOR) => {
+                let _ = std::fs::remove_file(&path);
             }
             None => {
                 if let Ok(m) = e.metadata()

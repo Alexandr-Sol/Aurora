@@ -141,10 +141,10 @@ impl Screenshots {
         let mut reader = reader;
         reader.limits(limits);
         let mut img = reader.decode().map_err(|e| e.to_string())?;
-        if let Some((w, h)) = max_thumb {
-            if img.width() > w || img.height() > h {
-                img = img.thumbnail(w, h);
-            }
+        if let Some((w, h)) = max_thumb
+            && (img.width() > w || img.height() > h)
+        {
+            img = img.thumbnail(w, h);
         }
         let rgba = img.to_rgba8();
         let size = [rgba.width() as usize, rgba.height() as usize];
@@ -471,9 +471,7 @@ impl Extension for Screenshots {
                             .cmp(&b.modified)
                             .then_with(|| a.name.cmp(&b.name))
                     }),
-                    ShotSort::Name => {
-                        visible.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-                    }
+                    ShotSort::Name => visible.sort_by_key(|a| a.name.to_lowercase()),
                 }
 
                 if visible.is_empty() {
@@ -619,10 +617,9 @@ impl Extension for Screenshots {
                                                             0,
                                                         )
                                                         .clicked()
+                                                            && let Some(dir) = shot.path.parent()
                                                         {
-                                                            if let Some(dir) = shot.path.parent() {
-                                                                let _ = open::that_detached(dir);
-                                                            }
+                                                            let _ = open::that_detached(dir);
                                                         }
                                                     },
                                                 );
@@ -718,10 +715,9 @@ impl Extension for Screenshots {
                                 w::Size::Sm,
                             )
                             .clicked()
+                                && let Some(dir) = view_path.parent()
                             {
-                                if let Some(dir) = view_path.parent() {
-                                    let _ = open::that_detached(dir);
-                                }
+                                let _ = open::that_detached(dir);
                             }
                         });
                     });

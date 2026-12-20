@@ -438,10 +438,10 @@ impl Player {
         let fresh = self.shown_epoch != st.epoch;
         while let Some(f) = st.frames.front() {
             if fresh && pick.is_none() || f.pts <= clock + 0.004 {
-                if let Some(prev) = pick.take() {
-                    if st.free_px.len() < 4 {
-                        st.free_px.push(prev.image.pixels);
-                    }
+                if let Some(prev) = pick.take()
+                    && st.free_px.len() < 4
+                {
+                    st.free_px.push(prev.image.pixels);
                 }
                 pick = st.frames.pop_front();
                 if fresh {
@@ -1009,11 +1009,9 @@ async fn fetch(
     enforce_public_ip: bool,
 ) -> Result<(Vec<u8>, Option<u64>), String> {
     let parsed = reqwest::Url::parse(url).map_err(|e| e.to_string())?;
-    if enforce_public_ip {
-        if let Err(err) = validate_media_url(&parsed) {
-            tracing::warn!("video: blocked media URL {url}: {err}");
-            return Err(err);
-        }
+    if enforce_public_ip && let Err(err) = validate_media_url(&parsed) {
+        tracing::warn!("video: blocked media URL {url}: {err}");
+        return Err(err);
     }
     let client = http.for_url(&parsed);
     let mut last = String::new();
