@@ -76,11 +76,15 @@ fn main() -> eframe::Result {
     };
     // "SteamInRust" names the settings folder (and Wayland app id): kept so
     // existing settings carry over to Aurora.
-    ui::native::run(
+    let res = ui::native::run(
         "SteamInRust",
         options,
         Box::new(move |cc| Ok(Box::new(app::SteamApp::new(cc, link)))),
-    )
+    );
+    if res.is_ok() {
+        updater::finish_relaunch_if_requested();
+    }
+    res
 }
 
 /// glibc's malloc raises its mmap threshold (up to 32 MiB) each time a big

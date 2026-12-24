@@ -1832,10 +1832,8 @@ impl eframe::App for SteamApp {
             ctx.set_zoom_factor(self.prefs.zoom);
             self.applied_zoom = self.prefs.zoom;
         }
-        // Update checks (not in demo/preview runs).
-        if !self.demo {
-            crate::updater::tick(self, &ctx);
-        }
+        // Update checks (automatic checks are skipped in demo/preview runs).
+        crate::updater::tick(self, &ctx);
 
         let mut actions = Vec::new();
         {
