@@ -22,9 +22,15 @@ pub struct Release {
     pub version: String,
     pub notes: String,
     pub page: String,
-    setup_url: String,
-    setup_name: String,
+    setup_url: Option<String>,
+    setup_name: Option<String>,
     sums_url: Option<String>,
+}
+
+impl Release {
+    fn has_asset(&self) -> bool {
+        self.setup_url.is_some() && self.setup_name.is_some()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -35,6 +41,7 @@ pub enum Status {
     Available(Release),
     Downloading(Release, f32),
     Ready(Release, PathBuf, String),
+    Installing(Release),
     Failed(String),
 }
 
@@ -98,6 +105,8 @@ struct Inner {
     prompted: Option<String>,
     /// The update window is open.
     open: bool,
+    /// Set by the Linux background installer when it succeeds and wants exit+relaunch.
+    should_exit: bool,
 }
 
 static STATE: LazyLock<Arc<Mutex<Inner>>> = LazyLock::new(|| {
@@ -107,8 +116,12 @@ static STATE: LazyLock<Arc<Mutex<Inner>>> = LazyLock::new(|| {
         settings: load(),
         prompted: None,
         open: false,
+        should_exit: false,
     }))
 });
+
+#[cfg(target_os = "linux")]
+static RELAUNCH_EXE: LazyLock<Mutex<Option<PathBuf>>> = LazyLock::new(|| Mutex::new(None));
 
 fn settings_path() -> PathBuf {
     client::store::config_dir().join("updater.json")
@@ -129,7 +142,11 @@ pub(crate) fn is_safe_setup_name(name: &str) -> bool {
     {
         return false;
     }
-    if !name.to_ascii_lowercase().ends_with(".exe") {
+    let lower = name.to_ascii_lowercase();
+    if ![".pkg.tar.zst", ".deb", ".rpm", ".appimage", ".exe"]
+        .iter()
+        .any(|ext| lower.ends_with(ext))
+    {
         return false;
     }
     let mut comps = std::path::Path::new(name).components();
@@ -325,14 +342,110 @@ fn save(s: &Settings) {
 }
 
 /// The folder the running app lives in.
+#[cfg(windows)]
 fn install_dir() -> Option<PathBuf> {
     std::env::current_exe().ok()?.parent().map(PathBuf::from)
 }
 
-/// Installed with the setup (it leaves `uninstall.exe` next to the app).
-/// Copies run from a build folder or a portable zip aren't replaced.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum InstallKind {
+    #[cfg(target_os = "linux")]
+    Pacman,
+    #[cfg(target_os = "linux")]
+    Apt,
+    #[cfg(target_os = "linux")]
+    Dnf,
+    #[cfg(target_os = "linux")]
+    AppImage(PathBuf),
+    #[cfg(windows)]
+    WindowsSetup,
+    Unmanaged,
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn parse_pacman_owner(stdout: &str) -> bool {
+    stdout.trim() == "aurora-bin"
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn parse_dpkg_owner(stdout: &str) -> bool {
+    stdout
+        .lines()
+        .any(|line| line.trim_start().starts_with("aurora:"))
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn parse_rpm_owner(stdout: &str) -> bool {
+    stdout.trim() == "aurora"
+}
+
+#[cfg(target_os = "linux")]
+fn probe_owner(program: &str, args: &[&str], exe: &std::path::Path) -> Option<String> {
+    let out = std::process::Command::new(program)
+        .args(args)
+        .arg(exe)
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+fn detect_install() -> &'static InstallKind {
+    static KIND: std::sync::OnceLock<InstallKind> = std::sync::OnceLock::new();
+    KIND.get_or_init(|| {
+        #[cfg(target_os = "linux")]
+        {
+            if let Some(appimage) = std::env::var_os("APPIMAGE").filter(|v| !v.is_empty()) {
+                let path = PathBuf::from(appimage);
+                if path.is_file() {
+                    return InstallKind::AppImage(path);
+                }
+            }
+            if is_dev_build() {
+                return InstallKind::Unmanaged;
+            }
+            let Ok(exe) = std::env::current_exe().and_then(|p| p.canonicalize()) else {
+                return InstallKind::Unmanaged;
+            };
+            if probe_owner("pacman", &["-Qoq", "--"], &exe)
+                .is_some_and(|out| parse_pacman_owner(&out))
+            {
+                return InstallKind::Pacman;
+            }
+            if probe_owner("dpkg-query", &["-S", "--"], &exe)
+                .is_some_and(|out| parse_dpkg_owner(&out))
+            {
+                return InstallKind::Apt;
+            }
+            if probe_owner("rpm", &["-qf", "--qf", "%{NAME}", "--"], &exe)
+                .is_some_and(|out| parse_rpm_owner(&out))
+            {
+                return InstallKind::Dnf;
+            }
+            InstallKind::Unmanaged
+        }
+        #[cfg(windows)]
+        {
+            if install_dir().is_some_and(|d| d.join("uninstall.exe").exists()) {
+                InstallKind::WindowsSetup
+            } else {
+                InstallKind::Unmanaged
+            }
+        }
+        #[cfg(not(any(target_os = "linux", windows)))]
+        {
+            InstallKind::Unmanaged
+        }
+    })
+}
+
+/// Whether this copy was installed in a way the updater can replace (system
+/// package on Linux, AppImage, or the Windows setup).
 pub fn is_installed() -> bool {
-    install_dir().is_some_and(|d| d.join("uninstall.exe").exists())
+    !matches!(detect_install(), InstallKind::Unmanaged)
 }
 
 /// Parse a version into a comparable tuple `(major, minor, patch, stage, pre_label, num)`.
@@ -378,9 +491,145 @@ pub fn apply_pending_on_start() -> bool {
     if !is_installed() || !is_newer(&pending.version, env!("CARGO_PKG_VERSION")) {
         return false;
     }
-    run_setup(&pending.path, &pending.sha256)
+    #[cfg(target_os = "linux")]
+    {
+        match install_staged(detect_install(), &pending.path, &pending.sha256) {
+            Ok(relaunch_path) => {
+                if let Err(e) = std::process::Command::new(&relaunch_path).spawn() {
+                    tracing::warn!(
+                        "updated Aurora but failed to relaunch {}: {e}",
+                        relaunch_path.display()
+                    );
+                    return false;
+                }
+                true
+            }
+            Err(e) => {
+                tracing::warn!("pending update failed on start: {e}");
+                false
+            }
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        run_setup(&pending.path, &pending.sha256)
+    }
 }
 
+/// Spawns the newly installed Aurora executable after `ui::native::run` has
+/// returned and the single-instance IPC socket is closed.
+pub fn finish_relaunch_if_requested() {
+    #[cfg(target_os = "linux")]
+    {
+        let target = RELAUNCH_EXE.lock().ok().and_then(|mut g| g.take());
+        if let Some(path) = target {
+            if let Err(e) = std::process::Command::new(&path).spawn() {
+                tracing::warn!("failed to relaunch {}: {e}", path.display());
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn replace_appimage(staged: &std::path::Path, target: &std::path::Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let parent = target
+        .parent()
+        .ok_or_else(|| "AppImage target has no parent directory".to_string())?;
+    let hex = client::ipc::os_random_hex(8);
+    let tmp = parent.join(format!(".aurora-update.{}-{hex}.tmp", std::process::id()));
+    let res = (|| -> std::io::Result<()> {
+        let mut src = std::fs::File::open(staged)?;
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o755);
+        let mut dst = opts.open(&tmp)?;
+        std::io::copy(&mut src, &mut dst)?;
+        dst.set_permissions(std::fs::Permissions::from_mode(0o755))?;
+        dst.sync_all()?;
+        drop(dst);
+        std::fs::rename(&tmp, target)?;
+        Ok(())
+    })();
+    if let Err(e) = res {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.to_string());
+    }
+    let _ = std::fs::remove_file(staged);
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn install_staged(
+    kind: &InstallKind,
+    setup: &std::path::Path,
+    expected_sha256: &str,
+) -> Result<PathBuf, String> {
+    if !verify_staged_setup_in(&updates_dir(), setup, expected_sha256) {
+        tracing::warn!(
+            "refusing to run unverified or tampered installer {}",
+            setup.display()
+        );
+        return Err(
+            t!("The download was damaged (checksum mismatch). Try again later.").to_string(),
+        );
+    }
+    // Capture the relaunch target before replacing binaries, because
+    // /proc/self/exe becomes "(deleted)" after a package upgrade.
+    let relaunch_path = match kind {
+        InstallKind::AppImage(target) => target.clone(),
+        InstallKind::Pacman | InstallKind::Apt | InstallKind::Dnf => {
+            let usr_bin = PathBuf::from("/usr/bin/aurora");
+            if usr_bin.exists() {
+                usr_bin
+            } else {
+                std::env::current_exe().map_err(|e| e.to_string())?
+            }
+        }
+        InstallKind::Unmanaged => {
+            return Err("cannot install update for an unmanaged installation".into());
+        }
+    };
+    let (pm_args, manual_cmd): (&[&str], &str) = match kind {
+        InstallKind::Pacman => (&["pacman", "-U", "--noconfirm", "--"], "sudo pacman -U"),
+        InstallKind::Apt => (&["apt-get", "install", "-y", "--"], "sudo apt-get install"),
+        InstallKind::Dnf => (&["dnf", "install", "-y", "--"], "sudo dnf install"),
+        InstallKind::AppImage(target) => {
+            replace_appimage(setup, target)?;
+            return Ok(relaunch_path);
+        }
+        InstallKind::Unmanaged => unreachable!(),
+    };
+    let out = std::process::Command::new("pkexec")
+        .args(pm_args)
+        .arg(setup)
+        .output();
+    match out {
+        Ok(o) if o.status.success() => {
+            let _ = std::fs::remove_file(setup);
+            Ok(relaunch_path)
+        }
+        Ok(o) => {
+            let stderr = String::from_utf8_lossy(&o.stderr).trim().to_string();
+            let manual = format!("{manual_cmd} {}", setup.display());
+            if stderr.is_empty() {
+                Err(format!(
+                    "Package install failed ({}). Run manually: {manual}",
+                    o.status
+                ))
+            } else {
+                Err(format!("{stderr}\nRun manually: {manual}"))
+            }
+        }
+        Err(e) => Err(format!(
+            "Could not run pkexec ({e}). Run manually: {manual_cmd} {}",
+            setup.display()
+        )),
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
 fn run_setup(setup: &std::path::Path, expected_sha256: &str) -> bool {
     let Some(dir) = install_dir() else {
         return false;
@@ -416,9 +665,21 @@ fn is_dev_build() -> bool {
 pub fn tick(app: &mut SteamApp, ctx: &egui::Context) {
     let state = STATE.clone();
     let mut g = state.lock().unwrap();
-    // Dev builds only check when asked (Settings > Check for updates).
-    let due = !is_dev_build() && g.last_check.is_none_or(|t| t.elapsed() > EVERY);
-    if due && !matches!(g.status, Status::Checking | Status::Downloading(..)) {
+    if g.should_exit {
+        g.should_exit = false;
+        drop(g);
+        app.exiting = true;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        return;
+    }
+    // Dev and demo builds only check when asked (Settings > Check for updates).
+    let due = !app.demo && !is_dev_build() && g.last_check.is_none_or(|t| t.elapsed() > EVERY);
+    if due
+        && !matches!(
+            g.status,
+            Status::Checking | Status::Downloading(..) | Status::Installing(_)
+        )
+    {
         g.last_check = Some(Instant::now());
         g.status = Status::Checking;
         drop(g);
@@ -453,7 +714,7 @@ pub fn check(ctx: egui::Context, manual: bool) {
                 let skipped = g.settings.skipped.as_deref() == Some(&r.version) && !manual;
                 if skipped {
                     Status::UpToDate
-                } else if g.settings.auto && is_installed() {
+                } else if g.settings.auto && is_installed() && r.has_asset() {
                     if manual {
                         g.open = true;
                     }
@@ -557,6 +818,46 @@ struct ApiAsset {
     browser_download_url: String,
 }
 
+fn select_asset<'a>(kind: &InstallKind, assets: &'a [ApiAsset]) -> Option<&'a ApiAsset> {
+    match kind {
+        #[cfg(target_os = "linux")]
+        InstallKind::Pacman => assets.iter().find(|a| {
+            a.name.starts_with("aurora-bin-")
+                && a.name.ends_with("-x86_64.pkg.tar.zst")
+                && is_safe_setup_name(&a.name)
+        }),
+        #[cfg(target_os = "linux")]
+        InstallKind::Apt => assets.iter().find(|a| {
+            a.name.starts_with("aurora_")
+                && a.name.ends_with("_amd64.deb")
+                && is_safe_setup_name(&a.name)
+        }),
+        #[cfg(target_os = "linux")]
+        InstallKind::Dnf => assets.iter().find(|a| {
+            a.name.starts_with("aurora-")
+                && a.name.ends_with(".x86_64.rpm")
+                && is_safe_setup_name(&a.name)
+        }),
+        #[cfg(target_os = "linux")]
+        InstallKind::AppImage(_) => assets.iter().find(|a| {
+            a.name.starts_with("Aurora-")
+                && a.name.ends_with("-x86_64.AppImage")
+                && is_safe_setup_name(&a.name)
+        }),
+        #[cfg(windows)]
+        InstallKind::WindowsSetup => {
+            // "SteamInRust-Setup…" is the same setup under its name from before the rename.
+            let setup_named = |prefix: &str| {
+                assets
+                    .iter()
+                    .find(|a| a.name.starts_with(prefix) && is_safe_setup_name(&a.name))
+            };
+            setup_named("Aurora-Setup").or_else(|| setup_named("SteamInRust-Setup"))
+        }
+        InstallKind::Unmanaged => None,
+    }
+}
+
 async fn latest() -> Result<Option<Release>, String> {
     let resp = http()
         .get(format!(
@@ -579,37 +880,45 @@ async fn latest() -> Result<Option<Release>, String> {
     if rel.draft || rel.prerelease {
         return Ok(None);
     }
-    // "SteamInRust-Setup…" is the same setup under its name from before the rename.
-    let setup_named = |prefix: &str| {
-        rel.assets
-            .iter()
-            .find(|a| a.name.starts_with(prefix) && is_safe_setup_name(&a.name))
-    };
-    let Some(setup) = setup_named("Aurora-Setup").or_else(|| setup_named("SteamInRust-Setup"))
-    else {
-        return Ok(None);
-    };
+    let setup = select_asset(detect_install(), &rel.assets);
+    #[cfg(target_os = "linux")]
+    let sums_url = rel
+        .assets
+        .iter()
+        .find(|a| a.name == "SHA256SUMS-linux.txt")
+        .or_else(|| rel.assets.iter().find(|a| a.name == "SHA256SUMS.txt"))
+        .map(|a| a.browser_download_url.clone());
+    #[cfg(not(target_os = "linux"))]
+    let sums_url = rel
+        .assets
+        .iter()
+        .find(|a| a.name == "SHA256SUMS.txt")
+        .map(|a| a.browser_download_url.clone());
     Ok(Some(Release {
         version: rel.tag_name.trim_start_matches('v').to_string(),
         notes: rel.body.unwrap_or_default(),
         page: rel.html_url,
-        setup_url: setup.browser_download_url.clone(),
-        setup_name: setup.name.clone(),
-        sums_url: rel
-            .assets
-            .iter()
-            .find(|a| a.name == "SHA256SUMS.txt")
-            .map(|a| a.browser_download_url.clone()),
+        setup_url: setup.map(|a| a.browser_download_url.clone()),
+        setup_name: setup.map(|a| a.name.clone()),
+        sums_url,
     }))
 }
 
 /// Download the setup into the private updates folder (streaming to disk while
-/// hashing) and check it against SHA256SUMS.txt.
+/// hashing) and check it against the release checksum manifest.
 async fn fetch_setup(r: &Release, progress: impl Fn(f32)) -> Result<(PathBuf, String), String> {
     use sha2::{Digest, Sha256};
     use std::io::Write;
     const MAX_INSTALLER_BYTES: usize = 512 * 1024 * 1024;
-    if !is_safe_setup_name(&r.setup_name) {
+    let setup_name = r
+        .setup_name
+        .as_deref()
+        .ok_or_else(|| "no matching installer asset for this installation".to_string())?;
+    let setup_url = r
+        .setup_url
+        .as_deref()
+        .ok_or_else(|| "no matching installer asset for this installation".to_string())?;
+    if !is_safe_setup_name(setup_name) {
         return Err("unsafe installer filename".into());
     }
     let client = http();
@@ -617,7 +926,7 @@ async fn fetch_setup(r: &Release, progress: impl Fn(f32)) -> Result<(PathBuf, St
         .sums_url
         .as_ref()
         .ok_or_else(|| t!("The release has no checksums; not installing it.").to_string())?;
-    if !sums_url.starts_with("https://") || !r.setup_url.starts_with("https://") {
+    if !sums_url.starts_with("https://") || !setup_url.starts_with("https://") {
         return Err("refusing non-HTTPS update URL".into());
     }
     let sums = client
@@ -633,12 +942,12 @@ async fn fetch_setup(r: &Release, progress: impl Fn(f32)) -> Result<(PathBuf, St
         .lines()
         .find_map(|l| {
             let (hash, name) = l.split_once(char::is_whitespace)?;
-            (name.trim().trim_start_matches('*') == r.setup_name).then(|| hash.to_lowercase())
+            (name.trim().trim_start_matches('*') == setup_name).then(|| hash.to_lowercase())
         })
         .filter(|h| is_valid_sha256(h))
         .ok_or_else(|| t!("The release has no checksums; not installing it.").to_string())?;
     let mut resp = client
-        .get(&r.setup_url)
+        .get(setup_url)
         .send()
         .await
         .and_then(|r| r.error_for_status())
@@ -657,18 +966,14 @@ async fn fetch_setup(r: &Release, progress: impl Fn(f32)) -> Result<(PathBuf, St
         ensure_private_dir(parent).map_err(|e| e.to_string())?;
     }
     ensure_private_dir(&dir).map_err(|e| e.to_string())?;
-    let dst = dir.join(&r.setup_name);
+    let dst = dir.join(setup_name);
     if let Ok(meta) = std::fs::symlink_metadata(&dst)
         && meta.file_type().is_symlink()
     {
         return Err("refusing symlink update destination".into());
     }
     let hex = client::ipc::os_random_hex(8);
-    let tmp = dir.join(format!(
-        ".{}.{}-{hex}.tmp",
-        r.setup_name,
-        std::process::id()
-    ));
+    let tmp = dir.join(format!(".{setup_name}.{}-{hex}.tmp", std::process::id()));
     let mut opts = std::fs::OpenOptions::new();
     opts.write(true).create_new(true);
     #[cfg(unix)]
@@ -728,20 +1033,55 @@ async fn fetch_setup(r: &Release, progress: impl Fn(f32)) -> Result<(PathBuf, St
     Ok((dst, want))
 }
 
-/// Close the app and let the setup replace it, then it starts again.
+/// Close the app and let the installer replace it, then it starts again.
 fn restart_to_update(
     app: &mut SteamApp,
     ctx: &egui::Context,
+    release: &Release,
     setup: &std::path::Path,
     expected_sha256: &str,
 ) {
     if let Ok(mut g) = STATE.lock() {
         g.settings.pending = None;
         save(&g.settings);
+        #[cfg(target_os = "linux")]
+        {
+            g.status = Status::Installing(release.clone());
+        }
     }
-    if run_setup(setup, expected_sha256) {
-        app.exiting = true;
-        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    #[cfg(target_os = "linux")]
+    {
+        let _ = app;
+        let state = STATE.clone();
+        let ctx = ctx.clone();
+        let setup = setup.to_path_buf();
+        let expected_sha256 = expected_sha256.to_string();
+        std::thread::spawn(move || {
+            let result = install_staged(detect_install(), &setup, &expected_sha256);
+            if let Ok(mut g) = state.lock() {
+                match result {
+                    Ok(relaunch_path) => {
+                        if let Ok(mut slot) = RELAUNCH_EXE.lock() {
+                            *slot = Some(relaunch_path);
+                        }
+                        g.should_exit = true;
+                    }
+                    Err(e) => {
+                        g.status = Status::Failed(e);
+                        g.open = true;
+                    }
+                }
+            }
+            ctx.request_repaint();
+        });
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = release;
+        if run_setup(setup, expected_sha256) {
+            app.exiting = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
     }
 }
 
@@ -750,7 +1090,9 @@ fn window(app: &mut SteamApp, ctx: &egui::Context) {
     let t = app.prefs.theme.clone();
     let status = STATE.lock().unwrap().status.clone();
     let (release, ready) = match &status {
-        Status::Available(r) | Status::Downloading(r, _) => (r.clone(), None),
+        Status::Available(r) | Status::Downloading(r, _) | Status::Installing(r) => {
+            (r.clone(), None)
+        }
         Status::Ready(r, p, sha) => (r.clone(), Some((p.clone(), sha.clone()))),
         Status::Checking | Status::UpToDate | Status::Failed(_) => {
             // The answer to "Check for updates…".
@@ -821,6 +1163,9 @@ fn window(app: &mut SteamApp, ctx: &egui::Context) {
             ));
             w::progress(ui, &t, *f, ui.available_width());
             ui.add_space(8.0);
+        } else if matches!(&status, Status::Installing(_)) {
+            ui.label(w::text(t!("Installing update..."), 12.5, t.text_dim));
+            ui.add_space(8.0);
         }
         // Small links on their own row, so long labels (Russian) never overlap.
         ui.horizontal_wrapped(|ui| {
@@ -859,8 +1204,7 @@ fn window(app: &mut SteamApp, ctx: &egui::Context) {
                         )
                         .clicked()
                         {
-                            restart_to_update(app, ctx, setup, sha);
-                            close = true;
+                            restart_to_update(app, ctx, &release, setup, sha);
                         }
                         if w::button(
                             ui,
@@ -877,7 +1221,7 @@ fn window(app: &mut SteamApp, ctx: &egui::Context) {
                         }
                     }
                     (None, Status::Available(r)) => {
-                        if is_installed() {
+                        if is_installed() && r.has_asset() {
                             if w::button(
                                 ui,
                                 &t,
@@ -1014,6 +1358,7 @@ pub fn settings_ui(ui: &mut Ui, t: &Theme) {
             Status::Available(r) => t!("Version {v} is available", v = r.version),
             Status::Downloading(r, f) => t!("Downloading {v}… {pct}%", v = r.version, pct = (f * 100.0) as u32),
             Status::Ready(r, _, _) => t!("Version {v} is ready to install", v = r.version),
+            Status::Installing(_) => t!("Installing update...").to_string(),
             Status::Failed(e) => t!("Couldn't check for updates: {error}", error = e),
         };
         ui.label(w::text(line, 13.0, t.text_dim));
@@ -1022,7 +1367,7 @@ pub fn settings_ui(ui: &mut Ui, t: &Theme) {
         }
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            let busy = matches!(status, Status::Checking | Status::Downloading(..));
+            let busy = matches!(status, Status::Checking | Status::Downloading(..) | Status::Installing(_));
             if ui.add_enabled_ui(!busy, |ui| w::button(ui, t, Some(icons::REFRESH), t!("Check for updates"), w::Kind::Secondary, w::Size::Sm)).inner.clicked() {
                 check(ui.ctx().clone(), true);
             }
@@ -1076,12 +1421,19 @@ mod tests {
 
         assert!(super::is_safe_setup_name("Aurora-Setup-0.9.1.exe"));
         assert!(super::is_safe_setup_name("SteamInRust-Setup.EXE"));
+        assert!(super::is_safe_setup_name(
+            "aurora-bin-0.9.1-1-x86_64.pkg.tar.zst"
+        ));
+        assert!(super::is_safe_setup_name("aurora_0.9.1_amd64.deb"));
+        assert!(super::is_safe_setup_name("aurora-0.9.1-1.x86_64.rpm"));
+        assert!(super::is_safe_setup_name("Aurora-0.9.1-x86_64.AppImage"));
         for bad in [
             "",
             ".exe",
             "..",
             "../Aurora-Setup.exe",
             "..\\Aurora-Setup.exe",
+            "../aurora-bin-0.9.1-1-x86_64.pkg.tar.zst",
             "sub/Aurora-Setup.exe",
             "sub\\Aurora-Setup.exe",
             "C:Aurora-Setup.exe",
@@ -1162,6 +1514,86 @@ mod tests {
         std::fs::write(&staged, b"MZ-tampered-by-local-attacker").unwrap();
         assert!(!super::verify_staged_setup_in(&updates, &staged, &want));
         assert!(!staged.exists(), "tampered installer must be unlinked");
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn detects_package_owners_and_selects_linux_assets() {
+        assert!(super::parse_pacman_owner("aurora-bin\n"));
+        assert!(!super::parse_pacman_owner("aurora-git\n"));
+        assert!(!super::parse_pacman_owner("aurora\n"));
+        assert!(!super::parse_pacman_owner(""));
+
+        assert!(super::parse_dpkg_owner("aurora: /opt/aurora/aurora\n"));
+        assert!(!super::parse_dpkg_owner("aurora-dev: /opt/aurora/aurora\n"));
+        assert!(!super::parse_dpkg_owner(""));
+
+        assert!(super::parse_rpm_owner("aurora"));
+        assert!(super::parse_rpm_owner("aurora\n"));
+        assert!(!super::parse_rpm_owner("aurora-git"));
+
+        let asset = |name: &str| super::ApiAsset {
+            name: name.to_string(),
+            browser_download_url: format!("https://example.invalid/{name}"),
+        };
+        let assets = vec![
+            asset("aurora-bin-0.9.2-1-x86_64.pkg.tar.zst"),
+            asset("aurora_0.9.2_amd64.deb"),
+            asset("aurora-0.9.2-1.x86_64.rpm"),
+            asset("Aurora-0.9.2-x86_64.AppImage"),
+            asset("Aurora-0.9.2-x86_64.AppImage.zsync"),
+            asset("SHA256SUMS-linux.txt"),
+        ];
+
+        assert_eq!(
+            super::select_asset(&super::InstallKind::Pacman, &assets).map(|a| a.name.as_str()),
+            Some("aurora-bin-0.9.2-1-x86_64.pkg.tar.zst")
+        );
+        assert_eq!(
+            super::select_asset(&super::InstallKind::Apt, &assets).map(|a| a.name.as_str()),
+            Some("aurora_0.9.2_amd64.deb")
+        );
+        assert_eq!(
+            super::select_asset(&super::InstallKind::Dnf, &assets).map(|a| a.name.as_str()),
+            Some("aurora-0.9.2-1.x86_64.rpm")
+        );
+        assert_eq!(
+            super::select_asset(
+                &super::InstallKind::AppImage(std::path::PathBuf::from("/tmp/a.AppImage")),
+                &assets
+            )
+            .map(|a| a.name.as_str()),
+            Some("Aurora-0.9.2-x86_64.AppImage")
+        );
+        assert!(super::select_asset(&super::InstallKind::Unmanaged, &assets).is_none());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn replaces_appimage_atomically_and_removes_staged_file() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let base =
+            std::env::temp_dir().join(format!("aurora-appimage-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+
+        let staged = base.join("Aurora-0.9.2-x86_64.AppImage");
+        let target = base.join("Aurora.AppImage");
+        std::fs::write(&staged, b"new-appimage-bytes").unwrap();
+        std::fs::write(&target, b"old-appimage-bytes").unwrap();
+
+        super::replace_appimage(&staged, &target).unwrap();
+
+        assert!(
+            !staged.exists(),
+            "staged file should be removed after replace"
+        );
+        assert_eq!(std::fs::read(&target).unwrap(), b"new-appimage-bytes");
+        let mode = std::fs::metadata(&target).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o755, "replaced AppImage must be executable (0755)");
 
         let _ = std::fs::remove_dir_all(&base);
     }
