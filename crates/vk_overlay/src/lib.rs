@@ -1,9 +1,9 @@
 #![allow(non_snake_case)]
-//! Linux Vulkan implicit layer (`libVkLayer_aurora_overlay.so`) for Aurora's
+//! Linux Vulkan implicit layer (`libVkLayer_steamoxide_overlay.so`) for SteamOxide's
 //! in-game overlay.
 //!
 //! Runs purely in Linux userspace inside the standard Vulkan loader
-//! (`VK_ADD_IMPLICIT_LAYER_PATH` + `AURORA_VK_OVERLAY=1`), below Wine/Proton
+//! (`VK_ADD_IMPLICIT_LAYER_PATH` + `STEAMOXIDE_VK_OVERLAY=1`), below Wine/Proton
 //! and any Windows anti-cheat (e.g. GameGuard / EAC / BattlEye). Works on
 //! anti-cheat Proton games (DXVK / vkd3d-proton) as well as native Linux Vulkan
 //! games.
@@ -750,7 +750,7 @@ mod layer {
             net::shared().update_size(sw.width, sw.height);
             input::sync_wine_thread();
 
-            // Emit FPS once a second for Aurora's FPS counter overlay.
+            // Emit FPS once a second for SteamOxide's FPS counter overlay.
             if let Ok(mut g) = FPS.lock() {
                 let st = g.get_or_insert_with(|| FpsTracker {
                     frames: 0,

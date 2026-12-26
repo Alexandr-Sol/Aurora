@@ -170,13 +170,13 @@ impl Wizard {
     }
 
     fn product(&self) -> &'static str {
-        "Aurora"
+        "SteamOxide"
     }
 
     pub fn start(&mut self, ctx: &egui::Context) {
         if self.mode != Mode::Uninstall && !work::has_payload() {
             ask(
-                &t!("Aurora Setup"),
+                &t!("SteamOxide Setup"),
                 &t!("This setup was built without the app inside (developer build)."),
                 false,
             );
@@ -234,14 +234,14 @@ impl Wizard {
 
     fn cancel(&self, ctx: &egui::Context) {
         let title = if self.mode == Mode::Uninstall {
-            t!("Aurora Uninstall")
+            t!("SteamOxide Uninstall")
         } else {
-            t!("Aurora Setup")
+            t!("SteamOxide Setup")
         };
         let q = if self.mode == Mode::Uninstall {
-            t!("Are you sure you want to quit Aurora Uninstall?")
+            t!("Are you sure you want to quit SteamOxide Uninstall?")
         } else {
-            t!("Are you sure you want to quit Aurora Setup?")
+            t!("Are you sure you want to quit SteamOxide Setup?")
         };
         if ask(&title, &q, true) {
             ctx.send_viewport_cmd(ViewportCommand::Close);
@@ -279,7 +279,7 @@ impl eframe::App for Wizard {
             if let Some(e) = g.error {
                 // Also kept in %TEMP%, for bug reports.
                 let _ = std::fs::write(
-                    std::env::temp_dir().join("Aurora-Setup.log"),
+                    std::env::temp_dir().join("SteamOxide-Setup.log"),
                     format!(
                         "{e}
 
@@ -291,9 +291,9 @@ impl eframe::App for Wizard {
                     ),
                 );
                 let title = if self.mode == Mode::Uninstall {
-                    t!("Aurora Uninstall")
+                    t!("SteamOxide Uninstall")
                 } else {
-                    t!("Aurora Setup")
+                    t!("SteamOxide Setup")
                 };
                 if ask(
                     &title,
@@ -321,7 +321,7 @@ impl eframe::App for Wizard {
         }
 
         // Bottom bar: etched line with the setup's name, then the buttons.
-        let label = format!("{} {}", t!("Aurora Setup"), env!("CARGO_PKG_VERSION"));
+        let label = format!("{} {}", t!("SteamOxide Setup"), env!("CARGO_PKG_VERSION"));
         let g = p.layout_no_wrap(label, font(11.5), DISABLED);
         p.hline(o.x..=o.x + W, o.y + BAR_TOP, Stroke::new(1.0, ETCH_DARK));
         p.hline(o.x..=o.x + W, o.y + BAR_TOP + 1.0, Stroke::new(1.0, WHITE));
@@ -401,7 +401,7 @@ impl Wizard {
         p.text(
             pos2(banner.center().x, banner.top() + 175.0),
             Align2::CENTER_CENTER,
-            "Aurora",
+            "SteamOxide",
             bold(15.0),
             WHITE,
         );
@@ -564,10 +564,10 @@ impl Wizard {
                         .set_directory(self.dir.trim())
                         .pick_folder()
                     {
-                        let d = if d.ends_with("Aurora") {
+                        let d = if d.ends_with("SteamOxide") {
                             d
                         } else {
-                            d.join("Aurora")
+                            d.join("SteamOxide")
                         };
                         self.dir = d.display().to_string();
                     }
@@ -712,7 +712,7 @@ impl Wizard {
         p.text(
             pos2(o.x + 56.0, o.y + 34.0),
             Align2::LEFT_CENTER,
-            "Aurora",
+            "SteamOxide",
             bold(18.0),
             WHITE,
         );
@@ -755,7 +755,7 @@ impl Wizard {
         p.text(
             pos2(o.x + 22.0, o.y + 72.0),
             Align2::LEFT_TOP,
-            t!("Updating Aurora..."),
+            t!("Updating SteamOxide..."),
             font(13.5),
             WHITE,
         );

@@ -137,7 +137,7 @@ fn steamclient32(release: bool) -> Result<PathBuf> {
 fn package() -> Result {
     let root = root();
     let version = version(&root)?;
-    println!("Packaging Aurora {version}");
+    println!("Packaging SteamOxide {version}");
 
     let pkg = root.join("target").join("package");
     let stage = pkg.join("stage");
@@ -153,7 +153,7 @@ fn package() -> Result {
             "build",
             "--release",
             "-p",
-            "aurora",
+            "steamoxide",
             "-p",
             "steamclient",
             "-p",
@@ -165,7 +165,7 @@ fn package() -> Result {
         None,
     )?;
     let release = root.join("target").join("release");
-    copy(&release.join("aurora.exe"), &stage.join("aurora.exe"))?;
+    copy(&release.join("steamoxide.exe"), &stage.join("steamoxide.exe"))?;
     copy(
         &release.join("steamclient.dll"),
         &stage.join("steamclient.dll"),
@@ -175,8 +175,8 @@ fn package() -> Result {
     copy(&release.join("steamhost.exe"), &stage.join("steamhost.exe"))?;
     // On-demand WebView2 helper for games that call ISteamHTMLSurface::LoadURL.
     copy(
-        &release.join("aurora-html-helper.exe"),
-        &stage.join("aurora-html-helper.exe"),
+        &release.join("steamoxide-html-helper.exe"),
+        &stage.join("steamoxide-html-helper.exe"),
     )?;
     // SDL3 reads PlayStation, Switch and other non-Xbox controllers for games
     // (crates/client/src/pads.rs). Prefer SIR_SDL3 if set, otherwise use the
@@ -227,12 +227,12 @@ fn package() -> Result {
         None,
     )?;
     copy(
-        &release.join("Aurora-Setup.exe"),
-        &dist.join(format!("Aurora-Setup-{version}.exe")),
+        &release.join("SteamOxide-Setup.exe"),
+        &dist.join(format!("SteamOxide-Setup-{version}.exe")),
     )?;
     copy(
         &payload,
-        &dist.join(format!("Aurora-{version}-portable.zip")),
+        &dist.join(format!("SteamOxide-{version}-portable.zip")),
     )?;
 
     // LF line endings and no BOM, like sha256sum writes.

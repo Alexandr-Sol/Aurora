@@ -73,7 +73,7 @@ ps -ww -eo pid=,ppid=,comm= | awk '
     pid[NR] = $1
     parent[$1] = $2
     line[$1] = $0
-    if ($3 ~ /^(aurora|steam|gamescope|Xwayland|inputplumber|kwin_|Xorg|reaper|pv-adverb|wineserver)/) {
+    if ($3 ~ /^(steamoxide|steam|gamescope|Xwayland|inputplumber|kwin_|Xorg|reaper|pv-adverb|wineserver)/) {
         root[$1] = 1
     }
 }

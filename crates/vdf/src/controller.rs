@@ -18,7 +18,7 @@ pub enum LayoutError {
     MissingMappings,
     #[error("controller layout exceeds its size or binding limits")]
     Limit,
-    #[error("invalid Aurora controller binding")]
+    #[error("invalid SteamOxide controller binding")]
     InvalidBinding,
 }
 
@@ -166,7 +166,7 @@ impl LayoutDocument {
         if let Some((_, Value::Obj(bindings))) = mappings
             .0
             .iter_mut()
-            .find(|(k, _)| k.eq_ignore_ascii_case("aurora_bindings"))
+            .find(|(k, _)| k.eq_ignore_ascii_case("steamoxide_bindings"))
         {
             bindings
                 .0
@@ -290,7 +290,7 @@ impl LayoutDocument {
 
     pub fn overrides(&self) -> impl Iterator<Item = (Control, Output)> + '_ {
         self.mappings()
-            .obj("aurora_bindings")
+            .obj("steamoxide_bindings")
             .into_iter()
             .flat_map(Obj::iter)
             .filter_map(|(name, value)| {
@@ -308,18 +308,18 @@ impl LayoutDocument {
         else {
             unreachable!()
         };
-        if mappings.obj("aurora_bindings").is_none() {
+        if mappings.obj("steamoxide_bindings").is_none() {
             mappings
                 .0
-                .retain(|(key, _)| !key.eq_ignore_ascii_case("aurora_bindings"));
+                .retain(|(key, _)| !key.eq_ignore_ascii_case("steamoxide_bindings"));
             mappings
                 .0
-                .push(("aurora_bindings".into(), Value::Obj(Obj::default())));
+                .push(("steamoxide_bindings".into(), Value::Obj(Obj::default())));
         }
         let (_, Value::Obj(bindings)) = mappings
             .0
             .iter_mut()
-            .find(|(k, _)| k.eq_ignore_ascii_case("aurora_bindings"))
+            .find(|(k, _)| k.eq_ignore_ascii_case("steamoxide_bindings"))
             .unwrap()
         else {
             unreachable!()
@@ -332,7 +332,7 @@ impl LayoutDocument {
             .push((input.name().into(), Value::Str(output.encode())));
     }
 
-    /// Compile Steam's simple legacy groups from the default preset. Aurora
+    /// Compile Steam's simple legacy groups from the default preset. SteamOxide
     /// overrides apply last. Native Steam Input presets use their own actions.
     pub fn legacy_map(&self) -> LegacyMap {
         let mut map = LegacyMap::default();

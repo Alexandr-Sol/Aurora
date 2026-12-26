@@ -3,7 +3,7 @@
 //! XInput can't see, which the app reads with SDL3: see pads.rs); which
 //! button does which action comes from the game's Steam Input bindings (a controller_mappings VDF:
 //! the player's configuration, the one the game ships, or the game's
-//! official one), which Aurora finds like Steam's client does.
+//! official one), which SteamOxide finds like Steam's client does.
 //!
 //! Without bindings no controller is reported, so the game uses its own
 //! controller support, as it would without Steam Input. Gyro, trackpads,
@@ -528,7 +528,7 @@ pub(crate) fn load() {
                         }
                         Some(Reply::Ok) => {}
                         _ if known_revision.is_none() => {
-                            // Older Aurora builds only answer the legacy request.
+                            // Older SteamOxide builds only answer the legacy request.
                             match crate::ipc::request(Request::InputConfig) {
                                 Some(Reply::InputConfig { bindings, source }) => {
                                     let has = replace(&bindings, &source);
@@ -1144,7 +1144,7 @@ mod tests {
     #[test]
     fn manifest_path_loads_adjacent_xbox_bindings() {
         let dir =
-            std::env::temp_dir().join(format!("aurora-input-manifest-{}", std::process::id()));
+            std::env::temp_dir().join(format!("steamoxide-input-manifest-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let xbox_vdf = dir.join("xbox.vdf");

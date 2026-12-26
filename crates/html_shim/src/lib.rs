@@ -1,5 +1,5 @@
 //! Linux `LD_PRELOAD` shim for games that call `ISteamHTMLSurface::CreateBrowser`
-//! while running under Aurora's headless `steamhost` (which runs Valve's
+//! while running under SteamOxide's headless `steamhost` (which runs Valve's
 //! `steamclient.so` without `steamui.so` or `steamwebhelper`).
 //!
 //! Without `steamwebhelper`, `ISteamHTMLSurface::CreateBrowser()` returns a
@@ -29,7 +29,7 @@ static LOG_PATH: OnceLock<Option<String>> = OnceLock::new();
 
 fn trace_log(msg: std::fmt::Arguments<'_>) {
     let path = LOG_PATH.get_or_init(|| {
-        std::env::var("AURORA_HTML_SHIM_LOG")
+        std::env::var("STEAMOXIDE_HTML_SHIM_LOG")
             .ok()
             .filter(|s| !s.is_empty())
     });
@@ -345,7 +345,7 @@ fn helpers() -> &'static Mutex<HashMap<u32, HelperProc>> {
 }
 
 fn find_helper_binary() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("AURORA_HTML_HELPER")
+    if let Some(p) = std::env::var_os("STEAMOXIDE_HTML_HELPER")
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
     {
@@ -355,12 +355,12 @@ fn find_helper_binary() -> Option<PathBuf> {
     }
     #[cfg(target_os = "linux")]
     if let Some(dir) = interpose::self_lib_dir() {
-        let candidate = dir.join("aurora-html-helper");
+        let candidate = dir.join("steamoxide-html-helper");
         if candidate.is_file() {
             return Some(candidate);
         }
     }
-    Some(PathBuf::from("aurora-html-helper"))
+    Some(PathBuf::from("steamoxide-html-helper"))
 }
 
 fn spawn_helper_for(handle: u32, initial_size: (u32, u32)) -> Option<HelperProc> {
@@ -1140,7 +1140,7 @@ mod interpose {
     type FilterSymFn = unsafe extern "C" fn(*const c_char, *mut c_void) -> *mut c_void;
 
     #[unsafe(no_mangle)]
-    pub unsafe extern "C" fn aurora_html_shim_filter_sym(
+    pub unsafe extern "C" fn steamoxide_html_shim_filter_sym(
         symbol: *const c_char,
         res: *mut c_void,
     ) -> *mut c_void {
@@ -1184,7 +1184,7 @@ mod interpose {
         if res.is_null() || symbol.is_null() {
             return res;
         }
-        let out = unsafe { aurora_html_shim_filter_sym(symbol, res) };
+        let out = unsafe { steamoxide_html_shim_filter_sym(symbol, res) };
         if out != res {
             return out;
         }
@@ -1193,7 +1193,7 @@ mod interpose {
             gl_filter = unsafe {
                 next(
                     std::ptr::null_mut(),
-                    c"aurora_gl_overlay_filter_sym".as_ptr(),
+                    c"steamoxide_gl_overlay_filter_sym".as_ptr(),
                 )
             };
             if !gl_filter.is_null() {

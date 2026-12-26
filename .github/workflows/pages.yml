@@ -1,6 +1,6 @@
 name: Website
 
-# Publishes site/ to GitHub Pages (https://auroraclient.eu/).
+# Publishes site/ to GitHub Pages (https://oxidized-labs.github.io/SteamOxide/).
 # The repository's Pages source must be set to "GitHub Actions".
 on:
   push:

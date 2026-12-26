@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=Aurora
+Name=SteamOxide
 GenericName=Steam client
 Comment=Unofficial Steam client written in Rust
-Exec=aurora
-Icon=io.github.mollie2999.Aurora
+Exec=steamoxide
+Icon=io.github.oxidized_labs.SteamOxide
 Terminal=false
 Categories=Game;
-StartupWMClass=SteamInRust
+StartupWMClass=SteamOxide

@@ -126,7 +126,7 @@ impl Extension for Downloads {
         Manifest {
             id: "downloads",
             name: "Downloads",
-            author: "Aurora",
+            author: "SteamOxide",
             description: "Download queue and settings",
             core: true,
             ..Manifest::DEFAULT
@@ -865,7 +865,7 @@ impl Downloads {
                 });
             });
             ui.add_space(8.0);
-            ui.add(egui::Label::new(w::text(t!("Aurora measures Steam's content servers and uses the fastest one, reuses unchanged parts of games when updating, and checks every piece as it arrives."), 12.5, t.text_faint)).wrap());
+            ui.add(egui::Label::new(w::text(t!("SteamOxide measures Steam's content servers and uses the fastest one, reuses unchanged parts of games when updating, and checks every piece as it arrives."), 12.5, t.text_faint)).wrap());
         } else {
             let s = &mut self.settings;
             w::card(t).show(ui, |ui| {
@@ -915,7 +915,7 @@ impl Downloads {
                     ui.end_row();
                 });
                 ui.add_space(6.0);
-                ui.label(w::text(t!("Aurora measures Steam's content servers and uses the fastest one, reuses unchanged parts of games when updating, and checks every piece as it arrives."), 12.5, t.text_faint));
+                ui.label(w::text(t!("SteamOxide measures Steam's content servers and uses the fastest one, reuses unchanged parts of games when updating, and checks every piece as it arrives."), 12.5, t.text_faint));
             });
         }
     }

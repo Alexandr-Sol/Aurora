@@ -131,7 +131,7 @@ pub fn load(steam_root: &Path, account_id: Option<u32>) -> Vec<Shortcut> {
 }
 
 /// Look up Steam's non-Steam shortcut app id for `exe` (if registered in
-/// `shortcuts.vdf` with a non-zero id), so Aurora can reuse Steam's Proton prefix.
+/// `shortcuts.vdf` with a non-zero id), so SteamOxide can reuse Steam's Proton prefix.
 pub fn app_id_for_exe(steam_root: &Path, account_id: Option<u32>, exe: &Path) -> Option<u32> {
     if steam_root.as_os_str().is_empty() {
         return None;

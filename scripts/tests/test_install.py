@@ -9,9 +9,9 @@ import unittest
 
 
 INSTALLER = Path(__file__).resolve().parents[1] / "install.sh"
-PACKAGE = "aurora-bin-1.0rc1-1-x86_64.pkg.tar.zst"
-APPIMAGE = "Aurora-1.0-rc1-x86_64.AppImage"
-PAYLOAD = "Aurora test package"
+PACKAGE = "steamoxide-bin-1.0rc1-1-x86_64.pkg.tar.zst"
+APPIMAGE = "SteamOxide-1.0-rc1-x86_64.AppImage"
+PAYLOAD = "SteamOxide test package"
 DIGEST = hashlib.sha256(PAYLOAD.encode()).hexdigest()
 
 
@@ -28,13 +28,13 @@ class InstallTest(unittest.TestCase):
                 "sudo": '[[ $1 == pacman && $2 == -U && $# == 3 && -f $3 ]] && printf "%s" "$3" > "$MARKER"',
                 "curl": '''
 case "${!#}" in
-    https://api.github.com/repos/aurora-adwaita/Aurora/releases/latest)
+    https://api.github.com/repos/oxidized-labs/SteamOxide/releases/latest)
         printf '%s' "$METADATA" ;;
-    https://api.github.com/repos/aurora-adwaita/Aurora/releases/tags/v1.0-rc1)
+    https://api.github.com/repos/oxidized-labs/SteamOxide/releases/tags/v1.0-rc1)
         printf '%s' "$METADATA" ;;
-    https://github.com/aurora-adwaita/Aurora/releases/download/v1.0-rc1/SHA256SUMS-linux.txt)
+    https://github.com/oxidized-labs/SteamOxide/releases/download/v1.0-rc1/SHA256SUMS-linux.txt)
         printf '%s  %s\\n' "$CHECKSUM" "$PACKAGE" ;;
-    "https://github.com/aurora-adwaita/Aurora/releases/download/v1.0-rc1/$PACKAGE")
+    "https://github.com/oxidized-labs/SteamOxide/releases/download/v1.0-rc1/$PACKAGE")
         printf '%s' "$PAYLOAD" > "${@: -2:1}" ;;
     *) exit 44 ;;
 esac
@@ -55,12 +55,12 @@ esac
                 "METADATA": json.dumps({"tag_name": "v1.0-rc1", "assets": assets}),
             }
             if appimage:
-                env.update(AURORA_FORMAT="appimage", AURORA_VERSION="1.0-rc1")
+                env.update(STEAMOXIDE_FORMAT="appimage", STEAMOXIDE_VERSION="1.0-rc1")
             result = subprocess.run(
                 ["/bin/bash"], input=INSTALLER.read_text(), text=True,
                 capture_output=True, env=env, check=False,
             )
-            target = root / ".local/bin/aurora-appimage"
+            target = root / ".local/bin/steamoxide-appimage"
             if appimage:
                 self.assertEqual(target.read_text(), PAYLOAD)
                 self.assertTrue(os.access(target, os.X_OK))

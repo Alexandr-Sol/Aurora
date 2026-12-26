@@ -1,5 +1,5 @@
 //! Optional out-of-process GTK4/libadwaita bridge. No GTK symbols are linked
-//! into Aurora's rendering process; the same executable hosts the helper.
+//! into SteamOxide's rendering process; the same executable hosts the helper.
 use egui::Color32;
 use serde::{Deserialize, Serialize};
 

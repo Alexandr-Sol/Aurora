@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- Aurora's logo (crates/ui/assets/aurora.svg) on a dark tile, as the window icon draws it. -->
+  <!-- SteamOxide's logo (crates/ui/assets/steamoxide.svg) on a dark tile, as the window icon draws it. -->
   <defs>
     <linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="0" y1="50" x2="0" y2="8">
       <stop offset="0" stop-color="#fff" stop-opacity="0.85"/>

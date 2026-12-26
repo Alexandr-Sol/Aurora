@@ -227,7 +227,7 @@ impl NativeAppearanceWatcher {
             let children = Arc::clone(&children);
             let tx = wake_tx.clone();
             std::thread::Builder::new()
-                .name("aurora-native-theme".into())
+                .name("steamoxide-native-theme".into())
                 .spawn(move || {
                     watch_linux_appearance(latest, stop, artwork, children, tx, wake_rx);
                 })
@@ -449,7 +449,7 @@ fn watch_linux_appearance(
             };
             let stop_flag = Arc::clone(&stop);
             let _ = std::thread::Builder::new()
-                .name("aurora-gsettings-mon".into())
+                .name("steamoxide-gsettings-mon".into())
                 .spawn(move || {
                     let mut reader = BufReader::new(stdout);
                     let mut line = String::new();

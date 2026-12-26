@@ -3,7 +3,7 @@
     "version" "3"
     "title" "Keyboard (WASD) & Mouse"
     "controller_type" "controller_xboxone"
-    "aurora_bindings"
+    "steamoxide_bindings"
     {
         "Left stick" "unassigned"
         "LS ↑" "key_press W"

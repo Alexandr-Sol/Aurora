@@ -1213,7 +1213,7 @@ fn draw_connection_error(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame) -> Opt
         &p,
         pos2(f.view.center().x, y),
         Align2::CENTER_TOP,
-        t!("Aurora can't reach the Steam servers right now."),
+        t!("SteamOxide can't reach the Steam servers right now."),
         w::font(20.0 * s),
         f.t.text_dim,
         col_w,

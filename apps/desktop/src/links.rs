@@ -1,6 +1,6 @@
 //! `steam://` links, single-instance forwarding, and desktop shortcuts.
 //!
-//! - Aurora can register itself as the handler for `steam://` links
+//! - SteamOxide can register itself as the handler for `steam://` links
 //!   (Settings → Interface). The previous handler is saved so it can be
 //!   restored with one click.
 //! - Only one copy runs: a second launch (e.g. from a link or shortcut)
@@ -56,7 +56,7 @@ pub fn open_http(url: &str) -> bool {
     open::that_detached(parsed.as_str()).is_ok()
 }
 
-/// The page in Aurora a Steam web link stands for, if Aurora has one:
+/// The page in SteamOxide a Steam web link stands for, if SteamOxide has one:
 /// profiles (`/profiles/<id>` and custom `/id/<name>` URLs), store pages,
 /// and the community pages the hub shows (workshop, guides, discussions…).
 pub fn in_app(url: &str) -> Option<(String, Option<String>)> {
@@ -103,7 +103,7 @@ pub fn in_app(url: &str) -> Option<(String, Option<String>)> {
         ("steamcommunity.com", [kind, who, more @ ..])
             if kind.eq_ignore_ascii_case("profiles") || kind.eq_ignore_ascii_case("id") =>
         {
-            // Profile lists Aurora shows itself; anything else opens the profile.
+            // Profile lists SteamOxide shows itself; anything else opens the profile.
             let section = match more.first().map(|s| s.to_ascii_lowercase()).as_deref() {
                 Some("games") => "/games",
                 Some("badges") => "/badges",
@@ -131,7 +131,7 @@ pub fn in_app(url: &str) -> Option<(String, Option<String>)> {
     Some(view.to_page())
 }
 
-/// Where a link clicked in Steam text goes: a page in Aurora when it has one
+/// Where a link clicked in Steam text goes: a page in SteamOxide when it has one
 /// (see [`in_app`]), otherwise the browser.
 pub fn web_action(url: &str) -> Option<extensions::Action> {
     if let Some((page, arg)) = in_app(url) {
@@ -147,7 +147,7 @@ pub fn web_action(url: &str) -> Option<extensions::Action> {
 pub fn page_url_menu(ui: &mut egui::Ui, url: &str) {
     let resp = ui.interact(
         ui.max_rect(),
-        ui.id().with("aurora-page-url-menu"),
+        ui.id().with("steamoxide-page-url-menu"),
         egui::Sense::click(),
     );
     resp.context_menu(|ui| {
@@ -172,8 +172,8 @@ pub fn with_query(base: &str, params: &[(&str, &str)]) -> String {
         .unwrap_or_else(|_| base.to_string())
 }
 
-/// Whether Aurora can open this Steam destination.
-pub(crate) fn is_aurora_link(url: &str) -> bool {
+/// Whether SteamOxide can open this Steam destination.
+pub(crate) fn is_steamoxide_link(url: &str) -> bool {
     in_app(url).is_some()
         || parse(url).is_some_and(|link| link != Link::Show)
         || big_picture_mode(url).is_some()
@@ -621,7 +621,7 @@ pub fn is_default_handler() -> bool {
     current_handler().is_some_and(|h| h.to_lowercase().contains(&exe().to_lowercase()))
 }
 
-/// Make Aurora open `steam://` links (saves the old handler first).
+/// Make SteamOxide open `steam://` links (saves the old handler first).
 #[cfg(windows)]
 pub fn register() -> Result<(), String> {
     if let Some(old) =
@@ -937,7 +937,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn steam_web_links_open_in_aurora() {
+    fn steam_web_links_open_in_steamoxide() {
         let page = |u: &str| in_app(u).map(|(p, a)| (p, a.unwrap_or_default()));
         let p = |page: &str, arg: &str| Some((page.to_string(), arg.to_string()));
         assert_eq!(
@@ -1029,11 +1029,11 @@ mod tests {
 
     #[test]
     fn recognizes_supported_game_links_for_the_overlay() {
-        assert!(is_aurora_link("steam://store/620"));
-        assert!(is_aurora_link("steam://open/downloads"));
-        assert!(is_aurora_link("https://store.steampowered.com/app/620/"));
-        assert!(!is_aurora_link("steam://unknown"));
-        assert!(!is_aurora_link("https://example.org/"));
+        assert!(is_steamoxide_link("steam://store/620"));
+        assert!(is_steamoxide_link("steam://open/downloads"));
+        assert!(is_steamoxide_link("https://store.steampowered.com/app/620/"));
+        assert!(!is_steamoxide_link("steam://unknown"));
+        assert!(!is_steamoxide_link("https://example.org/"));
     }
 
     #[test]
@@ -1047,8 +1047,8 @@ mod tests {
             in_app("steam://openurl/https://steamcommunity.com/profiles/76561197999984396"),
             expected
         );
-        assert!(!is_aurora_link("steam://url/SteamIDPage/not-an-id"));
-        assert!(!is_aurora_link("steam://openurl/https://example.org/"));
+        assert!(!is_steamoxide_link("steam://url/SteamIDPage/not-an-id"));
+        assert!(!is_steamoxide_link("steam://openurl/https://example.org/"));
     }
 
     #[test]
@@ -1101,7 +1101,7 @@ mod tests {
     }
 
     #[test]
-    fn aurora_logo_svg_loads() {
+    fn steamoxide_logo_svg_loads() {
         let ctx = egui::Context::default();
         egui_extras::install_image_loaders(&ctx);
         ctx.include_bytes(ui::brand::LOGO_URI, ui::brand::LOGO_SVG);
@@ -1115,7 +1115,7 @@ mod tests {
         );
         assert!(
             matches!(poll, Ok(egui::load::ImagePoll::Ready { .. })),
-            "expected Aurora SVG logo to decode, got {:?}",
+            "expected SteamOxide SVG logo to decode, got {:?}",
             poll.err()
         );
     }

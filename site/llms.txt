@@ -1,8 +1,8 @@
-# Aurora Steam Client
+# SteamOxide Steam Client
 
-> Aurora Steam Client is an unofficial, free, open-source (MIT) Steam desktop client for Linux written in Rust with egui. It replaces the official Chromium-based Steam interface (`steamwebhelper`) with a single native process using ~166 MB idle RAM instead of ~1,408 MB on Linux. It started as a Linux-first fork of SteamInRust and supports Wayland, X11, Proton, and Steam DRM.
+> SteamOxide Steam Client is an unofficial, free, open-source (MIT) Steam desktop client for Linux written in Rust with egui. It replaces the official Chromium-based Steam interface (`steamwebhelper`) with a single native process using ~166 MB idle RAM instead of ~1,408 MB on Linux. It is a Linux-first fork of Aurora (originally based on SteamInRust) and supports Wayland, X11, Proton, and Steam DRM.
 
-Aurora signs in directly to the user's own Steam account (password, Steam Guard, or QR code) and communicates with Steam's servers directly. It is not affiliated with or endorsed by Valve, and it is unrelated to Aurora Linux (Universal Blue), Cheat Happens Aurora, or Daturaxoxo/Aurora.
+SteamOxide signs in directly to the user's own Steam account (password, Steam Guard, or QR code) and communicates with Steam's servers directly. It is not affiliated with or endorsed by Valve.
 
 ## Key facts
 
@@ -20,13 +20,14 @@ Aurora signs in directly to the user's own Steam account (password, Steam Guard,
 
 ## Documentation & pages
 
-- [Home](https://auroraclient.eu/)
-- [Linux, Wayland & Proton Guide](https://auroraclient.eu/linux/)
-- [Aurora vs Steam Benchmarks](https://auroraclient.eu/benchmarks/)
-- [Download & Install Guide](https://auroraclient.eu/install/)
-- [FAQ: Safety, Anti-Cheat & Aurora vs SteamInRust](https://auroraclient.eu/faq/)
-- [GitHub Repository](https://github.com/aurora-adwaita/Aurora)
-- [Latest Release](https://github.com/aurora-adwaita/Aurora/releases/latest)
-- [Changelog](https://github.com/aurora-adwaita/Aurora/blob/main/CHANGELOG.md)
-- [Linux Benchmark Methodology & Script](https://github.com/aurora-adwaita/Aurora/blob/main/docs/benchmarks-linux.md)
-- [Upstream project (SteamInRust)](https://github.com/madonchik123/SteamInRust)
+- [Home](https://oxidized-labs.github.io/SteamOxide/)
+- [Linux, Wayland & Proton Guide](https://oxidized-labs.github.io/SteamOxide/linux/)
+- [SteamOxide vs Steam Benchmarks](https://oxidized-labs.github.io/SteamOxide/benchmarks/)
+- [Download & Install Guide](https://oxidized-labs.github.io/SteamOxide/install/)
+- [FAQ: Safety, Anti-Cheat & SteamOxide vs SteamInRust](https://oxidized-labs.github.io/SteamOxide/faq/)
+- [GitHub Repository](https://github.com/oxidized-labs/SteamOxide)
+- [Latest Release](https://github.com/oxidized-labs/SteamOxide/releases/latest)
+- [Changelog](https://github.com/oxidized-labs/SteamOxide/blob/main/CHANGELOG.md)
+- [Linux Benchmark Methodology & Script](https://github.com/oxidized-labs/SteamOxide/blob/main/docs/benchmarks-linux.md)
+- [Upstream fork (Aurora)](https://github.com/mollie2999/Aurora)
+- [Original project (SteamInRust)](https://github.com/madonchik123/SteamInRust)

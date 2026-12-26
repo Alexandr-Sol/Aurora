@@ -16,7 +16,7 @@ pub enum WeightPreset {
 #[serde(rename_all = "snake_case")]
 pub enum WidgetStyle {
     #[default]
-    Aurora,
+    SteamOxide,
     Adwaita,
 }
 
@@ -92,7 +92,7 @@ impl Theme {
         vec![
             Self::nevko(),
             Self::midnight(),
-            Self::aurora(),
+            Self::steamoxide(),
             Self::classic(),
             Self::oled(),
             Self::daylight(),
@@ -132,7 +132,7 @@ impl Theme {
             discount: hex(0x4C6B22),
             radius: 9,
             weight_preset: WeightPreset::Heavy,
-            widget_style: WidgetStyle::Aurora,
+            widget_style: WidgetStyle::SteamOxide,
             native_metrics: None,
             window_buttons: None,
             font_scale: 1.0,
@@ -164,7 +164,7 @@ impl Theme {
             discount: hex(0x4C6B22),
             radius: 12,
             weight_preset: WeightPreset::Heavy,
-            widget_style: WidgetStyle::Aurora,
+            widget_style: WidgetStyle::SteamOxide,
             native_metrics: None,
             window_buttons: None,
             font_scale: 1.0,
@@ -172,9 +172,9 @@ impl Theme {
     }
 
     /// Deep teal with a mint-to-cyan accent.
-    pub fn aurora() -> Self {
+    pub fn steamoxide() -> Self {
         Self {
-            name: "Aurora".into(),
+            name: "SteamOxide".into(),
             bg: hex(0x081112),
             chrome: hex(0x0B1718),
             surface: hex(0x0F1E20),
@@ -253,7 +253,7 @@ impl Theme {
             discount: hex(0x4D7C0F),
             radius: 12,
             weight_preset: WeightPreset::Heavy,
-            widget_style: WidgetStyle::Aurora,
+            widget_style: WidgetStyle::SteamOxide,
             native_metrics: None,
             window_buttons: None,
             font_scale: 1.0,
@@ -793,7 +793,7 @@ mod linux_fonts {
                     parse_fc_match_line(line, None, false)
                 };
                 match std::thread::Builder::new()
-                    .name("aurora-fc-match".into())
+                    .name("steamoxide-fc-match".into())
                     .spawn_scoped(s, job)
                 {
                     Ok(h) => slots.push(Slot::Pending(h)),
@@ -807,7 +807,7 @@ mod linux_fonts {
                     parse_fc_match_line(line, Some(expected), is_emoji)
                 };
                 match std::thread::Builder::new()
-                    .name("aurora-fc-match".into())
+                    .name("steamoxide-fc-match".into())
                     .spawn_scoped(s, job)
                 {
                     Ok(h) => slots.push(Slot::Pending(h)),
@@ -1354,7 +1354,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn linux_dir_discovery_deduplicates_prefers_regular_and_caps() {
-        let tmp = std::env::temp_dir().join(format!("aurora-font-test-{}", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("steamoxide-font-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         let sub = tmp.join("noto-cjk");
         std::fs::create_dir_all(&sub).unwrap();
@@ -1424,7 +1424,7 @@ mod tests {
         // Verify fonts load cleanly and text layout works for Latin, CJK, and symbols without panic.
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             let galley = ui.painter().layout_no_wrap(
-                "Aurora 永劫无间 コール オブ デューティ 한국어 ★".into(),
+                "SteamOxide 永劫无间 コール オブ デューティ 한국어 ★".into(),
                 egui::FontId::proportional(14.0),
                 Color32::WHITE,
             );
@@ -1460,7 +1460,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn map_font_caches_mapped_slice_and_rejects_empty() {
-        let tmp = std::env::temp_dir().join(format!("aurora-map-font-test-{}", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("steamoxide-map-font-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
 
@@ -1591,7 +1591,7 @@ mod tests {
     }
 
     #[test]
-    fn switching_from_adwaita_restores_aurora_style() {
+    fn switching_from_adwaita_restores_steamoxide_style() {
         let ctx = egui::Context::default();
         Theme::adwaita(false).apply(&ctx);
         Theme::midnight().apply(&ctx);

@@ -709,7 +709,7 @@ pub fn poll(app: &mut SteamApp, ctx: &egui::Context, visible: bool) -> bool {
             let viewport = i.viewport();
             viewport.focused.unwrap_or(i.raw.focused) && viewport.minimized != Some(true)
         });
-    // A game launched by Aurora owns Guide while the client is in the background.
+    // A game launched by SteamOxide owns Guide while the client is in the background.
     let playing = app.state.playing.is_some();
     let bp = &mut app.bigpicture;
     let Some(rx) = bp.pad.take() else {

@@ -1,8 +1,4 @@
 <p align="center">
-  <img src="docs/media/ru/banner.png" alt="Aurora: клиент Steam, переписанный на Rust" width="100%">
-</p>
-
-<p align="center">
   <a href="#скачать"><b>Скачать</b></a> ·
   <a href="#производительность"><b>Замеры</b></a> ·
   <a href="docs/parity.md"><b>Что готово</b></a> ·
@@ -12,12 +8,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/aurora-adwaita/Aurora/releases/latest"><img alt="Релиз" src="https://img.shields.io/github/v/release/aurora-adwaita/Aurora?style=flat-square&color=4F8CFF"></a>
-  <a href="https://github.com/madonchik123/SteamInRust/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/madonchik123/SteamInRust/ci.yml?branch=main&style=flat-square&label=CI"></a>
+  <a href="https://github.com/oxidized-labs/SteamOxide/releases/latest"><img alt="Релиз" src="https://img.shields.io/github/v/release/oxidized-labs/SteamOxide?style=flat-square&color=4F8CFF"></a>
+  <a href="https://github.com/oxidized-labs/SteamOxide/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/oxidized-labs/SteamOxide/ci.yml?branch=main&style=flat-square&label=CI"></a>
   <img alt="Лицензия MIT" src="https://img.shields.io/badge/license-MIT-2FB36B?style=flat-square">
 </p>
 
-# Aurora
+# SteamOxide
 
 **Десктопный клиент Steam, переписанный на Rust.** Магазин, библиотека,
 загрузки, друзья, чат, инвентарь, Торговая площадка, Steam Cloud и оверлей по
@@ -26,13 +22,13 @@ Shift+Tab в одном нативном процессе без встроен�
 кодом (MIT), неофициальный.
 
 Официальный клиент сделан на Chromium: десяток процессов `steamwebhelper.exe`
-рисуют веб-страницы. Aurora рисует всё сам на видеокарте с помощью
+рисуют веб-страницы. SteamOxide рисует всё сам на видеокарте с помощью
 [egui](https://github.com/emilk/egui), поэтому запускается примерно за две
 секунды и в простое занимает около четверти гигабайта.
 
-<p align="center">
-  <img src="docs/media/ru/store.png" alt="Страница игры Hades в магазине Aurora с трейлером" width="100%">
-</p>
+Проект является форком [mollie2999/Aurora](https://github.com/mollie2999/Aurora)
+(изначально основанного на [madonchik123/SteamInRust](https://github.com/madonchik123/SteamInRust))
+и развивается самостоятельно для Linux.
 
 ## Что уже работает
 
@@ -42,7 +38,7 @@ Shift+Tab в одном нативном процессе без встроен�
 - **Магазин.** Главная, поиск, метки с фильтрами, список желаемого и корзина.
   Трейлеры на страницах игр играют прямо в приложении. Цены показаны в валюте
   вашего кошелька, игры, которые у вас уже есть, отмечены. Игру можно подарить,
-  даже если она у вас есть, и Aurora заранее проверит, доставит ли Steam
+  даже если она у вас есть, и SteamOxide заранее проверит, доставит ли Steam
   подарок в регион друга. Оплата проходит на сайте Steam, так требует Steam.
 - **Библиотека.** Все ваши игры, коллекции (вместе с «Избранным» и «Скрытым»
   из Steam), сторонние игры, фильтры, достижения и полные свойства игры:
@@ -67,7 +63,7 @@ Shift+Tab в одном нативном процессе без встроен�
   локальными копиями, сохранения из офлайна выгружаются, когда сеть вернётся.
 - **Игры.** Игры без античита получают достижения, статистику, облачные
   сохранения, лобби, P2P, Мастерскую, инвентарь, браузер серверов, скриншоты и
-  Steam Input от собственного `steamclient` Aurora, включая 32-битные
+  Steam Input от собственного `steamclient` SteamOxide, включая 32-битные
   игры. Старые сетевые игры (например, Human Fall Flat) играют с друзьями и
   незнакомцами из официального клиента. Игры с VAC, Easy Anti-Cheat или BattlEye всегда запускаются
   через официальный клиент, незаметно, чтобы античит работал как задумано
@@ -76,34 +72,21 @@ Shift+Tab в одном нативном процессе без встроен�
   достижения, руководства и заметки. Как и в Steam, он рисуется внутри игры
   (игры на D3D11), поэтому работает и в полноэкранном режиме. Любое окно можно
   закрепить поверх игры.
-- **Офлайн-режим.** Работает как в Steam. Если связь пропала, Aurora
+- **Офлайн-режим.** Работает как в Steam. Если связь пропала, SteamOxide
   переподключается, не выходя из аккаунта, и запущенные игры продолжают работать.
 - **Плагины.** Небольшие скрипты на [Rhai](https://rhai.rs) добавляют страницы,
   уведомления и автоматизацию, только с теми разрешениями, которые вы дали.
 - **Русский и английский**, по языку системы.
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/media/ru/library.png" alt="Библиотека: сетка игр, коллекции в боковой панели"></td>
-    <td width="50%"><img src="docs/media/ru/inventory.png" alt="Инвентарь: предмет Dota 2 с ценой и графиком"></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/media/ru/profile.png" alt="Профиль: уровень, недавняя активность, комментарии"></td>
-    <td width="50%"><img src="docs/media/ru/startup-race.gif" alt="Aurora и Steam запускаются рядом"></td>
-  </tr>
-</table>
-
-<sub>Скриншоты сделаны в режиме <code>--demo</code> с тестовыми данными аккаунта.</sub>
-
 ## Производительность
 
-**Aurora открывает окно примерно в 4 раза быстрее Steam и занимает
+**SteamOxide открывает окно примерно в 4 раза быстрее Steam и занимает
 меньше четверти памяти** на том же ПК, с тем же аккаунтом и сетью. Замерено
-8 ноября 2026 года на Ryzen 5 5600 с 16 ГБ памяти, Windows 11: Aurora
+8 ноября 2026 года на Ryzen 5 5600 с 16 ГБ памяти, Windows 11: SteamOxide
 0.4.0 против Steam 11.15.70.27. Оба клиента открывались на библиотеке. Каждое
 число — типичный результат из 5 запусков:
 
-| | Steam | Aurora |
+| | Steam | SteamOxide |
 | --- | ---: | ---: |
 | Запуск → главное окно | 9,4 с | 2,4 с |
 | Запуск → библиотека полностью отрисована | 19,2 с | 10,0 с |
@@ -115,10 +98,10 @@ Shift+Tab в одном нативном процессе без встроен�
 | Открыть страницу игры в библиотеке | 0,85 с | 0,06 с |
 | Открыть «Друзья и чат» | 1,32 с | 0,05 с |
 
-Большая часть времени до полностью отрисованной библиотеки у Aurora
+Большая часть времени до полностью отрисованной библиотеки у SteamOxide
 уходит на загрузку обложек из сети. Когда обложки уже в кеше на диске (тёплый
 запуск), получилось 7,2 с. Сам список игр появляется примерно через 1 с после
-запуска: Aurora показывает библиотеку с прошлого входа, пока Steam
+запуска: SteamOxide показывает библиотеку с прошлого входа, пока Steam
 присылает актуальную. Методика, разброс и что не учитывалось:
 [docs/benchmarks.md](docs/benchmarks.md) (на английском).
 
@@ -127,41 +110,41 @@ Shift+Tab в одном нативном процессе без встроен�
 На Linux x86-64 установщик запускается из терминала:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/aurora-adwaita/Aurora/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/oxidized-labs/SteamOxide/main/scripts/install.sh | bash
 ```
 
 Нужны `curl`, `jq` и `sha256sum`. Скрипт проверяет контрольную сумму пакета
 и вызывает `pacman` на Arch, CachyOS и EndeavourOS, `apt-get` на Debian и
 Ubuntu или `dnf` на Fedora. На остальных системах он устанавливает AppImage
-в `~/.local/bin/aurora-appimage` без `sudo`.
+в `~/.local/bin/steamoxide-appimage` без `sudo`.
 
 Из клона репозитория запустите `bash scripts/install.sh`. Можно указать
-`AURORA_VERSION` для конкретного тега, `AURORA_FORMAT=appimage` для AppImage
-или `AURORA_RELEASE_REPO=mollie2999/Aurora` для релизов исходного проекта.
+`STEAMOXIDE_VERSION` для конкретного тега, `STEAMOXIDE_FORMAT=appimage` для AppImage
+или `STEAMOXIDE_RELEASE_REPO=oxidized-labs/SteamOxide` для явного указания репозитория.
 
-Берите в [последнем релизе](https://github.com/aurora-adwaita/Aurora/releases/latest):
+Берите в [последнем релизе](https://github.com/oxidized-labs/SteamOxide/releases/latest):
 
 | Файл | Что это |
 | --- | --- |
-| `Aurora-<версия>-x86_64.AppImage` | **Linux x86_64 (AppImage)** — портативный вариант для SteamOS, Bazzite и неизменяемых систем |
-| `aurora-bin-<версия>-1-x86_64.pkg.tar.zst` | **Arch Linux / CachyOS / EndeavourOS** — `sudo pacman -U` (`PKGBUILD` тоже прилагается) |
-| `aurora_<версия>_amd64.deb` | **Debian, Ubuntu 22.04+, Linux Mint, Pop!_OS** — `sudo apt install` |
-| `aurora-<версия>-1.x86_64.rpm` | **Fedora, openSUSE, RHEL-based** — `sudo dnf install` |
-| `Aurora-Linux-x86_64.tar.gz` | **Обычный Linux x86_64** — распаковать и запустить `./aurora` |
-| `Aurora-<версия>-x86_64.flatpak` | **Экспериментальный Flatpak** — `flatpak install --user` |
+| `SteamOxide-<версия>-x86_64.AppImage` | **Linux x86_64 (AppImage)** — портативный вариант для SteamOS, Bazzite и неизменяемых систем |
+| `steamoxide-bin-<версия>-1-x86_64.pkg.tar.zst` | **Arch Linux / CachyOS / EndeavourOS** — `sudo pacman -U` (`PKGBUILD` тоже прилагается) |
+| `steamoxide_<версия>_amd64.deb` | **Debian, Ubuntu 22.04+, Linux Mint, Pop!_OS** — `sudo apt install` |
+| `steamoxide-<версия>-1.x86_64.rpm` | **Fedora, openSUSE, RHEL-based** — `sudo dnf install` |
+| `SteamOxide-Linux-x86_64.tar.gz` | **Обычный Linux x86_64** — распаковать и запустить `./steamoxide` |
+| `SteamOxide-<версия>-x86_64.flatpak` | **Экспериментальный Flatpak** — `flatpak install --user` |
 
 ## Это безопасно?
 
-- **Аккаунт.** Aurora входит так же, как официальный клиент и мобильное
+- **Аккаунт.** SteamOxide входит так же, как официальный клиент и мобильное
   приложение Steam. Данные входа хранятся только на вашем ПК, в папке данных
   приложения вашего пользователя, и отправляются только в Steam.
-- **Античиты.** Aurora никогда не трогает античиты. Игры с ними всегда
+- **Античиты.** SteamOxide никогда не трогает античиты. Игры с ними всегда
   запускаются через клиент Valve.
 - **Другие соединения.** Кроме Steam, приложение обращается только к GitHub
   (за обновлениями) и к сервису курсов валют (когда вы проверяете регион
   подарка). Если вы добавите свой ключ, ещё к IsThereAnyDeal (история цен).
   Телеметрии нет.
-- **Неофициальный.** Aurora не сделан и не одобрен Valve.
+- **Неофициальный.** SteamOxide не сделан и не одобрен Valve.
 
 ## Плагины
 
@@ -201,11 +184,11 @@ fn page() {
 (`libudev-dev` в Debian и Ubuntu).
 
 ```sh
-git clone https://github.com/aurora-adwaita/Aurora.git
-cd Aurora
-cargo build --release -p aurora -p steamhost
-target/release/aurora            # вход в ваш аккаунт
-target/release/aurora --demo     # тестовые данные, без входа
+git clone https://github.com/oxidized-labs/SteamOxide.git
+cd SteamOxide
+cargo build --release -p steamoxide -p steamhost
+target/release/steamoxide            # вход в ваш аккаунт
+target/release/steamoxide --demo     # тестовые данные, без входа
 ```
 
 <details>
@@ -271,4 +254,4 @@ Conventional Commits (`feat: …`, `fix: …`): из них собираются
 ## Лицензия
 
 [MIT](LICENSE). Steam и логотип Steam — товарные знаки Valve Corporation.
-Aurora не связан с Valve и не одобрен ею.
+SteamOxide не связан с Valve и не одобрен ею.

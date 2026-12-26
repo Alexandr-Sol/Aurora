@@ -1,6 +1,6 @@
 # Architecture
 
-Aurora is a Linux-first native Steam client written in Rust. It replaces Steam's
+SteamOxide is a Linux-first native Steam client written in Rust. It replaces Steam's
 browser-based UI with an `egui`/`eframe` desktop application while keeping game
 downloads, Steam CM networking, local Steam library reading, Steamworks
 compatibility, and in-game overlays modular across workspace crates.
@@ -27,7 +27,7 @@ display server.
 | `net` | `crates/net` | Steam CM directory lookup, WebSocket transport, message framing, and job correlation. |
 | `auth` | `crates/auth` | Steam login flow: RSA password encryption, Steam Guard (email, mobile, QR approval), and refresh tokens. |
 | `depot` | `crates/depot` | Steam CDN downloader: server selection, manifests, chunk decryption/decompression, and disk installs. |
-| `local` | `crates/local` | Local Steam installation discovery: library folders, installed games, accounts, playtime, and Aurora config dirs. |
+| `local` | `crates/local` | Local Steam installation discovery: library folders, installed games, accounts, playtime, and SteamOxide config dirs. |
 | `store` | `crates/store` | Native client for Steam Store public JSON endpoints without an embedded browser. |
 | `plugins` | `crates/plugins` | Sandboxed user plugins (Rhai scripts) gated by declared permissions. |
 | `client` | `crates/client` | High-level Steam session orchestration: login, presence, friends, owned library, Steam Cloud, game launching, and in-game overlay IPC (`client::ingame`). |
@@ -45,19 +45,19 @@ display server.
 
 | Crate | Artifact | Responsibility |
 | --- | --- | --- |
-| `vk_overlay` | `libVkLayer_aurora_overlay.so` | Linux Vulkan implicit layer (`VK_ADD_IMPLICIT_LAYER_PATH` + `AURORA_VK_OVERLAY=1`). Runs in Linux userspace below Wine/Proton and Windows anti-cheat. |
-| `gl_overlay` | `libaurora_gl_overlay.so` | Linux OpenGL/EGL `LD_PRELOAD` overlay intercepting `eglSwapBuffers*` and `glXSwapBuffers`. Depends on `vk_overlay` with `default-features = false` so `vk*` entrypoints are never exported into `LD_PRELOAD`. |
+| `vk_overlay` | `libVkLayer_steamoxide_overlay.so` | Linux Vulkan implicit layer (`VK_ADD_IMPLICIT_LAYER_PATH` + `STEAMOXIDE_VK_OVERLAY=1`). Runs in Linux userspace below Wine/Proton and Windows anti-cheat. |
+| `gl_overlay` | `libsteamoxide_gl_overlay.so` | Linux OpenGL/EGL `LD_PRELOAD` overlay intercepting `eglSwapBuffers*` and `glXSwapBuffers`. Depends on `vk_overlay` with `default-features = false` so `vk*` entrypoints are never exported into `LD_PRELOAD`. |
 | `steamclient` | `steamclient64.dll`, `steamclient32.dll` | Replacement Steamworks DLL cross-compiled on Linux (`x86_64-pc-windows-gnu` and `i686-pc-windows-gnu`) for compatible Proton games without anti-cheat or Steam DRM. |
 | `steamhost` | `steamhost` | Headless host for Valve's installed `steamclient.so` without `steamui` or `steamwebhelper` (`probe`, `client-test`, `login`, `serve`). |
-| `html_shim` | `libaurora_htmlsurface.so` | Linux `LD_PRELOAD` shim completing `ISteamHTMLSurface::CreateBrowser` under `steamhost`. |
-| `html_helper` | `aurora-html-helper` | On-demand interactive WebKitGTK helper (`dlopen`) for `ISteamHTMLSurface::LoadURL`, driven over a line-oriented stdin/stdout protocol (`LOAD`, `SIZE`, `CLOSE`). |
+| `html_shim` | `libsteamoxide_htmlsurface.so` | Linux `LD_PRELOAD` shim completing `ISteamHTMLSurface::CreateBrowser` under `steamhost`. |
+| `html_helper` | `steamoxide-html-helper` | On-demand interactive WebKitGTK helper (`dlopen`) for `ISteamHTMLSurface::LoadURL`, driven over a line-oriented stdin/stdout protocol (`LOAD`, `SIZE`, `CLOSE`). |
 
 ### 5. Applications, tooling, and vendored crates
 
 | Path | Responsibility |
 | --- | --- |
-| `apps/desktop` (`aurora`) | Main desktop binary, Big Picture mode, Shift+Tab overlay host, system tray, single-instance `steam://` forwarding, and `--demo` mode. |
-| `apps/installer` (`Aurora-Setup`) | Legacy Windows installer crate; excluded from Linux builds, tests, and releases. |
+| `apps/desktop` (`steamoxide`) | Main desktop binary, Big Picture mode, Shift+Tab overlay host, system tray, single-instance `steam://` forwarding, and `--demo` mode. |
+| `apps/installer` (`SteamOxide-Setup`) | Legacy Windows installer crate; excluded from Linux builds, tests, and releases. |
 | `xtask` | Workspace automation written in Rust (`cargo xtask ...`). |
 | `vendor/` | Patched `epaint`, `egui_glow`, and `eframe` 0.37.0 wired via `[patch.crates-io]` in [Cargo.toml](Cargo.toml). See [vendor/README.md](vendor/README.md). |
 
@@ -86,7 +86,7 @@ display server.
 
 1. **Windowless `steamhost`**: runs Valve's installed `steamclient.so` without `steamui`/`steamwebhelper`, optionally paired with `html_shim` + `html_helper`.
 2. **Official Steam client**: mandatory fallback for anti-cheat games (VAC, EAC, BattlEye) unless the user explicitly acknowledges running through the host, or when forced in Linux settings.
-3. **Aurora `steamclient` DLLs**: used only for compatible games without anti-cheat or Steam DRM.
+3. **SteamOxide `steamclient` DLLs**: used only for compatible games without anti-cheat or Steam DRM.
 4. **Plain launch**: compatible games needing no Steamworks bridge.
 
 Never add code that bypasses, hooks, or alters anti-cheat systems. Payments and
@@ -96,15 +96,15 @@ checkout always stay on Steam's website.
 
 ```text
 Game process (Vulkan / OpenGL / Proton)
-  └─ libVkLayer_aurora_overlay.so / libaurora_gl_overlay.so / steamclient DLL
+  └─ libVkLayer_steamoxide_overlay.so / libsteamoxide_gl_overlay.so / steamclient DLL
        │  wire protocol (FromGame input & metrics <-> ToGame meshes & textures)
        ▼
-Aurora desktop process (`apps/desktop/src/ingame.rs` + `client::ingame`)
+SteamOxide desktop process (`apps/desktop/src/ingame.rs` + `client::ingame`)
   └─ Dedicated `egui::Context` running `apps/desktop/src/overlay.rs`
 ```
 
 When an in-process graphics hook is unavailable (or when a game runs via the
-official Steam client), Aurora falls back to an always-on-top overlay viewport.
+official Steam client), SteamOxide falls back to an always-on-top overlay viewport.
 The vendored `eframe` patches in [vendor/README.md](vendor/README.md) reduce
 Wayland occluded redraw latency (`MISSED_REDRAW_TIMEOUT = 20 ms`), keep hidden
 root viewports driving child overlay viewports, and clean up EGL surfaces before
@@ -112,13 +112,13 @@ Wayland surfaces are destroyed.
 
 ## On-disk data and configuration paths
 
-Aurora keeps the legacy `ProjectDirs::from("dev", "SteamInRust", "SteamInRust")`
-identifier (plus `ProjectDirs::from("", "", "aurora")` in `client::launch`
-helper paths) so existing user settings carry over across upgrades:
+SteamOxide uses `ProjectDirs::from("dev", "SteamOxide", "SteamOxide")`
+(plus `ProjectDirs::from("", "", "steamoxide")` in `client::launch`
+helper paths):
 
-- Config: `$XDG_CONFIG_HOME/SteamInRust/` (defaults to `~/.config/SteamInRust/`)
-- Data: `$XDG_DATA_HOME/SteamInRust/` (defaults to `~/.local/share/SteamInRust/`)
-- Cache: `$XDG_CACHE_HOME/SteamInRust/` (defaults to `~/.cache/SteamInRust/`)
+- Config: `$XDG_CONFIG_HOME/SteamOxide/` (defaults to `~/.config/SteamOxide/`)
+- Data: `$XDG_DATA_HOME/SteamOxide/` (defaults to `~/.local/share/SteamOxide/`)
+- Cache: `$XDG_CACHE_HOME/SteamOxide/` (defaults to `~/.cache/SteamOxide/`)
 
 Setting all three `XDG_*` variables to a temporary directory isolates test and
 agent runs completely from a developer's real Steam account and settings.

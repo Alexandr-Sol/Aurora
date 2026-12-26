@@ -142,7 +142,7 @@ pub fn send(rt: &tokio::runtime::Runtime, title: String, body: String) {
         };
         let escaped_body = escape_markup(&body);
         let mut hints: HashMap<&str, zbus::zvariant::Value<'_>> = HashMap::new();
-        hints.insert("desktop-entry", zbus::zvariant::Value::from("aurora"));
+        hints.insert("desktop-entry", zbus::zvariant::Value::from("steamoxide"));
         if let Err(e) = conn
             .call_method(
                 Some("org.freedesktop.Notifications"),
@@ -152,7 +152,7 @@ pub fn send(rt: &tokio::runtime::Runtime, title: String, body: String) {
                 &(
                     i18n::BRAND,
                     0u32,
-                    "aurora",
+                    "steamoxide",
                     title.as_str(),
                     escaped_body.as_str(),
                     Vec::<&str>::new(),

@@ -78,7 +78,7 @@ pub struct ThemeMeta {
     #[serde(default)]
     pub preview: Option<String>,
     #[serde(default)]
-    pub min_aurora_version: Option<String>,
+    pub min_steamoxide_version: Option<String>,
 }
 
 fn default_version() -> String {

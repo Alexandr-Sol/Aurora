@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Download &amp; Install Aurora Steam Client (Arch, Debian/Ubuntu, Fedora)</title>
-<meta name="description" content="Download and install Aurora Steam Client on Arch Linux (.pkg.tar.zst), Debian/Ubuntu (.deb), Fedora (.rpm), AppImage, Flatpak, generic Linux (.tar.gz), or build from source with Rust.">
+<title>Download &amp; Install SteamOxide Steam Client (Arch, Debian/Ubuntu, Fedora)</title>
+<meta name="description" content="Download and install SteamOxide Steam Client on Arch Linux (.pkg.tar.zst), Debian/Ubuntu (.deb), Fedora (.rpm), AppImage, Flatpak, generic Linux (.tar.gz), or build from source with Rust.">
 <meta name="theme-color" content="#161D25">
-<link rel="canonical" href="https://auroraclient.eu/install/">
+<link rel="canonical" href="https://oxidized-labs.github.io/SteamOxide/install/">
 <meta property="og:type" content="article">
-<meta property="og:site_name" content="Aurora Steam Client">
-<meta property="og:title" content="Download &amp; Install Aurora Steam Client — Linux">
+<meta property="og:site_name" content="SteamOxide Steam Client">
+<meta property="og:title" content="Download &amp; Install SteamOxide Steam Client — Linux">
 <meta property="og:description" content="Packages for Arch Linux, Debian/Ubuntu, Fedora, AppImage, Flatpak and generic Linux, plus Cargo build instructions.">
-<meta property="og:image" content="https://auroraclient.eu/assets/img/social.png">
-<meta property="og:url" content="https://auroraclient.eu/install/">
+<meta property="og:image" content="https://oxidized-labs.github.io/SteamOxide/assets/img/social.png">
+<meta property="og:url" content="https://oxidized-labs.github.io/SteamOxide/install/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="../assets/fonts/Geist.woff2" as="font" type="font/woff2" crossorigin>
@@ -36,7 +36,7 @@
 
 <header class="topbar">
   <div class="wrap">
-    <a class="brand" href="../"><svg aria-hidden="true"><use href="#logo"/></svg>Aurora</a>
+    <a class="brand" href="../"><svg aria-hidden="true"><use href="#logo"/></svg>SteamOxide</a>
     <nav class="tabs" aria-label="Site">
       <a class="pill" href="../">Home</a>
       <a class="pill" href="../linux/">Linux &amp; Proton</a>
@@ -45,52 +45,52 @@
       <a class="pill" href="../faq/">FAQ</a>
     </nav>
     <span class="spacer"></span>
-    <a class="pill gh" href="https://github.com/aurora-adwaita/Aurora"><span>GitHub</span></a>
-    <a class="btn btn-brand" href="https://github.com/aurora-adwaita/Aurora/releases/latest">Latest Release</a>
+    <a class="pill gh" href="https://github.com/oxidized-labs/SteamOxide"><span>GitHub</span></a>
+    <a class="btn btn-brand" href="https://github.com/oxidized-labs/SteamOxide/releases/latest">Latest Release</a>
   </div>
 </header>
 
 <main id="main" class="wrap">
   <nav class="breadcrumb" aria-label="Breadcrumb">
-    <a href="../">Aurora Steam Client</a>
+    <a href="../">SteamOxide Steam Client</a>
     <span aria-hidden="true">/</span>
     <span>Install</span>
   </nav>
 
   <section class="page-hero">
     <p class="eyebrow">Downloads · Linux x86_64</p>
-    <h1>Download &amp; install <span>Aurora Steam Client</span></h1>
+    <h1>Download &amp; install <span>SteamOxide Steam Client</span></h1>
     <p class="lede">Every release ships native Linux packages for Arch, Debian/Ubuntu, and Fedora, an AppImage, an experimental Flatpak and a universal Linux tarball—with <code>SHA256SUMS-linux.txt</code> verification.</p>
     <div class="hero-actions">
-      <a class="btn btn-brand" href="https://github.com/aurora-adwaita/Aurora/releases/latest">Open Latest Release on GitHub</a>
+      <a class="btn btn-brand" href="https://github.com/oxidized-labs/SteamOxide/releases/latest">Open Latest Release on GitHub</a>
       <a class="pill" href="../faq/">Read Safety &amp; Anti-Cheat FAQ</a>
     </div>
   </section>
 
   <section class="sec" aria-labelledby="linux-pkg-h">
     <h2 id="linux-pkg-h">Linux installation</h2>
-    <p>Download the package for your distribution from the <a class="link" href="https://github.com/aurora-adwaita/Aurora/releases/latest">latest GitHub release</a>. Keep Steam installed on disk for Proton and the windowless Steam host; install <code>ffmpeg</code> and <code>libpulse</code> for trailers and Steam Broadcasts.</p>
+    <p>Download the package for your distribution from the <a class="link" href="https://github.com/oxidized-labs/SteamOxide/releases/latest">latest GitHub release</a>. Keep Steam installed on disk for Proton and the windowless Steam host; install <code>ffmpeg</code> and <code>libpulse</code> for trailers and Steam Broadcasts.</p>
     <div class="grid-2">
       <div class="card">
         <h3>Arch Linux / CachyOS / Manjaro</h3>
-        <p>Download <code>aurora-bin-&lt;version&gt;-x86_64.pkg.tar.zst</code> and install with <code>pacman</code>:</p>
-        <div class="term"><pre><span class="p">$ </span>sudo pacman -U ./aurora-bin-*-x86_64.pkg.tar.zst</pre></div>
+        <p>Download <code>steamoxide-bin-&lt;version&gt;-x86_64.pkg.tar.zst</code> and install with <code>pacman</code>:</p>
+        <div class="term"><pre><span class="p">$ </span>sudo pacman -U ./steamoxide-bin-*-x86_64.pkg.tar.zst</pre></div>
       </div>
       <div class="card">
         <h3>Debian, Ubuntu 22.04+, Linux Mint, Pop!_OS</h3>
-        <p>Download <code>aurora_&lt;version&gt;_amd64.deb</code> and install with <code>apt</code>:</p>
-        <div class="term"><pre><span class="p">$ </span>sudo apt install ./aurora_*_amd64.deb</pre></div>
+        <p>Download <code>steamoxide_&lt;version&gt;_amd64.deb</code> and install with <code>apt</code>:</p>
+        <div class="term"><pre><span class="p">$ </span>sudo apt install ./steamoxide_*_amd64.deb</pre></div>
       </div>
       <div class="card">
         <h3>Fedora / Nobara / RHEL-family</h3>
-        <p>Download <code>aurora-&lt;version&gt;.x86_64.rpm</code> and install with <code>dnf</code>:</p>
-        <div class="term"><pre><span class="p">$ </span>sudo dnf install ./aurora-*.x86_64.rpm</pre></div>
+        <p>Download <code>steamoxide-&lt;version&gt;.x86_64.rpm</code> and install with <code>dnf</code>:</p>
+        <div class="term"><pre><span class="p">$ </span>sudo dnf install ./steamoxide-*.x86_64.rpm</pre></div>
       </div>
       <div class="card">
         <h3>Generic Linux tarball</h3>
-        <p>Download <code>Aurora-Linux-x86_64.tar.gz</code>, extract anywhere, and run:</p>
-        <div class="term"><pre><span class="p">$ </span>tar -xzf Aurora-Linux-x86_64.tar.gz
-<span class="p">$ </span>./aurora</pre></div>
+        <p>Download <code>SteamOxide-Linux-x86_64.tar.gz</code>, extract anywhere, and run:</p>
+        <div class="term"><pre><span class="p">$ </span>tar -xzf SteamOxide-Linux-x86_64.tar.gz
+<span class="p">$ </span>./steamoxide</pre></div>
       </div>
     </div>
   </section>
@@ -98,12 +98,12 @@
   <section class="sec" aria-labelledby="src-h">
     <h2 id="src-h">Build from source (Rust)</h2>
     <div class="card">
-      <p>Requires <a class="link" href="https://rustup.rs">Rust</a>. To preview Aurora without signing in, pass <code>--demo</code>.</p>
-      <div class="term"><pre><span class="p">$ </span>git clone https://github.com/aurora-adwaita/Aurora.git
-<span class="p">$ </span>cd Aurora
-<span class="p">$ </span>cargo build --release -p aurora -p steamhost
-<span class="p">$ </span>target/release/aurora          <span class="c"># sign in with your Steam account</span>
-<span class="p">$ </span>target/release/aurora --demo   <span class="c"># sample library, no sign-in</span></pre></div>
+      <p>Requires <a class="link" href="https://rustup.rs">Rust</a>. To preview SteamOxide without signing in, pass <code>--demo</code>.</p>
+      <div class="term"><pre><span class="p">$ </span>git clone https://github.com/oxidized-labs/SteamOxide.git
+<span class="p">$ </span>cd SteamOxide
+<span class="p">$ </span>cargo build --release -p steamoxide -p steamhost
+<span class="p">$ </span>target/release/steamoxide          <span class="c"># sign in with your Steam account</span>
+<span class="p">$ </span>target/release/steamoxide --demo   <span class="c"># sample library, no sign-in</span></pre></div>
     </div>
   </section>
 
@@ -118,18 +118,18 @@
 
 <footer>
   <div class="wrap credits">
-    <p>Aurora Steam Client is open source (MIT), built on <a href="https://github.com/madonchik123/SteamInRust">SteamInRust</a>. Unofficial and not affiliated with Valve. Steam is a trademark of Valve Corporation.</p>
+    <p>SteamOxide Steam Client is open source (MIT), forked from <a href="https://github.com/mollie2999/Aurora">Aurora</a> (originally based on <a href="https://github.com/madonchik123/SteamInRust">SteamInRust</a>). Unofficial and not affiliated with Valve. Steam is a trademark of Valve Corporation.</p>
   </div>
   <div class="statusbar">
     <div class="wrap">
-      <span>Aurora Steam Client</span>
+      <span>SteamOxide Steam Client</span>
       <nav aria-label="Footer navigation">
         <a href="../">Home</a>
         <a href="../linux/">Linux &amp; Proton</a>
         <a href="../benchmarks/">Benchmarks</a>
         <a href="./">Install</a>
         <a href="../faq/">FAQ</a>
-        <a href="https://github.com/aurora-adwaita/Aurora">GitHub</a>
+        <a href="https://github.com/oxidized-labs/SteamOxide">GitHub</a>
       </nav>
     </div>
   </div>

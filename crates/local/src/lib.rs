@@ -140,7 +140,7 @@ pub fn load(steam_root: Option<PathBuf>) -> Result<LocalState> {
 
 fn dirs() -> Option<directories::ProjectDirs> {
     // The names the app's other settings folders use.
-    directories::ProjectDirs::from("dev", "SteamInRust", "SteamInRust")
+    directories::ProjectDirs::from("dev", "SteamOxide", "SteamOxide")
 }
 
 /// Where games and Steam's caches go when no Steam is installed (a folder
@@ -155,7 +155,7 @@ fn libraries_file() -> Option<PathBuf> {
     Some(dirs()?.config_dir().join("libraries.txt"))
 }
 
-/// Library folders added in Aurora (one per line), on top of the ones
+/// Library folders added in SteamOxide (one per line), on top of the ones
 /// Steam lists. They work with or without a Steam install.
 pub fn extra_libraries() -> Vec<PathBuf> {
     let Some(text) = libraries_file().and_then(|f| fs::read_to_string(f).ok()) else {

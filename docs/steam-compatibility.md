@@ -1,10 +1,10 @@
-# Steam features in games started by Aurora
+# Steam features in games started by SteamOxide
 
 Games built with Steamworks call into Steam while they run: who is signed
 in, achievements, cloud saves, friends. Before this, games started by
-Aurora found no Steam and said "no connection to Steam" (or quit).
+SteamOxide found no Steam and said "no connection to Steam" (or quit).
 
-The game page shows how a Steam game will start. Aurora prefers the
+The game page shows how a Steam game will start. SteamOxide prefers the
 windowless host when online and with Steam's engine and the host helper
 available. On Linux, the official-client setting overrides that default.
 
@@ -12,10 +12,10 @@ available. On Linux, the official-client setting overrides that default.
 |---|---|
 | Windowless Steam host | The engine in your own Steam installation |
 | Official Steam client | The full Steam client |
-| Aurora fallback for supported games without anti-cheat or Steam DRM | Aurora's own 32-bit or 64-bit `steamclient` |
+| SteamOxide fallback for supported games without anti-cheat or Steam DRM | SteamOxide's own 32-bit or 64-bit `steamclient` |
 | Plain start for compatible games | None |
 
-Aurora asks for confirmation the first time it starts each detected anti-cheat
+SteamOxide asks for confirmation the first time it starts each detected anti-cheat
 game through the host. Continuing saves that acknowledgement for the game.
 
 ## 1. Our steamclient (games without anti-cheat)
@@ -26,7 +26,7 @@ A game's `steam_api64.dll` never talks to Steam itself. It loads the
 process in `ActiveProcess\pid` is alive, then uses Steam's C++ interfaces.
 
 `crates/steamclient` is a Rust replacement for that DLL (same 41 exports as
-Valve's). For a launch, Aurora:
+Valve's). For a launch, SteamOxide:
 
 1. registers a one-time token on its pipe (`\\.\pipe\steaminrust-<pid>-…`);
 2. points `SteamClientDll64` (64-bit games) or `SteamClientDll` (32-bit
@@ -85,7 +85,7 @@ cargo build -p steamclient --target i686-pc-windows-gnu
 
 While developing, the launcher also finds
 `target/i686-pc-windows-gnu/<profile>/steamclient.dll` next to
-`target/<profile>/aurora.exe`.
+`target/<profile>/steamoxide.exe`.
 
 ### What works
 
@@ -98,14 +98,14 @@ While developing, the launcher also finds
   `UserAchievementStored` callbacks fire like on Steam. Other players' stats
   (`RequestUserStats`), current player count.
 - **Steam Cloud (API files)**: `ISteamRemoteStorage` reads and writes
-  `<Steam>/userdata/<account>/<app>/remote/`, which Aurora syncs with
+  `<Steam>/userdata/<account>/<app>/remote/`, which SteamOxide syncs with
   Steam Cloud before the game starts and after it closes (Auto-Cloud games
   were already covered).
 - **Friends**: friends list, names, online state, what they're playing.
 - **Rich presence**: what the game sets is sent to Steam, so friends see it.
-- **Playing status and playtime**: Aurora reports the game as played.
+- **Playing status and playtime**: SteamOxide reports the game as played.
 - **In-game overlay**: in D3D11, D3D12, D3D9/D3D9Ex, OpenGL, and Vulkan games
-  our steamclient draws Aurora's Shift+Tab overlay inside the game, like
+  our steamclient draws SteamOxide's Shift+Tab overlay inside the game, like
   Steam's, and sends the game `GameOverlayActivated_t` when it opens and
   closes. While it's open the game doesn't get mouse or keyboard input. Games
   whose API hook isn't active (including Vulkan loaders that resolve
@@ -130,7 +130,7 @@ While developing, the launcher also finds
   `GetAuthTicketForWebApi` returns the same kind of ticket; services that
   check the identity string may still refuse it (not tested yet).
 - **Lobbies and matchmaking** (`ISteamMatchmaking`): Steam's real lobbies,
-  through Aurora's connection to Steam's matchmaking service (the
+  through SteamOxide's connection to Steam's matchmaking service (the
   messages carry the game's app id in `routing_appid`, which is how Steam
   routes them). Create, join, leave, search with string/number/near/slot/
   distance filters and result counts, lobby and member data, owner, member
@@ -146,7 +146,7 @@ While developing, the launcher also finds
   `AcceptP2PSessionWithUser`, session state). Valve's client still runs
   this API on libjingle 0.4.0 (the Google Talk P2P library; its sources are
   in Steam's client build as `src/external/libjingle-0.4.0`), not on
-  SteamNetworkingSockets, and Aurora speaks the same protocol
+  SteamNetworkingSockets, and SteamOxide speaks the same protocol
   (`crates/steamclient/src/jingle.rs`, `pseudotcp.rs`):
   one `ClientP2PConnectionInfo` per candidate in Valve's serialization,
   libjingle's STUN connectivity checks (RFC 3489, username fragments),
@@ -156,7 +156,7 @@ While developing, the launcher also finds
   header (`[0][data]` on channel 0, `[1][i32 channel][data]`). Official
   players behind NAT offer a candidate on Valve's libjingle relay servers;
   those forward to the player anything carrying their binding's name, so
-  Aurora reaches them through the relay with no relay account of its
+  SteamOxide reaches them through the relay with no relay account of its
   own, and it works behind any NAT on our side. Each official peer gets
   its own UDP socket (players on one relay share its address). Tested
   live: Human Fall Flat joined a public lobby hosted by an official-client
@@ -164,7 +164,7 @@ While developing, the launcher also finds
   loaded the host's level ("Siege", 2 players). Hosting for official
   players uses the same code (tested against a stand-in libjingle peer
   over real UDP in both directions; not yet live).
-- **P2P between Aurora players** (the same API). Each side learns its LAN and
+- **P2P between SteamOxide players** (the same API). Each side learns its LAN and
   public (STUN) addresses, the two exchange them with a random session
   token through Steam (a lobby message addressed to that player when both
   are in a lobby, plus Steam's `ClientP2PConnectionInfo`), then connect
@@ -181,7 +181,7 @@ While developing, the launcher also finds
   `GetAchievementAchievedPercent`, most-achieved iteration.
 - **Avatars**: `GetSmall/Medium/LargeFriendAvatar` (32/64/184 px) with
   `GetImageSize` / `GetImageRGBA`; `AvatarImageLoaded_t` when one arrives.
-- **HTTP** (`ISteamHTTP`): requests made by Aurora for the game (GET,
+- **HTTP** (`ISteamHTTP`): requests made by SteamOxide for the game (GET,
   POST, …; headers, parameters, raw bodies, timeouts; body and headers of
   the answer; `HTTPRequestCompleted_t`).
 - **Networking sockets and messages** (`ISteamNetworkingSockets`,
@@ -193,7 +193,7 @@ While developing, the launcher also finds
   callbacks. Connections to other players speak Valve's own
   SteamNetworkingSockets protocol, ported from the open-source
   GameNetworkingSockets (`crates/steamclient/src/gns/`), so they work with
-  players on the official client as well as between Aurora players:
+  players on the official client as well as between SteamOxide players:
   - a certificate Steam signs for our Ed25519 key
     (`ClientNetworkingCertRequest`, EMsg 5621, raw 32-byte public key and
     the game's app id), fetched once per game in about 0.3 s;
@@ -259,7 +259,7 @@ While developing, the launcher also finds
   Datagram Relay). Connections to official-client players work when the
   direct (ICE) path is allowed. The official client's default "Steam
   Networking" setting shares IP addresses with friends but usually routes
-  strangers through Valve's relays, and Aurora has no relay client: a
+  strangers through Valve's relays, and SteamOxide has no relay client: a
   connection that needs a relay ends after the route search with a NAT
   traversal end reason. Two players who are both behind strict
   (symmetric) NATs have the same problem, since there's no relay to fall
@@ -268,7 +268,7 @@ While developing, the launcher also finds
   networking; a friend lobby is needed).
 - **Connecting by IP address** (`ConnectByIPAddress`, dedicated servers):
   Steam's sockets speak Valve's encrypted UDP protocol to those servers;
-  Aurora doesn't implement it, so these connections fail at once with
+  SteamOxide doesn't implement it, so these connections fail at once with
   a clear end reason instead of hanging. Listen sockets by IP get only P2P
   connections.
 - **Game servers** (`ISteamGameServer`, `ISteamGameServerStats`): local/listen
@@ -296,10 +296,10 @@ While developing, the launcher also finds
   panel (Steam's overlay configurator) are not yet supported.
 - **Server browser**: friends, favorites, history and spectator lists come
   back empty.
-- **The overlay**: Aurora's own Shift+Tab overlay, not Steam's. Global
+- **The overlay**: SteamOxide's own Shift+Tab overlay, not Steam's. Global
   stats (`RequestGlobalStats`): "failed".
 - **Joining from the friends list** (`GameLobbyJoinRequested_t`,
-  `+connect_lobby`) isn't wired to Aurora's friends list yet; join from
+  `+connect_lobby`) isn't wired to SteamOxide's friends list yet; join from
   the game's own lobby browser.
 
 ## 2. Anti-cheat and the official Steam fallback
@@ -322,28 +322,28 @@ How the Windows official Steam fallback runs:
 
 1. Valve's DLL path is put back in the registry first, if a swap is active.
 2. Steam is found through `HKCU\Software\Valve\Steam\SteamExe`. If it isn't
-   running, `steam.exe -silent` starts it in the background and Aurora
+   running, `steam.exe -silent` starts it in the background and SteamOxide
    waits for it (`ActiveProcess\pid` alive).
-3. **Auto sign-in.** Before starting Steam, Aurora makes it sign in to
-   the same account as Aurora, the way Steam does after you pick an
+3. **Auto sign-in.** Before starting Steam, SteamOxide makes it sign in to
+   the same account as SteamOxide, the way Steam does after you pick an
    account in its list: `AutoLoginUser` in the registry, `AutoLogin "1"` for
    that account in `config/loginusers.vdf`, and Steam's "Ask which account
    to use each time Steam starts" off (`AlwaysShowUserChooser` in
    `config/config.vdf`). These changes are temporary. The values they
-   replace are saved first (`steam-sign-in-restore.json` in Aurora's
+   replace are saved first (`steam-sign-in-restore.json` in SteamOxide's
    config folder). `AutoLoginUser` goes back as soon as Steam has signed in.
    The two files go back once Steam has closed, because Steam rewrites them
-   when it exits: a background watcher does it while Aurora runs, and
-   the next Aurora sign-in does it otherwise. A value you changed
+   when it exits: a background watcher does it while SteamOxide runs, and
+   the next SteamOxide sign-in does it otherwise. A value you changed
    yourself in the meantime is left alone. This only works for accounts the
-   official client already remembers ("Remember me"); Aurora never
+   official client already remembers ("Remember me"); SteamOxide never
    passes your password or tokens to it. If Steam is already open at its
    account picker or sign-in window, nobody is signed in, so it's restarted
    signed in to the account. If it still isn't signed in
    (`ActiveProcess\ActiveUser` stays 0), you get a message asking you to sign
    in to the Steam window.
 4. `steam.exe -applaunch <appid> <args>` starts the game.
-5. Aurora follows `HKCU\Software\Valve\Steam\Apps\<appid>\Running` to
+5. SteamOxide follows `HKCU\Software\Valve\Steam\Apps\<appid>\Running` to
    show the game as running and when it closes. It doesn't send its own
    "playing" status (Steam does, and two would clash) and doesn't sync the
    cloud (Steam does). Stop closes processes running from the game folder.

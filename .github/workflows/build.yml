@@ -1,4 +1,4 @@
-# Aurora builds: the Linux tarball, attached to each run as an artifact.
+# SteamOxide builds: the Linux tarball, attached to each run as an artifact.
 name: Build
 
 on:
@@ -52,14 +52,14 @@ jobs:
       # the app and the steamhost helper (the headless Steam host for
       # DRM games); tests for the crates that are platform-neutral.
       - name: Build
-        run: cargo build --release --locked -p aurora -p steamhost -p vk_overlay -p gl_overlay -p html_shim -p html_helper
+        run: cargo build --release --locked -p steamoxide -p steamhost -p vk_overlay -p gl_overlay -p html_shim -p html_helper
 
       # Ubuntu 22.04 has glibc 2.35, so the binaries also start on older
       # distros (Ubuntu 22.04, Mint 21, Debian 12). Fail if one needs newer.
       - name: Check the glibc the binaries need
         run: |
           max=2.35
-          for f in target/release/aurora target/release/steamhost target/release/libVkLayer_aurora_overlay.so target/release/libaurora_gl_overlay.so target/release/libaurora_htmlsurface.so target/release/aurora-html-helper "$RUNNER_TEMP/libSDL3.so.0"; do
+          for f in target/release/steamoxide target/release/steamhost target/release/libVkLayer_steamoxide_overlay.so target/release/libsteamoxide_gl_overlay.so target/release/libsteamoxide_htmlsurface.so target/release/steamoxide-html-helper "$RUNNER_TEMP/libSDL3.so.0"; do
             need=$(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -n1)
             echo "$f needs glibc $need"
             if [ "$(printf '%s\n%s\n' "$need" "$max" | sort -V | tail -n1)" != "$max" ]; then
@@ -72,16 +72,16 @@ jobs:
 
       - name: Package
         run: |
-          name=Aurora-Linux-x86_64
+          name=SteamOxide-Linux-x86_64
           mkdir -p dist/$name
-          cp target/release/aurora target/release/steamhost target/release/libVkLayer_aurora_overlay.so target/release/libaurora_gl_overlay.so target/release/libaurora_htmlsurface.so target/release/aurora-html-helper "$RUNNER_TEMP/libSDL3.so.0" README.md LICENSE dist/$name/
+          cp target/release/steamoxide target/release/steamhost target/release/libVkLayer_steamoxide_overlay.so target/release/libsteamoxide_gl_overlay.so target/release/libsteamoxide_htmlsurface.so target/release/steamoxide-html-helper "$RUNNER_TEMP/libSDL3.so.0" README.md LICENSE dist/$name/
           cp "$RUNNER_TEMP/SDL3-LICENSE.txt" dist/$name/
           tar -C dist -czf dist/$name.tar.gz $name
           (cd dist && sha256sum $name.tar.gz > $name.tar.gz.sha256)
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Aurora-Linux-x86_64
+          name: SteamOxide-Linux-x86_64
           path: |
             dist/*.tar.gz
             dist/*.sha256

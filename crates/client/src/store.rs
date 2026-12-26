@@ -81,13 +81,13 @@ fn resolve_config_dir(primary: Option<PathBuf>) -> PathBuf {
 
 pub fn config_dir() -> PathBuf {
     resolve_config_dir(
-        directories::ProjectDirs::from("dev", "SteamInRust", "SteamInRust")
+        directories::ProjectDirs::from("dev", "SteamOxide", "SteamOxide")
             .map(|d| d.config_dir().to_path_buf()),
     )
 }
 
 pub(crate) fn ensure_private_dir(dir: &Path) -> std::io::Result<()> {
-    let base = directories::ProjectDirs::from("dev", "SteamInRust", "SteamInRust")
+    let base = directories::ProjectDirs::from("dev", "SteamOxide", "SteamOxide")
         .map(|d| d.config_dir().to_path_buf())
         .unwrap_or_else(fallback_config_dir);
     ensure_private_dir_at(dir, Some(&base))

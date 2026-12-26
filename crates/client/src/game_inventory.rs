@@ -582,7 +582,7 @@ mod tests {
             None
         );
 
-        let dir = std::env::temp_dir().join(format!("aurora-test-itemdefs-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("steamoxide-test-itemdefs-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let body = r#"[{"itemdefid":42,"name":"Sword"}]"#;
         save_cached_defs(&dir, 480, "deadbeef", body);

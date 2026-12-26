@@ -7,7 +7,7 @@
 //! Such a game starts in a private mount namespace: an unprivileged user
 //! namespace mapping the player to themselves (no root, no new rights), in
 //! which the folder holding the colon also appears at a colon-free path under
-//! Aurora's data folder. The game's program, arguments, working folder and
+//! SteamOxide's data folder. The game's program, arguments, working folder and
 //! the variables we set point there; everything else is unchanged and
 //! nothing outside the game's processes sees the extra mount. Where user
 //! namespaces aren't allowed, the game starts as before.
@@ -80,9 +80,9 @@ pub(super) fn redirect(cmd: Command, install_dir: &Path) -> Command {
     out
 }
 
-/// A stable, colon-free mount point for `folder` in Aurora's data folder.
+/// A stable, colon-free mount point for `folder` in SteamOxide's data folder.
 fn alias_for(folder: &Path) -> Option<PathBuf> {
-    let base = directories::ProjectDirs::from("dev", "SteamInRust", "SteamInRust")?
+    let base = directories::ProjectDirs::from("dev", "SteamOxide", "SteamOxide")?
         .data_dir()
         .join("mnt");
     let hash = folder
@@ -281,13 +281,13 @@ mod tests {
 /// The real case: Cities: Skylines (Unity 5 Mono) on the colon-named
 /// drive. Started as is, Mono gives up at once (exit code 1, "mscorlib.dll
 /// was not found"); redirected, it gets past that (without Steam running it
-/// then quits by itself, exit code 0). `AURORA_TEST_MONO_GAME=<game folder>`,
+/// then quits by itself, exit code 0). `STEAMOXIDE_TEST_MONO_GAME=<game folder>`,
 /// a display, and the native build installed.
 #[cfg(test)]
 #[test]
 #[ignore]
 fn mono_game_starts_from_a_colon_path() {
-    let Ok(game) = std::env::var("AURORA_TEST_MONO_GAME") else {
+    let Ok(game) = std::env::var("STEAMOXIDE_TEST_MONO_GAME") else {
         return;
     };
     let game = Path::new(&game);

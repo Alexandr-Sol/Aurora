@@ -319,7 +319,7 @@ pub type SharedLibraryLayout = Arc<Mutex<Vec<themes::Node>>>;
 
 #[derive(Default)]
 pub struct Library {
-    /// Declarative library layout tree from the active theme (empty = default Aurora library).
+    /// Declarative library layout tree from the active theme (empty = default SteamOxide library).
     layout: Option<SharedLibraryLayout>,
     /// This frame's downloads (paused?) and queue, for the right-click menu.
     downloading: HashMap<AppId, bool>,
@@ -419,7 +419,7 @@ impl Extension for Library {
         Manifest {
             id: "library",
             name: "Library",
-            author: "Aurora",
+            author: "SteamOxide",
             description: "Your games, owned and installed",
             core: true,
             ..Manifest::DEFAULT
@@ -881,7 +881,7 @@ impl Extension for Library {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.label(w::text_medium(t!("Non-Steam games from Steam"), 14.0, t.text));
-                    ui.add(egui::Label::new(w::text(t!("Adds the non-Steam games you added in the official Steam client (shortcuts.vdf) to Aurora's library."), 12.5, t.text_dim)).wrap());
+                    ui.add(egui::Label::new(w::text(t!("Adds the non-Steam games you added in the official Steam client (shortcuts.vdf) to SteamOxide's library."), 12.5, t.text_dim)).wrap());
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if w::button(ui, &t, Some(icons::DOWNLOAD), t!("Import"), w::Kind::Secondary, w::Size::Sm).clicked() {
@@ -900,7 +900,7 @@ impl Extension for Library {
                 &t,
                 t!("Start games through the official Steam client"),
                 t!(
-                    "Aurora uses the windowless Steam host by default. Turn this on for games that need the official Steam client."
+                    "SteamOxide uses the windowless Steam host by default. Turn this on for games that need the official Steam client."
                 ),
                 &mut self.through_steam,
             );
@@ -3187,7 +3187,7 @@ impl Library {
     }
 
     /// Steam's non-Steam games for this account, each with whether it's
-    /// new here (not in Aurora's list yet).
+    /// new here (not in SteamOxide's list yet).
     fn steam_shortcuts(&self, ctx: &Ctx) -> Vec<(local::shortcuts::Shortcut, bool)> {
         let root = &ctx.local.steam_root;
         if root.as_os_str().is_empty() {
@@ -3226,7 +3226,7 @@ impl Library {
         ui::widgets::modal(ui.ctx(), egui::Id::unique("import-shortcuts")).show(ui.ctx(), |ui| {
             ui.set_width(520.0);
             ui.label(w::text_bold(t!("Import from Steam"), 20.0, t.text));
-            ui.add(egui::Label::new(w::text(t!("Non-Steam games you added in the official Steam client. Ones already in Aurora are left out."), 12.5, t.text_dim)).wrap());
+            ui.add(egui::Label::new(w::text(t!("Non-Steam games you added in the official Steam client. Ones already in SteamOxide are left out."), 12.5, t.text_dim)).wrap());
             ui.add_space(8.0);
             if list.is_empty() {
                 ui.label(w::text(t!("Steam has no non-Steam games for this account."), 13.0, t.text_faint));
@@ -4323,7 +4323,7 @@ impl Library {
                         }
                         if let Some(mode) = mode {
                             let (mode, why) = match mode {
-                                client::LaunchMode::Aurora => (t!("Aurora"), t!("Achievements, cloud saves and friends work through Aurora.").to_string()),
+                                client::LaunchMode::SteamOxide => (t!("SteamOxide"), t!("Achievements, cloud saves and friends work through SteamOxide.").to_string()),
                                 client::LaunchMode::OfficialSteam { anti_cheat } => (if anti_cheat == client::STEAM_DRM { t!("Runs through Steam (Steam DRM)") } else if cfg!(windows) { t!("Runs through Steam (anti-cheat)") } else { t!("Runs through Steam") }, t!("Uses {name}: starts through the official Steam client, which opens in the background.", name = anti_cheat)),
                                 client::LaunchMode::HeadlessHost { .. } => (t!("Your Steam (no window)"), t!("Starts a limited, windowless instance of your own installed Steam in the background, with no store or friends. It signs in and closes when the game does.").to_string()),
                                 client::LaunchMode::NoSteam { reason } => (t!("Starts without Steam"), i18n::tr_dyn(&reason)),
@@ -5064,7 +5064,7 @@ impl Library {
                 w::radio_value(ui, t, &mut dlg.platform, "windows".to_string(), w::text(t!("Windows (runs with Proton)"), 13.5, t.text));
                 w::radio_value(ui, t, &mut dlg.platform, "linux".to_string(), w::text(t!("Linux (native)"), 13.5, t.text));
                 if dlg.platform == "linux" {
-                    ui.label(w::text(t!("Aurora's own Steam features work in the Windows version. The Linux version gets them from your Steam install."), 12.5, t.text_dim));
+                    ui.label(w::text(t!("SteamOxide's own Steam features work in the Windows version. The Linux version gets them from your Steam install."), 12.5, t.text_dim));
                 }
             }
             ui.add_space(8.0);
@@ -6051,9 +6051,9 @@ impl Library {
                 ui.ctx().request_repaint_after(std::time::Duration::from_secs(2));
             }
             let body = if headless {
-                t!("{name} gets its Steam features (and Steam DRM check) from your own Steam. Aurora starts a limited, windowless copy of it — no store, friends or web browser — signs in, and closes it again when you quit the game.", name = name)
+                t!("{name} gets its Steam features (and Steam DRM check) from your own Steam. SteamOxide starts a limited, windowless copy of it — no store, friends or web browser — signs in, and closes it again when you quit the game.", name = name)
             } else {
-                t!("{name} is protected by Steam DRM, so Aurora starts the official Steam client minimized in the background (no window) and closes it again when you quit the game.", name = name)
+                t!("{name} is protected by Steam DRM, so SteamOxide starts the official Steam client minimized in the background (no window) and closes it again when you quit the game.", name = name)
             };
             ui.add(egui::Label::new(w::text(body, 14.0, t.text_dim)).wrap());
             ui.add_space(10.0);

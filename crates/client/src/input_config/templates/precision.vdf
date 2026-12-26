@@ -3,7 +3,7 @@
     "version" "3"
     "title" "High-Precision Mouse/Camera"
     "controller_type" "controller_xboxone"
-    "aurora_bindings"
+    "steamoxide_bindings"
     {
         "Right stick" "mouse_move"
         "Gyroscope" "mouse_move"

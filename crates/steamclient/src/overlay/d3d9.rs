@@ -82,7 +82,7 @@ pub fn install_if_loaded() -> bool {
         let Ok(hwnd) = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("STATIC"),
-            w!("Aurora D3D9 probe"),
+            w!("SteamOxide D3D9 probe"),
             WS_OVERLAPPED,
             0,
             0,

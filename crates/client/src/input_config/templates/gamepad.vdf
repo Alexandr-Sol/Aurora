@@ -3,7 +3,7 @@
     "version" "3"
     "title" "Gamepad"
     "controller_type" "controller_xboxone"
-    "aurora_bindings"
+    "steamoxide_bindings"
     {
 
     }

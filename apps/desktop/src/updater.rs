@@ -14,7 +14,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 use ui::{Theme, icons, widgets as w};
 
-const REPO: &str = "aurora-adwaita/Aurora";
+const REPO: &str = "oxidized-labs/SteamOxide";
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 
 #[derive(Clone, Debug)]
@@ -528,7 +528,7 @@ fn block_on<T>(f: impl std::future::Future<Output = T>) -> T {
 fn http() -> reqwest::Client {
     static HTTP: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(|| {
         reqwest::Client::builder()
-            .user_agent(concat!("Aurora/", env!("CARGO_PKG_VERSION"), " (updater)"))
+            .user_agent(concat!("SteamOxide/", env!("CARGO_PKG_VERSION"), " (updater)"))
             .https_only(true)
             .connect_timeout(Duration::from_secs(15))
             .read_timeout(Duration::from_secs(60))
@@ -585,7 +585,7 @@ async fn latest() -> Result<Option<Release>, String> {
             .iter()
             .find(|a| a.name.starts_with(prefix) && is_safe_setup_name(&a.name))
     };
-    let Some(setup) = setup_named("Aurora-Setup").or_else(|| setup_named("SteamInRust-Setup"))
+    let Some(setup) = setup_named("SteamOxide-Setup").or_else(|| setup_named("SteamInRust-Setup"))
     else {
         return Ok(None);
     };
@@ -759,13 +759,13 @@ fn window(app: &mut SteamApp, ctx: &egui::Context) {
                 ui.set_width(360.0);
                 ui.horizontal(|ui| {
                     w::logo(ui, &t, 28.0);
-                    ui.label(w::text_bold(t!("Aurora update"), 16.0, t.text));
+                    ui.label(w::text_bold(t!("SteamOxide update"), 16.0, t.text));
                 });
                 ui.add_space(10.0);
                 let text = match &status {
                     Status::Checking => t!("Checking for updates…").to_string(),
                     Status::UpToDate => t!(
-                        "Your Aurora client is already up to date ({v}).",
+                        "Your SteamOxide client is already up to date ({v}).",
                         v = env!("CARGO_PKG_VERSION")
                     ),
                     Status::Failed(e) => t!("Couldn't check for updates: {error}", error = e),
@@ -796,7 +796,7 @@ fn window(app: &mut SteamApp, ctx: &egui::Context) {
             w::logo(ui, &t, 34.0);
             ui.vertical(|ui| {
                 ui.label(w::text_bold(
-                    t!("Aurora {v} is available", v = release.version),
+                    t!("SteamOxide {v} is available", v = release.version),
                     17.0,
                     t.text,
                 ));
@@ -870,7 +870,7 @@ fn window(app: &mut SteamApp, ctx: &egui::Context) {
                             w::Kind::Ghost,
                             w::Size::Md,
                         )
-                        .on_hover_text(t!("It installs the next time you open Aurora"))
+                        .on_hover_text(t!("It installs the next time you open SteamOxide"))
                         .clicked()
                         {
                             close = true;
@@ -1074,22 +1074,22 @@ mod tests {
     fn validates_setup_names_private_staging_and_sha256_before_exec() {
         use sha2::{Digest, Sha256};
 
-        assert!(super::is_safe_setup_name("Aurora-Setup-0.9.1.exe"));
+        assert!(super::is_safe_setup_name("SteamOxide-Setup-0.9.1.exe"));
         assert!(super::is_safe_setup_name("SteamInRust-Setup.EXE"));
         for bad in [
             "",
             ".exe",
             "..",
-            "../Aurora-Setup.exe",
-            "..\\Aurora-Setup.exe",
-            "sub/Aurora-Setup.exe",
-            "sub\\Aurora-Setup.exe",
-            "C:Aurora-Setup.exe",
-            "Aurora-Setup.bat",
-            "Aurora-Setup.exe ",
-            " Aurora-Setup.exe",
-            "Aurora-Setup.exe.",
-            "Aurora\0Setup.exe",
+            "../SteamOxide-Setup.exe",
+            "..\\SteamOxide-Setup.exe",
+            "sub/SteamOxide-Setup.exe",
+            "sub\\SteamOxide-Setup.exe",
+            "C:SteamOxide-Setup.exe",
+            "SteamOxide-Setup.bat",
+            "SteamOxide-Setup.exe ",
+            " SteamOxide-Setup.exe",
+            "SteamOxide-Setup.exe.",
+            "SteamOxide\0Setup.exe",
         ] {
             assert!(
                 !super::is_safe_setup_name(bad),
@@ -1107,7 +1107,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
         let updates = base.join("cfg").join("updates");
 
-        let payload = b"MZ-fake-aurora-installer-binary";
+        let payload = b"MZ-fake-steamoxide-installer-binary";
         let want: String = Sha256::digest(payload)
             .iter()
             .map(|b| format!("{b:02x}"))
@@ -1115,7 +1115,7 @@ mod tests {
 
         assert!(super::stage_installer_in(&updates, "../evil.exe", payload).is_err());
         let staged =
-            super::stage_installer_in(&updates, "Aurora-Setup-0.9.1.exe", payload).unwrap();
+            super::stage_installer_in(&updates, "SteamOxide-Setup-0.9.1.exe", payload).unwrap();
 
         #[cfg(unix)]
         {
@@ -1141,7 +1141,7 @@ mod tests {
         assert_eq!(back.pending.as_ref().unwrap().sha256, want);
 
         let legacy =
-            r#"{"auto":false,"skipped":"0.8.0","pending":["0.9.1","/tmp/Aurora-Setup.exe"]}"#;
+            r#"{"auto":false,"skipped":"0.8.0","pending":["0.9.1","/tmp/SteamOxide-Setup.exe"]}"#;
         let legacy_parsed: super::Settings = serde_json::from_str(legacy).unwrap();
         assert!(!legacy_parsed.auto);
         assert_eq!(legacy_parsed.skipped.as_deref(), Some("0.8.0"));
@@ -1154,7 +1154,7 @@ mod tests {
         assert!(super::verify_staged_setup_in(&updates, &staged, &want));
 
         // ...refuses files outside updates_root even with valid hash...
-        let outside = base.join("Aurora-Setup-0.9.1.exe");
+        let outside = base.join("SteamOxide-Setup-0.9.1.exe");
         std::fs::write(&outside, payload).unwrap();
         assert!(!super::verify_staged_setup_in(&updates, &outside, &want));
 

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.oxidized_labs.SteamOxide</id>
+  <name>SteamOxide</name>
+  <summary>Browse your Steam library with a native client</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.oxidized_labs">
+    <name>SteamOxide contributors</name>
+  </developer>
+  <description>
+    <p>SteamOxide is an unofficial Steam desktop client written in Rust. Browse the store and your library in a native interface.</p>
+    <p>This experimental sandboxed build is intended for the desktop client. Use a native SteamOxide package for integration with Steam and Proton.</p>
+  </description>
+  <launchable type="desktop-id">io.github.oxidized_labs.SteamOxide.desktop</launchable>
+  <url type="homepage">https://oxidized-labs.github.io/SteamOxide/</url>
+  <url type="bugtracker">https://github.com/oxidized-labs/SteamOxide/issues</url>
+  <url type="vcs-browser">https://github.com/oxidized-labs/SteamOxide</url>
+  <releases>
+    <release version="1.0.0-rc7" date="2026-11-29" type="development">
+      <url type="details">https://github.com/oxidized-labs/SteamOxide/releases/tag/v1.0.0-rc7</url>
+    </release>
+    <release version="1.0.0-rc6" date="2026-11-28" type="development">
+      <url type="details">https://github.com/oxidized-labs/SteamOxide/releases/tag/v1.0.0-rc6</url>
+    </release>
+    <release version="1.0.0-rc5" date="2026-11-25" type="development">
+      <url type="details">https://github.com/oxidized-labs/SteamOxide/releases/tag/v1.0.0-rc5</url>
+    </release>
+    <release version="1.0.0-rc4" date="2026-11-24" type="development">
+      <url type="details">https://github.com/oxidized-labs/SteamOxide/releases/tag/v1.0.0-rc4</url>
+    </release>
+    <release version="0.9.2" date="2026-11-19">
+      <url type="details">https://github.com/oxidized-labs/SteamOxide/releases/tag/v0.9.2</url>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1" />
+</component>

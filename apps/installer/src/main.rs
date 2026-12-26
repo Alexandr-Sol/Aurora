@@ -1,6 +1,6 @@
-//! Aurora Setup, laid out like Steam's own installer (a classic Windows
+//! SteamOxide Setup, laid out like Steam's own installer (a classic Windows
 //! setup wizard): Welcome → Language → Install location → Installing (with
-//! "Show details") → Finish ("Run Aurora"). The same program uninstalls
+//! "Show details") → Finish ("Run SteamOxide"). The same program uninstalls
 //! (`--uninstall`) and applies updates (`--update --dir <folder>`) in a small
 //! dark window like Steam's "Updating Steam…".
 
@@ -95,7 +95,7 @@ fn main() -> eframe::Result {
     };
     let progress = Arc::new(Mutex::new(Progress::default()));
     ui::native::run(
-        "Aurora Setup",
+        "SteamOxide Setup",
         options,
         Box::new(move |cc| {
             wizard::fonts(&cc.egui_ctx);

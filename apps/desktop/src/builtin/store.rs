@@ -696,7 +696,7 @@ impl Extension for Store {
         Manifest {
             id: "store",
             name: "Store",
-            author: "Aurora",
+            author: "SteamOxide",
             description: "The Steam store, rendered natively",
             core: true,
             ..Manifest::DEFAULT

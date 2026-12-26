@@ -1943,7 +1943,7 @@ fn compatibility_page(bp: &mut BigPicture, ui: &mut Ui, f: &mut Frame, top: f32,
     );
     y += 42.0 * s;
     let note =
-        t!("Choose how Aurora runs this game. Games handed off to Steam use Steam’s own settings.");
+        t!("Choose how SteamOxide runs this game. Games handed off to Steam use Steam’s own settings.");
     let note_rect = paint::wrapped(
         ui.painter(),
         pos2(left, y),

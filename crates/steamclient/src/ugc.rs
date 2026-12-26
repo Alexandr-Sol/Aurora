@@ -1,6 +1,6 @@
 //! ISteamUGC: the Workshop for games. Queries, subscriptions, votes,
 //! favorites, downloads and publishing/updating go to Steam's PublishedFile
-//! service through Aurora; items download into
+//! service through SteamOxide; items download into
 //! `steamapps/workshop/content/<app>/<item>` like Steam's client puts them,
 //! and subscribed items that aren't there yet download when the game first
 //! asks for its subscriptions.

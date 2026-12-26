@@ -411,7 +411,7 @@ impl Profile {
                     let html = if let Some(start) = html.find("<a ") {
                         if let Some(end) = html[start..].find('>') {
                             format!(
-                                "{}<a href=\"aurora:mutual-friends\">{}",
+                                "{}<a href=\"steamoxide:mutual-friends\">{}",
                                 &html[..start],
                                 &html[start + end + 1..]
                             )
@@ -757,7 +757,7 @@ fn join_button(ui: &mut Ui, label: &str) -> egui::Response {
 }
 
 /// Steam's "You have 1 group in common" / "… friends in common" line, its
-/// count a link (opens in Aurora when it can).
+/// count a link (opens in SteamOxide when it can).
 fn in_common(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, html: &str) {
     if html.is_empty() {
         return;

@@ -4,10 +4,10 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Linux Vulkan implicit layer for Aurora's in-game overlay (works with Proton anti-cheat and native Vulkan games)"
+description = "Linux Vulkan implicit layer for SteamOxide's in-game overlay (works with Proton anti-cheat and native Vulkan games)"
 
 [lib]
-name = "VkLayer_aurora_overlay"
+name = "VkLayer_steamoxide_overlay"
 crate-type = ["cdylib", "rlib"]
 
 [features]

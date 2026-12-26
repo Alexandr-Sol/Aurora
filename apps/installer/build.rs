@@ -18,9 +18,9 @@ fn main() {
         println!("cargo:rerun-if-changed=../../assets/icon.ico");
         let mut res = winresource::WindowsResource::new();
         res.set_icon("../../assets/icon.ico")
-            .set("ProductName", "Aurora")
-            .set("FileDescription", "Aurora Setup")
-            .set("CompanyName", "Aurora")
+            .set("ProductName", "SteamOxide")
+            .set("FileDescription", "SteamOxide Setup")
+            .set("CompanyName", "SteamOxide")
             .set("LegalCopyright", "MIT License. Not affiliated with Valve.");
         // Per-user install: never ask for administrator rights.
         res.set_manifest(

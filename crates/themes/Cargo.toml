@@ -1,6 +1,6 @@
 [package]
 name = "themes"
-description = "Aurora declarative UI tree + box-model theming engine, package importer, and sandboxed Rhai visual hooks"
+description = "SteamOxide declarative UI tree + box-model theming engine, package importer, and sandboxed Rhai visual hooks"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

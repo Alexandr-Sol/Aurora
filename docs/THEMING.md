@@ -1,13 +1,13 @@
-# Aurora Declarative Theme Authoring Guide
+# SteamOxide Declarative Theme Authoring Guide
 
-Aurora includes a **Declarative Theme Engine** inspired by Millennium and CSS box-model layouts. A theme is a self-contained folder (or `.zip` package) that can restyle colors and typography, completely rearrange the window chrome and library layout via `layout.toml`, expose user-configurable `[options.*]`, bundle custom fonts/backgrounds/logos, and draw custom ambient effects with sandboxed `theme.rhai` scripts.
+SteamOxide includes a **Declarative Theme Engine** inspired by Millennium and CSS box-model layouts. A theme is a self-contained folder (or `.zip` package) that can restyle colors and typography, completely rearrange the window chrome and library layout via `layout.toml`, expose user-configurable `[options.*]`, bundle custom fonts/backgrounds/logos, and draw custom ambient effects with sandboxed `theme.rhai` scripts.
 
-Built-in theme packages are bundled with Aurora and automatically installed on launch (for both fresh installs and updates):
+Built-in theme packages are bundled with SteamOxide and automatically installed on launch (for both fresh installs and updates):
 
-- [Aurora Desktop (Steam replica)](examples/steam-replica/README.md): Steam-style chrome and library shelves, with Modern, Classic Blue and VGUI Olive palettes.
-- [Adwaita](examples/adwaita/README.md): compact AdwSteamGtk-inspired chrome around Aurora's default library, with optional native GTK4/libadwaita styling on Linux.
+- [SteamOxide Desktop (Steam replica)](examples/steam-replica/README.md): Steam-style chrome and library shelves, with Modern, Classic Blue and VGUI Olive palettes.
+- [Adwaita](examples/adwaita/README.md): compact AdwSteamGtk-inspired chrome around SteamOxide's default library, with optional native GTK4/libadwaita styling on Linux.
 - [Metro](examples/metro/README.md): port of the MetroSteam skin, with a single flat black title bar, square corners and solid-accent selection, plus Variation and Accent Color options.
-- [Aurora Square](examples/square/README.md): Aurora's default interface with sharp `0px` square corners and selectable built-in palettes, suited for compositors that apply native window rounding (e.g. KDE Plasma / KWin).
+- [SteamOxide Square](examples/square/README.md): SteamOxide's default interface with sharp `0px` square corners and selectable built-in palettes, suited for compositors that apply native window rounding (e.g. KDE Plasma / KWin).
 
 Open **Settings → Appearance** to activate either theme right away. If you uninstall a bundled theme and later want it back, click **Restore Built-in Themes** in **Settings → Appearance**.
 
@@ -24,7 +24,7 @@ Install a custom ZIP through **Settings → Appearance → Install Theme…**, t
 
 ## Theme Package Structure
 
-Aurora discovers installed themes inside your platform config directory:
+SteamOxide discovers installed themes inside your platform config directory:
 
 | Platform | Themes Directory (`<config_dir>/themes/<id>/`) | Saved Theme Option Data |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ Aurora discovers installed themes inside your platform config directory:
 | **macOS** | `~/Library/Application Support/dev.SteamInRust.SteamInRust/themes/<id>/` | `~/Library/Application Support/dev.SteamInRust.SteamInRust/theme-data/<id>.json` |
 | **Windows** | `%APPDATA%\SteamInRust\SteamInRust\config\themes\<id>\` | `%APPDATA%\SteamInRust\SteamInRust\config\theme-data\<id>.json` |
 
-Aurora retains the existing SteamInRust settings directory. On Linux, `XDG_CONFIG_HOME` overrides `~/.config` when set.
+SteamOxide retains the existing SteamInRust settings directory. On Linux, `XDG_CONFIG_HOME` overrides `~/.config` when set.
 
 A theme package contains:
 
@@ -51,7 +51,7 @@ my-theme/
         └── MyMono-Regular.ttf
 ```
 
-- If `layout.toml` is omitted (and no inline `[layout]` table is present in `theme.toml`), Aurora renders its built-in default shell and library using your theme's colors, fonts, and assets.
+- If `layout.toml` is omitted (and no inline `[layout]` table is present in `theme.toml`), SteamOxide renders its built-in default shell and library using your theme's colors, fonts, and assets.
 - All asset paths (`fonts.*`, `background.image`, `logo.image`, `layout_file`, `meta.preview`) are **relative to the theme folder**; absolute paths and `..` segments are rejected.
 
 ---
@@ -65,10 +65,10 @@ my-theme/
 id = "steam-replica"
 name = "Steam Desktop"
 version = "2.0.0"
-author = "Aurora"
+author = "SteamOxide"
 description = "Declarative replica of the Valve Steam desktop client."
 preview = "preview.png"
-min_aurora_version = "0.1.0"
+min_steamoxide_version = "0.1.0"
 ```
 
 | Field | Type | Required | Notes |
@@ -79,7 +79,7 @@ min_aurora_version = "0.1.0"
 | `author` | `string` | No | Author name or handle. |
 | `description` | `string` | No | Short description shown in the theme list. |
 | `preview` | `string` | No | Relative path to a preview image. |
-| `min_aurora_version` | `string` | No | Minimum recommended Aurora version. |
+| `min_steamoxide_version` | `string` | No | Minimum recommended SteamOxide version. |
 
 ### `[native]` — Desktop appearance integration
 
@@ -108,7 +108,7 @@ label = "Light"
 color_scheme = "light"
 ```
 
-Aurora keeps its egui renderer and layout. GTK interprets its own stylesheet in the helper; Aurora consumes its palette, metrics and rendered neutral button backgrounds. This does not embed an interactive GTK widget tree or execute theme-provided GTK CSS. The portable fallback follows [libadwaita's documented color roles](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/main/css-variables.html). Bundled theme fonts remain in use. Run `aurora --adwaita-helper` to inspect the native snapshot; the normal log reports loaded library versions.
+SteamOxide keeps its egui renderer and layout. GTK interprets its own stylesheet in the helper; SteamOxide consumes its palette, metrics and rendered neutral button backgrounds. This does not embed an interactive GTK widget tree or execute theme-provided GTK CSS. The portable fallback follows [libadwaita's documented color roles](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/main/css-variables.html). Bundled theme fonts remain in use. Run `steamoxide --adwaita-helper` to inspect the native snapshot; the normal log reports loaded library versions.
 
 ### `[theme]` — Palette & Typography Tokens
 
@@ -148,15 +148,15 @@ font_scale = 0.96
 
 | Field | Type / Values | Description |
 | --- | --- | --- |
-| `base` | `string` | Optional built-in preset to inherit before overrides (case-insensitive): `NEVKO`, `Midnight`, `Aurora`, `Classic`, `OLED`, `Daylight`. |
+| `base` | `string` | Optional built-in preset to inherit before overrides (case-insensitive): `NEVKO`, `Midnight`, `SteamOxide`, `Classic`, `OLED`, `Daylight`. |
 | `dark` | `bool` | Dark vs light egui baseline visuals. |
 | `bg`, `chrome`, `surface`, `surface_hover`, `raised`, `border` | `color` | Core canvas, chrome bar, card, hover, input/popover, and border colors. |
 | `text`, `text_dim`, `text_faint` | `color` | Primary, secondary, and muted text hierarchy. |
 | `accent`, `accent_2`, `on_accent` | `color` | Brand highlight, secondary gradient stop, and foreground on accent fills. |
 | `play`, `online`, `in_game`, `away`, `danger`, `discount` | `color` | Semantic status and action colors. |
 | `radius` | `u8` | Default widget corner radius in logical pixels (`0`–`255`). |
-| `weight_preset` | `"heavy"` \| `"balanced"` | `"heavy"` uses Aurora's bold Geist styling; `"balanced"` loads crisp **Inter Regular / Medium / SemiBold / Bold**. |
-| `widget_style` | `"aurora"` \| `"adwaita"` | Control geometry and interaction styling, independently of palette; native Adwaita selects `"adwaita"` automatically. |
+| `weight_preset` | `"heavy"` \| `"balanced"` | `"heavy"` uses SteamOxide's bold Geist styling; `"balanced"` loads crisp **Inter Regular / Medium / SemiBold / Bold**. |
+| `widget_style` | `"steamoxide"` \| `"adwaita"` | Control geometry and interaction styling, independently of palette; native Adwaita selects `"adwaita"` automatically. |
 | `font_scale` | `f32` (`0.75`–`1.5`) | Global UI font size multiplier. |
 
 ### `[fonts]`, `[background]`, `[logo]`, and `layout_file`
@@ -180,7 +180,7 @@ tint = "#171D2580"     # optional color tint
 image = "assets/logo.png"
 ```
 
-Malformed custom font faces are ignored with a log warning, and Aurora uses its bundled fallback fonts.
+Malformed custom font faces are ignored with a log warning, and SteamOxide uses its bundled fallback fonts.
 
 ---
 
@@ -252,11 +252,11 @@ Every node accepts an optional `style = { ... }` table with any subset of these 
 
 | `type` | Fields (with defaults) | Description |
 | --- | --- | --- |
-| `"logo"` | `size` (`20.0`), `style` | Renders custom `[logo].image` or Aurora's built-in logo. |
+| `"logo"` | `size` (`20.0`), `style` | Renders custom `[logo].image` or SteamOxide's built-in logo. |
 | `"text"` | **`value`** (`string`), `style` | Static or interpolated text label (see Interpolation Tokens below). |
 | `"button"` | **`label`** (`string`), `icon` (`string?`), **`action`** (`string`), `style` | Clickable button dispatching an action string. |
 | `"menu"` | **`label`** (`string`), `icon` (`string?`), `items` (`Vec<MenuItemSpec>`), `style` | Clickable dropdown menu. Each item in `items` is either `"separator"` or `{ label = "...", icon = "...", action = "..." }`. |
-| `"nav_tabs"` | `direction` (`"horizontal"` \| `"vertical"`), `show_icons` (`true`), `uppercase` (`false`), `profile_as_username` (`false`), `indicator` (`"pill"` \| `"underline"` \| `"left_bar"` \| `"none"`), `indicator_height` (`2.5`), `tab_gap` (`12.0`), `style` | Renders Aurora's main navigation pages (Store, Library, Community, Profile, plus plugin pages). |
+| `"nav_tabs"` | `direction` (`"horizontal"` \| `"vertical"`), `show_icons` (`true`), `uppercase` (`false`), `profile_as_username` (`false`), `indicator` (`"pill"` \| `"underline"` \| `"left_bar"` \| `"none"`), `indicator_height` (`2.5`), `tab_gap` (`12.0`), `style` | Renders SteamOxide's main navigation pages (Store, Library, Community, Profile, plus plugin pages). |
 | `"back_forward"` | `size` (`28.0`), `style` | History back/forward navigation arrows. |
 | `"window_controls"` | `variant` (`"windows"` \| `"macos"` \| `"minimal"`), `height` (`28.0`), `style` | Window minimize, maximize/restore, and close controls. |
 | `"account"` | `show_avatar` (`true`), `show_name` (`true`), `show_wallet` (`false`), `show_caret` (`true`), `avatar_size` (`22.0`), `avatar_radius` (`u8?`), `action` (`string?`), `style` | User account pill with avatar and optional name/wallet. By default opens the account menu. Set `action = "navigate:profile"` for direct profile navigation; `avatar_radius` rounds the image independently of the outer button. |
@@ -279,7 +279,7 @@ Every node accepts an optional `style = { ... }` table with any subset of these 
 | `"whats_new_shelf"` | `title` (`string?`), `card_width` (`240.0`), `card_height` (`135.0`), `card_radius` (`0`), `date_above` (`false`), `max_items` (`5`), `gap` (`12.0`), `style` | Horizontal shelf of recent game news/updates. |
 | `"recent_games_shelf"` | `title` (`string?`), `featured_first` (`false`), `featured_width` (`360.0`), `capsule_width` (`156.0`), `capsule_height` (`234.0`), `card_radius` (`0`), `gap` (`12.0`), `style` | Recently played games shelf. When `featured_first = true`, the first game renders as a wide 16:9 hero tile followed by vertical capsules. |
 | `"all_games_grid"` | `title` (`string?`), `show_count` (`true`), `show_sort` (`true`), `card_aspect` (`"2:3"` \| `"capsule"` \| `"banner"` \| `"16:9"`), `card_width` (`156.0`), `card_height` (`234.0`), `card_radius` (`0`), `gap` (`12.0`), `style` | Responsive full-width game grid with optional count badge and sort dropdown. |
-| `"library_home_or_detail"` | `style`, `children` | When a game is selected, renders Aurora's game detail page; otherwise renders `children` as the Library Home shelves view. |
+| `"library_home_or_detail"` | `style`, `children` | When a game is selected, renders SteamOxide's game detail page; otherwise renders `children` as the Library Home shelves view. |
 
 ---
 
@@ -296,9 +296,9 @@ Every node accepts an optional `style = { ... }` table with any subset of these 
 | `"open_friends"` | Open Friends & Chat. |
 | `"toggle_friends_drawer"` | Toggle the docked Friends drawer. |
 | `"back"` / `"forward"` | Navigate history back or forward. |
-| `"check_updates"` | Check for Aurora updates. |
+| `"check_updates"` | Check for SteamOxide updates. |
 | `"logout"` | Sign out / switch account. |
-| `"exit"` | Quit Aurora. |
+| `"exit"` | Quit SteamOxide. |
 | `"open_url:<url>"` | Open an external HTTPS URL in the browser. |
 
 #### Text Interpolation Tokens (for `text` nodes)
@@ -362,7 +362,7 @@ Place an optional `theme.rhai` next to `theme.toml` to paint custom ambient grad
 - **50,000** operations per hook call
 - **16** call stack levels
 - **8,192** byte max string size, **512** max array elements, **256** max map entries
-- Runtime errors disable the script gracefully and display the error in Settings without crashing Aurora.
+- Runtime errors disable the script gracefully and display the error in Settings without crashing SteamOxide.
 
 ### Hook Functions
 
@@ -396,7 +396,7 @@ Return an array of maps (`[ #{ type: "...", ... } ]`). All coordinates are logic
 
 ### Packaging as `.zip`
 
-Aurora's safe importer accepts both **flat** `.zip` archives (`theme.toml` at root) and **GitHub-style** archives (`my-theme-main/theme.toml` inside one top-level folder):
+SteamOxide's safe importer accepts both **flat** `.zip` archives (`theme.toml` at root) and **GitHub-style** archives (`my-theme-main/theme.toml` inside one top-level folder):
 
 ```bash
 # Flat zip from inside your theme directory
@@ -409,8 +409,8 @@ Importer safety checks run before extraction:
 
 ### Installing & Developing with Hot-Reload
 
-1. Open **Settings → Appearance** in Aurora.
-2. Click **Install Theme…** and select your `.zip` (or `.aurora-theme`) archive — Aurora installs and activates it immediately.
+1. Open **Settings → Appearance** in SteamOxide.
+2. Click **Install Theme…** and select your `.zip` (or `.steamoxide-theme`) archive — SteamOxide installs and activates it immediately.
 3. Click **Open Themes Folder** and toggle **Hot-Reload** on while editing `theme.toml`, `layout.toml`, or `theme.rhai` — saving any file reloads the theme live within half a second.
 
 ---

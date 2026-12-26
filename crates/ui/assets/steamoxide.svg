@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- Aurora: a round-arched A. Its crossbar is an aurora's bright lower edge,
+  <!-- SteamOxide: a round-arched A. Its crossbar is a bright lower edge,
        and the arch above it glows. White on transparent; the app tints it with
        the theme's text color (and draws it on a dark tile for the window icon). -->
   <path d="M16.5,43.5 C24,47.5 30,35.5 47.5,37.5 L47.5,29.5 A15.5,15.5 0 0,0 16.5,29.5 Z" fill="#fff" fill-opacity="0.35"/>

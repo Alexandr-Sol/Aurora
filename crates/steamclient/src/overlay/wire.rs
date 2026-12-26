@@ -1,5 +1,5 @@
 //! Messages between the in-game overlay (inside the steamclient DLL) and the
-//! Aurora app. Shared source: the app includes this file with `#[path]`,
+//! SteamOxide app. Shared source: the app includes this file with `#[path]`,
 //! like `protocol.rs`. Plain std, no egui: the DLL stays small.
 //!
 //! Transport: the named pipe `<ipc pipe>-overlay`, one connection per game
@@ -105,7 +105,7 @@ pub enum FromGame {
     ScreenshotChunk(Vec<u8>),
     /// Finish streaming a captured RGB screenshot.
     ScreenshotEnd,
-    /// Whether the game/layer needs Aurora to draw a software cursor (e.g. pointer locked/hidden).
+    /// Whether the game/layer needs SteamOxide to draw a software cursor (e.g. pointer locked/hidden).
     SoftCursor(bool),
 }
 

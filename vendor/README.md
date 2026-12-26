@@ -10,7 +10,7 @@ the in-game overlay responsive on Wayland.
 
 - `native/run.rs` `MISSED_REDRAW_TIMEOUT`: 20 ms instead of 250 ms. On Wayland
   a window behind a fullscreen game gets no frame callbacks, so eframe only
-  runs `App::logic` once a requested redraw is this late. Aurora runs the
+  runs `App::logic` once a requested redraw is this late. SteamOxide runs the
   in-game Shift+Tab overlay there, so this is its response time.
 - `native/glow_integration.rs` `run_viewport` & `remove_viewports_not_in`: when
   `ViewportId::ROOT` is in `PassMode::LogicOnly` (e.g. occluded on another

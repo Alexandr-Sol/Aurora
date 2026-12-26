@@ -10,7 +10,7 @@ egui = { workspace = true, features = ["serde"] }
 serde.workspace = true
 i18n.workspace = true
 memmap2 = "0.9"
-# Renders the Aurora SVG into the window/tray icon (same resvg egui_extras uses).
+# Renders the SteamOxide SVG into the window/tray icon (same resvg egui_extras uses).
 resvg = { version = "0.45", default-features = false }
 eframe.workspace = true
 log = "0.4"

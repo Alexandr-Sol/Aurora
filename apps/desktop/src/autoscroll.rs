@@ -126,7 +126,7 @@ impl AutoScroll {
         ctx.set_cursor_icon(egui::CursorIcon::AllScroll);
         let painter = ctx.layer_painter(egui::LayerId::new(
             egui::Order::Tooltip,
-            egui::Id::unique("aurora-autoscroll"),
+            egui::Id::unique("steamoxide-autoscroll"),
         ));
         painter.circle(
             anchor,

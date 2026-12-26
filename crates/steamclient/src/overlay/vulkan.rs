@@ -13,10 +13,10 @@
 //! Games that load `vulkan-1.dll` dynamically via `LoadLibrary` +
 //! `GetProcAddress("vkGetInstanceProcAddr")` (e.g., `volk`, SDL2/GLFW dynamic
 //! Vulkan loaders) bypass IAT entries. Intercepting those games requires a
-//! separate Khronos implicit/explicit Vulkan layer JSON (`VK_LAYER_AURORA_overlay`)
+//! separate Khronos implicit/explicit Vulkan layer JSON (`VK_LAYER_STEAMOXIDE_overlay`)
 //! registered in `HKCU\Software\Khronos\Vulkan\ImplicitLayers` (Windows) or via
 //! `VK_LAYER_PATH` + `VK_INSTANCE_LAYERS` (Proton/Linux). When our in-process
-//! hook does not observe a `vkQueuePresentKHR` frame, Aurora automatically
+//! hook does not observe a `vkQueuePresentKHR` frame, SteamOxide automatically
 //! keeps its window overlay fallback active with zero regressions.
 
 /// Pre-compiled, `spirv-val`-verified SPIR-V shaders for the Vulkan overlay.

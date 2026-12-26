@@ -169,7 +169,7 @@ impl State {
 }
 
 /// Calibration, deadzone, gyro, rumble, and layout preferences shared between
-/// Aurora and the injected `steamclient` DLL.
+/// SteamOxide and the injected `steamclient` DLL.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct PadCalibration {

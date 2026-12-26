@@ -929,7 +929,7 @@ impl Extension for Hub {
         Manifest {
             id: "community_hub",
             name: "Community hub",
-            author: "Aurora",
+            author: "SteamOxide",
             description: "Workshop items, guides, discussions and achievements",
             core: true,
             ..Manifest::DEFAULT

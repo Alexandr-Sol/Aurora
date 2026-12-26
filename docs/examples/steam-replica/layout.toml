@@ -1,4 +1,4 @@
-# Declarative Steam Desktop Client Layout for Aurora
+# Declarative Steam Desktop Client Layout for SteamOxide
 # Defines both the global [[shell]] chrome and the [[library]] view tree.
 
 # ============================================================================
@@ -13,7 +13,7 @@ size = 80
 drag_window = true
 style = { bg = "$chrome", border_bottom = { width = 1, color = "$border" } }
 
-# Row 1 (32px): logo + Aurora/View/Friends/Games/Help menus + account & window controls
+# Row 1 (32px): logo + SteamOxide/View/Friends/Games/Help menus + account & window controls
 [[shell.children]]
 type = "row"
 align = "center"
@@ -25,7 +25,7 @@ size = 16
 
 [[shell.children.children]]
 type = "menu"
-label = "Aurora"
+label = "SteamOxide"
 style = { font_size = 12, color = "$text_dim", hover_color = "$text", padding = [2, 6, 2, 2] }
 items = [
     { label = "Settings", action = "navigate:settings" },
@@ -141,7 +141,7 @@ indicator_height = 2.5
 tab_gap = 12
 style = { font_size = 18, font_weight = "bold", color = "$text", hover_color = "$text", active_color = "$accent" }
 
-# Bottom Aurora status bar (40px)
+# Bottom SteamOxide status bar (40px)
 [[shell]]
 type = "panel"
 side = "bottom"

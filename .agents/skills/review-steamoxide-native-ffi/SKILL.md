@@ -1,11 +1,11 @@
 ---
-name: review-aurora-native-ffi
-description: Review Aurora changes to vk_overlay, gl_overlay, steamclient, steamhost, html_shim, html_helper, vendor/egui, or any unsafe/FFI code for ABI safety, symbol exports, thread boundaries, teardown, and anti-cheat compliance.
+name: review-steamoxide-native-ffi
+description: Review SteamOxide changes to vk_overlay, gl_overlay, steamclient, steamhost, html_shim, html_helper, vendor/egui, or any unsafe/FFI code for ABI safety, symbol exports, thread boundaries, teardown, and anti-cheat compliance.
 ---
 
-# Review Aurora native FFI
+# Review SteamOxide native FFI
 
-1. Trace the changed call path against [ARCHITECTURE.md](../../../ARCHITECTURE.md). Identify which process and thread executes each changed function: game render thread, Wine/Proton thread, Vulkan loader, Wayland/X11 compositor, `steamhost`, `html_helper`, or Aurora desktop IPC thread.
+1. Trace the changed call path against [ARCHITECTURE.md](../../../ARCHITECTURE.md). Identify which process and thread executes each changed function: game render thread, Wine/Proton thread, Vulkan loader, Wayland/X11 compositor, `steamhost`, `html_helper`, or SteamOxide desktop IPC thread.
 2. Check C ABI and symbol export boundaries:
    - Verify `extern "C"` entrypoints catch panics (`catch_unwind`) or stay panic-free so unwinding never crosses FFI.
    - Verify `gl_overlay` keeps `vk_overlay` on `default-features = false` so no `vk*` entrypoints leak into `LD_PRELOAD`.

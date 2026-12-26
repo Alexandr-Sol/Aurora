@@ -3,7 +3,7 @@
     "version" "3"
     "title" "Gamepad with Camera Controls / Gyro"
     "controller_type" "controller_xboxone"
-    "aurora_bindings"
+    "steamoxide_bindings"
     {
         "Gyroscope" "pad Right stick"
     }

@@ -430,7 +430,7 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                 toggle(
                     "dl-while-playing",
                     t!("Allow downloads while playing"),
-                    t!("Pause Aurora's own downloads automatically while a game is running."),
+                    t!("Pause SteamOxide's own downloads automatically while a game is running."),
                     s.while_playing,
                     dl(|d| d.while_playing = !d.while_playing),
                 ),
@@ -1312,7 +1312,7 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                 toggle(
                     "acct-tray",
                     t!("Close to tray"),
-                    t!("Keep Aurora running in the system tray when you close the window."),
+                    t!("Keep SteamOxide running in the system tray when you close the window."),
                     flags.close_to_tray,
                     flag(|x| &mut x.close_to_tray),
                 ),
@@ -1413,7 +1413,7 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
             }
             let mut out = vec![
                 Row::Info {
-                    label: t!("Aurora version").into(),
+                    label: t!("SteamOxide version").into(),
                     value: env!("CARGO_PKG_VERSION").into(),
                 },
                 Row::Info {
@@ -1501,7 +1501,7 @@ fn rows(bp: &mut BigPicture, f: &mut Frame, ctx: &egui::Context) -> Vec<Row> {
                 ),
                 toggle(
                     "gen-start-bp",
-                    t!("Start Aurora in Big Picture"),
+                    t!("Start SteamOxide in Big Picture"),
                     "",
                     f.app.prefs.bigpicture_start
                         || (bp.system.is_steam_deck() && !f.app.prefs.bigpicture_start_explicit),

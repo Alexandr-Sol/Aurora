@@ -34,7 +34,7 @@ const INVISIBLE_WINDOW_REPAINT_INTERVAL: Duration = Duration::from_millis(100);
 /// block, so until the compositor asks for a frame again we only run [`crate::App::logic`].
 /// See <https://github.com/emilk/egui/issues/5136>.
 ///
-/// Aurora: 20 ms instead of 250. The Shift+Tab overlay drawn inside games runs in
+/// SteamOxide: 20 ms instead of 250. The Shift+Tab overlay drawn inside games runs in
 /// `App::logic` while the app's window is behind the game, so this is how quickly it
 /// answers a click or a key (250 ms felt like it hung). A shown window at 60 Hz gets
 /// its frame callback well within 20 ms.

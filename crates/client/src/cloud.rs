@@ -437,7 +437,7 @@ fn prepare_parent_under_root(base: &Path, segs: &[String]) -> Result<PathBuf, St
 
 fn cloud_temp(parent: &Path) -> std::io::Result<tempfile::NamedTempFile> {
     tempfile::Builder::new()
-        .prefix(".aurora-")
+        .prefix(".steamoxide-")
         .suffix(".sircloud")
         .tempfile_in(parent)
 }
@@ -993,7 +993,7 @@ pub async fn delete(
     if names.is_empty() {
         return Ok(Vec::new());
     }
-    let machine = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Aurora".into());
+    let machine = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "SteamOxide".into());
     let batch: CCloudBeginAppUploadBatchResponse = conn
         .call(
             "Cloud.BeginAppUploadBatch#1",
@@ -1065,7 +1065,7 @@ async fn upload(
     t: &Target,
     files: &[(String, PathBuf, String)],
 ) -> Result<Vec<(String, String)>, String> {
-    let machine = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Aurora".into());
+    let machine = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "SteamOxide".into());
     let batch: CCloudBeginAppUploadBatchResponse = conn
         .call(
             "Cloud.BeginAppUploadBatch#1",

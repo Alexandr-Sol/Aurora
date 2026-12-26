@@ -1,12 +1,12 @@
 [package]
-name = "aurora"
+name = "steamoxide"
 description = "A native Steam client written in Rust"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "aurora"
+name = "steamoxide"
 path = "src/main.rs"
 
 [dependencies]
