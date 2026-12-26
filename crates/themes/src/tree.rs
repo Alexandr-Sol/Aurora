@@ -474,7 +474,7 @@ fn default_card_aspect() -> String {
     "2:3".into()
 }
 
-/// A declarative UI node in Aurora's shell or library layout tree.
+/// A declarative UI node in SteamOxide's shell or library layout tree.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Node {

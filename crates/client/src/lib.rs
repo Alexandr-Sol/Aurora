@@ -752,7 +752,7 @@ pub enum Command {
     CancelBackup {
         app_id: AppId,
     },
-    /// Restore a game backup (Aurora or standard Steam `.acf` backup) into `dest_library`.
+    /// Restore a game backup (SteamOxide or standard Steam `.acf` backup) into `dest_library`.
     RestoreGame {
         backup_dir: PathBuf,
         dest_library: PathBuf,
@@ -1782,7 +1782,7 @@ pub enum Event {
         env: String,
     },
     /// A game asked for Steam's overlay (see `ipc::protocol::Request::Overlay`
-    /// for `dialog` and `target`): Aurora's overlay should open there.
+    /// for `dialog` and `target`): SteamOxide's overlay should open there.
     GameOverlay {
         app_id: AppId,
         dialog: String,
@@ -1830,7 +1830,7 @@ pub enum Event {
     GameStopped {
         app_id: AppId,
     },
-    /// A game was stopped because its Steam DRM refused Aurora's
+    /// A game was stopped because its Steam DRM refused SteamOxide's
     /// steamclient; Play it again (it now starts on Valve's engine).
     RelaunchForSteamDrm {
         app_id: AppId,

@@ -3,21 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Aurora Steam Client — Fast Native Rust Steam Client for Linux</title>
-<meta name="description" content="Aurora Steam Client is a lightweight, open-source Steam desktop client written in Rust (egui) for Linux. Replace Chromium and steamwebhelper with 1 native process (~166 MB idle RAM), Proton, Steam DRM, and a Vulkan in-game overlay.">
+<title>SteamOxide Steam Client — Fast Native Rust Steam Client for Linux</title>
+<meta name="description" content="SteamOxide Steam Client is a lightweight, open-source Steam desktop client written in Rust (egui) for Linux. Replace Chromium and steamwebhelper with 1 native process (~166 MB idle RAM), Proton, Steam DRM, and a Vulkan in-game overlay.">
 <meta name="theme-color" content="#161D25">
-<link rel="canonical" href="https://auroraclient.eu/">
+<link rel="canonical" href="https://oxidized-labs.github.io/SteamOxide/">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Aurora Steam Client">
-<meta property="og:title" content="Aurora Steam Client — Your Steam library, none of the bloat">
+<meta property="og:site_name" content="SteamOxide Steam Client">
+<meta property="og:title" content="SteamOxide Steam Client — Your Steam library, none of the bloat">
 <meta property="og:description" content="Lightweight native Steam client written in Rust for Linux. One process, 166 MB idle RAM, no Chromium or steamwebhelper.">
-<meta property="og:image" content="https://auroraclient.eu/assets/img/social.png">
-<meta property="og:image:alt" content="Aurora Steam Client running natively in Rust on Linux and Windows">
-<meta property="og:url" content="https://auroraclient.eu/">
+<meta property="og:image" content="https://oxidized-labs.github.io/SteamOxide/assets/img/social.png">
+<meta property="og:image:alt" content="SteamOxide Steam Client running natively in Rust on Linux and Windows">
+<meta property="og:url" content="https://oxidized-labs.github.io/SteamOxide/">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Aurora Steam Client — Fast Native Rust Steam Client for Linux &amp; Windows">
+<meta name="twitter:title" content="SteamOxide Steam Client — Fast Native Rust Steam Client for Linux &amp; Windows">
 <meta name="twitter:description" content="Replace Chromium and steamwebhelper with one 166 MB native Rust process on Linux and Windows.">
-<meta name="twitter:image" content="https://auroraclient.eu/assets/img/social.png">
+<meta name="twitter:image" content="https://oxidized-labs.github.io/SteamOxide/assets/img/social.png">
 <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/Geist.woff2" as="font" type="font/woff2" crossorigin>
 <script type="application/ld+json">
@@ -26,23 +26,23 @@
   "@graph": [
     {
       "@type": "WebSite",
-      "name": "Aurora Steam Client",
-      "alternateName": ["Aurora", "Aurora Client", "Aurora Rust Steam Client"],
-      "url": "https://auroraclient.eu/"
+      "name": "SteamOxide Steam Client",
+      "alternateName": ["SteamOxide", "SteamOxide Client", "SteamOxide Rust Steam Client"],
+      "url": "https://oxidized-labs.github.io/SteamOxide/"
     },
     {
       "@type": "SoftwareApplication",
-      "name": "Aurora Steam Client",
-      "alternateName": ["Aurora", "Aurora Rust Steam Client"],
+      "name": "SteamOxide Steam Client",
+      "alternateName": ["SteamOxide", "SteamOxide Rust Steam Client"],
       "applicationCategory": "GameApplication",
       "operatingSystem": "Linux",
       "softwareVersion": "1.0.0-rc2",
       "description": "Lightweight, open-source native Steam desktop client written in Rust (egui) for Linux with no Chromium or steamwebhelper.",
-      "url": "https://auroraclient.eu/",
-      "downloadUrl": "https://github.com/aurora-adwaita/Aurora/releases/latest",
-      "codeRepository": "https://github.com/aurora-adwaita/Aurora",
+      "url": "https://oxidized-labs.github.io/SteamOxide/",
+      "downloadUrl": "https://github.com/oxidized-labs/SteamOxide/releases/latest",
+      "codeRepository": "https://github.com/oxidized-labs/SteamOxide",
       "license": "https://opensource.org/licenses/MIT",
-      "isBasedOn": "https://github.com/madonchik123/SteamInRust",
+      "isBasedOn": "https://github.com/mollie2999/Aurora",
       "offers": {
         "@type": "Offer",
         "price": "0",
@@ -366,7 +366,7 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
 
 <header class="topbar">
   <div class="wrap">
-    <a class="brand" href="#main" aria-label="Aurora, back to top"><svg aria-hidden="true"><use href="#logo"/></svg>Aurora<i class="i caret" aria-hidden="true">&#xE136;</i></a>
+    <a class="brand" href="#main" aria-label="SteamOxide, back to top"><svg aria-hidden="true"><use href="#logo"/></svg>SteamOxide<i class="i caret" aria-hidden="true">&#xE136;</i></a>
     <nav class="tabs" aria-label="Sections">
       <a class="pill" href="#main"><i class="i" aria-hidden="true">&#xE2C2;</i>Home</a>
       <a class="pill" href="#screens"><i class="i" aria-hidden="true">&#xE2CA;</i>Screens</a>
@@ -376,8 +376,8 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
       <a class="pill" href="faq/"><i class="i" aria-hidden="true">&#xE2CE;</i>FAQ</a>
     </nav>
     <span class="spacer"></span>
-    <a class="pill gh" href="https://github.com/aurora-adwaita/Aurora" aria-label="Source on GitHub"><i class="i" aria-hidden="true">&#xE278;</i><span>GitHub</span></a>
-    <a class="btn btn-brand" href="#download">Get Aurora</a>
+    <a class="pill gh" href="https://github.com/oxidized-labs/SteamOxide" aria-label="Source on GitHub"><i class="i" aria-hidden="true">&#xE278;</i><span>GitHub</span></a>
+    <a class="btn btn-brand" href="#download">Get SteamOxide</a>
   </div>
 </header>
 
@@ -385,19 +385,19 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
   <section aria-labelledby="hero-h">
     <div class="hero">
       <div class="hero-copy">
-        <p class="eyebrow">Aurora Steam Client · Native Rust · Linux</p>
-        <h1 id="hero-h">Aurora Steam Client. <span>None of the bloat.</span></h1>
+        <p class="eyebrow">SteamOxide Steam Client · Native Rust · Linux</p>
+        <h1 id="hero-h">SteamOxide Steam Client. <span>None of the bloat.</span></h1>
         <p class="lede">Lightweight open-source Steam client in Rust. Store, library, downloads, friends, Workshop and Market in one native window—no <code>steamwebhelper</code>, no Chromium.</p>
         <div class="play-row">
-          <a class="btn btn-brand btn-lg" href="#download"><i class="i" aria-hidden="true">&#xE20C;</i><span id="dl-main-text">Get Aurora</span></a>
+          <a class="btn btn-brand btn-lg" href="#download"><i class="i" aria-hidden="true">&#xE20C;</i><span id="dl-main-text">Get SteamOxide</span></a>
           <p class="meta"><span id="dl-version">Latest release</span>Linux · 46 MB</p>
         </div>
       </div>
       <div class="hero-art">
-        <img src="assets/img/game.webp" width="1440" height="900" fetchpriority="high" alt="Aurora's library with the Hades page open: a download at 5.7 of 12.5 GB, links to the store page, Workshop and achievements, and the game's latest news">
+        <img src="assets/img/game.webp" width="1440" height="900" fetchpriority="high" alt="SteamOxide's library with the Hades page open: a download at 5.7 of 12.5 GB, links to the store page, Workshop and achievements, and the game's latest news">
       </div>
     </div>
-    <div class="chips" aria-label="Aurora against the official Steam client">
+    <div class="chips" aria-label="SteamOxide against the official Steam client">
       <span class="chip"><i class="i" aria-hidden="true">&#xE2DE;</i><b>0.14 s</b> to first window</span>
       <span class="chip"><i class="i" aria-hidden="true">&#xE32E;</i><b>166 MB</b> when idle</span>
       <span class="chip"><i class="i" aria-hidden="true">&#xE560;</i><b>1</b> process, no Chromium</span>
@@ -408,23 +408,23 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
   <section aria-labelledby="news-h">
     <div class="sec-head"><h2 id="news-h">What's new</h2></div>
     <div class="news">
-      <a href="https://github.com/mollie2999/Aurora/releases/tag/v0.7.2">
+      <a href="https://github.com/oxidized-labs/SteamOxide/releases/tag/v0.7.2">
         <span class="when">16 Nov 2026</span>
         <img src="assets/img/news-trailers.webp" width="640" height="360" loading="lazy" alt="">
         <h3>Store trailers play on Linux, with sound, and each game can pick its own Proton</h3>
-        <span class="src"><svg aria-hidden="true"><use href="#logo"/></svg>Aurora 0.7.2</span>
+        <span class="src"><svg aria-hidden="true"><use href="#logo"/></svg>SteamOxide 0.7.2</span>
       </a>
-      <a href="https://github.com/mollie2999/Aurora/releases/tag/v0.7.1">
+      <a href="https://github.com/oxidized-labs/SteamOxide/releases/tag/v0.7.1">
         <span class="when">16 Nov 2026</span>
         <img src="assets/img/news-shaders.webp" width="640" height="360" loading="lazy" alt="">
         <h3>Games use Steam's shader cache, and shaders compile before a game starts</h3>
-        <span class="src"><svg aria-hidden="true"><use href="#logo"/></svg>Aurora 0.7.1</span>
+        <span class="src"><svg aria-hidden="true"><use href="#logo"/></svg>SteamOxide 0.7.1</span>
       </a>
-      <a href="https://github.com/mollie2999/Aurora/releases/tag/v0.7.0">
+      <a href="https://github.com/oxidized-labs/SteamOxide/releases/tag/v0.7.0">
         <span class="when">16 Nov 2026</span>
         <img src="assets/img/news-arch.webp" width="640" height="360" loading="lazy" alt="">
         <h3>An Arch Linux package, and anti-cheat games on the windowless Steam host</h3>
-        <span class="src"><svg aria-hidden="true"><use href="#logo"/></svg>Aurora 0.7.0</span>
+        <span class="src"><svg aria-hidden="true"><use href="#logo"/></svg>SteamOxide 0.7.0</span>
       </a>
     </div>
   </section>
@@ -432,7 +432,7 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
   <section id="screens" aria-labelledby="screens-h">
     <div class="sec-head">
       <h2 id="screens-h">The whole client, drawn natively</h2>
-      <p>Everything you open Steam for, rendered with egui in one process. Aurora signs in to your own account and talks to Steam's servers directly.</p>
+      <p>Everything you open Steam for, rendered with egui in one process. SteamOxide signs in to your own account and talks to Steam's servers directly.</p>
     </div>
     <div class="tour-tabs" role="tablist" aria-label="Screens">
       <button class="pill" role="tab" id="t-library" aria-selected="true" aria-controls="p-library"><i class="i" aria-hidden="true">&#xE758;</i>Library</button>
@@ -463,7 +463,7 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
   <section id="games" aria-labelledby="games-h">
     <div class="sec-head">
       <h2 id="games-h">Every game launches</h2>
-      <p>On Linux, Aurora picks how to start each game. Games with both builds run the Linux one; Manage › Compatibility moves any game to a Proton version you choose.</p>
+      <p>On Linux, SteamOxide picks how to start each game. Games with both builds run the Linux one; Manage › Compatibility moves any game to a Proton version you choose.</p>
     </div>
     <div class="launch">
       <div class="launch-head" aria-hidden="true"><span></span><span>Game</span><span>How it starts</span><span>Steam features in the game</span></div>
@@ -477,7 +477,7 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
         <div class="ic"><i class="i" aria-hidden="true">&#xE692;</i></div>
         <h3>Windows games</h3>
         <p class="cell"><span class="k">How it starts</span>Proton: Steam's default, or the one you pick</p>
-        <p class="cell"><span class="k">Steam features</span>Aurora's own <code>steamclient</code>: achievements, stats, cloud, lobbies, Workshop</p>
+        <p class="cell"><span class="k">Steam features</span>SteamOxide's own <code>steamclient</code>: achievements, stats, cloud, lobbies, Workshop</p>
       </div>
       <div class="card row">
         <div class="ic"><i class="i" aria-hidden="true">&#xE308;</i></div>
@@ -501,39 +501,39 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
   <section id="benchmarks" aria-labelledby="bench-h">
     <div class="sec-head">
       <h2 id="bench-h">Against the official client</h2>
-      <p>Same PC, same account, Aurora 0.7.2 next to Steam. Each figure is the median of 3 runs after a warm-up run.</p>
+      <p>Same PC, same account, SteamOxide 0.7.2 next to Steam. Each figure is the median of 3 runs after a warm-up run.</p>
     </div>
     <div class="bench">
       <div class="card bars">
         <div class="metric">
           <div class="metric-top"><h3>Start → first window</h3><span class="x">20× sooner</span></div>
           <div class="bar"><span class="who">Steam</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">2.77 s</span></div>
-          <div class="bar us"><span class="who">Aurora</span><div class="track"><div class="fill" style="width:5.1%"></div></div><span class="v">0.14 s</span></div>
+          <div class="bar us"><span class="who">SteamOxide</span><div class="track"><div class="fill" style="width:5.1%"></div></div><span class="v">0.14 s</span></div>
         </div>
         <div class="metric">
           <div class="metric-top"><h3>Start → main window, signed in</h3><span class="x">2.3× sooner</span></div>
           <div class="bar"><span class="who">Steam</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">4.90 s</span></div>
-          <div class="bar us"><span class="who">Aurora</span><div class="track"><div class="fill" style="width:44.1%"></div></div><span class="v">2.16 s</span></div>
+          <div class="bar us"><span class="who">SteamOxide</span><div class="track"><div class="fill" style="width:44.1%"></div></div><span class="v">2.16 s</span></div>
         </div>
         <div class="metric">
           <div class="metric-top"><h3>Memory when idle</h3><span class="x">8.5× less</span></div>
           <div class="bar"><span class="who">Steam</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">1,408 MB</span></div>
-          <div class="bar us"><span class="who">Aurora</span><div class="track"><div class="fill" style="width:11.8%"></div></div><span class="v">166 MB</span></div>
+          <div class="bar us"><span class="who">SteamOxide</span><div class="track"><div class="fill" style="width:11.8%"></div></div><span class="v">166 MB</span></div>
         </div>
         <div class="metric">
           <div class="metric-top"><h3>CPU when idle, % of a single core</h3><span class="x">90× less</span></div>
           <div class="bar"><span class="who">Steam</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">18 % of 1 core</span></div>
-          <div class="bar us"><span class="who">Aurora</span><div class="track"><div class="fill" style="width:1.1%"></div></div><span class="v">0.2 % of 1 core</span></div>
+          <div class="bar us"><span class="who">SteamOxide</span><div class="track"><div class="fill" style="width:1.1%"></div></div><span class="v">0.2 % of 1 core</span></div>
         </div>
         <div class="metric">
           <div class="metric-top"><h3>Processes</h3><span class="x">16 → 1</span></div>
           <div class="bar"><span class="who">Steam</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">16</span></div>
-          <div class="bar us"><span class="who">Aurora</span><div class="track"><div class="fill" style="width:6.25%"></div></div><span class="v">1</span></div>
+          <div class="bar us"><span class="who">SteamOxide</span><div class="track"><div class="fill" style="width:6.25%"></div></div><span class="v">1</span></div>
         </div>
         <div class="metric">
           <div class="metric-top"><h3>Program size</h3><span class="x">46× smaller</span></div>
           <div class="bar"><span class="who">Steam</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">2,129 MB</span></div>
-          <div class="bar us"><span class="who">Aurora</span><div class="track"><div class="fill" style="width:2.2%"></div></div><span class="v">46 MB</span></div>
+          <div class="bar us"><span class="who">SteamOxide</span><div class="track"><div class="fill" style="width:2.2%"></div></div><span class="v">46 MB</span></div>
         </div>
       </div>
       <aside class="card side" aria-label="Test machine">
@@ -547,7 +547,7 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
         </ul>
         <p>Memory is PSS across all of a client's processes, 45 s after the main window opened; CPU over the next 30 s, as a share of one core. Steam's size leaves out games, user data, caches and compatibility tools.</p>
         <a class="link" href="benchmarks/">Full benchmark breakdown &amp; every run <i class="i" aria-hidden="true">&#xE5DE;</i></a>
-        <a class="link" href="https://github.com/aurora-adwaita/Aurora/blob/main/docs/benchmarks-linux.md">Raw report &amp; script on GitHub <i class="i" aria-hidden="true">&#xE5DE;</i></a>
+        <a class="link" href="https://github.com/oxidized-labs/SteamOxide/blob/main/docs/benchmarks-linux.md">Raw report &amp; script on GitHub <i class="i" aria-hidden="true">&#xE5DE;</i></a>
       </aside>
     </div>
   </section>
@@ -587,26 +587,26 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
 
   <section id="download" aria-labelledby="dl-h">
     <div class="sec-head">
-      <h2 id="dl-h">Get Aurora</h2>
-      <p>Every build is on the latest GitHub release. On Linux, Aurora needs Steam installed for Proton and the Steam host; store trailers need <code>ffmpeg</code>, and <code>libpulse</code> for sound. <a class="link" href="install/">Full install instructions →</a></p>
+      <h2 id="dl-h">Get SteamOxide</h2>
+      <p>Every build is on the latest GitHub release. On Linux, SteamOxide needs Steam installed for Proton and the Steam host; store trailers need <code>ffmpeg</code>, and <code>libpulse</code> for sound. <a class="link" href="install/">Full install instructions →</a></p>
     </div>
     <div class="dl">
-      <a href="https://github.com/aurora-adwaita/Aurora/releases/latest">
+      <a href="https://github.com/oxidized-labs/SteamOxide/releases/latest">
         <i class="i os" aria-hidden="true">&#xE390;</i><h3>Arch Linux</h3><span class="ext">.pkg.tar.zst</span>
         <p>Install with <code>sudo pacman -U</code>.</p>
         <span class="go">Latest release <i class="i" aria-hidden="true">&#xE06C;</i></span>
       </a>
-      <a href="https://github.com/aurora-adwaita/Aurora/releases/latest">
+      <a href="https://github.com/oxidized-labs/SteamOxide/releases/latest">
         <i class="i os" aria-hidden="true">&#xEB02;</i><h3>Debian &amp; Ubuntu</h3><span class="ext">.deb · amd64</span>
         <p>Install with <code>sudo apt install</code>.</p>
         <span class="go">Latest release <i class="i" aria-hidden="true">&#xE06C;</i></span>
       </a>
-      <a href="https://github.com/aurora-adwaita/Aurora/releases/latest">
+      <a href="https://github.com/oxidized-labs/SteamOxide/releases/latest">
         <i class="i os" aria-hidden="true">&#xEB02;</i><h3>Fedora</h3><span class="ext">.rpm · x86_64</span>
         <p>Install with <code>sudo dnf install</code>.</p>
         <span class="go">Latest release <i class="i" aria-hidden="true">&#xE06C;</i></span>
       </a>
-      <a href="https://github.com/aurora-adwaita/Aurora/releases/latest">
+      <a href="https://github.com/oxidized-labs/SteamOxide/releases/latest">
         <i class="i os" aria-hidden="true">&#xEB02;</i><h3>Linux tarball</h3><span class="ext">.tar.gz · x86_64</span>
         <p>Unpack anywhere and run it.</p>
         <span class="go">Latest release <i class="i" aria-hidden="true">&#xE06C;</i></span>
@@ -619,36 +619,36 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
       </div>
       <div class="term">
         <button class="pill copy" id="copy-build" type="button"><i class="i" aria-hidden="true">&#xE1CA;</i><span>Copy</span></button>
-<pre id="build-cmd"><span class="p">$ </span>git clone https://github.com/aurora-adwaita/Aurora.git
-<span class="p">$ </span>cd Aurora
-<span class="p">$ </span>cargo build --release -p aurora -p steamhost
-<span class="p">$ </span>target/release/aurora          <span class="c"># sign in with your account</span>
-<span class="p">$ </span>target/release/aurora --demo   <span class="c"># sample data, no sign-in</span></pre>
+<pre id="build-cmd"><span class="p">$ </span>git clone https://github.com/oxidized-labs/SteamOxide.git
+<span class="p">$ </span>cd SteamOxide
+<span class="p">$ </span>cargo build --release -p steamoxide -p steamhost
+<span class="p">$ </span>target/release/steamoxide          <span class="c"># sign in with your account</span>
+<span class="p">$ </span>target/release/steamoxide --demo   <span class="c"># sample data, no sign-in</span></pre>
       </div>
     </div>
     <div class="safe">
-      <div class="card"><h3><i class="i" aria-hidden="true">&#xE2D6;</i>Your sign-in</h3><p>Aurora signs in the way the official client and the Steam Mobile app do. Your sign-in stays on your PC and is only sent to Steam.</p></div>
+      <div class="card"><h3><i class="i" aria-hidden="true">&#xE2D6;</i>Your sign-in</h3><p>SteamOxide signs in the way the official client and the Steam Mobile app do. Your sign-in stays on your PC and is only sent to Steam.</p></div>
       <div class="card"><h3><i class="i" aria-hidden="true">&#xE40C;</i>Anti-cheat</h3><p>By default, anti-cheat games always run through Valve's own client. The windowless host for them is opt-in and marked experimental.</p></div>
-      <div class="card"><h3><i class="i" aria-hidden="true">&#xE224;</i>No telemetry</h3><p>Aurora connects to Steam, GitHub for updates, an exchange-rate service for gift regions and, if you add a key, IsThereAnyDeal.</p></div>
+      <div class="card"><h3><i class="i" aria-hidden="true">&#xE224;</i>No telemetry</h3><p>SteamOxide connects to Steam, GitHub for updates, an exchange-rate service for gift regions and, if you add a key, IsThereAnyDeal.</p></div>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="wrap credits">
-    <p>A fork of <a href="https://github.com/madonchik123/SteamInRust">SteamInRust</a> by madonchik123 that adds Linux. MIT licensed. Fonts: <a href="https://github.com/vercel/geist-font">Geist</a> (OFL). Icons: <a href="https://phosphoricons.com">Phosphor</a> (MIT).</p>
+    <p>Forked from <a href="https://github.com/mollie2999/Aurora">Aurora</a> (originally based on <a href="https://github.com/madonchik123/SteamInRust">SteamInRust</a> by madonchik123). MIT licensed. Fonts: <a href="https://github.com/vercel/geist-font">Geist</a> (OFL). Icons: <a href="https://phosphoricons.com">Phosphor</a> (MIT).</p>
     <p>Unofficial. Not affiliated with Valve. Steam is a trademark of Valve Corporation.</p>
   </div>
   <div class="statusbar">
     <div class="wrap">
-      <a class="dl-state" href="https://github.com/aurora-adwaita/Aurora/releases/latest"><i class="i" aria-hidden="true">&#xE20C;</i><span id="bar-version">Latest release</span></a>
+      <a class="dl-state" href="https://github.com/oxidized-labs/SteamOxide/releases/latest"><i class="i" aria-hidden="true">&#xE20C;</i><span id="bar-version">Latest release</span></a>
       <nav aria-label="Project links">
         <a href="linux/">Linux &amp; Proton</a>
         <a href="benchmarks/">Benchmarks</a>
         <a href="install/">Install</a>
         <a href="faq/">FAQ</a>
-        <a href="https://github.com/aurora-adwaita/Aurora/blob/main/CHANGELOG.md"><i class="i" aria-hidden="true">&#xE19A;</i>Changelog</a>
-        <a href="https://github.com/aurora-adwaita/Aurora/issues"><i class="i" aria-hidden="true">&#xE17C;</i>Report a bug</a>
+        <a href="https://github.com/oxidized-labs/SteamOxide/blob/main/CHANGELOG.md"><i class="i" aria-hidden="true">&#xE19A;</i>Changelog</a>
+        <a href="https://github.com/oxidized-labs/SteamOxide/issues"><i class="i" aria-hidden="true">&#xE17C;</i>Report a bug</a>
       </nav>
     </div>
   </div>
@@ -691,7 +691,7 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
   // Name the visitor's platform on the hero button.
   const ua = navigator.userAgent;
   const os = /Linux|X11/.test(ua) && !/Android/.test(ua) ? 'Linux' : '';
-  if (os) document.getElementById('dl-main-text').textContent = 'Get Aurora for ' + os;
+  if (os) document.getElementById('dl-main-text').textContent = 'Get SteamOxide for ' + os;
 
   // Copy the build commands, without prompts and comments.
   const btn = document.getElementById('copy-build');
@@ -709,13 +709,13 @@ footer { background: var(--chrome); border-top: 1px solid var(--border); }
   });
 
   // Latest version from GitHub; the labels keep "Latest release" if this fails.
-  fetch('https://api.github.com/repos/aurora-adwaita/Aurora/releases/latest')
+  fetch('https://api.github.com/repos/oxidized-labs/SteamOxide/releases/latest')
     .then(r => r.ok ? r.json() : null)
     .then(rel => {
       const tag = rel && rel.tag_name;
       if (!tag || !/^v?[\w.-]+$/.test(tag)) return;
       document.getElementById('dl-version').textContent = tag + ' is out';
-      document.getElementById('bar-version').textContent = 'Aurora ' + tag;
+      document.getElementById('bar-version').textContent = 'SteamOxide ' + tag;
     })
     .catch(() => {});
 })();

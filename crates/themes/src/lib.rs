@@ -1,4 +1,4 @@
-//! # Aurora Declarative Theme Engine
+//! # SteamOxide Declarative Theme Engine
 //!
 //! Manages theme packages (`<config_dir>/themes/<id>/`), CSS-like box-model
 //! declarative UI trees (`layout.toml`), per-theme user option overrides
@@ -133,8 +133,8 @@ impl ThemeManager {
         }
     }
 
-    /// Ensure built-in themes bundled with Aurora are installed in `themes_dir`
-    /// and upgraded when Aurora ships newer versions.
+    /// Ensure built-in themes bundled with SteamOxide are installed in `themes_dir`
+    /// and upgraded when SteamOxide ships newer versions.
     pub fn sync_bundled_themes(&self) -> Result<BundledSyncReport, Error> {
         bundled::sync_bundled_themes(&self.themes_dir, &self.data_dir)
     }
@@ -236,7 +236,7 @@ impl ThemeManager {
         }
     }
 
-    /// Activate a theme by id, or pass `None` to return to Aurora's default UI.
+    /// Activate a theme by id, or pass `None` to return to SteamOxide's default UI.
     pub fn activate(&mut self, id: Option<&str>) -> Result<(), Error> {
         match id {
             None => {
@@ -780,7 +780,7 @@ mod tests {
         );
         assert!(
             resolved.layout.library.is_empty(),
-            "Adwaita should retain Aurora's default library"
+            "Adwaita should retain SteamOxide's default library"
         );
         assert!(manager.set_native_appearance(native::NativeAppearance {
             dark: Some(true),
@@ -1010,7 +1010,7 @@ mod tests {
     fn temp_dir(label: &str) -> PathBuf {
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
-            "aurora-declarative-themes-test-{}-{}-{n}",
+            "steamoxide-declarative-themes-test-{}-{}-{n}",
             std::process::id(),
             label
         ));
@@ -1382,7 +1382,7 @@ style = { bg = "$chrome", border_right = { width = 1, color = "$border" }, paddi
 
       [[shell.children.children.children]]
       type = "text"
-      value = "Aurora"
+      value = "SteamOxide"
       style = { font_size = 16, font_weight = "bold", color = "$text" }
 
     [[shell.children.children]]

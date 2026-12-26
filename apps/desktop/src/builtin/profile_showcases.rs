@@ -10,7 +10,7 @@ use i18n::t;
 use model::{AppId, Showcase, ShowcaseAchievement, ShowcaseGame, SteamId, art, showcase as kind};
 use ui::{Theme, icons, widgets as w};
 
-/// Open a link from Steam text: Steam pages in Aurora, the rest in the browser.
+/// Open a link from Steam text: Steam pages in SteamOxide, the rest in the browser.
 pub(super) fn follow(ctx: &mut Ctx, url: Option<String>) {
     if let Some(a) = url.as_deref().and_then(crate::links::web_action) {
         ctx.act(a);
@@ -238,7 +238,7 @@ impl Profile {
             }
             kind::REVIEW => review(ui, t, ctx, id, s),
             _ => {
-                // Showcases Aurora doesn't draw yet: open them on Steam.
+                // Showcases SteamOxide doesn't draw yet: open them on Steam.
                 let url = match s.kind {
                     kind::MY_WORKSHOP => {
                         format!("https://steamcommunity.com/profiles/{id}/myworkshopfiles/")

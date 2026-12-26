@@ -182,7 +182,7 @@ pub struct SteamInputDecision {
     pub use_shm_bridge: bool,
 }
 
-/// Resolve whether Aurora's Steam Input and XInput SHM bridge are active for a launch.
+/// Resolve whether SteamOxide's Steam Input and XInput SHM bridge are active for a launch.
 ///
 /// - `2` ("Disable Steam Input"): disables Steam Input and XInput bridging unconditionally.
 /// - `0` ("Use default settings") or `1` ("Enable Steam Input"): honors global controller family toggles.
@@ -356,7 +356,7 @@ pub struct TouchpadFinger {
     pub y: f32,
 }
 
-/// Normalized gamepad snapshot streamed to Aurora's launcher / Big Picture UI.
+/// Normalized gamepad snapshot streamed to SteamOxide's launcher / Big Picture UI.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct LauncherPadSample {
     pub id: u32,
@@ -377,7 +377,7 @@ pub struct LauncherPadSample {
     pub touchpads: [TouchpadFinger; 2],
 }
 
-/// One controller state frame emitted by Aurora's unified SDL3 host reader.
+/// One controller state frame emitted by SteamOxide's unified SDL3 host reader.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct LauncherPadFrame {
     pub connected: usize,
@@ -398,7 +398,7 @@ pub struct ConnectedPadSummary {
 }
 
 impl ConnectedPadSummary {
-    /// Whether this launch needs Aurora's controller translation (either a
+    /// Whether this launch needs SteamOxide's controller translation (either a
     /// non-Xbox enabled pad is connected, a custom layout is selected, or
     /// Steam Input was explicitly forced on for the game).
     pub fn needs_translation(
@@ -758,7 +758,7 @@ mod sdl_dyn {
     }
 
     /// Log any connected raw SDL joystick that did not match a gamepad mapping
-    /// so users/maintainers can see exact VID:PID details in `aurora.log`.
+    /// so users/maintainers can see exact VID:PID details in `steamoxide.log`.
     pub fn log_unmapped_joysticks(
         sdl: &Sdl,
         mapped_ids: &[u32],
@@ -1005,7 +1005,7 @@ pub fn connected_summary() -> ConnectedPadSummary {
         .clone()
 }
 
-/// Subscribe to normalized gamepad frames from Aurora's single SDL3 host reader.
+/// Subscribe to normalized gamepad frames from SteamOxide's single SDL3 host reader.
 pub fn subscribe_launcher_pads() -> std::sync::mpsc::Receiver<LauncherPadFrame> {
     let (tx, rx) = std::sync::mpsc::channel();
     *launcher_sub_lock()
@@ -1445,7 +1445,7 @@ mod platform {
                     let kind = unsafe { (sdl.type_for_id)(id) };
                     let vendor = unsafe { (sdl.vendor_for_id)(id) };
                     let product = sdl.product_for_id.map_or(0, |f| unsafe { f(id) });
-                    // Skip newly-appeared ViGEmBus virtual Xbox 360 pads created by Aurora
+                    // Skip newly-appeared ViGEmBus virtual Xbox 360 pads created by SteamOxide
                     // while virtual pad forwarding is active so we never re-read our own output.
                     if vpad_active()
                         && pads.iter().any(|p| p.vpad.is_some())
@@ -1736,7 +1736,7 @@ mod platform {
         }
     }
 
-    /// Fallback when `SDL3.dll` is missing next to Aurora on Windows: expose Xbox XInput pads.
+    /// Fallback when `SDL3.dll` is missing next to SteamOxide on Windows: expose Xbox XInput pads.
     fn run_xinput_ui_loop() {
         #[repr(C)]
         #[derive(Clone, Copy, Default)]
@@ -1868,7 +1868,7 @@ mod platform {
                 *snapshot_lock().lock().unwrap_or_else(|e| e.into_inner()) = DetectionSnapshot {
                     backend: "XInput",
                     controllers: list,
-                    note: Some("SDL3.dll is missing next to Aurora; only Xbox XInput controllers are visible.".into()),
+                    note: Some("SDL3.dll is missing next to SteamOxide; only Xbox XInput controllers are visible.".into()),
                 };
             }
             std::thread::sleep(Duration::from_millis(interval));
@@ -2120,13 +2120,13 @@ mod platform {
                         continue;
                     }
                     let name = sdl_dyn::cstr_lossy(unsafe { (sdl.name_for_id)(id) });
-                    // Skip Aurora's own virtual Xbox 360 pads (identified by sysfs phys prefix
-                    // `aurora-vpad/`) so physical Xbox 360 controllers are never filtered out.
+                    // Skip SteamOxide's own virtual Xbox 360 pads (identified by sysfs phys prefix
+                    // `steamoxide-vpad/`) so physical Xbox 360 controllers are never filtered out.
                     let path_str = sdl
                         .get_path
                         .map(|f| sdl_dyn::cstr_lossy(unsafe { f(gp) }))
                         .unwrap_or_default();
-                    if is_aurora_virtual_event_node(&path_str) {
+                    if is_steamoxide_virtual_event_node(&path_str) {
                         unsafe { (sdl.close)(gp) };
                         continue;
                     }
@@ -2389,18 +2389,18 @@ mod platform {
             .unwrap_or(0)
     }
 
-    fn is_aurora_virtual_phys(phys: &str) -> bool {
-        phys.trim().starts_with("aurora-vpad/")
+    fn is_steamoxide_virtual_phys(phys: &str) -> bool {
+        phys.trim().starts_with("steamoxide-vpad/")
     }
 
-    fn is_aurora_virtual_event_node(dev_path: &str) -> bool {
+    fn is_steamoxide_virtual_event_node(dev_path: &str) -> bool {
         let Some(fname) = Path::new(dev_path).file_name().and_then(|s| s.to_str()) else {
             return false;
         };
         let phys_path = Path::new("/sys/class/input")
             .join(fname)
             .join("device/phys");
-        std::fs::read_to_string(phys_path).is_ok_and(|p| is_aurora_virtual_phys(&p))
+        std::fs::read_to_string(phys_path).is_ok_and(|p| is_steamoxide_virtual_phys(&p))
     }
 
     pub(super) fn discover_sysfs_pads(sys_class_input: &Path, dev_input: &Path) -> Vec<SysfsPad> {
@@ -2426,7 +2426,7 @@ mod platform {
         for (fname, path) in events {
             let dev_dir = path.join("device");
             if std::fs::read_to_string(dev_dir.join("phys"))
-                .is_ok_and(|p| is_aurora_virtual_phys(&p))
+                .is_ok_and(|p| is_steamoxide_virtual_phys(&p))
             {
                 continue;
             }
@@ -2941,7 +2941,7 @@ mod platform {
                 let note = Some(if any_readonly {
                     "libSDL3.so.0 not found and device permissions restrict evdev reading; check udev / input group permissions.".to_string()
                 } else {
-                    "libSDL3.so.0 not found next to Aurora; using basic Linux evdev/js fallback."
+                    "libSDL3.so.0 not found next to SteamOxide; using basic Linux evdev/js fallback."
                         .to_string()
                 });
                 *snapshot_lock().lock().unwrap_or_else(|e| e.into_inner()) = DetectionSnapshot {

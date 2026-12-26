@@ -433,7 +433,7 @@ impl Extension for Servers {
         Manifest {
             id: "servers",
             name: "Game Servers",
-            author: "Aurora",
+            author: "SteamOxide",
             description: "Browse Internet, Favorites, History, LAN, and Friends servers",
             core: true,
             ..Manifest::DEFAULT

@@ -85,7 +85,7 @@ impl Extension for Inventory {
         Manifest {
             id: "inventory",
             name: "Inventory",
-            author: "Aurora",
+            author: "SteamOxide",
             description: "Steam inventory",
             core: true,
             ..Manifest::DEFAULT

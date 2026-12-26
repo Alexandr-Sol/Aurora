@@ -42,7 +42,7 @@ impl Extension for Community {
         Manifest {
             id: "community",
             name: "Community",
-            author: "Aurora",
+            author: "SteamOxide",
             description: "Friends and chat",
             core: true,
             ..Manifest::DEFAULT
@@ -502,7 +502,7 @@ pub(super) fn chat_attachment_menu(
             t!("Send {name} to this chat?", name = name)
         }
         ChatAttachment::LastScreenshot => {
-            t!("Send your most recent local Steam or Aurora screenshot to this chat?").to_string()
+            t!("Send your most recent local Steam or SteamOxide screenshot to this chat?").to_string()
         }
         ChatAttachment::TradeOfferUrl => {
             t!("Share your Steam trade offer URL with this chat?").to_string()

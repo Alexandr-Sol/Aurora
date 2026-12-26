@@ -85,7 +85,7 @@ impl Extension for Workshop {
         Manifest {
             id: "workshop",
             name: "Workshop",
-            author: "Aurora",
+            author: "SteamOxide",
             description: "Steam Workshop browser",
             core: true,
             ..Manifest::DEFAULT

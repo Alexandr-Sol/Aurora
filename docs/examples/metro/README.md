@@ -1,6 +1,6 @@
 # Metro
 
-An Aurora port of [MetroSteam](https://github.com/RoseTheFlower/MetroSteam) by RoseTheFlower,
+An SteamOxide port of [MetroSteam](https://github.com/RoseTheFlower/MetroSteam) by RoseTheFlower,
 itself inspired by the original Metro for Steam skin.
 
 - One flat 38px title bar: collapsed root menu, back/forward, uppercase supernav,

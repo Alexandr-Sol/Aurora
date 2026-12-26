@@ -2,7 +2,7 @@
  * Synthetic focus probe for Gamescope in Steam integration mode.
  * Run on a disposable Gamescope XWayland display only. This creates two
  * windows with fixture app IDs and checks focus as the second window opens
- * and closes. It does not represent Aurora, Steam, or controller input.
+ * and closes. It does not represent SteamOxide, Steam, or controller input.
  */
 #define _POSIX_C_SOURCE 200809L
 #include <X11/Xatom.h>

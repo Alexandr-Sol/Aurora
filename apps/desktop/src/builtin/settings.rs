@@ -153,7 +153,7 @@ impl Extension for Settings {
         Manifest {
             id: "settings",
             name: "Settings",
-            author: "Aurora",
+            author: "SteamOxide",
             description: "Appearance, plugins, account",
             core: true,
             ..Manifest::DEFAULT
@@ -810,7 +810,7 @@ fn library(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, flags: &SharedFlags) {
             ui,
             t,
             t!("Steam-style profile page"),
-            t!("Use the new Steam-style profile layout instead of Aurora's classic profile view."),
+            t!("Use the new Steam-style profile layout instead of SteamOxide's classic profile view."),
             &mut steam_profile_ui,
         );
         flags.lock().unwrap().steam_profile_ui = steam_profile_ui;
@@ -850,7 +850,7 @@ fn library(ui: &mut Ui, t: &Theme, ctx: &mut Ctx, flags: &SharedFlags) {
     proton_version(ui, t);
 }
 
-/// Linux: pick which Proton Aurora runs Windows games with.
+/// Linux: pick which Proton SteamOxide runs Windows games with.
 #[cfg(not(windows))]
 fn proton_version(ui: &mut Ui, t: &Theme) {
     let builds = client::proton_builds();
@@ -918,7 +918,7 @@ fn steam_download_settings(ui: &mut Ui, t: &Theme) {
             }
         }
     };
-    // Aurora's choice, put into Steam's settings before every game.
+    // SteamOxide's choice, put into Steam's settings before every game.
     let mut dl = client::gameplay_downloads();
     boxed_group(ui, t, |ui| {
         switch(
@@ -926,7 +926,7 @@ fn steam_download_settings(ui: &mut Ui, t: &Theme) {
             t,
             t!("Allow downloads during gameplay"),
             t!(
-                "Let Steam update other games and download shaders while you play. Off uses less memory while a game runs. Aurora sets this in Steam before every game."
+                "Let Steam update other games and download shaders while you play. Off uses less memory while a game runs. SteamOxide sets this in Steam before every game."
             ),
             &mut dl,
         );
@@ -947,7 +947,7 @@ fn steam_download_settings(ui: &mut Ui, t: &Theme) {
                 "Download shaders already compiled for your GPU and driver, so games stutter less the first time you play."
             ),
         );
-        // Linux: Aurora compiles before launch instead, and turns Steam's
+        // Linux: SteamOxide compiles before launch instead, and turns Steam's
         // background processing off before every game while it does.
         #[cfg(not(windows))]
         {
@@ -1116,7 +1116,7 @@ fn appearance(
         t,
         t!("Appearance"),
         Some(t!(
-            "Install and manage declarative theme packages (.zip / .aurora-theme)."
+            "Install and manage declarative theme packages (.zip / .steamoxide-theme)."
         )),
     );
 
@@ -1155,7 +1155,7 @@ fn appearance(
             .clicked()
             {
                 if let Some(zip_path) = rfd::FileDialog::new()
-                    .add_filter(t!("Aurora Theme"), &["zip", "aurora-theme"])
+                    .add_filter(t!("SteamOxide Theme"), &["zip", "steamoxide-theme"])
                     .pick_file()
                 {
                     match themes::install_zip(&zip_path, &themes_dir) {
@@ -1243,7 +1243,7 @@ fn appearance(
 
     ui.add_space(16.0);
 
-    // Default (Aurora) card
+    // Default (SteamOxide) card
     let default_active = active_id.is_none();
     egui::Frame::new()
         .fill(t.surface)
@@ -1261,7 +1261,7 @@ fn appearance(
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.horizontal(|ui| {
-                        ui.label(w::text_semibold(t!("Default (Aurora)"), 15.0, t.text));
+                        ui.label(w::text_semibold(t!("Default (SteamOxide)"), 15.0, t.text));
                         if default_active {
                             ui.label(w::text_semibold(
                                 format!("{} {}", icons::CHECK, t!("Active")),
@@ -1271,7 +1271,7 @@ fn appearance(
                         }
                     });
                     ui.label(w::text(
-                        t!("Aurora's built-in default interface and layout."),
+                        t!("SteamOxide's built-in default interface and layout."),
                         12.5,
                         t.text_dim,
                     ));
@@ -1314,7 +1314,7 @@ fn appearance(
             t,
             icons::PALETTE,
             t!("No themes installed yet"),
-            t!("Click 'Install Theme…' above to install a .zip or .aurora-theme package."),
+            t!("Click 'Install Theme…' above to install a .zip or .steamoxide-theme package."),
         );
     } else {
         let mut uninstall_id: Option<String> = None;
@@ -1767,7 +1767,7 @@ fn interface(
         row(
             ui,
             t!("Close to tray"),
-            t!("Keep Aurora running in the system tray when you close the window."),
+            t!("Keep SteamOxide running in the system tray when you close the window."),
             &mut f.close_to_tray,
         );
         row(
@@ -1784,14 +1784,14 @@ fn interface(
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
-                ui.label(w::text_semibold(t!("Open steam:// links with Aurora"), 14.5, t.text));
+                ui.label(w::text_semibold(t!("Open steam:// links with SteamOxide"), 14.5, t.text));
                 ui.add(egui::Label::new(w::text(t!("Store buttons, desktop shortcuts and links like steam://rungameid/570 will open here. Turning it off gives them back to the official Steam client."), 12.5, t.text_dim)).wrap());
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add(toggle(&mut on)).changed() {
                     let r = if on { crate::links::register() } else { crate::links::unregister() };
                     match r {
-                        Ok(()) => ctx.toast(if on { t!("steam:// links now open in Aurora") } else { t!("steam:// links handed back") }),
+                        Ok(()) => ctx.toast(if on { t!("steam:// links now open in SteamOxide") } else { t!("steam:// links handed back") }),
                         Err(e) => ctx.toast(e),
                     }
                     *handler = None;
@@ -2012,7 +2012,7 @@ fn about(ui: &mut Ui, t: &Theme) {
         ui.horizontal(|ui| {
             w::logo(ui, t, 40.0);
             ui.vertical(|ui| {
-                ui.label(w::text_bold(format!("Aurora {}", env!("CARGO_PKG_VERSION")), 18.0, t.text));
+                ui.label(w::text_bold(format!("SteamOxide {}", env!("CARGO_PKG_VERSION")), 18.0, t.text));
                 ui.label(w::text(t!("A native Steam client written in Rust."), 13.5, t.text_dim));
             });
         });

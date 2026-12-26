@@ -331,52 +331,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
-name = "aurora"
-version = "1.0.0-rc7"
-dependencies = [
- "client",
- "directories",
- "eframe",
- "egui",
- "egui_extras",
- "extensions",
- "fast_image_resize",
- "fs4",
- "global-hotkey",
- "i18n",
- "image",
- "ksni",
- "libc",
- "local",
- "model",
- "open",
- "plugins",
- "qrcode",
- "raw-window-handle",
- "reqwest",
- "rfd",
- "serde",
- "serde_json",
- "sha2",
- "store",
- "themes",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "tray-icon",
- "ui",
- "video",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols",
- "windows 0.62.2",
- "windows-sys 0.61.2",
- "winresource",
- "x11rb",
- "zbus 5.13.2",
-]
-
-[[package]]
 name = "auth"
 version = "1.0.0-rc7"
 dependencies = [
@@ -5925,6 +5879,52 @@ version = "1.0.0-rc7"
 dependencies = [
  "libc",
  "sha2",
+]
+
+[[package]]
+name = "steamoxide"
+version = "1.0.0-rc7"
+dependencies = [
+ "client",
+ "directories",
+ "eframe",
+ "egui",
+ "egui_extras",
+ "extensions",
+ "fast_image_resize",
+ "fs4",
+ "global-hotkey",
+ "i18n",
+ "image",
+ "ksni",
+ "libc",
+ "local",
+ "model",
+ "open",
+ "plugins",
+ "qrcode",
+ "raw-window-handle",
+ "reqwest",
+ "rfd",
+ "serde",
+ "serde_json",
+ "sha2",
+ "store",
+ "themes",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "tray-icon",
+ "ui",
+ "video",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "windows 0.62.2",
+ "windows-sys 0.61.2",
+ "winresource",
+ "x11rb",
+ "zbus 5.13.2",
 ]
 
 [[package]]

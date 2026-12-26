@@ -23,45 +23,45 @@ appimagetool=${APPIMAGETOOL:-appimagetool}
 if [[ "$appimagetool" == */* ]]; then
     appimagetool=$(cd -- "$(dirname -- "$appimagetool")" && printf '%s/%s' "$PWD" "$(basename -- "$appimagetool")")
 fi
-update_info=${APPIMAGE_UPDATE_INFO:-"gh-releases-zsync|aurora-adwaita|Aurora|latest|Aurora-*-x86_64.AppImage.zsync"}
-id=io.github.mollie2999.Aurora
+update_info=${APPIMAGE_UPDATE_INFO:-"gh-releases-zsync|oxidized-labs|SteamOxide|latest|SteamOxide-*-x86_64.AppImage.zsync"}
+id=io.github.oxidized_labs.SteamOxide
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
 tar -xzf "$archive" -C "$work"
-src="$work/Aurora-Linux-x86_64"
-appdir="$work/Aurora.AppDir"
+src="$work/SteamOxide-Linux-x86_64"
+appdir="$work/SteamOxide.AppDir"
 
-# Keep steamhost, libVkLayer_aurora_overlay.so, and steamclient*.dll alongside
-# the aurora binary so std::env::current_exe().parent() finds them natively.
+# Keep steamhost, libVkLayer_steamoxide_overlay.so, and steamclient*.dll alongside
+# the steamoxide binary so std::env::current_exe().parent() finds them natively.
 install -d \
-    "$appdir/opt/aurora" \
+    "$appdir/opt/steamoxide" \
     "$appdir/usr/bin" \
     "$appdir/usr/share/applications" \
     "$appdir/usr/share/icons/hicolor/256x256/apps" \
     "$appdir/usr/share/metainfo" \
-    "$appdir/usr/share/licenses/aurora" \
-    "$appdir/usr/share/doc/aurora"
+    "$appdir/usr/share/licenses/steamoxide" \
+    "$appdir/usr/share/doc/steamoxide"
 
-install -m755 "$src/aurora" "$src/steamhost" "$src/libVkLayer_aurora_overlay.so" "$src/libaurora_gl_overlay.so" "$src/libaurora_htmlsurface.so" "$src/aurora-html-helper" "$appdir/opt/aurora/"
+install -m755 "$src/steamoxide" "$src/steamhost" "$src/libVkLayer_steamoxide_overlay.so" "$src/libsteamoxide_gl_overlay.so" "$src/libsteamoxide_htmlsurface.so" "$src/steamoxide-html-helper" "$appdir/opt/steamoxide/"
 if [[ -f "$src/libSDL3.so.0" ]]; then
-    install -m755 "$src/libSDL3.so.0" "$appdir/opt/aurora/libSDL3.so.0"
+    install -m755 "$src/libSDL3.so.0" "$appdir/opt/steamoxide/libSDL3.so.0"
 fi
 if [[ -f "$src/SDL3-LICENSE.txt" ]]; then
-    install -m644 "$src/SDL3-LICENSE.txt" "$appdir/usr/share/licenses/aurora/SDL3-LICENSE.txt"
+    install -m644 "$src/SDL3-LICENSE.txt" "$appdir/usr/share/licenses/steamoxide/SDL3-LICENSE.txt"
 fi
 for dll in steamclient64.dll steamclient32.dll; do
     if [[ -f "$src/$dll" ]]; then
-        install -m644 "$src/$dll" "$appdir/opt/aurora/$dll"
+        install -m644 "$src/$dll" "$appdir/opt/steamoxide/$dll"
     fi
 done
 
-ln -s ../../opt/aurora/aurora "$appdir/usr/bin/aurora"
+ln -s ../../opt/steamoxide/steamoxide "$appdir/usr/bin/steamoxide"
 
-install -m644 "$src/LICENSE" "$appdir/usr/share/licenses/aurora/LICENSE"
-install -m644 "$src/README.md" "$appdir/usr/share/doc/aurora/README.md"
+install -m644 "$src/LICENSE" "$appdir/usr/share/licenses/steamoxide/LICENSE"
+install -m644 "$src/README.md" "$appdir/usr/share/doc/steamoxide/README.md"
 install -m644 "$src/icon-256.png" "$appdir/usr/share/icons/hicolor/256x256/apps/$id.png"
 cp "$src/icon-256.png" "$appdir/$id.png"
 ln -s "$id.png" "$appdir/.DirIcon"
@@ -76,13 +76,13 @@ cp "$appdir/usr/share/applications/$id.desktop" "$appdir/$id.desktop"
 install -m644 "$root/packaging/appimage/$id.appdata.xml" \
     "$appdir/usr/share/metainfo/$id.appdata.xml"
 
-# Execute aurora directly without altering LD_LIBRARY_PATH so host Steam,
+# Execute steamoxide directly without altering LD_LIBRARY_PATH so host Steam,
 # Proton, Steamworks, and Vulkan overlay integration stay native.
 cat > "$appdir/AppRun" <<'EOF'
 #!/bin/sh
 set -eu
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-exec "$HERE/opt/aurora/aurora" "$@"
+exec "$HERE/opt/steamoxide/steamoxide" "$@"
 EOF
 chmod 755 "$appdir/AppRun"
 

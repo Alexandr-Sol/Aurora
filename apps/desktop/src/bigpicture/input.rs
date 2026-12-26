@@ -2,7 +2,7 @@
 //! presses: a direction, A (select), B (back), X, Y, LB/RB (tabs), Start
 //! (menu), Guide and Quick Access (Guide + A).
 //!
-//! Controllers come from Aurora's single unified SDL3 host reader in
+//! Controllers come from SteamOxide's single unified SDL3 host reader in
 //! `client::pads` on both Windows and Linux (no `gilrs` split-brain).
 
 use client::LauncherPadFrame;
@@ -90,7 +90,7 @@ const BTN_B: u16 = 0x2000;
 const BTN_X: u16 = 0x4000;
 const BTN_Y: u16 = 0x8000;
 
-/// Start reading controllers from Aurora's unified SDL3 host service.
+/// Start reading controllers from SteamOxide's unified SDL3 host service.
 /// Each press wakes the UI.
 pub fn spawn(ctx: egui::Context) -> mpsc::Receiver<PadEvent> {
     let (tx, rx) = mpsc::channel();

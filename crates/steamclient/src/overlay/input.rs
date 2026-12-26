@@ -63,7 +63,7 @@ pub fn attach(hwnd: HWND) {
     unsafe {
         if MSG_CAPTURE.load(Ordering::Relaxed) == 0 {
             MSG_CAPTURE.store(
-                RegisterWindowMessageW(w!("Aurora.Overlay.Capture")),
+                RegisterWindowMessageW(w!("SteamOxide.Overlay.Capture")),
                 Ordering::Relaxed,
             );
         }

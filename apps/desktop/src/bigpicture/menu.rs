@@ -442,7 +442,7 @@ fn power_rows(rows: &mut DrawerRows<'_>, windowed: bool) -> Option<MenuAction> {
         (
             "quit",
             icons::POWER,
-            t!("Quit Aurora"),
+            t!("Quit SteamOxide"),
             true,
             MenuAction::Quit,
         ),
@@ -494,7 +494,7 @@ fn confirm_rows(rows: &mut DrawerRows<'_>, f: &Frame<'_>, view: View) -> Option<
                 .map(|id| game_name(&f.app.state, id))
                 .unwrap_or_default();
             rows.note(&t!(
-                "{game} is still downloading. If you exit, it continues the next time you open Aurora.",
+                "{game} is still downloading. If you exit, it continues the next time you open SteamOxide.",
                 game = game
             ));
         }

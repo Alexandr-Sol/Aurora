@@ -1,6 +1,6 @@
 # Development
 
-This guide covers setting up a Linux development environment for Aurora,
+This guide covers setting up a Linux development environment for SteamOxide,
 running focused and workspace-wide checks, isolating parallel AI agent sessions,
 and cross-building the Proton `steamclient` DLLs.
 
@@ -50,7 +50,7 @@ resolution matches [Cargo.lock](Cargo.lock).
 
 ```bash
 # Build all Linux runtime artifacts
-cargo build --locked -p aurora -p steamhost -p vk_overlay -p gl_overlay -p html_shim -p html_helper
+cargo build --locked -p steamoxide -p steamhost -p vk_overlay -p gl_overlay -p html_shim -p html_helper
 
 # Fast check on a single crate while editing
 cargo check --locked -p client
@@ -77,7 +77,7 @@ cargo build --locked -p steamclient --target i686-pc-windows-gnu
 > Until Wave 2 merges, avoid reformatting unrelated files so diffs stay easy to
 > review.
 
-## Running Aurora safely in `--demo` mode
+## Running SteamOxide safely in `--demo` mode
 
 Use `--demo --separate` with disposable XDG directories so testing never reads
 or modifies your real Steam session, tokens, or settings:
@@ -87,7 +87,7 @@ TMP_XDG="$(mktemp -d)"
 XDG_CONFIG_HOME="$TMP_XDG/config" \
 XDG_DATA_HOME="$TMP_XDG/data" \
 XDG_CACHE_HOME="$TMP_XDG/cache" \
-  cargo run --locked -p aurora -- --demo --separate
+  cargo run --locked -p steamoxide -- --demo --separate
 ```
 
 You can jump directly to a specific page at startup for UI checks:
@@ -96,7 +96,7 @@ You can jump directly to a specific page at startup for UI checks:
 XDG_CONFIG_HOME="$TMP_XDG/config" \
 XDG_DATA_HOME="$TMP_XDG/data" \
 XDG_CACHE_HOME="$TMP_XDG/cache" \
-  cargo run --locked -p aurora -- --demo --separate --page=store
+  cargo run --locked -p steamoxide -- --demo --separate --page=store
 ```
 
 Clean up `$TMP_XDG` after testing. Never commit live Steam tokens, account
@@ -110,14 +110,14 @@ When two developers or multiple AI agent sessions work concurrently:
    main checkout:
 
    ```bash
-   git worktree add ../aurora-task-xyz -b feat/task-xyz
+   git worktree add ../steamoxide-task-xyz -b feat/task-xyz
    ```
 
 2. **Dedicated `CARGO_TARGET_DIR` per agent.** Prevent `Waiting for file lock on
    build directory` stalls between a human build and an agent build:
 
    ```bash
-   export CARGO_TARGET_DIR="/tmp/aurora-target-agent-$USER"
+   export CARGO_TARGET_DIR="/tmp/steamoxide-target-agent-$USER"
    ```
 
 3. **Machine-specific agent notes.** Shared project instructions live in

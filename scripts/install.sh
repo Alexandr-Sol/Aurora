@@ -2,16 +2,16 @@
 set -euo pipefail
 
 fail() {
-    printf 'Aurora installer: %s\n' "$*" >&2
+    printf 'SteamOxide installer: %s\n' "$*" >&2
     exit 1
 }
 
-repo=${AURORA_RELEASE_REPO:-aurora-adwaita/Aurora}
-[[ $repo =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || fail 'Expected AURORA_RELEASE_REPO in owner/repository form.'
-release=${AURORA_VERSION:-}
+repo=${STEAMOXIDE_RELEASE_REPO:-oxidized-labs/SteamOxide}
+[[ $repo =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || fail 'Expected STEAMOXIDE_RELEASE_REPO in owner/repository form.'
+release=${STEAMOXIDE_VERSION:-}
 endpoint=latest
 if [[ -n $release ]]; then
-    [[ $release =~ ^v?[0-9][A-Za-z0-9.+-]*$ ]] || fail 'Invalid AURORA_VERSION.'
+    [[ $release =~ ^v?[0-9][A-Za-z0-9.+-]*$ ]] || fail 'Invalid STEAMOXIDE_VERSION.'
     endpoint="tags/v${release#v}"
 fi
 
@@ -22,21 +22,21 @@ for tool in curl jq sha256sum; do
 done
 
 install_command=()
-if [[ ${AURORA_FORMAT:-} == appimage || -e /run/ostree-booted ]]; then
-    package_pattern='^Aurora-[A-Za-z0-9.+_-]+-x86_64\.AppImage$'
-elif [[ -n ${AURORA_FORMAT:-} ]]; then
-    fail 'AURORA_FORMAT must be appimage or empty.'
+if [[ ${STEAMOXIDE_FORMAT:-} == appimage || -e /run/ostree-booted ]]; then
+    package_pattern='^SteamOxide-[A-Za-z0-9.+_-]+-x86_64\.AppImage$'
+elif [[ -n ${STEAMOXIDE_FORMAT:-} ]]; then
+    fail 'STEAMOXIDE_FORMAT must be appimage or empty.'
 elif command -v pacman >/dev/null; then
-    package_pattern='^aurora-bin-[A-Za-z0-9.+_-]+-x86_64\.pkg\.tar\.zst$'
+    package_pattern='^steamoxide-bin-[A-Za-z0-9.+_-]+-x86_64\.pkg\.tar\.zst$'
     install_command=(pacman -U)
 elif command -v apt-get >/dev/null; then
-    package_pattern='^aurora_[A-Za-z0-9.+_-]+_amd64\.deb$'
+    package_pattern='^steamoxide_[A-Za-z0-9.+_-]+_amd64\.deb$'
     install_command=(apt-get install)
 elif command -v dnf >/dev/null; then
-    package_pattern='^aurora-[A-Za-z0-9.+_-]+\.x86_64\.rpm$'
+    package_pattern='^steamoxide-[A-Za-z0-9.+_-]+\.x86_64\.rpm$'
     install_command=(dnf install)
 else
-    package_pattern='^Aurora-[A-Za-z0-9.+_-]+-x86_64\.AppImage$'
+    package_pattern='^SteamOxide-[A-Za-z0-9.+_-]+-x86_64\.AppImage$'
 fi
 
 curl_options=(--fail --silent --show-error --location --proto '=https' --proto-redir '=https')
@@ -78,9 +78,9 @@ if (( ${#install_command[@]} )); then
 else
     bin="$HOME/.local/bin"
     mkdir -p -- "$bin"
-    stage=$(mktemp "$bin/.aurora-appimage.XXXXXX")
+    stage=$(mktemp "$bin/.steamoxide-appimage.XXXXXX")
     trap 'rm -rf -- "$work"; rm -f -- "$stage"' EXIT
     install -m755 -- "$name" "$stage"
-    mv -fT -- "$stage" "$bin/aurora-appimage"
-    printf 'Installed %s\n' "$bin/aurora-appimage"
+    mv -fT -- "$stage" "$bin/steamoxide-appimage"
+    printf 'Installed %s\n' "$bin/steamoxide-appimage"
 fi

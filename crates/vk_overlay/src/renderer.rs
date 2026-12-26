@@ -1,4 +1,4 @@
-//! Vulkan swapchain overlay renderer for `libVkLayer_aurora_overlay.so`.
+//! Vulkan swapchain overlay renderer for `libVkLayer_steamoxide_overlay.so`.
 //! Draws egui meshes and texture atlases directly onto a game's swapchain image
 //! inside `vkQueuePresentKHR` using semaphore chaining.
 

@@ -1,13 +1,13 @@
 ---
-name: prepare-aurora-pr
-description: Prepare or update an Aurora pull request: check issue scope and overlapping teammate PRs, audit the final diff against contracts, collect regression and platform evidence, and verify CodeRabbit or reviewer comments.
+name: prepare-steamoxide-pr
+description: Prepare or update an SteamOxide pull request: check issue scope and overlapping teammate PRs, audit the final diff against contracts, collect regression and platform evidence, and verify CodeRabbit or reviewer comments.
 ---
 
-# Prepare an Aurora PR
+# Prepare an SteamOxide PR
 
 1. Read the linked issue, recent `main` commits, and open PRs to spot overlapping work with teammates. Link any prerequisite PR and state what remains if this PR covers only part of an issue.
 2. Read the full diff against the PR base (`git diff origin/main...HEAD`). Verify code, tests, translations, and docs match every claimed behavior. Keep formatting or code moves separate from behavior changes whenever practical.
-3. Verify Aurora invariants across the diff:
+3. Verify SteamOxide invariants across the diff:
    - User-visible strings go through `t!("…")` with matching `crates/i18n/locales/ru.toml` updates and a passing `cargo test --locked -p i18n`.
    - New non-test code returns typed errors instead of adding `.unwrap()` or `.expect()`, and every new or modified `unsafe` block carries a `// SAFETY:` comment.
    - No code touches, hooks, or bypasses game anti-cheat; payments stay on Steam's website.

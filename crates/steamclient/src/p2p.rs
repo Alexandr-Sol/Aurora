@@ -3,9 +3,9 @@
 //! Players on Valve's official client are reached with the protocol their
 //! client uses for this API, libjingle 0.4.0 (see [`crate::jingle`]). When
 //! the game first sends to someone we offer both: our own signal and
-//! libjingle candidates. A Aurora player answers our signal; an
+//! libjingle candidates. A SteamOxide player answers our signal; an
 //! official client answers with candidates of its own. Between two
-//! Aurora players it works like this:
+//! SteamOxide players it works like this:
 //!
 //! 1. Each side opens one UDP socket and learns its addresses: LAN
 //!    addresses, and the public one from a STUN server.
@@ -67,7 +67,7 @@ const MAX_RELIABLE: usize = 1024 * 1024;
 const MAX_CHANNELS: usize = 64;
 const MAX_EARLY: usize = 512;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
-/// A Aurora player answers our signal through Steam within about a
+/// A SteamOxide player answers our signal through Steam within about a
 /// second, an official client with libjingle candidates once its game
 /// accepted the session. Neither after this long: fail the session like
 /// Steam does, so the game shows its own "couldn't connect".
@@ -104,7 +104,7 @@ struct Peer {
     channels: HashMap<i32, Channel>,
     failed: bool,
     announced: bool,
-    /// Their signal (or a packet) reached us: they run Aurora.
+    /// Their signal (or a packet) reached us: they run SteamOxide.
     answered: bool,
     /// Round trip of the last answered PING.
     rtt: Option<Duration>,
@@ -252,7 +252,7 @@ impl Endpoint {
             return;
         };
         crate::log!("p2p: signal from {from}: {} address(es)", candidates.len());
-        // They run Aurora: no libjingle session with them.
+        // They run SteamOxide: no libjingle session with them.
         if self.jingle.lock().unwrap().knows(from) {
             self.jingle.lock().unwrap().forget(from);
             self.jsock.lock().unwrap().remove(&from);
@@ -397,7 +397,7 @@ impl Endpoint {
             .get(&from)
             .is_some_and(|p| p.answered)
         {
-            return; // a Aurora player: our own protocol
+            return; // a SteamOxide player: our own protocol
         }
         let Some(local) = self.official_socket(from) else {
             return;
@@ -856,7 +856,7 @@ impl Endpoint {
                 && (waited > CONNECT_TIMEOUT || !p.answered && waited > NO_ANSWER_TIMEOUT)
             {
                 if !p.answered {
-                    crate::log!("p2p: {id} never answered (not on Aurora?)");
+                    crate::log!("p2p: {id} never answered (not on SteamOxide?)");
                 }
                 p.failed = true;
                 p.waiting.clear();

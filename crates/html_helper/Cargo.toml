@@ -7,7 +7,7 @@ license.workspace = true
 description = "On-demand interactive webview helper for ISteamHTMLSurface::LoadURL (WebKitGTK via dlopen on Linux, WebView2 on Windows)"
 
 [[bin]]
-name = "aurora-html-helper"
+name = "steamoxide-html-helper"
 path = "src/main.rs"
 
 [dependencies]

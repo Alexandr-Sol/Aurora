@@ -1,12 +1,12 @@
 [package]
 name = "installer"
-description = "Aurora setup: installs, updates and uninstalls the app"
+description = "SteamOxide setup: installs, updates and uninstalls the app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "Aurora-Setup"
+name = "SteamOxide-Setup"
 path = "src/main.rs"
 
 [dependencies]

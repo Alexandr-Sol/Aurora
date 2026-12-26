@@ -3,7 +3,7 @@
 //! The app's old overlay was a separate always-on-top window. Exclusive
 //! fullscreen games minimize when another window takes focus, so Shift+Tab
 //! hid the game. Steam draws its overlay inside the game instead, and so do
-//! we, for games Aurora starts with this DLL:
+//! we, for games SteamOxide starts with this DLL:
 //!
 //! - `d3d11`: hooks DXGI `Present`/`Present1`/`ResizeBuffers`/`ResizeBuffers1`
 //!   for D3D11 games and hands non-D3D11 DXGI swap chains off to `d3d12`.
@@ -72,11 +72,11 @@ static HOTKEYS_INIT: std::sync::Once = std::sync::Once::new();
 fn init_hotkeys() {
     HOTKEYS_INIT.call_once(|| {
         let ov = util::parse_hotkey_env(
-            std::env::var("AURORA_OVERLAY_HOTKEY").ok().as_deref(),
+            std::env::var("STEAMOXIDE_OVERLAY_HOTKEY").ok().as_deref(),
             (wire::MOD_SHIFT, 0x09),
         );
         let sh = util::parse_hotkey_env(
-            std::env::var("AURORA_SCREENSHOT_KEY").ok().as_deref(),
+            std::env::var("STEAMOXIDE_SCREENSHOT_KEY").ok().as_deref(),
             (0, 0x7B),
         );
         set_hotkeys(ov.0, ov.1, sh.0, sh.1);
@@ -131,11 +131,11 @@ pub fn tell_app(m: wire::FromGame) {
 
 #[cfg(windows)]
 fn is_vk_layer_env() -> bool {
-    std::env::var("AURORA_VK_OVERLAY").ok().as_deref() == Some("1")
-        && std::env::var("DISABLE_AURORA_OVERLAY").ok().as_deref() != Some("1")
+    std::env::var("STEAMOXIDE_VK_OVERLAY").ok().as_deref() == Some("1")
+        && std::env::var("DISABLE_STEAMOXIDE_OVERLAY").ok().as_deref() != Some("1")
 }
 
-/// True on Proton when Linux `libVkLayer_aurora_overlay.so` owns rendering/input
+/// True on Proton when Linux `libVkLayer_steamoxide_overlay.so` owns rendering/input
 /// underneath `winevulkan.dll` (DXVK, vkd3d-proton, WineD3D-Vulkan).
 #[cfg(windows)]
 pub fn vk_layer_handles_this() -> bool {
@@ -155,7 +155,7 @@ pub enum TexOp {
     Free(u64),
 }
 
-/// Start the overlay for a game Aurora started (once per process).
+/// Start the overlay for a game SteamOxide started (once per process).
 pub fn start() {
     #[cfg(windows)]
     {
@@ -163,7 +163,7 @@ pub fn start() {
         static ONCE: Once = Once::new();
         ONCE.call_once(|| {
             if std::env::var_os("STEAMINRUST_NO_INGAME_OVERLAY").is_some()
-                || std::env::var("AURORA_DISABLE_OVERLAY").ok().as_deref() == Some("1")
+                || std::env::var("STEAMOXIDE_DISABLE_OVERLAY").ok().as_deref() == Some("1")
             {
                 crate::log!("overlay: disabled for this launch");
                 return;

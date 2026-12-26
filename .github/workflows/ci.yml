@@ -57,7 +57,7 @@ jobs:
       # steamclient is a Windows DLL (it doesn't link on Linux), so build the
       # Linux binaries and test the crates that run on Linux.
       - name: Build
-        run: cargo build --locked -p aurora -p steamhost -p vk_overlay -p gl_overlay -p html_shim -p html_helper
+        run: cargo build --locked -p steamoxide -p steamhost -p vk_overlay -p gl_overlay -p html_shim -p html_helper
 
       - name: Test
         run: cargo test --locked -p i18n -p ui -p vdf -p model -p store -p vk_overlay -p gl_overlay -p html_shim -p html_helper

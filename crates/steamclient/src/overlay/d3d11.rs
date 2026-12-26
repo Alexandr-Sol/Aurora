@@ -125,7 +125,7 @@ unsafe fn find_vtable() -> Option<(*mut usize, bool, bool)> {
         let hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("STATIC"),
-            w!("Aurora overlay probe"),
+            w!("SteamOxide overlay probe"),
             WS_OVERLAPPED,
             0,
             0,

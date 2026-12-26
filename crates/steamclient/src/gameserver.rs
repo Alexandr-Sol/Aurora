@@ -425,7 +425,7 @@ extern "C" fn b_logged_on(_t: This) -> bool {
     gs().logged_on
 }
 
-/// Fail-closed: Aurora's steamclient is never used for VAC-secured servers.
+/// Fail-closed: SteamOxide's steamclient is never used for VAC-secured servers.
 extern "C" fn b_secure(_t: This) -> bool {
     false
 }
@@ -799,7 +799,7 @@ mod tests {
         let mut s = Gs::default();
         s.app_id = 480;
         s.steam_id = make_anon_gs_id(42);
-        s.server_name = "Aurora Listen".into();
+        s.server_name = "SteamOxide Listen".into();
         s.map_name = "de_dust2".into();
         s.mod_dir = "spacewar".into();
         s.game_description = "Spacewar".into();
@@ -835,8 +835,8 @@ mod tests {
         let info = process_a2s(&s, &info_req, 0x7f00_0001, 12345).unwrap();
         assert_eq!(&info[..5], b"\xff\xff\xff\xffI");
         assert!(
-            info.windows(b"Aurora Listen".len())
-                .any(|w| w == b"Aurora Listen")
+            info.windows(b"SteamOxide Listen".len())
+                .any(|w| w == b"SteamOxide Listen")
         );
 
         // A2S_PLAYER with -1 challenge returns challenge packet.

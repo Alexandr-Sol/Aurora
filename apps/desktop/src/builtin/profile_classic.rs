@@ -1,4 +1,4 @@
-//! Aurora's classic desktop profile layout.
+//! SteamOxide's classic desktop profile layout.
 
 use super::{Profile, Section, badge_icon, level_badge, open_badge, panel};
 use client::Command;

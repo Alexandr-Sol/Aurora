@@ -115,7 +115,7 @@ impl Output {
         let s = unsafe {
             (api.new)(
                 std::ptr::null(),
-                c"Aurora".as_ptr(),
+                c"SteamOxide".as_ptr(),
                 PA_STREAM_PLAYBACK,
                 std::ptr::null(),
                 c"Trailer".as_ptr(),

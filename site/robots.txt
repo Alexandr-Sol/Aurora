@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://auroraclient.eu/sitemap.xml
+Sitemap: https://oxidized-labs.github.io/SteamOxide/sitemap.xml

@@ -1,5 +1,5 @@
-//! Loopback TCP client for Aurora's in-game overlay protocol.
-//! Connects to `127.0.0.1:<AURORA_OVERLAY_PORT>` with `AURORA_OVERLAY_TOKEN`
+//! Loopback TCP client for SteamOxide's in-game overlay protocol.
+//! Connects to `127.0.0.1:<STEAMOXIDE_OVERLAY_PORT>` with `STEAMOXIDE_OVERLAY_TOKEN`
 //! once the first game swapchain presents.
 
 use crate::wire::{FromGame, Input, MOD_SHIFT, Mesh, TexSet, ToGame};
@@ -41,7 +41,7 @@ struct TexState {
     resync: bool,
 }
 
-/// Latest overlay frame received from Aurora.
+/// Latest overlay frame received from SteamOxide.
 pub struct Frame {
     pub pixels_per_point: f32,
     pub meshes: Vec<Mesh>,
@@ -67,11 +67,11 @@ pub struct Shared {
 impl Shared {
     fn new() -> Self {
         let ov = parse_hotkey_env(
-            std::env::var("AURORA_OVERLAY_HOTKEY").ok().as_deref(),
+            std::env::var("STEAMOXIDE_OVERLAY_HOTKEY").ok().as_deref(),
             (DEFAULT_OVERLAY_MODS, DEFAULT_OVERLAY_VK),
         );
         let sh = parse_hotkey_env(
-            std::env::var("AURORA_SCREENSHOT_KEY").ok().as_deref(),
+            std::env::var("STEAMOXIDE_SCREENSHOT_KEY").ok().as_deref(),
             (DEFAULT_SHOT_MODS, DEFAULT_SHOT_VK),
         );
         Self {
@@ -113,7 +113,7 @@ impl Shared {
         }
     }
 
-    /// Notify Aurora that the user opened or closed the overlay.
+    /// Notify SteamOxide that the user opened or closed the overlay.
     pub fn notify_opened(&self, open: bool) {
         self.set_open_local(open);
         self.send(FromGame::Opened(open));
@@ -369,32 +369,32 @@ pub fn shared() -> &'static Shared {
     SHARED.get_or_init(Shared::new)
 }
 
-/// Returns true if the Aurora Vulkan overlay env vars are present and enabled.
+/// Returns true if the SteamOxide Vulkan overlay env vars are present and enabled.
 /// Cached once per process so `vkQueuePresentKHR` avoids per-frame env lookups.
 pub fn is_enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED.get_or_init(|| {
-        if std::env::var_os("DISABLE_AURORA_OVERLAY").is_some_and(|v| v == "1") {
+        if std::env::var_os("DISABLE_STEAMOXIDE_OVERLAY").is_some_and(|v| v == "1") {
             return false;
         }
-        std::env::var_os("AURORA_VK_OVERLAY").is_some_and(|v| v == "1")
-            && std::env::var("AURORA_OVERLAY_PORT")
+        std::env::var_os("STEAMOXIDE_VK_OVERLAY").is_some_and(|v| v == "1")
+            && std::env::var("STEAMOXIDE_OVERLAY_PORT")
                 .ok()
                 .and_then(|s| s.parse::<u16>().ok())
                 .is_some()
-            && std::env::var_os("AURORA_OVERLAY_TOKEN").is_some_and(|t| !t.is_empty())
+            && std::env::var_os("STEAMOXIDE_OVERLAY_TOKEN").is_some_and(|t| !t.is_empty())
     })
 }
 
 fn start_client() {
-    let Some(port) = std::env::var("AURORA_OVERLAY_PORT")
+    let Some(port) = std::env::var("STEAMOXIDE_OVERLAY_PORT")
         .ok()
         .and_then(|s| s.parse::<u16>().ok())
     else {
         shared().started.store(false, Ordering::Release);
         return;
     };
-    let Some(token) = std::env::var("AURORA_OVERLAY_TOKEN")
+    let Some(token) = std::env::var("STEAMOXIDE_OVERLAY_TOKEN")
         .ok()
         .filter(|t| !t.is_empty())
     else {
@@ -403,7 +403,7 @@ fn start_client() {
     };
 
     if std::thread::Builder::new()
-        .name("aurora-vk-overlay-net".into())
+        .name("steamoxide-vk-overlay-net".into())
         .spawn(move || {
             struct StartedGuard;
             impl Drop for StartedGuard {
@@ -449,7 +449,7 @@ fn start_client() {
                 *shared().out_tx.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
 
                 let tx_join = std::thread::Builder::new()
-                    .name("aurora-vk-overlay-tx".into())
+                    .name("steamoxide-vk-overlay-tx".into())
                     .spawn(move || {
                         while let Ok(msg) = rx.recv() {
                             if crate::wire::write_message(&mut writer, &msg.encode()).is_err() {

@@ -359,7 +359,7 @@ impl Player {
         let decoder = true;
         if !decoder {
             sh.fail(i18n::t!(
-                "Trailers need FFmpeg. Install the ffmpeg package, then restart Aurora."
+                "Trailers need FFmpeg. Install the ffmpeg package, then restart SteamOxide."
             ));
         } else {
             let (a, b) = (sh.clone(), sh.clone());

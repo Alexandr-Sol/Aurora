@@ -1,5 +1,5 @@
 #![allow(non_snake_case)]
-//! Linux OpenGL/EGL `LD_PRELOAD` overlay (`libaurora_gl_overlay.so`) for Aurora.
+//! Linux OpenGL/EGL `LD_PRELOAD` overlay (`libsteamoxide_gl_overlay.so`) for SteamOxide.
 //!
 //! Intercepts `eglSwapBuffers*` (Wine/Proton `WINE_USE_EGL=1`, native Wayland EGL)
 //! and `glXSwapBuffers` (X11/XWayland OpenGL) via direct exports and `dlsym`
@@ -7,7 +7,7 @@
 //! X11/XWayland input, and Proton-Wineland's Wayland external-input ABI.
 
 #[cfg(target_os = "linux")]
-pub use VkLayer_aurora_overlay::wire;
+pub use VkLayer_steamoxide_overlay::wire;
 
 #[cfg(target_os = "linux")]
 #[allow(dead_code)]
@@ -17,9 +17,9 @@ mod util;
 #[cfg(target_os = "linux")]
 mod linux {
     use super::util;
-    use VkLayer_aurora_overlay::input::{self, SurfaceKind};
-    use VkLayer_aurora_overlay::net::{self, Frame, TexOp};
-    use VkLayer_aurora_overlay::wire::{FromGame, TexSet, VERTEX_SIZE};
+    use VkLayer_steamoxide_overlay::input::{self, SurfaceKind};
+    use VkLayer_steamoxide_overlay::net::{self, Frame, TexOp};
+    use VkLayer_steamoxide_overlay::wire::{FromGame, TexSet, VERTEX_SIZE};
     use std::cell::Cell;
     use std::collections::{HashMap, HashSet};
     use std::ffi::{CStr, CString, c_char, c_int, c_uint, c_ulong, c_void};
@@ -107,7 +107,7 @@ mod linux {
     }
 
     #[unsafe(no_mangle)]
-    pub unsafe extern "C" fn aurora_gl_overlay_filter_sym(
+    pub unsafe extern "C" fn steamoxide_gl_overlay_filter_sym(
         symbol: *const c_char,
         res: *mut c_void,
     ) -> *mut c_void {
@@ -152,13 +152,13 @@ mod linux {
         if res.is_null() || symbol.is_null() {
             return res;
         }
-        let out = unsafe { aurora_gl_overlay_filter_sym(symbol, res) };
+        let out = unsafe { steamoxide_gl_overlay_filter_sym(symbol, res) };
         if out != res {
             return out;
         }
         let mut html_filter = HTML_SHIM_FILTER.load(Ordering::Acquire);
         if html_filter.is_null() {
-            html_filter = unsafe { next(RTLD_DEFAULT, c"aurora_html_shim_filter_sym".as_ptr()) };
+            html_filter = unsafe { next(RTLD_DEFAULT, c"steamoxide_html_shim_filter_sym".as_ptr()) };
             if !html_filter.is_null() {
                 HTML_SHIM_FILTER.store(html_filter, Ordering::Release);
             }
@@ -183,7 +183,7 @@ mod linux {
         }
         let real: EglGetProcAddressFn = unsafe { std::mem::transmute(real_ptr) };
         let res = unsafe { real(procname) };
-        unsafe { aurora_gl_overlay_filter_sym(procname, res) }
+        unsafe { steamoxide_gl_overlay_filter_sym(procname, res) }
     }
 
     #[unsafe(no_mangle)]

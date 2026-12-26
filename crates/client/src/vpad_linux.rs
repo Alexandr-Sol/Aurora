@@ -74,8 +74,8 @@ impl VirtualXboxPad {
     fn open_device(slot_label: &str) -> io::Result<Self> {
         let file = open()?;
         let fd = file.as_raw_fd();
-        // Readers can exclude Aurora outputs without excluding real Microsoft pads.
-        let phys = std::ffi::CString::new(format!("aurora-vpad/{slot_label}"))?;
+        // Readers can exclude SteamOxide outputs without excluding real Microsoft pads.
+        let phys = std::ffi::CString::new(format!("steamoxide-vpad/{slot_label}"))?;
         checked(unsafe { libc::ioctl(fd, _IOW::<*const libc::c_char>(U, 108), phys.as_ptr()) })?;
         let enable = |nr, bit: u16| {
             checked(unsafe { libc::ioctl(fd, _IOW::<i32>(U, nr), libc::c_int::from(bit)) })

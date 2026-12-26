@@ -104,7 +104,7 @@ pub fn connection_error(app: &mut SteamApp, ui: &mut Ui, t: &Theme, err: &Connec
         ui.label(w::text_bold(t!("Connection error"), 22.0, t.text));
         ui.add_space(2.0);
         ui.label(w::text(
-            t!("Aurora can't reach the Steam servers right now."),
+            t!("SteamOxide can't reach the Steam servers right now."),
             13.5,
             t.text_dim,
         ));
@@ -385,7 +385,7 @@ pub fn status_note(app: &SteamApp, ui: &mut Ui, t: &Theme) {
     }
 }
 
-/// Play time on a game's page, with time played offline in Aurora
+/// Play time on a game's page, with time played offline in SteamOxide
 /// that Steam doesn't have yet.
 pub fn playtime_stat(
     ui: &mut Ui,

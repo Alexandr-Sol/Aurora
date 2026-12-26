@@ -110,7 +110,7 @@ fn load(src: &str) -> HashMap<String, &'static str> {
 }
 
 /// The name the interface shows for the app.
-pub const BRAND: &str = "Aurora";
+pub const BRAND: &str = "SteamOxide";
 
 /// "SteamInRust" in interface text becomes [`BRAND`]. Each changed string is
 /// built once and kept (there are only so many labels).

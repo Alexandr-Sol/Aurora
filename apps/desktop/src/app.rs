@@ -117,7 +117,7 @@ pub struct Prefs {
     pub win_pos: Option<[f32; 2]>,
     #[serde(default)]
     pub win_maximized: bool,
-    /// Active installed theme id (`None` = Default Aurora UI).
+    /// Active installed theme id (`None` = Default SteamOxide UI).
     #[serde(default)]
     pub active_theme_id: Option<String>,
     /// Watch active theme files on disk and hot-reload on change.
@@ -281,7 +281,7 @@ pub struct SteamApp {
     pending_size: Option<([f32; 2], bool, u32)>,
     /// True once the current window mode has been clamped against `monitor_size`.
     monitor_clamped: bool,
-    /// Last `ViewportCommand::IMEAllowed` state sent to suppress OS virtual keyboards while Aurora's OSK is active.
+    /// Last `ViewportCommand::IMEAllowed` state sent to suppress OS virtual keyboards while SteamOxide's OSK is active.
     last_ime_allowed: Option<bool>,
     pub tray: crate::tray::Tray,
     taskbar: crate::taskbar::Taskbar,
@@ -1295,7 +1295,7 @@ impl SteamApp {
             ui.label(w::text_bold(t!("Play anti-cheat games at your own risk"), 20.0, theme.text));
             ui.add_space(6.0);
             for text in [
-                t!("{name} uses anti-cheat. Aurora will start it through the windowless Steam host.", name = name).to_string(),
+                t!("{name} uses anti-cheat. SteamOxide will start it through the windowless Steam host.", name = name).to_string(),
                 t!("The anti-cheat may see this as an unsupported setup. That can mean a kick, a game ban or a Steam (VAC) ban on your account, and bans are usually permanent.").to_string(),
                 t!("Some games won't start, or can't go online, without the official client.").to_string(),
             ] {
@@ -1383,7 +1383,7 @@ impl SteamApp {
     ) {
         while let Ok(request) = self.links.try_recv() {
             let in_game = self.state.phase == Phase::LoggedIn
-                && crate::links::is_aurora_link(&request.arg)
+                && crate::links::is_steamoxide_link(&request.arg)
                 && (self.overlay.is_visible() || self.overlay.game_has_focus(&self.local));
             if in_game {
                 self.overlay.open_for_game_request(ctx);
@@ -1433,7 +1433,7 @@ impl SteamApp {
         use crate::builtin::hub::{HubTab, View};
         let accepts = self.overlay.accepts_game_request(app_id);
         if dialog == "url" {
-            if accepts && crate::links::is_aurora_link(target) {
+            if accepts && crate::links::is_steamoxide_link(target) {
                 self.overlay.open_for_game_request(ctx);
                 let mut routed = Vec::new();
                 self.route_link(ctx, target, &mut routed);
@@ -1631,7 +1631,7 @@ impl SteamApp {
             ui.set_width(500.0);
             ui.label(ui::widgets::text_bold(i18n::tr("A download is in progress"), 19.0, t.text));
             ui.add_space(10.0);
-            let body = i18n::trf("{game} is still downloading. If you exit, it continues the next time you open Aurora.", &[("game", name.clone())]);
+            let body = i18n::trf("{game} is still downloading. If you exit, it continues the next time you open SteamOxide.", &[("game", name.clone())]);
             ui.add(egui::Label::new(ui::widgets::text(body, 14.0, t.text_dim)).wrap());
             ui.add_space(26.0);
             // No tray icon: the window minimizes instead.

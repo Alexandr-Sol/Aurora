@@ -1,14 +1,14 @@
 #!/bin/bash
-# Aurora vs official Steam on this PC, one client at a time.
+# SteamOxide vs official Steam on this PC, one client at a time.
 # Per run: start -> main window shown, then 45 s idle, then memory (PSS of
 # every process the client started), process count, and CPU over 30 s.
-# Aurora's window is found through X11 (it runs on XWayland here); Steam's
+# SteamOxide's window is found through X11 (it runs on XWayland here); Steam's
 # is a Wayland window, so its own log line "SP Desktop_uid0-'Steam':
 # WasHidden 0" (main window shown) is the signal, polled every 50 ms.
 set -u
 export DISPLAY=:0
 OUT=${OUT:-/dev/stdout}
-AURORA_DIR=$1
+STEAMOXIDE_DIR=$1
 RUNS=${RUNS:-4}
 S=$HOME/.local/share/Steam
 WEBLOG=$S/logs/webhelper.txt
@@ -41,21 +41,21 @@ ticks() {
   echo $t
 }
 
-wait_aurora_picker() {
+wait_steamoxide_picker() {
   local deadline=$((SECONDS + 120))
   while [ $SECONDS -lt $deadline ]; do
-    xdotool search --onlyvisible --name '^Aurora$' >/dev/null 2>&1 && return 0
+    xdotool search --onlyvisible --name '^SteamOxide$' >/dev/null 2>&1 && return 0
     sleep 0.05
   done
   return 1
 }
 
-wait_aurora() {
+wait_steamoxide() {
   local deadline=$((SECONDS + 120)) last_click=-5 wd
   while [ $SECONDS -lt $deadline ]; do
     # Settings ask "Who's playing?" first (a 543 px window): pick the
     # account as soon as it shows, then wait for the main window.
-    for w in $(xdotool search --onlyvisible --name '^Aurora$' 2>/dev/null); do
+    for w in $(xdotool search --onlyvisible --name '^SteamOxide$' 2>/dev/null); do
       wd=$(xdotool getwindowgeometry --shell "$w" 2>/dev/null | awk -F= '/WIDTH/{print $2}')
       [ "${wd:-0}" -gt 700 ] && return 0
       if [ $((SECONDS - last_click)) -ge 1 ]; then xdotool mousemove --window "$w" 205 205 click 1; last_click=$SECONDS; fi
@@ -80,12 +80,12 @@ run() { # client run-number
   local client=$1 n=$2 root t0 t1 t2 main win off mem procs a b cpu ok
   off=$(stat -c %s "$WEBLOG" 2>/dev/null || echo 0)
   t0=$(date +%s.%N)
-  if [ "$client" = aurora ]; then
-    (cd "$AURORA_DIR" && exec env WAYLAND_DISPLAY= setsid ./aurora >/dev/null 2>&1) &
+  if [ "$client" = steamoxide ]; then
+    (cd "$STEAMOXIDE_DIR" && exec env WAYLAND_DISPLAY= setsid ./steamoxide >/dev/null 2>&1) &
     root=$!
-    wait_aurora_picker && ok=1 || ok=0
+    wait_steamoxide_picker && ok=1 || ok=0
     t1=$(date +%s.%N)
-    wait_aurora && t2=$(date +%s.%N) || t2=$t0
+    wait_steamoxide && t2=$(date +%s.%N) || t2=$t0
   else
     setsid steam >/dev/null 2>&1 &
     root=$!
@@ -103,7 +103,7 @@ run() { # client run-number
   a=$(ticks "$root"); sleep 30; b=$(ticks "$root")
   cpu=$(awk -v a="$a" -v b="$b" -v hz="$(getconf CLK_TCK)" 'BEGIN{printf "%.2f", (b-a)*100/hz/30}')
   echo "$client,$n,$win,$main,$mem,$procs,$cpu" >> "$OUT"
-  if [ "$client" = aurora ]; then kill $(pids_of "$root") 2>/dev/null; else steam -shutdown >/dev/null 2>&1; fi
+  if [ "$client" = steamoxide ]; then kill $(pids_of "$root") 2>/dev/null; else steam -shutdown >/dev/null 2>&1; fi
   for _ in $(seq 120); do [ -z "$(pids_of "$root")" ] && break; sleep 0.5; done
   kill -9 $(pids_of "$root") 2>/dev/null
   sleep 5
@@ -114,5 +114,5 @@ echo "client,run,signin_window_s,main_window_s,pss_mb,processes,cpu_pct_of_core"
 for h in "${HOOKS[@]}"; do [ -L "$h" ] && mv "$h" "$h.bench-off"; done
 for n in $(seq 0 $((RUNS - 1))); do run steam "$n"; done
 restore
-for n in $(seq 0 $((RUNS - 1))); do run aurora "$n"; done
+for n in $(seq 0 $((RUNS - 1))); do run steamoxide "$n"; done
 echo done >> "$OUT"

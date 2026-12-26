@@ -1,4 +1,4 @@
-//! Shared on-screen keyboard for Aurora:
+//! Shared on-screen keyboard for SteamOxide:
 //! - Compact inline desktop OSK (`draw_desktop`) for touchscreen sign-in.
 //! - Translucent SteamOS-style bottom glass overlay (`draw_overlay`) for Big Picture
 //!   & Steam Deck Game Mode, with physical EN/RU dual-legend layouts, toggleable

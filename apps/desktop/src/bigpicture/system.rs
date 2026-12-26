@@ -500,10 +500,10 @@ pub(crate) fn detect_steam_deck_from(
     false
 }
 
-/// Detect whether Aurora is running on Steam Deck hardware or a SteamOS/Gamescope session.
+/// Detect whether SteamOxide is running on Steam Deck hardware or a SteamOS/Gamescope session.
 /// Works in both Game Mode (Gamescope) and Desktop Mode (KDE Plasma), including inside Flatpak.
 pub fn detect_steam_deck() -> bool {
-    let env_override = parse_env_bool("AURORA_STEAM_DECK")
+    let env_override = parse_env_bool("STEAMOXIDE_STEAM_DECK")
         .or_else(|| parse_env_bool("STEAM_DECK"))
         .or_else(|| parse_env_bool("SteamDeck"));
     #[cfg(target_os = "linux")]
@@ -586,7 +586,7 @@ pub(crate) fn parse_input_has_touchscreen(
 
 /// Detect whether a direct touchscreen is attached (or Steam Deck hardware is present).
 pub fn detect_touchscreen(is_steam_deck: bool) -> bool {
-    if let Some(forced) = parse_env_bool("AURORA_TOUCHSCREEN") {
+    if let Some(forced) = parse_env_bool("STEAMOXIDE_TOUCHSCREEN") {
         return forced;
     }
     if is_steam_deck {
@@ -651,7 +651,7 @@ pub(crate) fn parse_edid_ppi(edid: &[u8]) -> Option<f32> {
 
 /// Detect physical display PPI (Linux DRM EDID, falling back to Steam Deck panel density).
 pub fn detect_display_ppi(is_steam_deck: bool) -> Option<f32> {
-    if let Ok(raw) = std::env::var("AURORA_DISPLAY_PPI")
+    if let Ok(raw) = std::env::var("STEAMOXIDE_DISPLAY_PPI")
         && let Ok(v) = raw.trim().parse::<f32>()
         && (45.0..=500.0).contains(&v)
     {

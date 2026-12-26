@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Aurora vs Steam Benchmarks on Linux — RAM, CPU &amp; Startup | Aurora Steam Client</title>
-<meta name="description" content="Linux benchmarks comparing Aurora Steam Client against the official Chromium-based Steam client: 166 MB vs 1,408 MB idle RAM, 0.2% vs 18% idle CPU, 1 vs 16 processes, and 0.14 s first window.">
+<title>SteamOxide vs Steam Benchmarks on Linux — RAM, CPU &amp; Startup | SteamOxide Steam Client</title>
+<meta name="description" content="Linux benchmarks comparing SteamOxide Steam Client against the official Chromium-based Steam client: 166 MB vs 1,408 MB idle RAM, 0.2% vs 18% idle CPU, 1 vs 16 processes, and 0.14 s first window.">
 <meta name="theme-color" content="#161D25">
-<link rel="canonical" href="https://auroraclient.eu/benchmarks/">
+<link rel="canonical" href="https://oxidized-labs.github.io/SteamOxide/benchmarks/">
 <meta property="og:type" content="article">
-<meta property="og:site_name" content="Aurora Steam Client">
-<meta property="og:title" content="Aurora vs Official Steam Benchmarks on Linux (RAM, CPU &amp; Startup)">
+<meta property="og:site_name" content="SteamOxide Steam Client">
+<meta property="og:title" content="SteamOxide vs Official Steam Benchmarks on Linux (RAM, CPU &amp; Startup)">
 <meta property="og:description" content="Measured on the same Linux PC and account: 166 MB vs 1,408 MB idle RAM, 0.2% vs 18% idle CPU, 1 process vs 16, and 46 MB vs 2,129 MB install size.">
-<meta property="og:image" content="https://auroraclient.eu/assets/img/social.png">
-<meta property="og:url" content="https://auroraclient.eu/benchmarks/">
+<meta property="og:image" content="https://oxidized-labs.github.io/SteamOxide/assets/img/social.png">
+<meta property="og:url" content="https://oxidized-labs.github.io/SteamOxide/benchmarks/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="../assets/fonts/Geist.woff2" as="font" type="font/woff2" crossorigin>
@@ -21,15 +21,15 @@
 {
   "@context": "https://schema.org",
   "@type": "TechArticle",
-  "headline": "Aurora vs Official Steam Client Benchmarks on Linux",
-  "description": "Reproducible Linux benchmarks comparing Aurora Steam Client and the official Steam desktop client for idle RAM (PSS), idle CPU, startup time, process count, and disk footprint.",
-  "url": "https://auroraclient.eu/benchmarks/",
+  "headline": "SteamOxide vs Official Steam Client Benchmarks on Linux",
+  "description": "Reproducible Linux benchmarks comparing SteamOxide Steam Client and the official Steam desktop client for idle RAM (PSS), idle CPU, startup time, process count, and disk footprint.",
+  "url": "https://oxidized-labs.github.io/SteamOxide/benchmarks/",
   "datePublished": "2026-11-16",
   "dateModified": "2026-11-22",
   "about": {
     "@type": "SoftwareApplication",
-    "name": "Aurora Steam Client",
-    "url": "https://auroraclient.eu/"
+    "name": "SteamOxide Steam Client",
+    "url": "https://oxidized-labs.github.io/SteamOxide/"
   }
 }
 </script>
@@ -52,7 +52,7 @@
 
 <header class="topbar">
   <div class="wrap">
-    <a class="brand" href="../"><svg aria-hidden="true"><use href="#logo"/></svg>Aurora</a>
+    <a class="brand" href="../"><svg aria-hidden="true"><use href="#logo"/></svg>SteamOxide</a>
     <nav class="tabs" aria-label="Site">
       <a class="pill" href="../">Home</a>
       <a class="pill" href="../linux/">Linux &amp; Proton</a>
@@ -61,61 +61,61 @@
       <a class="pill" href="../faq/">FAQ</a>
     </nav>
     <span class="spacer"></span>
-    <a class="pill gh" href="https://github.com/aurora-adwaita/Aurora"><span>GitHub</span></a>
-    <a class="btn btn-brand" href="../install/">Get Aurora</a>
+    <a class="pill gh" href="https://github.com/oxidized-labs/SteamOxide"><span>GitHub</span></a>
+    <a class="btn btn-brand" href="../install/">Get SteamOxide</a>
   </div>
 </header>
 
 <main id="main" class="wrap">
   <nav class="breadcrumb" aria-label="Breadcrumb">
-    <a href="../">Aurora Steam Client</a>
+    <a href="../">SteamOxide Steam Client</a>
     <span aria-hidden="true">/</span>
     <span>Benchmarks</span>
   </nav>
 
   <section class="page-hero">
     <p class="eyebrow">Linux performance · Reproducible measurements</p>
-    <h1>Aurora vs official Steam <span>benchmarks on Linux</span></h1>
-    <p class="lede">The official Steam client embeds Chromium and spawns a dozen <code>steamwebhelper</code> processes just to show your library. Aurora draws the entire interface natively in Rust with <code>egui</code> in one process—cutting idle RAM by 8.5× and idle CPU by 90×.</p>
+    <h1>SteamOxide vs official Steam <span>benchmarks on Linux</span></h1>
+    <p class="lede">The official Steam client embeds Chromium and spawns a dozen <code>steamwebhelper</code> processes just to show your library. SteamOxide draws the entire interface natively in Rust with <code>egui</code> in one process—cutting idle RAM by 8.5× and idle CPU by 90×.</p>
     <div class="hero-actions">
-      <a class="btn btn-brand" href="../install/">Download Aurora</a>
-      <a class="pill" href="https://github.com/aurora-adwaita/Aurora/blob/main/docs/benchmarks-linux.md">View full raw report on GitHub</a>
+      <a class="btn btn-brand" href="../install/">Download SteamOxide</a>
+      <a class="pill" href="https://github.com/oxidized-labs/SteamOxide/blob/main/docs/benchmarks-linux.md">View full raw report on GitHub</a>
     </div>
   </section>
 
   <section class="sec" aria-labelledby="summary-h">
     <h2 id="summary-h">Headline comparison (median of 3 runs)</h2>
-    <p>Measured on 16 November 2026 on the same Linux PC and Steam account: AMD Ryzen 7 5700X, 16 GB RAM, GeForce RTX 5070, CachyOS (GNOME on Wayland), comparing Aurora 0.7.2 against Steam client build 1792618285.</p>
+    <p>Measured on 16 November 2026 on the same Linux PC and Steam account: AMD Ryzen 7 5700X, 16 GB RAM, GeForce RTX 5070, CachyOS (GNOME on Wayland), comparing SteamOxide 0.7.2 against Steam client build 1792618285.</p>
     <div class="card bars">
       <div class="metric">
         <div class="metric-top"><h3>Start → first window</h3><span class="x">20× sooner</span></div>
         <div class="bar"><span class="who">Steam</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">2.77 s</span></div>
-        <div class="bar us"><span class="who">Aurora</span><div class="track"><div class="fill" style="width:5.1%"></div></div><span class="v">0.14 s</span></div>
+        <div class="bar us"><span class="who">SteamOxide</span><div class="track"><div class="fill" style="width:5.1%"></div></div><span class="v">0.14 s</span></div>
       </div>
       <div class="metric">
         <div class="metric-top"><h3>Start → main window, signed in</h3><span class="x">2.3× sooner</span></div>
         <div class="bar"><span class="who">Steam</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">4.90 s</span></div>
-        <div class="bar us"><span class="who">Aurora</span><div class="track"><div class="fill" style="width:44.1%"></div></div><span class="v">2.16 s</span></div>
+        <div class="bar us"><span class="who">SteamOxide</span><div class="track"><div class="fill" style="width:44.1%"></div></div><span class="v">2.16 s</span></div>
       </div>
       <div class="metric">
         <div class="metric-top"><h3>Idle memory (PSS across all processes)</h3><span class="x">8.5× less RAM</span></div>
         <div class="bar"><span class="who">Steam</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">1,408 MB</span></div>
-        <div class="bar us"><span class="who">Aurora</span><div class="track"><div class="fill" style="width:11.8%"></div></div><span class="v">166 MB</span></div>
+        <div class="bar us"><span class="who">SteamOxide</span><div class="track"><div class="fill" style="width:11.8%"></div></div><span class="v">166 MB</span></div>
       </div>
       <div class="metric">
         <div class="metric-top"><h3>Idle CPU (% of a single core)</h3><span class="x">90× less CPU</span></div>
         <div class="bar"><span class="who">Steam</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">18.0 %</span></div>
-        <div class="bar us"><span class="who">Aurora</span><div class="track"><div class="fill" style="width:1.1%"></div></div><span class="v">0.2 %</span></div>
+        <div class="bar us"><span class="who">SteamOxide</span><div class="track"><div class="fill" style="width:1.1%"></div></div><span class="v">0.2 %</span></div>
       </div>
       <div class="metric">
         <div class="metric-top"><h3>Running processes</h3><span class="x">16 → 1</span></div>
         <div class="bar"><span class="who">Steam</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">16</span></div>
-        <div class="bar us"><span class="who">Aurora</span><div class="track"><div class="fill" style="width:6.25%"></div></div><span class="v">1</span></div>
+        <div class="bar us"><span class="who">SteamOxide</span><div class="track"><div class="fill" style="width:6.25%"></div></div><span class="v">1</span></div>
       </div>
       <div class="metric">
         <div class="metric-top"><h3>Installed program size (excluding games)</h3><span class="x">46× smaller</span></div>
         <div class="bar"><span class="who">Steam</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="v">2,129 MB</span></div>
-        <div class="bar us"><span class="who">Aurora</span><div class="track"><div class="fill" style="width:2.2%"></div></div><span class="v">46 MB</span></div>
+        <div class="bar us"><span class="who">SteamOxide</span><div class="track"><div class="fill" style="width:2.2%"></div></div><span class="v">46 MB</span></div>
       </div>
     </div>
   </section>
@@ -141,26 +141,26 @@
           <tr><td>Steam</td><td>1</td><td class="num">2.77</td><td class="num">4.89</td><td class="num">1,408</td><td class="num">16</td><td class="num">18.27%</td></tr>
           <tr><td>Steam</td><td>2</td><td class="num">2.77</td><td class="num">4.90</td><td class="num">1,412</td><td class="num">16</td><td class="num">8.93%</td></tr>
           <tr><td>Steam</td><td>3</td><td class="num">2.93</td><td class="num">5.06</td><td class="num">1,407</td><td class="num">16</td><td class="num">32.50%</td></tr>
-          <tr><td><b>Aurora</b></td><td>0 (warm-up)</td><td class="num win">0.14</td><td class="num">14.08</td><td class="num win">161</td><td class="num win">1</td><td class="num win">0.10%</td></tr>
-          <tr><td><b>Aurora</b></td><td>1</td><td class="num win">0.14</td><td class="num win">0.99</td><td class="num win">169</td><td class="num win">1</td><td class="num win">0.07%</td></tr>
-          <tr><td><b>Aurora</b></td><td>2</td><td class="num win">0.14</td><td class="num win">2.35</td><td class="num win">166</td><td class="num win">1</td><td class="num win">0.20%</td></tr>
-          <tr><td><b>Aurora</b></td><td>3</td><td class="num win">0.15</td><td class="num win">2.16</td><td class="num win">162</td><td class="num win">1</td><td class="num win">0.40%</td></tr>
+          <tr><td><b>SteamOxide</b></td><td>0 (warm-up)</td><td class="num win">0.14</td><td class="num">14.08</td><td class="num win">161</td><td class="num win">1</td><td class="num win">0.10%</td></tr>
+          <tr><td><b>SteamOxide</b></td><td>1</td><td class="num win">0.14</td><td class="num win">0.99</td><td class="num win">169</td><td class="num win">1</td><td class="num win">0.07%</td></tr>
+          <tr><td><b>SteamOxide</b></td><td>2</td><td class="num win">0.14</td><td class="num win">2.35</td><td class="num win">166</td><td class="num win">1</td><td class="num win">0.20%</td></tr>
+          <tr><td><b>SteamOxide</b></td><td>3</td><td class="num win">0.15</td><td class="num win">2.16</td><td class="num win">162</td><td class="num win">1</td><td class="num win">0.40%</td></tr>
         </tbody>
       </table>
     </div>
   </section>
 
   <section class="sec" aria-labelledby="why-h">
-    <h2 id="why-h">Why does Aurora use so much less RAM and CPU?</h2>
+    <h2 id="why-h">Why does SteamOxide use so much less RAM and CPU?</h2>
     <div class="grid-2">
       <div class="card">
         <h3>No embedded Chromium (<code>steamwebhelper</code>)</h3>
         <p>Official Steam renders its library, store, chat, and overlays inside Chromium Embedded Framework processes. Even idle in the background, those browser processes hold over 1 GB of memory and continuously wake the CPU.</p>
-        <p>Aurora talks to Steam's servers directly over Steam's protobuf protocol and draws native widgets on the GPU with <code>egui</code>.</p>
+        <p>SteamOxide talks to Steam's servers directly over Steam's protobuf protocol and draws native widgets on the GPU with <code>egui</code>.</p>
       </div>
       <div class="card">
         <h3>Post-0.7.2 memory &amp; download optimizations</h3>
-        <p>Newer Aurora releases (0.8.x through 1.0.0-rc2) reduced memory further: images decode at display size with a 96 MiB offscreen texture budget, library refreshes fetch only changed apps, minimizing or hiding to tray purges cached textures/heap, and depot downloads use parallel server ranking with SIMD decompression.</p>
+        <p>Newer SteamOxide releases (0.8.x through 1.0.0-rc2) reduced memory further: images decode at display size with a 96 MiB offscreen texture budget, library refreshes fetch only changed apps, minimizing or hiding to tray purges cached textures/heap, and depot downloads use parallel server ranking with SIMD decompression.</p>
       </div>
     </div>
   </section>
@@ -168,25 +168,25 @@
   <section class="sec" aria-labelledby="caveats-h">
     <h2 id="caveats-h">Methodology &amp; caveats</h2>
     <div class="card">
-      <p><b>What is not measured here:</b> in-game memory while running native Linux or SteamStub DRM games (which start Aurora's windowless <code>steamhost</code>), and native Wayland mode (Aurora ran under XWayland during the benchmark so <code>xdotool</code> could detect window appearance consistently). You can inspect and re-run the exact benchmark script at <a class="link" href="https://github.com/aurora-adwaita/Aurora/blob/main/docs/benchmarks-linux.sh">docs/benchmarks-linux.sh</a>.</p>
+      <p><b>What is not measured here:</b> in-game memory while running native Linux or SteamStub DRM games (which start SteamOxide's windowless <code>steamhost</code>), and native Wayland mode (SteamOxide ran under XWayland during the benchmark so <code>xdotool</code> could detect window appearance consistently). You can inspect and re-run the exact benchmark script at <a class="link" href="https://github.com/oxidized-labs/SteamOxide/blob/main/docs/benchmarks-linux.sh">docs/benchmarks-linux.sh</a>.</p>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="wrap credits">
-    <p>Aurora Steam Client is open source (MIT), built on <a href="https://github.com/madonchik123/SteamInRust">SteamInRust</a>. Unofficial and not affiliated with Valve. Steam is a trademark of Valve Corporation.</p>
+    <p>SteamOxide Steam Client is open source (MIT), forked from <a href="https://github.com/mollie2999/Aurora">Aurora</a> (originally based on <a href="https://github.com/madonchik123/SteamInRust">SteamInRust</a>). Unofficial and not affiliated with Valve. Steam is a trademark of Valve Corporation.</p>
   </div>
   <div class="statusbar">
     <div class="wrap">
-      <span>Aurora Steam Client</span>
+      <span>SteamOxide Steam Client</span>
       <nav aria-label="Footer navigation">
         <a href="../">Home</a>
         <a href="../linux/">Linux &amp; Proton</a>
         <a href="./">Benchmarks</a>
         <a href="../install/">Install</a>
         <a href="../faq/">FAQ</a>
-        <a href="https://github.com/aurora-adwaita/Aurora">GitHub</a>
+        <a href="https://github.com/oxidized-labs/SteamOxide">GitHub</a>
       </nav>
     </div>
   </div>

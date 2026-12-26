@@ -7,7 +7,7 @@
 //! - **Developers**: news from the developers of the games you play, and
 //!   announcements of games you follow.
 //!
-//! Also includes the Discussions landing and links to Aurora's Friends & Chat
+//! Also includes the Discussions landing and links to SteamOxide's Friends & Chat
 //! page, Workshop, Market listings, and Broadcasts.
 //!
 //! Ported and adapted from upstream SteamInRust (PR #101 & PR #107 by madonchik123).
@@ -211,7 +211,7 @@ async fn fetch_broadcast_stream(steam_id: u64) -> Result<BroadcastStream, String
     static HTTP: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(|| {
         reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(12))
-            .user_agent("Mozilla/5.0 Aurora")
+            .user_agent("Mozilla/5.0 SteamOxide")
             .build()
             .unwrap_or_default()
     });
@@ -358,7 +358,7 @@ impl Extension for CommunityHome {
         Manifest {
             id: "community_home",
             name: "Community",
-            author: "Aurora",
+            author: "SteamOxide",
             description: "Friends activity, community content and developer news",
             core: true,
             ..Manifest::DEFAULT

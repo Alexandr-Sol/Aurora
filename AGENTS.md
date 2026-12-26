@@ -1,4 +1,4 @@
-# Aurora agent guide
+# SteamOxide agent guide
 
 ## Repository language
 
@@ -9,12 +9,13 @@ conversation language. Keep Russian limited to [README.ru.md](README.ru.md) and
 
 ## Project snapshot
 
-Aurora (`aurora-adwaita/Aurora`) is an independent Linux-first native Steam
-client written in Rust (forked from `mollie2999/Aurora` and maintained
-separately). The default branch is `main`. Releases ship Linux x86_64 desktop
-binaries (`aurora`, `steamhost`, `aurora-html-helper`), Linux overlays and shims
-(`libVkLayer_aurora_overlay.so`, `libaurora_gl_overlay.so`,
-`libaurora_htmlsurface.so`), and Windows `steamclient64.dll` /
+SteamOxide (`oxidized-labs/SteamOxide`) is an independent Linux-first native Steam
+client written in Rust, forked from `mollie2999/Aurora` (originally based on
+[madonchik123/SteamInRust](https://github.com/madonchik123/SteamInRust)) and
+maintained separately. The default branch is `main`. Releases ship Linux x86_64 desktop
+binaries (`steamoxide`, `steamhost`, `steamoxide-html-helper`), Linux overlays and shims
+(`libVkLayer_steamoxide_overlay.so`, `libsteamoxide_gl_overlay.so`,
+`libsteamoxide_htmlsurface.so`), and Windows `steamclient64.dll` /
 `steamclient32.dll` cross-compiled on Linux for Proton games.
 
 ## Sources of truth
@@ -41,7 +42,7 @@ in gitignored `AGENTS.local.md` or `CLAUDE.local.md`.
 | Steam & content | `net`, `auth`, `depot`, `local`, `store`, `plugins`, `client` | Steam CM networking, auth, CDN downloads, local library parsing, store JSON, Rhai plugins, and session orchestration. Keep free of `ui`, `egui`, and `eframe`. |
 | UI & media | `ui`, `themes`, `video`, `extensions` | Design system, declarative theming, trailer playback, and extension API. |
 | Native overlays & shims | `vk_overlay`, `gl_overlay`, `steamclient`, `steamhost`, `html_shim`, `html_helper` | C ABI / `LD_PRELOAD` / Vulkan layer / Proton DLLs / headless Steam host / WebKitGTK helper. Keep dependencies minimal and symbol exports explicit. |
-| Apps & tooling | `apps/desktop` (`aurora`), `apps/installer` (legacy Windows setup), `xtask`, `vendor/` | Desktop executable, workspace chores, and patched `epaint`/`egui_glow`/`eframe`. |
+| Apps & tooling | `apps/desktop` (`steamoxide`), `apps/installer` (legacy Windows setup), `xtask`, `vendor/` | Desktop executable, workspace chores, and patched `epaint`/`egui_glow`/`eframe`. |
 
 Keep `gl_overlay` depending on `vk_overlay` with `default-features = false` so
 Vulkan entrypoints (`vk*`) are never exported into `LD_PRELOAD`.
@@ -53,7 +54,7 @@ Run from the repository root. Use [rust-toolchain.toml](rust-toolchain.toml) and
 
 | Task | Command |
 | --- | --- |
-| Build Linux runtime targets | `cargo build --locked -p aurora -p steamhost -p vk_overlay -p gl_overlay -p html_shim -p html_helper` |
+| Build Linux runtime targets | `cargo build --locked -p steamoxide -p steamhost -p vk_overlay -p gl_overlay -p html_shim -p html_helper` |
 | Focused crate check | `cargo check --locked -p <crate>` |
 | Focused crate tests | `cargo test --locked -p <crate>` |
 | Translation coverage check | `cargo test --locked -p i18n` |
@@ -68,9 +69,9 @@ repository-wide `cargo fmt --all` commit.
 
 ## Project skills
 
-- Touching `vk_overlay`, `gl_overlay`, `steamclient`, `steamhost`, `html_shim`, `html_helper`, or any `unsafe`/FFI boundary -> read [Review Aurora native FFI](.agents/skills/review-aurora-native-ffi/SKILL.md) before declaring the diff ready.
-- Choosing tests, `--demo` checks, `i18n` checks, or Proton/overlay validation -> read [Verify Aurora](.agents/skills/verify-aurora/SKILL.md) before reporting coverage.
-- Opening or updating a pull request -> read [Prepare an Aurora PR](.agents/skills/prepare-aurora-pr/SKILL.md) and fill [.github/pull_request_template.md](.github/pull_request_template.md).
+- Touching `vk_overlay`, `gl_overlay`, `steamclient`, `steamhost`, `html_shim`, `html_helper`, or any `unsafe`/FFI boundary -> read [Review SteamOxide native FFI](.agents/skills/review-steamoxide-native-ffi/SKILL.md) before declaring the diff ready.
+- Choosing tests, `--demo` checks, `i18n` checks, or Proton/overlay validation -> read [Verify SteamOxide](.agents/skills/verify-steamoxide/SKILL.md) before reporting coverage.
+- Opening or updating a pull request -> read [Prepare an SteamOxide PR](.agents/skills/prepare-steamoxide-pr/SKILL.md) and fill [.github/pull_request_template.md](.github/pull_request_template.md).
 
 ## Contracts and guardrails
 
@@ -78,7 +79,7 @@ repository-wide `cargo fmt --all` commit.
 - **Translations.** Wrap every user-visible string in `t!("…")` with English as the key, add matching entries to `crates/i18n/locales/ru.toml` (and check other locale files), and verify with `cargo test --locked -p i18n`.
 - **Errors and `unsafe`.** Return typed `Result` errors in library code instead of adding new `.unwrap()` or `.expect()` calls in non-test paths. Give every new or modified `unsafe` block a concise `// SAFETY:` comment stating the upheld invariant, pointer validity, lifetime, and thread condition. Avoid silencing warnings with bare `#[allow(...)]` without a specific reason.
 - **Vendored `egui`.** Treat `vendor/` as high-blast-radius infrastructure. Keep edits narrowly scoped and update [vendor/README.md](vendor/README.md) whenever a vendored patch changes.
-- **Disposable test state.** Aurora stores settings, cache, and auth data under `ProjectDirs::from("dev", "SteamInRust", "SteamInRust")`. Run manual or agent UI checks with disposable `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, and `cargo run --locked -p aurora -- --demo --separate`. Keep real Steam tokens, account configs, and private logs out of commits and fixtures.
+- **Disposable test state.** SteamOxide stores settings, cache, and auth data under `ProjectDirs::from("dev", "SteamOxide", "SteamOxide")`. Run manual or agent UI checks with disposable `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, and `cargo run --locked -p steamoxide -- --demo --separate`. Keep real Steam tokens, account configs, and private logs out of commits and fixtures.
 - **Multi-agent isolation.** Run concurrent sessions in separate `git worktree` checkouts with a dedicated `CARGO_TARGET_DIR` so parallel builds do not contend on Cargo locks or clobber edits.
 
 ## Git and PR workflow

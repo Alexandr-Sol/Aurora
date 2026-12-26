@@ -21,11 +21,11 @@ struct ChatLightbox {
 }
 
 fn lightbox_id() -> egui::Id {
-    egui::Id::unique("aurora_chat_image_lightbox")
+    egui::Id::unique("steamoxide_chat_image_lightbox")
 }
 
 fn revealed_id() -> egui::Id {
-    egui::Id::unique("aurora_chat_revealed_images")
+    egui::Id::unique("steamoxide_chat_revealed_images")
 }
 
 fn short_url_label(url: &str) -> String {
@@ -424,7 +424,7 @@ pub fn show_lightbox(ctx: &egui::Context, t: &Theme) {
 
     let screen = ctx.content_rect();
     let mut close = false;
-    egui::Area::new(egui::Id::unique("aurora_chat_image_lightbox_area"))
+    egui::Area::new(egui::Id::unique("steamoxide_chat_image_lightbox_area"))
         .order(egui::Order::Foreground)
         .fixed_pos(screen.min)
         .show(ctx, |ui| {

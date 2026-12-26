@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Aurora
+Name=SteamOxide
 Comment=An unofficial native Steam desktop client
-Exec=aurora
-Icon=io.github.mollie2999.Aurora
+Exec=steamoxide
+Icon=io.github.oxidized_labs.SteamOxide
 Terminal=false
 Categories=Game;
-StartupWMClass=SteamInRust
+StartupWMClass=SteamOxide

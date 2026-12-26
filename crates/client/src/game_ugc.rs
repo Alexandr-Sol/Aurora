@@ -1030,7 +1030,7 @@ mod tests {
 
     #[test]
     fn validates_upload_files_and_folders() {
-        let dir = std::env::temp_dir().join(format!("aurora-test-ugc-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("steamoxide-test-ugc-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("mod.pak");
@@ -1055,7 +1055,7 @@ mod tests {
             std::os::unix::fs::symlink(&file, &link).unwrap();
             assert!(read_upload_file(&link, 1024).is_err());
             let dir_link =
-                std::env::temp_dir().join(format!("aurora-test-ugc-link-{}", std::process::id()));
+                std::env::temp_dir().join(format!("steamoxide-test-ugc-link-{}", std::process::id()));
             let _ = std::fs::remove_file(&dir_link);
             std::os::unix::fs::symlink(&dir, &dir_link).unwrap();
             assert!(read_upload_file(&dir_link.join("mod.pak"), 1024).is_err());

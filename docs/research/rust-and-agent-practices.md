@@ -1,6 +1,6 @@
-# Rust and agent engineering practices for Aurora
+# Rust and agent engineering practices for SteamOxide
 
-Reviewed on 2026-12-20 against `aurora-adwaita/Aurora` (`main` at `912e901`),
+Reviewed on 2026-12-20 against `oxidized-labs/SteamOxide` (`main` at `912e901`),
 adapting the engineering harness proven in
 [`binido/Otozane`](https://github.com/binido/Otozane) together with
 harness-engineering practices for multi-developer AI-assisted Rust workspaces.
@@ -20,7 +20,7 @@ harness-engineering practices for multi-developer AI-assisted Rust workspaces.
 
 ## Agreed engineering policy
 
-1. **Independent fork.** `aurora-adwaita/Aurora` is maintained independently of
+1. **Independent fork.** `oxidized-labs/SteamOxide` is maintained independently of
    upstream `mollie2999/Aurora`, enabling one-time repository-wide formatting and
    strict workspace-wide CI enforcement.
 2. **PR-only `main` with required green CI.** Both developers and their agents
@@ -52,9 +52,9 @@ branches:
   `CLAUDE.local.md`.
 - Add `AGENTS.md`, `CLAUDE.md`, `ARCHITECTURE.md`, and `DEVELOPMENT.md`.
 - Add three project skills under `.agents/skills/`:
-  - `prepare-aurora-pr`
-  - `review-aurora-native-ffi`
-  - `verify-aurora`
+  - `prepare-steamoxide-pr`
+  - `review-steamoxide-native-ffi`
+  - `verify-steamoxide`
 - Add `.github/pull_request_template.md`.
 - Harden `.coderabbit.yaml` with path-specific review rules for overlays/FFI,
   `steamclient`, `ui`/`desktop`/`i18n`, `client`/`depot`/`vdf`, and AI

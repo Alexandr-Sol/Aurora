@@ -1,6 +1,6 @@
 //! Desktop Screenshots Manager (`View -> Screenshots`).
 //!
-//! Scans both Aurora-captured screenshots and local Steam `userdata/*/760/remote/*/screenshots`
+//! Scans both SteamOxide-captured screenshots and local Steam `userdata/*/760/remote/*/screenshots`
 //! folders. Decodes images manually with strict dimension and memory caps (refusing symlinks)
 //! without installing an egui `file://` image loader.
 
@@ -332,7 +332,7 @@ impl Extension for Screenshots {
         Manifest {
             id: "screenshots",
             name: "Screenshots",
-            author: "Aurora",
+            author: "SteamOxide",
             description: "View, manage, and organize game screenshots",
             core: true,
             ..Manifest::DEFAULT

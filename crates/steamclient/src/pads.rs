@@ -1262,7 +1262,7 @@ fn pin_module_at(addr: *const c_void) {
 
 /// Install inline detours on every loaded XInput DLL. Deduplicates across
 /// forwarding hops (like `xinputuap.dll` -> `xinput1_4.dll`) BEFORE following
-/// any already-installed Aurora detour, so forwarders never double-hook.
+/// any already-installed SteamOxide detour, so forwarders never double-hook.
 #[cfg(windows)]
 fn hook_loaded_inline() -> usize {
     let mut hooked_map = INLINE_HOOKED.lock().unwrap_or_else(|e| e.into_inner());

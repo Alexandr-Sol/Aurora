@@ -86,7 +86,7 @@ pub struct ImageCache {
 
 /// Where pictures are kept: `<cache dir>/images`.
 pub fn dir() -> PathBuf {
-    directories::ProjectDirs::from("dev", "SteamInRust", "SteamInRust")
+    directories::ProjectDirs::from("dev", "SteamOxide", "SteamOxide")
         .map(|d| d.cache_dir().join("images"))
         .unwrap_or_else(|| PathBuf::from("cache/images"))
 }
@@ -834,7 +834,7 @@ fn build_http_client() -> reqwest::Client {
         attempt.follow()
     });
     reqwest::Client::builder()
-        .user_agent(concat!("Aurora/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("SteamOxide/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(30))
         .http2_adaptive_window(true)
         .pool_max_idle_per_host(PARALLEL)
@@ -870,7 +870,7 @@ fn build_trusted_https_client() -> reqwest::Client {
         attempt.follow()
     });
     reqwest::Client::builder()
-        .user_agent(concat!("Aurora/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("SteamOxide/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(30))
         .http2_adaptive_window(true)
         .pool_max_idle_per_host(PARALLEL)

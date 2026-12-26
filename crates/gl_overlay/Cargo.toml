@@ -4,10 +4,10 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Linux OpenGL/EGL LD_PRELOAD overlay for Aurora (Proton Wayland and native OpenGL games)"
+description = "Linux OpenGL/EGL LD_PRELOAD overlay for SteamOxide (Proton Wayland and native OpenGL games)"
 
 [lib]
-name = "aurora_gl_overlay"
+name = "steamoxide_gl_overlay"
 crate-type = ["cdylib"]
 
 [dependencies]

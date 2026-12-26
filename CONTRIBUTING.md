@@ -1,4 +1,4 @@
-# Contributing to Aurora
+# Contributing to SteamOxide
 
 Thanks for helping! A few things keep the project easy to work on.
 

@@ -1,20 +1,20 @@
 # Steam Deck launch-route probe
 
-Use these observations before picking Aurora’s Game Mode input backend.
-Start with a native Aurora build in Desktop Mode, then repeat the supported
+Use these observations before picking SteamOxide’s Game Mode input backend.
+Start with a native SteamOxide build in Desktop Mode, then repeat the supported
 cases in stock Steam Game Mode. These are separate baselines for the future
-standalone Aurora session. The probe reads local device and session state.
+standalone SteamOxide session. The probe reads local device and session state.
 It does not install anything, take control of a device, launch Steam, or change
 the boot session.
 
-1. Record the Deck model, SteamOS build, Aurora build SHA (or release version),
+1. Record the Deck model, SteamOS build, SteamOxide build SHA (or release version),
    and installed SDL version if available. Run `./tools/deck-session-probe.sh`
    to identify the built-in Deck controller's event and HID nodes. Choose only
    nodes whose names and sysfs paths match the built-in controller. Use the
    interface path and event capability mask to distinguish similarly named
    devices. Ignore unrelated keyboards and controllers.
 2. Use an installed title you own for each route below. Record the route
-   Aurora reports for the actual launch in its `<game> starts as <mode>` log
+   SteamOxide reports for the actual launch in its `<game> starts as <mode>` log
    line. Process ancestry corroborates it but can change as processes exit or
    reparent. Record Prefer Official Steam, the experimental headless anti-cheat
    setting, any per-game Proton override, and whether the title is on the
@@ -60,32 +60,32 @@ the boot session.
 
 | Case | Starting state | Expected observation to verify |
 |---|---|---|
-| Aurora-managed Proton | Official Steam closed | Whether Aurora can launch and whether Steam or the host starts |
-| Headless host | Official Steam closed | Which process owns input and how the game returns to Aurora |
+| SteamOxide-managed Proton | Official Steam closed | Whether SteamOxide can launch and whether Steam or the host starts |
+| Headless host | Official Steam closed | Which process owns input and how the game returns to SteamOxide |
 | Official handoff | Official Steam closed | Whether Steam starts, what it does with focus and buttons, and whether it exits afterward |
-| Official handoff | Official Steam open | Whether the existing client stays open and control returns to Aurora |
+| Official handoff | Official Steam open | Whether the existing client stays open and control returns to SteamOxide |
 
 ### Stock Steam Game Mode baseline
 
-Add native Aurora as a non-Steam shortcut and start it from the stock Steam UI.
+Add native SteamOxide as a non-Steam shortcut and start it from the stock Steam UI.
 Steam is already open, so HeadlessHost will not be selected. Record one launch
-Aurora manages (including NoSteam if selected) and one that hands off to
+SteamOxide manages (including NoSteam if selected) and one that hands off to
 OfficialSteam. For each, check whether the two menus and the keyboard belong to
-Steam or Aurora, and whether the Aurora shortcut and its game share a Gamescope
-app ID. Keep this stock-session result separate from the standalone Aurora
+Steam or SteamOxide, and whether the SteamOxide shortcut and its game share a Gamescope
+app ID. Keep this stock-session result separate from the standalone SteamOxide
 session. After the latter exists, rerun the Desktop matrix inside its embedded
 Gamescope session to confirm the actual backend and handoff.
 
 For each row, report: title or app ID, observed launch route, client/process
 changes, device holders, button/keyboard behavior, focus after exit, and any
 observation blocked by permissions. Share only the relevant excerpts.
-Keep raw Aurora logs local because they can contain account names and paths.
+Keep raw SteamOxide logs local because they can contain account names and paths.
 
 ## Desktop check when a Deck is unavailable
 
 A synthetic XWayland fixture checks one narrow prerequisite: Gamescope focuses a
 shell window, gives focus to a second app-ID window, then restores the shell when
-the second window closes. It does not start Aurora or use the logged-in Steam
+the second window closes. It does not start SteamOxide or use the logged-in Steam
 profile. Run the fixture inside the disposable compositor, with X11 development
 headers and a C compiler installed:
 

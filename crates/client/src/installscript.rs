@@ -643,7 +643,7 @@ fn quiet(cmd: &mut Command) -> &mut Command {
 }
 
 fn data_dir() -> PathBuf {
-    let dir = directories::ProjectDirs::from("dev", "SteamInRust", "SteamInRust")
+    let dir = directories::ProjectDirs::from("dev", "SteamOxide", "SteamOxide")
         .map(|d| d.data_dir().to_path_buf())
         .unwrap_or_else(|| PathBuf::from("."));
     let _ = std::fs::create_dir_all(&dir);
@@ -772,7 +772,7 @@ mod tests {
 
     #[test]
     fn expands_and_maps_install_dir() {
-        let dir = std::env::temp_dir().join(format!("aurora-inst-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("steamoxide-inst-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let eac = dir
             .join("EasyAntiCheat")

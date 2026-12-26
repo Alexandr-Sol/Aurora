@@ -1,9 +1,9 @@
 [meta]
 id = "square"
-name = "Aurora Square"
+name = "SteamOxide Square"
 version = "1.0.0"
-author = "Aurora"
-description = "Aurora's default interface with sharp square corners (0px radius), suited for compositors that apply native window rounding and shadows such as KDE Plasma / KWin."
+author = "SteamOxide"
+description = "SteamOxide's default interface with sharp square corners (0px radius), suited for compositors that apply native window rounding and shadows such as KDE Plasma / KWin."
 
 [theme]
 base = "NEVKO"
@@ -12,7 +12,7 @@ radius = 0
 [options.palette]
 kind = "select"
 label = "Palette"
-description = "Choose one of Aurora's built-in color palettes while keeping square corners."
+description = "Choose one of SteamOxide's built-in color palettes while keeping square corners."
 default = "nevko"
 
 [[options.palette.choices]]
@@ -30,10 +30,10 @@ base = "Midnight"
 radius = 0
 
 [[options.palette.choices]]
-value = "aurora"
-label = "Aurora"
+value = "steamoxide"
+label = "SteamOxide"
 [options.palette.choices.overrides.theme]
-base = "Aurora"
+base = "SteamOxide"
 radius = 0
 
 [[options.palette.choices]]

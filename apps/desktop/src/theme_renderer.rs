@@ -1,7 +1,7 @@
 //! Generic `egui` renderer for declarative [`themes::Node`] UI trees.
 //!
 //! Renders any theme's `layout.shell` and `layout.library` trees using the
-//! CSS-like box model (`NodeStyle`) and Aurora's built-in interactive widgets.
+//! CSS-like box model (`NodeStyle`) and SteamOxide's built-in interactive widgets.
 
 use crate::app::SteamApp;
 use client::Command;

@@ -26,7 +26,7 @@ impl Extension for Support {
         Manifest {
             id: "support",
             name: "Support",
-            author: "Aurora",
+            author: "SteamOxide",
             description: "Steam Support",
             core: true,
             ..Manifest::DEFAULT
